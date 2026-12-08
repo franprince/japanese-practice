@@ -52,3 +52,26 @@ test("manifest revalidates and hashed payloads have immutable caching", async ({
     expect((await request.get(`/wordsets/en-${"0".repeat(64)}.json`)).status()).toBe(404)
     expect((await request.get("/api/wordset?lang=en")).status()).toBe(404)
 })
+
+test("legacy unhashed datasets and removed kanjiset API return 404 while runtime assets serve normally", async ({ request }) => {
+    for (const removedPath of [
+        "/api/kanjiset",
+        "/wordset-en.json",
+        "/wordset-es.json",
+        "/wordset-en-v1.json",
+        "/wordset-es-v1.json",
+        "/kanjiset-v1.json",
+    ]) {
+        const response = await request.get(removedPath)
+        expect(response.status()).toBe(404)
+    }
+
+    const manifestResponse = await request.get("/wordsets/manifest.json")
+    expect(manifestResponse.status()).toBe(200)
+    validateManifest(await manifestResponse.json())
+
+    const kanjiResponse = await request.get("/kanji-n5.json")
+    expect(kanjiResponse.status()).toBe(200)
+    const kanjiEntries: unknown = await kanjiResponse.json()
+    expect(Array.isArray(kanjiEntries)).toBe(true)
+})

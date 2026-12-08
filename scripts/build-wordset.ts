@@ -235,11 +235,11 @@ const buildWordSet = async () => {
   const bothForms = katakanaWords.filter(w => hiraSet.has(kataToHira(w.kana)))
 
   
-  const publicDir = path.join(process.cwd(), "public")
-  await fs.promises.mkdir(publicDir, { recursive: true })
+  const dataDir = path.join(process.cwd(), "data")
+  await fs.promises.mkdir(dataDir, { recursive: true })
 
   const baseFilename = `wordset-${WORDSET_LANG}.json`
-  const basePath = path.join(publicDir, baseFilename)
+  const basePath = path.join(dataDir, baseFilename)
 
   let nextVersion = 1
   let existingData: any = null

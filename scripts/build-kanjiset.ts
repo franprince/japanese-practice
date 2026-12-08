@@ -96,7 +96,7 @@ const buildKanjiSet = async () => {
     await fs.promises.readFile(path.join(baseDir, "data", "most_used_kanjis.json"), "utf8"),
   )
 
-  const dataDir = path.join(baseDir, "public")
+  const dataDir = path.join(baseDir, "data")
   const { outputPath, versionUsed } = await resolveOutputPath(dataDir)
 
   

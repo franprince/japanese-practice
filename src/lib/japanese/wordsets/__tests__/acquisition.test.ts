@@ -51,7 +51,7 @@ describe("wordset validation and transport", () => {
   })
   test("accepts both complete production datasets", async () => {
     for (const lang of ["en", "es"]) {
-      const data = await Bun.file(`public/wordset-${lang}.json`).json()
+      const data = await Bun.file(`data/wordset-${lang}.json`).json()
       expect(validateWordset(data)).toBe(data)
     }
   })

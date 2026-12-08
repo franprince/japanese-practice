@@ -1,5 +1,5 @@
 import { describe, expect, test, mock } from "bun:test"
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { createHash } from "node:crypto"
@@ -122,5 +122,24 @@ describe("static artifact generation", () => {
       await expect(publishWordsets(directory)).rejects.toThrow()
       expect(await readFile(path.join(directory, "wordsets/manifest.json"), "utf8")).toBe(saved)
     } finally { await rm(directory, { recursive: true, force: true }) }
+  })
+
+  test("reads build-time sources from a separate data directory without copying unhashed sources into public", async () => {
+    const workspace = await mkdtemp(path.join(tmpdir(), "wordset-split-dirs-"))
+    const publicDir = path.join(workspace, "public")
+    const dataDir = path.join(workspace, "data")
+    try {
+      await Promise.all([mkdir(publicDir), mkdir(dataDir)])
+      await writeFile(path.join(dataDir, "wordset-en.json"), JSON.stringify(data))
+      await writeFile(path.join(dataDir, "wordset-es.json"), JSON.stringify({ ...data, version: 2 }))
+      const manifest = await publishWordsets(publicDir, dataDir)
+      expect(manifest.datasets.en.version).toBe(1)
+      expect(manifest.datasets.es.version).toBe(2)
+      expect(await readdir(publicDir)).toEqual(["wordsets"])
+      const publishedEn = await readFile(path.join(publicDir, manifest.datasets.en.url.slice(1)), "utf8")
+      expect(publishedEn).toBe(JSON.stringify(data))
+    } finally {
+      await rm(workspace, { recursive: true, force: true })
+    }
   })
 })
