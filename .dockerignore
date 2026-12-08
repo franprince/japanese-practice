@@ -14,6 +14,9 @@ specs
 Claude outputs
 public/wordset-*-v*.json
 public/reader
+data/jmdict-*.json
+data/most_used_kanjis.json
+data/kanjiset-*.json
 coverage
 *.log
 *.tsbuildinfo
