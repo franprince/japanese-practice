@@ -19,7 +19,7 @@
     "kanji:build": "bunx tsx scripts/build-kanjiset.ts",
     "prepare": "husky",
     "wordset:publish": "bun scripts/publish-wordsets.ts",
-    "reader:data": "node scripts/reader/build-data.mjs"
+    "reader:data": "bun scripts/reader/build-data.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "1.1.4",
