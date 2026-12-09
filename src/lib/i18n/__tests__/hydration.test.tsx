@@ -64,7 +64,7 @@ describe("preference hydration", () => {
     it("renders default Spanish copy synchronously on SSR without an English flash", () => {
         const container = document.createElement("div")
         container.innerHTML = renderToString(<ThemeProvider><I18nProvider><Preferences /></I18nProvider></ThemeProvider>)
-        expect(container.textContent).toContain("es:default:Práctica de Rōmaji:false")
+        expect(container.textContent).toContain("es:notebook:Práctica de Rōmaji:false")
     })
 })
 
