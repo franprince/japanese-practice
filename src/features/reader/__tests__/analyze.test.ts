@@ -92,4 +92,14 @@ describe('analyze', () => {
     })
     expect(readingLines(run('猫が好きです。')).map((line) => line.text)).toEqual(['猫が好きです。'])
   })
+
+  it('merges verb-stem + noun JMdict compounds and preserves rendaku readings', () => {
+    addWords([[['生き様'], ['いきざま'], [[['noun'], ['way of life'], []]], 0, '']])
+    const [compound] = words('生き様を見せろ')
+    expect(compound!.surface).toBe('生き様')
+    expect(compound!.base).toBe('生き様')
+    expect(compound!.reading).toBe('いきざま')
+    expect(compound!.romaji).toBe('ikizama')
+    expect(compound!.entries[0]!.kanji).toContain('生き様')
+  })
 })
