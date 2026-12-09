@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "ignoreCommand": "sh scripts/ci/vercel-ignore-build.sh",
+  "ci": {
+    "bootstrapping": {
+      "installCommand": "sh scripts/ci/vercel-ci-install.sh",
+      "installEnv": {}
+    }
+  }
+}

@@ -49,3 +49,9 @@ public/wordsets/
 # reader (Nihongo Rubi) generated data
 /public/reader/
 /data-src/
+
+# turborepo
+.turbo
+
+# Bun installed for Vercel CI (scripts/ci/vercel-ci-install.sh)
+.vercel-ci-tools
