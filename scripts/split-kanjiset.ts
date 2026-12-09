@@ -42,7 +42,7 @@ async function splitKanjiSet() {
         const filename = `kanji-${level}.json`
         const filePath = path.join(PUBLIC_DIR, filename)
 
-        fs.writeFileSync(filePath, JSON.stringify(entries, null, 2))
+        fs.writeFileSync(filePath, JSON.stringify(entries))
         console.log(`Created ${filename} with ${entries.length} entries`)
     })
 

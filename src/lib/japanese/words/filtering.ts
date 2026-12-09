@@ -1,11 +1,13 @@
 /** Candidate composition, filtering and cache keys; never mutates source data. */
 import { blacklist } from "../shared/blacklist"
-import { shuffleArray } from "@/lib/core/random"
 import type { GameMode } from "@/types/game"
 import type { CharacterGroup, JapaneseWord, WordFilter } from "@/types/japanese"
 import type { WordSets } from "@/types/api"
 
 const MOBILE_WORDSET_MAX = 1500
+const NORMALIZED_BLACKLIST = blacklist
+  .map(term => term.trim().toLowerCase())
+  .filter(Boolean)
 
 /** Advanced groups and length apply only while the Custom subject is active. */
 export function resolvePracticeFilter(mode: GameMode, customFilter: WordFilter, groups: CharacterGroup[]): WordFilter {
@@ -25,13 +27,20 @@ export const buildFilterKey = (type: GameMode, filter: WordFilter | undefined, l
 
 export const clampWordsetForMobile = (words: JapaneseWord[], mobile: boolean, random: () => number = Math.random) => {
   if (!mobile || words.length <= MOBILE_WORDSET_MAX) return words
-  return shuffleArray(words, random).slice(0, MOBILE_WORDSET_MAX)
+  const pool = [...words]
+  for (let i = 0; i < MOBILE_WORDSET_MAX; i += 1) {
+    const j = i + Math.floor(random() * (pool.length - i))
+    const current = pool[i]!
+    pool[i] = pool[j]!
+    pool[j] = current
+  }
+  return pool.slice(0, MOBILE_WORDSET_MAX)
 }
 
 const isMeaningBlacklisted = (meaning?: string) => {
   if (!meaning) return false
   const lowerMeaning = meaning.toLowerCase()
-  return blacklist.some(term => term.trim() && lowerMeaning.includes(term.toLowerCase()))
+  return NORMALIZED_BLACKLIST.some(term => lowerMeaning.includes(term))
 }
 
 export function selectWordPool(wordSets: WordSets, type: GameMode): JapaneseWord[] {
@@ -42,11 +51,16 @@ export function selectWordPool(wordSets: WordSets, type: GameMode): JapaneseWord
 }
 
 export function filterWordPool(words: JapaneseWord[], filter?: WordFilter): JapaneseWord[] {
+  if (filter && filter.selectedGroups.length === 0) return []
+  const selectedGroupSet = filter ? new Set(filter.selectedGroups) : null
+
   return words.filter(word => {
-    if (isMeaningBlacklisted(word.meaning)) return false
-    if (!filter) return true
-    if (word.kana.length < filter.minLength || word.kana.length > filter.maxLength) return false
-    if (filter.selectedGroups.length === 0) return false
-    return word.groups.every(group => filter.selectedGroups.includes(group))
+    if (filter && (word.kana.length < filter.minLength || word.kana.length > filter.maxLength)) {
+      return false
+    }
+    if (selectedGroupSet && !word.groups.every(group => selectedGroupSet.has(group))) {
+      return false
+    }
+    return !isMeaningBlacklisted(word.meaning)
   })
 }

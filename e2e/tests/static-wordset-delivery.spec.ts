@@ -73,6 +73,7 @@ test("legacy unhashed datasets and removed kanjiset API return 404 while runtime
 
     const kanjiResponse = await request.get("/kanji-n5.json")
     expect(kanjiResponse.status()).toBe(200)
+    expect(kanjiResponse.headers()["cache-control"]).toBe("public, max-age=86400, stale-while-revalidate=604800")
     const kanjiEntries: unknown = await kanjiResponse.json()
     expect(Array.isArray(kanjiEntries)).toBe(true)
 })

@@ -1,10 +1,14 @@
 /** Validate complete persisted/downloaded datasets without changing their contents. */
 import type { WordSets } from "./contracts"
+import { decodeCompactWordset, isCompactWordset } from "./compact"
 import { WordsetError } from "./errors"
 
 const object = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 export function validateWordset(value: unknown): WordSets {
+  if (isCompactWordset(value)) {
+    return validateWordset(decodeCompactWordset(value))
+  }
   if (!object(value) || !Number.isSafeInteger(value.version) || Number(value.version) <= 0 ||
     (value.assetChecksum !== undefined && (typeof value.assetChecksum !== "string" || !/^[a-f0-9]{64}$/.test(value.assetChecksum)))) {
     throw new WordsetError("validation")
