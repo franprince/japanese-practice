@@ -1,9 +1,15 @@
 import { createHash } from "node:crypto"
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import path from "node:path"
-import { validateWordset, validateManifest, type WordsetManifest, type WordsetMetadata } from "../src/lib/japanese/wordsets/build"
+import {
+  encodeCompactWordset,
+  validateWordset,
+  validateManifest,
+  type WordsetManifest,
+  type WordsetMetadata,
+} from "../src/lib/japanese/wordsets/build"
 
-/** Publish exact source bytes. Never remove older immutable assets in place. */
+/** Publish deterministic compact delivery payloads. Never remove older immutable assets in place. */
 export async function publishWordsets(
   publicDir: string,
   sourceDir: string = publicDir,
@@ -12,8 +18,9 @@ export async function publishWordsets(
   const datasets = {} as WordsetManifest["datasets"]
   // Validate both sources before publishing anything.
   const assets = await Promise.all((["en", "es"] as const).map(async language => {
-    const bytes = await readFile(path.join(sourceDir, `wordset-${language}.json`))
-    const data = validateWordset(JSON.parse(bytes.toString("utf8")))
+    const sourceBytes = await readFile(path.join(sourceDir, `wordset-${language}.json`))
+    const data = validateWordset(JSON.parse(sourceBytes.toString("utf8")))
+    const bytes = Buffer.from(JSON.stringify(encodeCompactWordset(data)), "utf8")
     const checksum = createHash("sha256").update(bytes).digest("hex")
     const metadata: WordsetMetadata = {
       language, version: data.version, bytes: bytes.length, checksum,
