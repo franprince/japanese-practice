@@ -61,6 +61,11 @@ describe("preference hydration", () => {
         expect(document.documentElement.lang).toBe("en")
         expect(localStorage.getItem("kana-words-lang")).toBe("en")
     })
+    it("renders default Spanish copy synchronously on SSR without an English flash", () => {
+        const container = document.createElement("div")
+        container.innerHTML = renderToString(<ThemeProvider><I18nProvider><Preferences /></I18nProvider></ThemeProvider>)
+        expect(container.textContent).toContain("es:notebook:Práctica de Rōmaji:false")
+    })
 })
 
 describe("translation failure ownership", () => {

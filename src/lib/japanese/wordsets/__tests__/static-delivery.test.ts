@@ -1,5 +1,5 @@
 import { describe, expect, test, mock } from "bun:test"
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { createHash } from "node:crypto"
@@ -9,6 +9,8 @@ import { WordsetAcquisition } from "../acquisition"
 import type { WordsetFetch } from "../contracts"
 import { downloadWordset, fetchWordsetMetadata } from "../transport"
 import { validateManifest } from "../manifest"
+import { encodeCompactWordset, COMPACT_WORDSET_FORMAT } from "../compact"
+import { validateWordset } from "../validation"
 
 const data = { version: 1, hiraganaWords: [], katakanaWords: [] }
 const json = (value: unknown) => new Response(JSON.stringify(value))
@@ -99,8 +101,41 @@ describe("static wordset contract", () => {
   })
 })
 
+describe("compact wordset codec", () => {
+  test("round-trips hiragana, katakana, bothForms, optional fields, and type overrides losslessly", () => {
+    const sample = {
+      version: 3,
+      hiraganaWords: [
+        { kana: "あ", romaji: "a", type: "hiragana" as const, groups: ["h1"] },
+        { kana: "みず", romaji: "mizu", type: "hiragana" as const, groups: ["h1", "h2"], meaning: "water", kanji: "水" },
+        { kana: "ねこ", romaji: "neko", type: "hiragana" as const, groups: ["h2"], meaning: "cat" },
+        { kana: "いぬ", romaji: "inu", type: "hiragana" as const, groups: ["h1"], kanji: "犬" },
+      ],
+      katakanaWords: [
+        { kana: "ア", romaji: "a", type: "katakana" as const, groups: ["k1"] },
+      ],
+      bothForms: [
+        { kana: "ネコ", romaji: "neko", type: "katakana" as const, groups: ["k1"], meaning: "cat" },
+        { kana: "ひら", romaji: "hira", type: "hiragana" as const, groups: ["h1"] },
+      ],
+    }
+    const encoded = encodeCompactWordset(sample)
+    expect(encoded.format).toBe(COMPACT_WORDSET_FORMAT)
+    expect(validateWordset(encoded)).toEqual(sample)
+  })
+
+  test.each([
+    ["out-of-bounds group index", { format: COMPACT_WORDSET_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["あ", "a", [1]]], katakanaWords: [] }],
+    ["invalid tuple arity", { format: COMPACT_WORDSET_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["あ", "a"]], katakanaWords: [] }],
+    ["invalid type override flag", { format: COMPACT_WORDSET_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["あ", "a", [0], null, null, 2]], katakanaWords: [] }],
+    ["invalid group table entry", { format: COMPACT_WORDSET_FORMAT, version: 1, groupTable: [123], hiraganaWords: [], katakanaWords: [] }],
+  ])("rejects compact payload with %s", (_label, malformed) => {
+    expect(() => validateWordset(malformed)).toThrow()
+  })
+})
+
 describe("static artifact generation", () => {
-  test("publishes exact deterministic bytes, changes URLs with content and retains prior assets", async () => {
+  test("publishes deterministic compact bytes, changes URLs with content and retains prior assets", async () => {
     const directory = await mkdtemp(path.join(tmpdir(), "wordset-publish-"))
     try {
       for (const language of ["en", "es"]) await writeFile(path.join(directory, `wordset-${language}.json`), JSON.stringify(data))
@@ -110,17 +145,44 @@ describe("static artifact generation", () => {
         const bytes = await readFile(path.join(directory, entry.url.replace(/^\//, "")))
         expect(bytes.length).toBe(entry.bytes)
         expect(createHash("sha256").update(bytes).digest("hex")).toBe(entry.checksum)
+        expect(validateWordset(JSON.parse(bytes.toString("utf8")))).toEqual(data)
       }
-      await writeFile(path.join(directory, "wordset-en.json"), JSON.stringify({ ...data, extra: "change" }))
+      const updated = {
+        ...data,
+        hiraganaWords: [{ kana: "あ", romaji: "a", type: "hiragana" as const, groups: ["h1"] }],
+      }
+      await writeFile(path.join(directory, "wordset-en.json"), JSON.stringify(updated))
       const next = await publishWordsets(directory)
       expect(next.datasets.en.url).not.toBe(first.datasets.en.url)
       expect(next.datasets.es).toEqual(first.datasets.es)
       expect(next.datasets.en.version).toBe(first.datasets.en.version)
-      expect(await readFile(path.join(directory, first.datasets.en.url.slice(1)), "utf8")).toBe(JSON.stringify(data))
+      const retained = JSON.parse(await readFile(path.join(directory, first.datasets.en.url.slice(1)), "utf8"))
+      expect(retained.format).toBe(COMPACT_WORDSET_FORMAT)
+      expect(validateWordset(retained)).toEqual(data)
       const saved = await readFile(path.join(directory, "wordsets/manifest.json"), "utf8")
       await writeFile(path.join(directory, "wordset-es.json"), "{}")
       await expect(publishWordsets(directory)).rejects.toThrow()
       expect(await readFile(path.join(directory, "wordsets/manifest.json"), "utf8")).toBe(saved)
     } finally { await rm(directory, { recursive: true, force: true }) }
+  })
+
+  test("reads build-time sources from a separate data directory without copying unhashed sources into public", async () => {
+    const workspace = await mkdtemp(path.join(tmpdir(), "wordset-split-dirs-"))
+    const publicDir = path.join(workspace, "public")
+    const dataDir = path.join(workspace, "data")
+    try {
+      await Promise.all([mkdir(publicDir), mkdir(dataDir)])
+      await writeFile(path.join(dataDir, "wordset-en.json"), JSON.stringify(data))
+      await writeFile(path.join(dataDir, "wordset-es.json"), JSON.stringify({ ...data, version: 2 }))
+      const manifest = await publishWordsets(publicDir, dataDir)
+      expect(manifest.datasets.en.version).toBe(1)
+      expect(manifest.datasets.es.version).toBe(2)
+      expect(await readdir(publicDir)).toEqual(["wordsets"])
+      const publishedEn = JSON.parse(await readFile(path.join(publicDir, manifest.datasets.en.url.slice(1)), "utf8"))
+      expect(publishedEn.format).toBe(COMPACT_WORDSET_FORMAT)
+      expect(validateWordset(publishedEn)).toEqual(data)
+    } finally {
+      await rm(workspace, { recursive: true, force: true })
+    }
   })
 })

@@ -58,6 +58,25 @@ describe("vocabulary selection contract", () => {
         load.mockResolvedValue({ version: 2, hiraganaWords: [word("い", original.groups)], katakanaWords: [] })
         expect(await getRandomWord("hiragana", { ...filter, selectedGroups: [...filter.selectedGroups].reverse() }, "ja")).toBe(original)
     })
+    test("cached mixed-mode hits skip pool composition", async () => {
+        const original = word("あ", ["cache-hit-skip"])
+        const { load } = supply({ version: 1, hiraganaWords: [original], katakanaWords: [] })
+        const filter = { selectedGroups: ["cache-hit-skip"], minLength: 1, maxLength: 1 }
+        expect(await getRandomWord("both", filter, "en")).toBe(original)
+
+        let getterCalls = 0
+        const instrumentedSets = {
+            version: 1,
+            get hiraganaWords() {
+                getterCalls += 1
+                return [original]
+            },
+            katakanaWords: [],
+        }
+        load.mockResolvedValue(instrumentedSets)
+        expect(await getRandomWord("both", filter, "en")).toBe(original)
+        expect(getterCalls).toBe(0)
+    })
     test("preserves original acquisition errors and legacy consent error identity", async () => {
         const { load } = supply({ version: 1, hiraganaWords: [], katakanaWords: [] })
         const offline = new Error("offline")

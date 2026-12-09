@@ -71,7 +71,7 @@ const isMissing = (value: unknown): boolean => {
 
 const main = async () => {
   const args = parseArgs()
-  const dataDir = path.join(process.cwd(), "public")
+  const dataDir = path.join(process.cwd(), "data")
 
   const versions = readVersions(dataDir)
   const defaultIdx = versions.length > 0 ? versions.length - 1 : 0

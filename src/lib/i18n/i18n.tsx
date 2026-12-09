@@ -3,6 +3,7 @@
 import { createContext, useContext, useMemo, useState, useEffect, type ReactNode } from "react"
 import type { Language, TranslationKey } from "@/lib/i18n/translations"
 import en from "@/locales/en.json"
+import es from "@/locales/es.json"
 import { useStoredPreference } from "@/hooks/use-stored-preference"
 
 const LANG_STORAGE_KEY = "kana-words-lang"
@@ -21,7 +22,7 @@ const isLanguage = (value: string | null): value is Language => value === "en" |
 const loadTranslations = async (lang: Language): Promise<Record<string, string>> => {
   switch (lang) {
     case "es":
-      return (await import("@/locales/es.json")).default
+      return es
     case "ja":
       return (await import("@/locales/ja.json")).default
     case "en":
@@ -37,12 +38,15 @@ export function I18nProvider({ children, initialLang = "es", translationLoader =
 }) {
   const [lang, setLang] = useStoredPreference(LANG_STORAGE_KEY, initialLang, isLanguage)
   const [loaded, setLoaded] = useState<{ lang: Language; messages: Record<string, string> } | null>(null)
-  const translationsMap = lang === "en" ? en : loaded?.lang === lang ? loaded.messages : en
-  const isLoading = lang !== "en" && loaded?.lang !== lang
+  const isDefaultLoader = translationLoader === loadTranslations
+  const staticMessages: Record<string, string> | null =
+    lang === "en" ? en : isDefaultLoader && lang === "es" ? es : null
+  const translationsMap = staticMessages ?? (loaded?.lang === lang ? loaded.messages : en)
+  const isLoading = staticMessages === null && loaded?.lang !== lang
 
-  
+
   useEffect(() => {
-    if (lang === "en") return
+    if (staticMessages !== null) return
     let active = true
     translationLoader(lang)
       .then((trans) => {
@@ -54,7 +58,7 @@ export function I18nProvider({ children, initialLang = "es", translationLoader =
         setLoaded({ lang, messages: en })
       })
     return () => { active = false }
-  }, [lang, translationLoader])
+  }, [lang, staticMessages, translationLoader])
 
   useEffect(() => { document.documentElement.lang = lang }, [lang])
 

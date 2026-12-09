@@ -4,7 +4,7 @@ import type React from "react"
 
 import { Calendar, CalendarDays, CalendarRange } from "lucide-react"
 import type { DateMode } from "@/lib/japanese/dates"
-import { useI18n } from "@/lib/i18n"
+import { useI18n, type TranslationKey } from "@/lib/i18n"
 
 interface DateModeSelectorProps {
   mode: DateMode
@@ -14,7 +14,7 @@ interface DateModeSelectorProps {
 export function DateModeSelector({ mode, onModeChange }: DateModeSelectorProps) {
   const { t } = useI18n()
 
-  const modes: { value: DateMode; labelKey: string; icon: React.ReactNode }[] = [
+  const modes: { value: DateMode; labelKey: TranslationKey; icon: React.ReactNode }[] = [
     { value: "week_days", labelKey: "weekDays", icon: <CalendarDays className="w-4 h-4" /> },
     { value: "months", labelKey: "monthsOnly", icon: <Calendar className="w-4 h-4" /> },
     { value: "full", labelKey: "fullDates", icon: <CalendarRange className="w-4 h-4" /> },
@@ -37,7 +37,7 @@ export function DateModeSelector({ mode, onModeChange }: DateModeSelectorProps) 
             }`}
         >
           {icon}
-          <span>{t(labelKey as any)}</span>
+          <span>{t(labelKey)}</span>
         </button>
       ))}
     </div>

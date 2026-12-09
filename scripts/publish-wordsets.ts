@@ -1,16 +1,26 @@
 import { createHash } from "node:crypto"
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import path from "node:path"
-import { validateWordset, validateManifest, type WordsetManifest, type WordsetMetadata } from "../src/lib/japanese/wordsets/build"
+import {
+  encodeCompactWordset,
+  validateWordset,
+  validateManifest,
+  type WordsetManifest,
+  type WordsetMetadata,
+} from "../src/lib/japanese/wordsets/build"
 
-/** Publish exact source bytes. Never remove older immutable assets in place. */
-export async function publishWordsets(publicDir: string): Promise<WordsetManifest> {
+/** Publish deterministic compact delivery payloads. Never remove older immutable assets in place. */
+export async function publishWordsets(
+  publicDir: string,
+  sourceDir: string = publicDir,
+): Promise<WordsetManifest> {
   const output = path.join(publicDir, "wordsets")
   const datasets = {} as WordsetManifest["datasets"]
   // Validate both sources before publishing anything.
   const assets = await Promise.all((["en", "es"] as const).map(async language => {
-    const bytes = await readFile(path.join(publicDir, `wordset-${language}.json`))
-    const data = validateWordset(JSON.parse(bytes.toString("utf8")))
+    const sourceBytes = await readFile(path.join(sourceDir, `wordset-${language}.json`))
+    const data = validateWordset(JSON.parse(sourceBytes.toString("utf8")))
+    const bytes = Buffer.from(JSON.stringify(encodeCompactWordset(data)), "utf8")
     const checksum = createHash("sha256").update(bytes).digest("hex")
     const metadata: WordsetMetadata = {
       language, version: data.version, bytes: bytes.length, checksum,
@@ -31,6 +41,9 @@ export async function publishWordsets(publicDir: string): Promise<WordsetManifes
 }
 
 if (import.meta.main) {
-  await publishWordsets(path.join(process.cwd(), "public"))
+  await publishWordsets(
+    path.join(process.cwd(), "public"),
+    path.join(process.cwd(), "data"),
+  )
   console.log("Published static wordsets and manifest")
 }

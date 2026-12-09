@@ -12,7 +12,7 @@
  * Every target here is Anthropic so the policy works with no extra provider
  * credentials. Swap a `target` if you wire up another provider.
  */
-export default {
+const chowaConfig = {
   routing: {
     rules: [
       // Rote work — locale key sync, import fixes, config edits.
@@ -37,3 +37,5 @@ export default {
     defaultTarget: { provider: "anthropic", model: "claude-sonnet-5" },
   },
 };
+
+export default chowaConfig;

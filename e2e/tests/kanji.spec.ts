@@ -54,3 +54,101 @@ test.describe('Kanji game', () => {
         await expect(page.locator('#kanji-options button').first()).toBeEnabled()
     })
 })
+
+test.describe('Kanji answer choices', () => {
+    test('alternate characters never create identical reading choices', async ({ kanjiPage, page }) => {
+        const entries = [
+            { char: '一', reading: 'いち', meaning_en: 'one' },
+            { char: '壱', reading: 'いち', meaning_en: 'one' },
+            { char: '弌', reading: 'いち', meaning_en: 'one' },
+            { char: '二', reading: 'に', meaning_en: 'two' },
+            { char: '三', reading: 'さん', meaning_en: 'three' },
+        ]
+        await page.addInitScript(() => { Math.random = () => 0 })
+        await page.route('**/kanji-n*.json', route => route.fulfill({ json: entries }))
+        await kanjiPage.goto()
+        await expect(page.getByTestId('question-display')).toHaveText('一')
+        const readings = page.locator('#kanji-options button [lang="ja"]')
+        await expect(readings).toHaveCount(3)
+        expect(new Set(await readings.allTextContents())).toEqual(new Set(['いち', 'に', 'さん']))
+        await page.locator('#kanji-options button').filter({ has: page.getByText('いち', { exact: true }) }).click()
+        await expect(page.getByText('Correct!', { exact: true })).toBeVisible()
+    })
+})
+
+test.describe('Kanji IndexedDB cache lifecycle', () => {
+    test('persists level cache, reuses it on reload, and closes connections without blocking schema upgrades', async ({ kanjiPage, page }) => {
+        await page.addInitScript(() => {
+            const stats = { closed: 0 }
+            ;(window as unknown as { __kanjiDbStats: { closed: number } }).__kanjiDbStats = stats
+            const originalClose = IDBDatabase.prototype.close
+            IDBDatabase.prototype.close = function () {
+                stats.closed += 1
+                return originalClose.call(this)
+            }
+        })
+
+        let n5NetworkFetches = 0
+        await page.route('**/kanji-n5.json', async route => {
+            n5NetworkFetches += 1
+            await route.fulfill({ json: kanji })
+        })
+
+        await kanjiPage.goto()
+        await expect(page.locator('#kanji-options button')).toHaveCount(3)
+
+        await expect.poll(async () => page.evaluate(() => new Promise<number>(resolve => {
+            const open = indexedDB.open('kana-words', 3)
+            open.onerror = () => resolve(0)
+            open.onsuccess = () => {
+                const db = open.result
+                const tx = db.transaction('kanjiData', 'readonly')
+                const read = tx.objectStore('kanjiData').get('kanji-level-n5')
+                tx.oncomplete = () => {
+                    const entries = (read.result as { data?: unknown[] } | undefined)?.data ?? []
+                    db.close()
+                    resolve(entries.length)
+                }
+                tx.onerror = () => {
+                    db.close()
+                    resolve(0)
+                }
+            }
+        }))).toBe(kanji.length)
+
+        expect(n5NetworkFetches).toBe(1)
+
+        await expect.poll(async () => page.evaluate(() => {
+            return (window as unknown as { __kanjiDbStats: { closed: number } }).__kanjiDbStats.closed
+        })).toBeGreaterThanOrEqual(3)
+
+        await page.reload()
+        await expect(page.locator('#kanji-options button')).toHaveCount(3)
+        expect(n5NetworkFetches).toBe(1)
+
+        const upgradeProbe = await page.evaluate(() => new Promise<{ upgraded: boolean; blocked: boolean; version: number }>((resolve, reject) => {
+            let upgraded = false
+            let blocked = false
+            const request = indexedDB.open('kana-words', 4)
+            request.onblocked = () => {
+                blocked = true
+                reject(new Error('IndexedDB v4 upgrade blocked by leaked connection'))
+            }
+            request.onupgradeneeded = () => {
+                upgraded = true
+            }
+            request.onsuccess = () => {
+                const version = request.result.version
+                request.result.close()
+                resolve({ upgraded, blocked, version })
+            }
+            request.onerror = () => reject(request.error)
+        }))
+
+        expect(upgradeProbe).toEqual({
+            upgraded: true,
+            blocked: false,
+            version: 4,
+        })
+    })
+})

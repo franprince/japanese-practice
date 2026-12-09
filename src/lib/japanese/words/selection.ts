@@ -10,6 +10,10 @@ const filteredWordCache = new Map<string, JapaneseWord[]>()
 const hasHiragana = (text: string) => /[\u3040-\u309F]/.test(text)
 const hasKatakana = (text: string) => /[\u30A0-\u30FF]/.test(text)
 
+interface CodedError extends Error {
+  code?: string
+}
+
 export async function getRandomWord(
   type: GameMode,
   filter?: WordFilter,
@@ -26,29 +30,25 @@ export async function getRandomWord(
       hasHiragana,
       hasKatakana,
     }, lang)
-  } catch (err) {
-    const error = err as any
-
-    if (error?.code === "MOBILE_AUTH_REQUIRED" || error?.message?.includes("Wordset fetch blocked")) {
-
-      if (!error.code) error.code = "MOBILE_AUTH_REQUIRED"
-      throw error
+  } catch (err: unknown) {
+    if (err instanceof Error) {
+      const coded = err as CodedError
+      if (coded.code === "MOBILE_AUTH_REQUIRED" || coded.message.includes("Wordset fetch blocked")) {
+        if (!coded.code) coded.code = "MOBILE_AUTH_REQUIRED"
+        throw coded
+      }
     }
     throw err
   }
 
-  let words = selectWordPool(wordSets, type)
-
   const datasetLang = normalizeLang(lang)
   const mobile = isMobileDevice()
   const cacheKey = buildFilterKey(type, filter, datasetLang, mobile)
-  const cached = filteredWordCache.get(cacheKey)
+  let words = filteredWordCache.get(cacheKey)
 
-  if (cached) {
-    words = cached
-  } else {
-
-    words = clampWordsetForMobile(filterWordPool(words, filter), isMobileDevice())
+  if (!words) {
+    const pool = selectWordPool(wordSets, type)
+    words = clampWordsetForMobile(filterWordPool(pool, filter), mobile)
     filteredWordCache.set(cacheKey, words)
   }
 
