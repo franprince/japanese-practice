@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react"
 import { I18nProvider } from "@/lib/i18n"
 import type { CharacterGroup, WordFilter } from "@/types/japanese"
 import { ModeSection } from "./mode-section"
-import { SessionSection } from "./session-section"
+import { SessionSection } from "@/components/game/session-settings-section"
 import { FilterSection } from "./filter-section"
 
 const groups: CharacterGroup[] = [
