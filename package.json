@@ -72,6 +72,7 @@
     "postcss": "^8.5",
     "semantic-release": "^25.0.2",
     "tailwindcss": "^4.1.9",
+    "turbo": "2.11.14",
     "tw-animate-css": "1.3.3",
     "typescript": "^5",
     "typescript-eslint": "^8.54.0"
