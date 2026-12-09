@@ -49,7 +49,7 @@ export function NumberPad({
   }, [keys, shuffleNumbers, hydrated, seed, order.revision])
 
   return (
-    <div className="w-full max-w-md mx-auto">
+    <div className="@container w-full max-w-md mx-auto">
       {onShuffleChange && (
         <label className="flex items-center gap-2 mb-2 text-sm text-muted-foreground cursor-pointer select-none">
           <input
@@ -68,7 +68,8 @@ export function NumberPad({
           <Button
             key={char}
             variant="secondary"
-            className="h-14 text-2xl font-bold hover:bg-primary/20 hover:text-primary transition-all active:scale-95 disabled:opacity-50"
+            lang="ja"
+            className="pad-key pad-key-glyph h-14 text-2xl font-bold hover:bg-primary/20 hover:text-primary transition-all active:scale-95 disabled:opacity-50"
             onClick={() => onKeyPress(value)}
             disabled={disabled}
           >
@@ -77,10 +78,13 @@ export function NumberPad({
         ))}
       </div>
 
-      <div className="grid grid-cols-3 gap-2 mt-3">
+      {/* On phones the backspace key shrinks to its icon, leaving Clear and Check room for their
+          labels: in equal thirds "Comprobar" overflows its button below about 400px. On the
+          narrowest pads (320px phones) Check also drops its icon to fit. */}
+      <div className="grid grid-cols-[1fr_auto_1fr] gap-2 mt-3 sm:grid-cols-3">
         <Button
           variant="outline"
-          className="h-12 text-sm font-medium hover:bg-destructive/20 hover:text-destructive hover:border-destructive/50 transition-all bg-transparent"
+          className="pad-key h-12 text-sm font-medium hover:bg-destructive/20 hover:text-destructive hover:border-destructive/50 transition-all bg-transparent"
           onClick={onClear}
           disabled={disabled}
         >
@@ -88,7 +92,7 @@ export function NumberPad({
         </Button>
         <Button
           variant="outline"
-          className="h-12 text-sm font-medium hover:bg-muted transition-all bg-transparent"
+          className="pad-key h-12 text-sm font-medium hover:bg-muted transition-all bg-transparent"
           onClick={onDelete}
           disabled={disabled}
           aria-label={t("practice.deleteLast")}
@@ -96,11 +100,11 @@ export function NumberPad({
           <Delete className="h-5 w-5" />
         </Button>
         <Button
-          className="h-12 text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 transition-all"
+          className="pad-key h-12 text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 transition-all"
           onClick={onSubmit}
           disabled={disabled || submitDisabled}
         >
-          <CornerDownLeft className="h-5 w-5 mr-1" />
+          <CornerDownLeft className="h-5 w-5 mr-1 @max-[17rem]:hidden" />
           {t("check")}
         </Button>
       </div>

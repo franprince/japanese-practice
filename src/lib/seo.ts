@@ -1,4 +1,4 @@
-import type { Metadata } from "next"
+import type { Metadata, ResolvingMetadata } from "next"
 import en from "@/locales/en.json"
 
 export const SITE_URL = "https://www.nihongo-renshuu.app"
@@ -8,8 +8,18 @@ export const OG_IMAGE = {
   url: "/opengraph-image",
   width: 1200,
   height: 630,
-  alt: `${SITE_NAME} — Japanese Practice App`,
+  alt: `${SITE_NAME} — A little Japanese, every day. Japanese practice notebook.`,
 }
+
+/** Notebook theme palette (see `[data-theme^="notebook"]` in app/globals.css) for assets rendered outside CSS. */
+export const NOTEBOOK = {
+  paper: "#f5f1e6",
+  card: "#fffdf8",
+  ink: "#22201c",
+  muted: "#5c564c",
+  red: "#b5371f",
+  border: "#ddd6c7",
+} as const
 
 type SeoDescriptionKey =
   | "seo.home.description"
@@ -17,6 +27,7 @@ type SeoDescriptionKey =
   | "seo.kanji.description"
   | "seo.numbers.description"
   | "seo.dates.description"
+  | "seo.reader.description"
 
 interface PageMetadataOptions {
   title: string
@@ -27,12 +38,16 @@ interface PageMetadataOptions {
 
 export const HOME_DESCRIPTION = en["seo.home.description"]
 
-export function createPageMetadata({
-  title,
-  descriptionKey,
-  path,
-  keywords,
-}: PageMetadataOptions): Metadata {
+type OpenGraphImages = NonNullable<NonNullable<Metadata["openGraph"]>["images"]>
+
+/**
+ * `images` defaults to the root OG image; pages pass the parent's resolved images instead (see
+ * `pageMetadata`). Twitter has no images of its own, so Next copies the Open Graph ones.
+ */
+export function createPageMetadata(
+  { title, descriptionKey, path, keywords }: PageMetadataOptions,
+  images: OpenGraphImages = [OG_IMAGE],
+): Metadata {
   const description = en[descriptionKey]
   const socialTitle = `${title} | ${SITE_NAME}`
 
@@ -48,13 +63,23 @@ export function createPageMetadata({
       siteName: SITE_NAME,
       title: socialTitle,
       description,
-      images: [OG_IMAGE],
+      images,
     },
     twitter: {
       card: "summary_large_image",
       title: socialTitle,
       description,
-      images: [OG_IMAGE.url],
     },
+  }
+}
+
+/**
+ * `generateMetadata` for a route layout. It reuses the root's file-based OG image URL, which carries
+ * a content hash (`/opengraph-image?<hash>`), so social caches such as X's refetch when it changes.
+ */
+export function pageMetadata(options: PageMetadataOptions) {
+  return async (_props: unknown, parent: ResolvingMetadata): Promise<Metadata> => {
+    const { openGraph } = await parent
+    return createPageMetadata(options, openGraph?.images ?? [OG_IMAGE])
   }
 }
