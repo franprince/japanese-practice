@@ -86,6 +86,37 @@ describe('api/translate', () => {
         { start: 2, end: 2, text: '' }])
   })
 
+  it('sends multi-stanza lyrics as separate DeepL text items so one stanza cannot collapse alignment for the rest', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    const source = '生ぬるい空調 汗ばんだワイシャツ\n取り出したハンカチ ちらつく諍い\n\n七転び八起き\n生き様を見せろ\nねばりつくような 真夏のせいだ honey'
+    const fetch = vi.fn().mockResolvedValue(Response.json({
+      translations: [
+        { text: 'Lukewarm air conditioning, sweaty shirt\nPulled-out handkerchief, flickering quarrel' },
+        { text: 'Seven times down, eight times up\nShow how you live, sticky midsummer honey' },
+      ],
+    }))
+    vi.stubGlobal('fetch', fetch)
+    const response = await call(translate, `/api/translate?text=${encodeURIComponent(source)}&to=EN-US&format=lines`)
+    expect(response.status).toBe(200)
+    expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual({
+      text: [
+        '生ぬるい空調 汗ばんだワイシャツ\n取り出したハンカチ ちらつく諍い',
+        '七転び八起き\n生き様を見せろ\nねばりつくような 真夏のせいだ honey',
+      ],
+      source_lang: 'JA',
+      target_lang: 'EN-US',
+      split_sentences: 'nonewlines',
+      preserve_formatting: true,
+    })
+    expect(response.body.groups).toEqual([
+      { start: 0, end: 0, text: 'Lukewarm air conditioning, sweaty shirt' },
+      { start: 1, end: 1, text: 'Pulled-out handkerchief, flickering quarrel' },
+      { start: 2, end: 2, text: '' },
+      { start: 3, end: 4, text: 'Seven times down, eight times up' },
+      { start: 5, end: 5, text: 'Show how you live, sticky midsummer honey' },
+    ])
+  })
+
   it('returns a provider error instead of accepting empty translation output', async () => {
     vi.stubEnv('DEEPL_API_KEY', 'key:fx')
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ translations: [{ text: '  \n' }] })))

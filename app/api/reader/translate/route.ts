@@ -4,6 +4,7 @@
 // to keep strangers from spending the monthly quota.
 
 import { alignTranslation } from '@/features/reader/lib/translationAlignment'
+import type { TranslationGroup } from '@/features/reader/lib/translationTypes'
 
 import { fetchDeepL, unreachable } from '../deepl'
 
@@ -11,6 +12,70 @@ const MAX_CHARS = 1000
 const JAPANESE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u
 // DeepL target codes: ES, PT-BR, ZH-HANS, ES-419…
 const TARGET = /^(?!JA)[A-Z]{2}(-[A-Z0-9]{2,4})?$/
+
+interface StanzaBlock {
+  start: number
+  lines: string[]
+  text: string
+}
+
+function splitStanzas(lines: string[]): StanzaBlock[] {
+  const stanzas: StanzaBlock[] = []
+  let start = -1
+  let current: string[] = []
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i]!
+    if (line.trim()) {
+      if (start === -1) start = i
+      current.push(line)
+    } else if (start !== -1) {
+      stanzas.push({ start, lines: current, text: current.join('\n') })
+      start = -1
+      current = []
+    }
+  }
+  if (start !== -1) {
+    stanzas.push({ start, lines: current, text: current.join('\n') })
+  }
+  return stanzas
+}
+
+function alignStanzaTranslations(lines: string[], stanzas: StanzaBlock[], translations: string[]): {
+  text: string
+  groups: TranslationGroup[]
+} {
+  const groups: TranslationGroup[] = []
+  let cursor = 0
+
+  for (let i = 0; i < stanzas.length; i += 1) {
+    const stanza = stanzas[i]!
+    const translated = translations[i]!
+    while (cursor < stanza.start) {
+      groups.push({ start: cursor, end: cursor, text: '' })
+      cursor += 1
+    }
+    const aligned = alignTranslation(stanza.lines, translated)
+    for (const group of aligned.groups) {
+      groups.push({
+        start: stanza.start + group.start,
+        end: stanza.start + group.end,
+        text: group.text,
+      })
+    }
+    cursor = stanza.start + stanza.lines.length
+  }
+
+  while (cursor < lines.length) {
+    groups.push({ start: cursor, end: cursor, text: '' })
+    cursor += 1
+  }
+
+  return {
+    text: translations.join('\n\n'),
+    groups,
+  }
+}
 
 export async function GET(request: Request): Promise<Response> {
   const key = process.env.DEEPL_API_KEY
@@ -27,13 +92,17 @@ export async function GET(request: Request): Promise<Response> {
   }
   if (!TARGET.test(to)) return Response.json({ error: `Unknown target language ${to}` }, { status: 400 })
 
+  const stanzas = paired ? splitStanzas(lines) : []
+  const splitByStanza = paired && stanzas.length > 1
+  const payloadTexts = splitByStanza ? stanzas.map((stanza) => stanza.text) : [text]
+
   let res: Response
   try {
     res = await fetchDeepL(key, '/v2/translate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        text: [text],
+        text: payloadTexts,
         source_lang: 'JA',
         target_lang: to,
         // Lyric line breaks can divide one sentence; preserve them without isolating each phrase.
@@ -55,7 +124,24 @@ export async function GET(request: Request): Promise<Response> {
   }
 
   const data = await res.json().catch(() => undefined)
-  const translated = data?.translations?.[0]?.text
+  const rawTranslations: unknown = data?.translations
+
+  if (splitByStanza) {
+    if (!Array.isArray(rawTranslations) || rawTranslations.length !== stanzas.length) {
+      return Response.json({ error: 'DeepL sent no translation' }, { status: 502 })
+    }
+    const translatedStanzas = rawTranslations.map((entry: { text?: unknown }) => entry?.text)
+    if (translatedStanzas.some((entry): entry is undefined => typeof entry !== 'string' || !entry.trim())) {
+      return Response.json({ error: 'DeepL sent no translation' }, { status: 502 })
+    }
+    const result = alignStanzaTranslations(lines, stanzas, translatedStanzas as string[])
+    return Response.json(
+      result,
+      { headers: { 'Cache-Control': 'public, s-maxage=2592000, stale-while-revalidate=604800' } },
+    )
+  }
+
+  const translated = Array.isArray(rawTranslations) ? rawTranslations[0]?.text : undefined
   if (typeof translated !== 'string' || !translated.trim()) {
     return Response.json({ error: 'DeepL sent no translation' }, { status: 502 })
   }
