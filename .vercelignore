@@ -1,1 +1,3 @@
-/data
+/data/*
+!/data/wordset-en.json
+!/data/wordset-es.json

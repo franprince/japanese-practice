@@ -2,8 +2,9 @@
 
 `bun run build`, `bun run dev`, and `bun run wordset:build` publish delivery
 artifacts. `bun run wordset:publish` runs only publication. Source payloads are
-`public/wordset-en.json` and `public/wordset-es.json`; their vocabulary and numeric
-versions remain unchanged by publication. Both sources must be present and valid.
+`data/wordset-en.json` and `data/wordset-es.json`; their vocabulary and numeric
+versions remain unchanged by publication and are never copied unhashed into `public/`.
+Both sources must be present and valid.
 
 Generated `public/wordsets/` is ignored by Git. It contains:
 

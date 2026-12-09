@@ -25,7 +25,7 @@ test("kanji rebuild preserves previous Spanish meanings behind source dictionary
             writeFile(path.join(directory, "data", "most_used_kanjis.json"), JSON.stringify(previous.map(({ char }) => ({ char })))),
             writeFile(path.join(directory, "data", "jmdict-eng-3.6.2.json"), JSON.stringify({ words: [] })),
             writeFile(path.join(directory, "data", "jmdict-spa-3.6.1.json"), JSON.stringify(source)),
-            writeFile(path.join(directory, "public", "kanjiset-v1.json"), previousBytes),
+            writeFile(path.join(directory, "data", "kanjiset-v1.json"), previousBytes),
             writeFile(guard, 'globalThis.fetch = () => { throw new Error("External requests are forbidden in this fixture") }\n'),
         ])
         const builder = path.resolve(import.meta.dir, "../../../../../scripts/build-kanjiset.ts")
@@ -42,14 +42,14 @@ test("kanji rebuild preserves previous Spanish meanings behind source dictionary
         expect(stderr).toBe("")
         expect(exitCode).toBe(0)
         expect(stdout).toContain("playwright run: 0")
-        const rebuilt = JSON.parse(await readFile(path.join(directory, "public", "kanjiset-v2.json"), "utf8"))
+        const rebuilt = JSON.parse(await readFile(path.join(directory, "data", "kanjiset-v2.json"), "utf8"))
         expect(rebuilt).toEqual([
             { ...previous[0], meaning_es: "escuchar" },
             { ...previous[1], meaning_es: "día" },
             { ...previous[2], meaning_es: "vender" },
             { ...previous[3], meaning_es: null },
         ])
-        expect(await readFile(path.join(directory, "public", "kanjiset-v1.json"), "utf8")).toBe(previousBytes)
+        expect(await readFile(path.join(directory, "data", "kanjiset-v1.json"), "utf8")).toBe(previousBytes)
     } finally {
         await rm(directory, { recursive: true, force: true })
     }

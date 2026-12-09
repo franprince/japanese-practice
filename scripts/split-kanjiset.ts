@@ -1,8 +1,9 @@
 import fs from "fs"
 import path from "path"
 
+const DATA_DIR = path.join(process.cwd(), "data")
 const PUBLIC_DIR = path.join(process.cwd(), "public")
-const INPUT_FILE = path.join(PUBLIC_DIR, "kanjiset-v1.json")
+const INPUT_FILE = path.join(DATA_DIR, "kanjiset-v1.json")
 
 const LEVELS = ["n5", "n4", "n3", "n2", "n1"]
 
