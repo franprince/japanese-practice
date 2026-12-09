@@ -48,23 +48,40 @@ function toTok(t: IpadicFeatures): Tok {
   }
 }
 
-/** Joins runs of nouns that JMdict lists as one word but the tokenizer split (e.g. 日本+料理). */
+function isCompoundCandidate(run: Tok[]): boolean {
+  if (run.some((t) => t.detail === '数')) return false
+  if (run.every((t) => t.pos === '名詞' || t.pos === '接頭詞')) return true
+  // Verb continuative stem + noun/suffix compounds (e.g. 生き+様 → 生き様, 話し+方 → 話し方).
+  return (
+    run.length === 2 &&
+    run[0]!.pos === '動詞' &&
+    run[0]!.conjugatedForm === '連用形' &&
+    run[1]!.pos === '名詞'
+  )
+}
+
+/** Joins runs of tokens that JMdict lists as one compound word (e.g. 日本+料理, 生き+様). */
 function mergeCompounds(toks: Tok[]): Tok[] {
   const out: Tok[] = []
   for (let i = 0; i < toks.length; i++) {
     let merged: Tok | undefined
     for (let len = Math.min(4, toks.length - i); len >= 2 && !merged; len--) {
       const run = toks.slice(i, i + len)
-      if (!run.every((t) => t.pos === '名詞' || t.pos === '接頭詞') || run.some((t) => t.detail === '数')) continue
+      if (!isCompoundCandidate(run)) continue
       const surface = run.map((t) => t.surface).join('')
-      if (!hasKanji(surface) || !lookup(surface).some((w) => w.kanji.includes(surface))) continue
+      if (!hasKanji(surface)) continue
+      const matched = lookup(surface).find((w) => w.kanji.includes(surface))
+      if (!matched) continue
       const joined = (key: 'reading' | 'pronunciation') => (run.every((t) => t[key]) ? run.map((t) => t[key]).join('') : '')
+      const joinedReading = joined('reading')
+      const dictReading = matched.kana[0] ?? ''
+      const useDictReading = Boolean(dictReading) && dictReading !== joinedReading
       merged = {
         ...run[run.length - 1]!,
         surface,
         base: surface,
-        reading: joined('reading'),
-        pronunciation: joined('pronunciation'),
+        reading: useDictReading ? dictReading : joinedReading || dictReading,
+        pronunciation: useDictReading ? '' : joined('pronunciation'),
         pos: '名詞',
         detail: '一般',
       }
