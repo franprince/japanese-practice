@@ -1,3 +1,63 @@
+# [3.8.0](https://github.com/franprince/japanese-practice/compare/v3.7.0...v3.8.0) (2026-12-09)
+
+
+### Bug Fixes
+
+* **assets:** move source datasets out of public and remove dead kanjiset route ([704038d](https://github.com/franprince/japanese-practice/commit/704038df5488bae73215f11e021fa3afed371170))
+* **build:** drop --bun from next build to avoid Bun 1.3.14 SIGABRT on Vercel ([8b26abd](https://github.com/franprince/japanese-practice/commit/8b26abd321f1c765b1d030c430a343a659dc24d9))
+* **build:** regenerate fresh Next route types during typecheck ([99b4f6a](https://github.com/franprince/japanese-practice/commit/99b4f6ab14c8b4b715bdd707d677302e0222ae03))
+* **data:** preserve existing Spanish kanji meanings ([93878e8](https://github.com/franprince/japanese-practice/commit/93878e851b0e3cde88015dcd7c2b66d68cf67b4f))
+* **dates:** normalize answer whitespace consistently ([71a7259](https://github.com/franprince/japanese-practice/commit/71a7259a52c3922d41f2860c4bbf91dcdb656d8c))
+* **deploy:** include build-time wordset sources in Vercel upload ([ba1f5aa](https://github.com/franprince/japanese-practice/commit/ba1f5aaacadf22a72891cd552afcff7ebcb5775c))
+* **deps:** patch framework security dependencies ([683b48e](https://github.com/franprince/japanese-practice/commit/683b48e97644982c7ab1abec0a2b901f327278ab))
+* **e2e:** align browser tests with the notebook UI and fit stats at 320px ([ea76ee2](https://github.com/franprince/japanese-practice/commit/ea76ee224da4bf96b1d7caa07d9f7c4aff98a2f3))
+* **e2e:** satisfy typecheck for textContent results ([5b997be](https://github.com/franprince/japanese-practice/commit/5b997be4822f6cd47d4ab37208c5db96e448cbe9))
+* **kanji:** exclude ambiguous reading choices ([e9d1d37](https://github.com/franprince/japanese-practice/commit/e9d1d37b4f8c2e2af56d10bbdaa89a3e3f0c5a71))
+* **kanji:** wait for durable IndexedDB transactions and close database connections ([79ddc5e](https://github.com/franprince/japanese-practice/commit/79ddc5efe6b75b46f9341ded29a08a4a58f3930c))
+* **numbers:** keep the keypad's action labels inside their buttons ([03601d8](https://github.com/franprince/japanese-practice/commit/03601d8745fffea866a4861ea2b6017d6c0aa09f))
+* **numbers:** validate numeral syntax before scoring ([46f5a59](https://github.com/franprince/japanese-practice/commit/46f5a5906bc2bd6273332069fc399706d81a0e4b))
+* **reader:** find lyrics for songs Spotify names in romaji ([b7e4f07](https://github.com/franprince/japanese-practice/commit/b7e4f07645f16ab77af6ffb1b9d3b0ebe4cd93aa))
+* **reader:** give kana-listed JLPT words their kanji entry's level ([f10e664](https://github.com/franprince/japanese-practice/commit/f10e66471ab75e72511183cc524b02b1ee70a7a5))
+* **reader:** ignore stray shared words when aligning lyric translations ([889e3c9](https://github.com/franprince/japanese-practice/commit/889e3c97bd9ee219b6c519b9139e4e3638be0523))
+* **reader:** line up words with and without furigana ([70f6c5b](https://github.com/franprince/japanese-practice/commit/70f6c5b83a7bb06186320a8bf192d21af7d5614b))
+* **reader:** merge verb-stem noun compounds and preserve rendaku readings ([89c5c11](https://github.com/franprince/japanese-practice/commit/89c5c119914680eb1698187244cec739f219940b))
+* **reader:** move the lyrics speaker to the row edge ([6d5c169](https://github.com/franprince/japanese-practice/commit/6d5c169f141e8d29201a4aa44832361cdf3f426f))
+* **reader:** rank common verbs first among kana-to-kanji candidates ([6c2d429](https://github.com/franprince/japanese-practice/commit/6c2d42921a56bcac4a5ea3938ff761e5ee4b59ae))
+* **reader:** read lyrics written with Chinese glyphs ([3b28082](https://github.com/franprince/japanese-practice/commit/3b28082a586ff2daa754a8269d6e3d506e6f79fe))
+* **reader:** send multi-stanza lyrics as separate DeepL items to preserve line alignment ([5f77229](https://github.com/franprince/japanese-practice/commit/5f77229183fd515e89d6a0812aacdba2a1a5443f))
+* **reader:** time out DeepL calls after 10s ([891f991](https://github.com/franprince/japanese-practice/commit/891f991bad5ca3c7073fc006fa08a95704b1826a))
+* **seo:** version the twitter:image URL so X refetches the new card ([67b7c3d](https://github.com/franprince/japanese-practice/commit/67b7c3de23f956a5cafef59a5cb9c7ec557edcd8))
+* **telemetry:** harden performance logging API, client monitor, and page url resolution ([66ca6be](https://github.com/franprince/japanese-practice/commit/66ca6be93f04b941c3e8e6ec8370245f462ffdea))
+* **ui:** keep the theme selector readable on hover ([0f6a217](https://github.com/franprince/japanese-practice/commit/0f6a2176fbe4b9e7d4d3dba5fc57b78db64ae284))
+* **words:** isolate custom filters from explicit subjects ([110dcc9](https://github.com/franprince/japanese-practice/commit/110dcc90e9a43ff6cc57a966591e8bbfea530f18))
+* **words:** sample both scripts in custom practice ([77615a2](https://github.com/franprince/japanese-practice/commit/77615a24b57dc5bca23dbec41a6672bd01c6467f))
+* **words:** scope particle pronunciation exceptions ([6039f9e](https://github.com/franprince/japanese-practice/commit/6039f9e36bc531979e252437e28a6dbe38b3f5ac))
+
+
+### Features
+
+* **reader:** add a romaji input method toggle ([4c2fd6a](https://github.com/franprince/japanese-practice/commit/4c2fd6a8b3f5afcb040870257342737411c0c6e1))
+* **reader:** add the Nihongo Rubi reader as a tool ([8a6f4e3](https://github.com/franprince/japanese-practice/commit/8a6f4e38bfddde58fade2efa37465daff93dff8b))
+* **reader:** allow folding the kanji panel in song mode and stick lyrics toolbar to top ([ba3d79d](https://github.com/franprince/japanese-practice/commit/ba3d79d520494126f7fe65397c38e0d8e9b11898))
+* **reader:** convert kana to kanji with the IPADIC dictionary ([1f4c798](https://github.com/franprince/japanese-practice/commit/1f4c798abfaace6980b62c4753eb6a3704850fd7))
+* **reader:** fetch song lyrics when a Spotify track link is pasted ([67d4559](https://github.com/franprince/japanese-practice/commit/67d4559b5df7e514ff2572fc79e2fffcc4a5a5ef))
+* **reader:** full-width input and reading, kanji panel beside the words ([c940e94](https://github.com/franprince/japanese-practice/commit/c940e94a0a6534d9b8805193eeeacecb6ac1a38f))
+* **reader:** identify the app to LRCLIB ([bdc799c](https://github.com/franprince/japanese-practice/commit/bdc799c92ad570f085eb38c2781b688456bbfc5c))
+* **reader:** load Spotify lyrics on request and tighten the lookup ([57b9dce](https://github.com/franprince/japanese-practice/commit/57b9dceeedb539937ba658d0409340caf92d4ded))
+* **reader:** open conversions with the down arrow and hint at them ([26abda4](https://github.com/franprince/japanese-practice/commit/26abda46759ff5163a7249e6ec98a620fba8b45b))
+* **reader:** pick kanji spellings from a candidate list ([7e896e4](https://github.com/franprince/japanese-practice/commit/7e896e46458a9e1b00e09e46017c1d5eb914a004))
+* **reader:** translate with DeepL only and show a skeleton while it loads ([6fd9234](https://github.com/franprince/japanese-practice/commit/6fd9234cd5c2afa19675d36956ac5af2ddfc2c69))
+* rename the reader to Text Analyzer ([c01d183](https://github.com/franprince/japanese-practice/commit/c01d183a8e44eb409f5b09b9e2bdc59a1d25a712))
+* **seo:** restyle social image, icon and theme colors to the notebook design ([ce3da0e](https://github.com/franprince/japanese-practice/commit/ce3da0e5cb52d33059c616e1596dfcbb467f2848))
+
+
+### Performance Improvements
+
+* **i18n:** eliminate initial English flash for default Spanish locale ([dc13924](https://github.com/franprince/japanese-practice/commit/dc1392462685c12e59c21c15daf99bb3788046c4))
+* **kanji:** minify level datasets and add HTTP cache headers ([16df247](https://github.com/franprince/japanese-practice/commit/16df2477083578604de9b6204a2c6b376a2dc932))
+* **wordsets:** publish lossless compact-v1 tuple payloads (~50% smaller) ([25ebae0](https://github.com/franprince/japanese-practice/commit/25ebae0b1d4ae25668e01c0c4fb58adf2511c724))
+* **words:** optimize word pool filtering, mobile sampling, and cache hot path ([7e29c68](https://github.com/franprince/japanese-practice/commit/7e29c68fd2ec2a19c656d1700d83ab545de31ae0))
+
 # [3.7.0](https://github.com/franprince/japanese-practice/compare/v3.6.0...v3.7.0) (2026-10-27)
 
 

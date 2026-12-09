@@ -1,6 +1,6 @@
 {
   "name": "nihongo-renshuu",
-  "version": "3.7.0",
+  "version": "3.8.0",
   "private": true,
   "scripts": {
     "dev": "bun run wordset:publish && bun run reader:data && bun --bun next dev",
