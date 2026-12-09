@@ -56,6 +56,7 @@ test("manifest revalidates and hashed payloads have immutable caching", async ({
 test("legacy unhashed datasets and removed kanjiset API return 404 while runtime assets serve normally", async ({ request }) => {
     for (const removedPath of [
         "/api/kanjiset",
+        "/api/log-performance",
         "/wordset-en.json",
         "/wordset-es.json",
         "/wordset-en-v1.json",
