@@ -13,7 +13,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN bun run build
+RUN bun run wordset:publish && bun run reader:data && bun --bun next build
 
 # ---- Stage 3: Production runner ----
 FROM oven/bun:1.4.2-slim AS runner
