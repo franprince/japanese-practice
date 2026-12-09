@@ -1,0 +1,30 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "tasks": {
+    "lint": {
+      "tags": ["ci"]
+    },
+    "typecheck": {
+      "tags": ["ci"]
+    },
+    "check:boundaries": {
+      "tags": ["ci"]
+    },
+    "reader:data": {
+      "outputs": ["public/reader/**"]
+    },
+    "test:unit": {
+      "dependsOn": ["reader:data"],
+      "tags": ["ci"]
+    },
+    "build": {
+      "outputs": [
+        ".next/**",
+        "!.next/cache/**",
+        "public/reader/**",
+        "public/wordsets/**"
+      ],
+      "tags": ["ci"]
+    }
+  }
+}
