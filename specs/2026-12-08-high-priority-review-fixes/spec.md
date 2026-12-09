@@ -31,12 +31,9 @@ Four high-priority issues were identified during the repository review on `devel
    - Update `.dockerignore` to exclude `specs`, `Claude outputs`, `public/wordset-*-v*.json`, and `public/reader`.
    - Production server returns `404` for `/api/kanjiset`, `/wordset-en.json`, `/wordset-es.json`, `/wordset-en-v1.json`, and `/wordset-es-v1.json`, while serving `/wordsets/manifest.json` and `/kanji-n5.json` with `200`.
 
-2. **Hardened Performance Telemetry**:
-   - Enforce raw body byte limit (`<= 4096` bytes, returning `413` when exceeded).
-   - Validate payloads against strict TypeScript interfaces (no `any`): `type` in `"long-task" | "inp" | "interaction"`, finite non-negative bounded numeric `duration`/`value` (`<= 600000`), bounded optional strings (`name`, `eventType`, `eventTarget`, `url`), rejecting unknown keys or invalid shapes with `400`, and constructing an explicit sanitized log entry with no leaked arbitrary fields.
-   - Preserve validated client relative pathname `url` (starting with `"/"`, not `"//"`, bounded to `<= 256` chars), falling back to the `Referer` header pathname or `"/"` when omitted.
-   - Apply bounded in-memory per-IP rate limiting (30 requests per 60 seconds, capped client map size with expired/oldest eviction, returning `429` when exceeded).
-   - Restrict `PerformanceMonitor` to `entryTypes: ["longtask"]`, cap reports per page session (max 8) with a cooldown interval (5 seconds), attach `url: window.location.pathname`, and send via `navigator.sendBeacon` (JSON `Blob`) with `fetch(..., { keepalive: true })` fallback.
+2. **Remove Redundant Performance Telemetry**:
+   - Delete `app/api/log-performance/route.ts`, `src/components/performance-monitor.tsx`, and its unmount from `app/layout.tsx` (`@vercel/speed-insights` and `@vercel/analytics` already handle production telemetry).
+   - Verify `/api/log-performance` returns `404` in E2E.
 
 3. **Durable, Leak-Free Kanji IndexedDB Cache**:
    - Settle Kanji IndexedDB transactions on `tx.oncomplete` (never resolving `writeKanjiCache` early on `req.onsuccess`), handling `req.onerror`, `tx.onerror`, `tx.onabort`, and synchronous `db.transaction` / request errors.
@@ -51,16 +48,3 @@ Four high-priority issues were identified during the repository review on `devel
 - Changing vocabulary or kanji dataset content, numeric dataset versions, or `DB_VERSION`.
 - Adding external dependencies or third-party telemetry SDKs.
 - Modifying untracked local user directories (`Claude outputs/`, `public/reader/`).
-
-## Schemas & Edge Cases
-
-- **`POST /api/log-performance` Input (`PerformanceLogPayload`)**:
-  - `type`: `"long-task" | "inp" | "interaction"` (required)
-  - `duration?`: finite number, `0 <= duration <= 600000`
-  - `value?`: finite number, `0 <= value <= 600000`
-  - `name?`, `eventType?`, `eventTarget?`: strings of length `0..200` without control characters
-  - `url?`: relative pathname matching `/^\/(?!\/)[^\u0000-\u001f\u007f\s?#\\]*$/` with length `1..256`
-  - Unknown keys, non-object JSON, invalid JSON, or invalid field values return `400`.
-  - Raw body `> 4096` bytes (via `Content-Length` or streamed bytes) returns `413`.
-  - Exceeding 30 requests per 60s window for a client IP returns `429` with `Retry-After`.
-  - Valid requests return `200` with `{ success: true, url }`.
