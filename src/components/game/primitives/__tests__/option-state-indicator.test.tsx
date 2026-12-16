@@ -21,7 +21,7 @@ describe("OptionStateIndicator", () => {
     const svg = container.querySelector("svg")
     expect(svg).not.toBeNull()
     expect(svg).toHaveAttribute("aria-hidden", "true")
-    expect(screen.getByText("Correct!")).toHaveClass("sr-only")
+    expect(screen.getByText("(Correct!)")).toHaveClass("sr-only")
   })
 
   it("renders X icon with aria-hidden and localized sr-only text for wrong state", () => {
@@ -29,7 +29,7 @@ describe("OptionStateIndicator", () => {
     const svg = container.querySelector("svg")
     expect(svg).not.toBeNull()
     expect(svg).toHaveAttribute("aria-hidden", "true")
-    expect(screen.getByText("Incorrect")).toHaveClass("sr-only")
+    expect(screen.getByText("(Incorrect)")).toHaveClass("sr-only")
   })
 })
 
@@ -54,7 +54,7 @@ describe("KanjiOptionCard accessibility cues", () => {
     expect(button).toHaveAttribute("aria-pressed", "true")
     expect(button).toHaveAttribute("data-result", "correct")
     expect(button.querySelector("svg[aria-hidden='true']")).not.toBeNull()
-    expect(screen.getByText("Correct!")).toHaveClass("sr-only")
+    expect(screen.getByText("(Correct!)")).toHaveClass("sr-only")
   })
 
   it("sets aria-pressed and renders wrong indicator when revealed as wrong selected", () => {
@@ -77,7 +77,7 @@ describe("KanjiOptionCard accessibility cues", () => {
     expect(button).toHaveAttribute("aria-pressed", "true")
     expect(button).toHaveAttribute("data-result", "wrong")
     expect(button.querySelector("svg[aria-hidden='true']")).not.toBeNull()
-    expect(screen.getByText("Incorrect")).toHaveClass("sr-only")
+    expect(screen.getByText("(Incorrect)")).toHaveClass("sr-only")
   })
 
   it("omits indicator on unselected wrong options while keeping aria-pressed false", () => {

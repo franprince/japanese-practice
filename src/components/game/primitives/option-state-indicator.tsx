@@ -29,8 +29,7 @@ export function OptionStateIndicator({ state, t, className }: OptionStateIndicat
         <X className="size-4 shrink-0" aria-hidden="true" />
       )}
       <span className="sr-only">
-        {" "}
-        {isCorrect ? t("correct") : t("incorrect")}
+        {` (${isCorrect ? t("correct") : t("incorrect")})`}
       </span>
     </span>
   )
