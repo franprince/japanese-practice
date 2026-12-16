@@ -198,3 +198,249 @@ describe('searchEnglish', () => {
     }
   })
 })
+
+type GlobalScheduling = typeof globalThis & {
+  requestIdleCallback?: (cb: IdleRequestCallback) => number
+  cancelIdleCallback?: (handle: number) => void
+  scheduler?: { yield?: () => Promise<void> }
+}
+
+const loadFreshDictionary = (tag: string): Promise<typeof import('../lib/dictionary')> =>
+  import(`../lib/dictionary.ts?${tag}`)
+
+describe('searchEnglishAsync and incremental gloss indexing', () => {
+  const commonRaw = JSON.parse(readFileSync('public/reader/data/words-common.json', 'utf8')) as RawWord[]
+  const commonWords: Word[] = commonRaw.map(([kanji, kana, senses, flags, jlpt], idx) => ({
+    id: idx,
+    kanji,
+    kana,
+    senses: senses.map(([pos, glosses, notes]) => ({ pos, glosses, notes })),
+    common: (flags & 1) === 1,
+    jlpt,
+  }))
+
+  it('matches referenceSearchEnglish and searchEnglish identically across words-common.json', async () => {
+    const dict = await loadFreshDictionary('async-parity')
+    dict.addWords(commonRaw)
+
+    expect(await dict.searchEnglishAsync('')).toEqual([])
+    expect(await dict.searchEnglishAsync('a')).toEqual([])
+    expect(await dict.searchEnglishAsync('to a')).toEqual([])
+
+    const queries = [
+      'to remember',
+      'water',
+      'to eat',
+      'cat',
+      'new year',
+      'school',
+      'beautiful',
+      'run',
+      'day by day',
+      'computer',
+      'not-a-real-gloss-xyz',
+    ]
+
+    for (const q of queries) {
+      const actual = await dict.searchEnglishAsync(q)
+      const expected = referenceSearchEnglish(commonWords, q)
+      expect(actual.map((w) => [w.kanji, w.kana])).toEqual(expected.map((w) => [w.kanji, w.kana]))
+      expect(actual.map((w) => w.id)).toEqual(dict.searchEnglish(q).map((w) => w.id))
+    }
+  })
+
+  it('handles concurrent calls, mid-pass loadRest appends, and interleaved sync calls without duplicate postings', async () => {
+    const dict = await loadFreshDictionary('async-concurrency')
+    dict.addWords(commonRaw)
+    dict.addWords([makeWord('先行語', 'せんこうご', [['zqconcurrent item']])])
+
+    const g = globalThis as GlobalScheduling
+    const prevScheduler = g.scheduler
+    let appendedMidPass = false
+    let syncInterleaved = false
+    let yieldCalls = 0
+
+    g.scheduler = {
+      yield: async () => {
+        yieldCalls++
+        if (!appendedMidPass) {
+          appendedMidPass = true
+          // Simulate loadRest appending words while an earlier async indexing pass is yielded.
+          dict.addWords([makeWord('後続語', 'こうぞくご', [['zqconcurrent']])])
+        } else if (!syncInterleaved) {
+          syncInterleaved = true
+          // Interleave a synchronous searchEnglish call mid-pass.
+          dict.searchEnglish('zqconcurrent')
+        }
+        await new Promise<void>((resolve) => setTimeout(resolve, 0))
+      },
+    }
+
+    try {
+      const [first, second, third] = await Promise.all([
+        dict.searchEnglishAsync('zqconcurrent'),
+        dict.searchEnglishAsync('to remember'),
+        dict.searchEnglishAsync('zqconcurrent'),
+      ])
+
+      expect(yieldCalls).toBeGreaterThan(0)
+      expect(appendedMidPass).toBe(true)
+      expect(first.map((w) => w.kanji[0])).toEqual(['後続語', '先行語'])
+      expect(third.map((w) => w.kanji[0])).toEqual(['後続語', '先行語'])
+      expect(new Set(first.map((w) => w.id)).size).toBe(first.length)
+      expect(second.map((w) => [w.kanji, w.kana])).toEqual(
+        referenceSearchEnglish(commonWords, 'to remember').map((w) => [w.kanji, w.kana]),
+      )
+    } finally {
+      g.scheduler = prevScheduler
+    }
+  })
+
+  it('falls back to setTimeout yielding when scheduler.yield is unavailable', async () => {
+    const dict = await loadFreshDictionary('async-timeout-fallback')
+    dict.addWords(commonRaw)
+
+    const g = globalThis as GlobalScheduling
+    const prevScheduler = g.scheduler
+    g.scheduler = undefined
+
+    let macrotaskTicks = 0
+    let done = false
+    const pump = () => {
+      if (done) return
+      macrotaskTicks++
+      setTimeout(pump, 0)
+    }
+    setTimeout(pump, 0)
+
+    try {
+      const results = await dict.searchEnglishAsync('to remember')
+      done = true
+      expect(macrotaskTicks).toBeGreaterThan(0)
+      expect(results.map((w) => [w.kanji, w.kana])).toEqual(
+        referenceSearchEnglish(commonWords, 'to remember').map((w) => [w.kanji, w.kana]),
+      )
+    } finally {
+      done = true
+      g.scheduler = prevScheduler
+    }
+  })
+
+  it('schedules idle warm-up after loadCore/loadRest and escalates promptly when searchEnglishAsync is called', async () => {
+    const dict = await loadFreshDictionary('async-idle-warmup')
+    const g = globalThis as GlobalScheduling
+    const prevFetch = globalThis.fetch
+    const prevRic = g.requestIdleCallback
+    const prevCancelRic = g.cancelIdleCallback
+
+    let nextHandle = 1
+    const pendingIdle = new Map<number, IdleRequestCallback>()
+    let idleRequests = 0
+    let idleCancels = 0
+
+    g.requestIdleCallback = (cb) => {
+      idleRequests++
+      const handle = nextHandle++
+      pendingIdle.set(handle, cb)
+      return handle
+    }
+    g.cancelIdleCallback = (handle) => {
+      if (pendingIdle.delete(handle)) idleCancels++
+    }
+
+    const coreSample: RawWord[] = [
+      makeWord('記憶', 'きおく', [['memory', 'recollection']], { common: true, jlpt: 'N3' }),
+    ]
+    const restSample: RawWord[] = [
+      makeWord('回想', 'かいそう', [['recollection', 'reminiscence']], { common: false, jlpt: 'N1' }),
+    ]
+
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      if (url.endsWith('words-common.json')) return new Response(JSON.stringify(coreSample))
+      if (url.endsWith('kanji.json')) return new Response(JSON.stringify([]))
+      if (url.endsWith('meta.json')) return new Response(JSON.stringify({ words: 'test', kanji: 'test' }))
+      if (url.endsWith('words-rest.json')) return new Response(JSON.stringify(restSample))
+      return new Response('not found', { status: 404 })
+    }) as typeof fetch
+
+    try {
+      await dict.loadCore()
+      expect(idleRequests).toBe(1)
+      expect(pendingIdle.size).toBe(1)
+
+      // Calling searchEnglishAsync while idle warm-up is waiting should cancel the idle callback and run urgently.
+      const coreResults = await dict.searchEnglishAsync('recollection')
+      expect(idleCancels).toBe(1)
+      expect(coreResults.map((w) => w.kanji[0])).toEqual(['記憶'])
+
+      // loadRest should schedule another idle warm-up for the newly appended entries.
+      const loadedRest = await dict.loadRest()
+      expect(loadedRest).toBe(1)
+      expect(idleRequests).toBe(2)
+      expect(pendingIdle.size).toBe(1)
+
+      // Flush the scheduled idle callback and confirm the rest entry becomes indexed without extra urgent work.
+      for (const [handle, cb] of [...pendingIdle]) {
+        pendingIdle.delete(handle)
+        cb({ didTimeout: false, timeRemaining: () => 8 })
+      }
+      await new Promise<void>((resolve) => setTimeout(resolve, 0))
+
+      const allResults = await dict.searchEnglishAsync('recollection')
+      expect(allResults.map((w) => w.kanji[0])).toEqual(['記憶', '回想'])
+    } finally {
+      globalThis.fetch = prevFetch
+      g.requestIdleCallback = prevRic
+      g.cancelIdleCallback = prevCancelRic
+    }
+  })
+
+  it('keeps single-slice blocking duration under 16 ms on words-common.json and simulated full JMdict scale', async () => {
+    const dict = await loadFreshDictionary('async-slice-budget')
+    const g = globalThis as GlobalScheduling
+    const prevScheduler = g.scheduler
+
+    const measureAsyncIndexing = async (query: string) => {
+      const slices: number[] = []
+      let sliceStart = performance.now()
+
+      g.scheduler = {
+        yield: async () => {
+          slices.push(performance.now() - sliceStart)
+          await new Promise<void>((resolve) => setTimeout(resolve, 0))
+          sliceStart = performance.now()
+        },
+      }
+
+      const results = await dict.searchEnglishAsync(query)
+      slices.push(performance.now() - sliceStart)
+      const sorted = [...slices].sort((a, b) => a - b)
+      const p99SliceMs = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.99))]!
+      const maxSliceMs = sorted[sorted.length - 1]!
+      return { results, yieldCount: slices.length - 1, p99SliceMs, maxSliceMs }
+    }
+
+    try {
+      dict.addWords(commonRaw)
+      const commonRun = await measureAsyncIndexing('to remember')
+      expect(commonRun.yieldCount).toBeGreaterThan(0)
+      expect(commonRun.p99SliceMs).toBeLessThan(16)
+      expect(commonRun.maxSliceMs).toBeLessThan(32)
+      expect(commonRun.results.length).toBeGreaterThan(0)
+
+      // Simulate full JMdict loadRest scale (+184,888 words -> 207,999 total).
+      const simulatedRest: RawWord[] = []
+      for (let i = 0; i < 8; i++) simulatedRest.push(...commonRaw)
+      dict.addWords(simulatedRest)
+
+      const restRun = await measureAsyncIndexing('to remember')
+      expect(restRun.yieldCount).toBeGreaterThan(0)
+      expect(restRun.p99SliceMs).toBeLessThan(16)
+      expect(restRun.maxSliceMs).toBeLessThan(32)
+      expect(restRun.results.length).toBeGreaterThan(0)
+    } finally {
+      g.scheduler = prevScheduler
+    }
+  }, 15_000)
+})
