@@ -3,6 +3,7 @@ export interface IncorrectCharsTableProps {
     tableCharacterLabel: string
     tableErrorsLabel: string
     maxItems?: number
+    regionLabel?: string
 }
 
 export function IncorrectCharsTable({
@@ -10,6 +11,7 @@ export function IncorrectCharsTable({
     tableCharacterLabel,
     tableErrorsLabel,
     maxItems = 3,
+    regionLabel,
 }: IncorrectCharsTableProps) {
     
     const sortedChars = Array.from(incorrectChars.entries())
@@ -23,7 +25,12 @@ export function IncorrectCharsTable({
     if (sortedChars.length === 0) return null
 
     return (
-        <div className="max-h-40 overflow-y-auto mx-auto max-w-xs">
+        <div
+            tabIndex={0}
+            role="region"
+            aria-label={regionLabel || `${tableCharacterLabel} ${tableErrorsLabel}`}
+            className="max-h-40 overflow-y-auto mx-auto max-w-xs rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
             <table className="w-full text-sm">
                 <thead>
                     <tr className="text-xs text-muted-foreground uppercase">
@@ -38,7 +45,7 @@ export function IncorrectCharsTable({
                         return (
                             <tr key={kana} className="border-t border-border/20">
                                 <td className="py-2 text-left pl-4 font-mono text-lg text-destructive">
-                                    <span lang="ja">{kana}</span> {romaji && <span className="text-sm opacity-70">({romaji})</span>}
+                                    <span lang="ja">{kana}</span> {romaji && <span className="text-sm text-muted-foreground">({romaji})</span>}
                                 </td>
                                 <td className="py-2 text-right pr-4 tabular-nums text-muted-foreground">×{count}</td>
                             </tr>

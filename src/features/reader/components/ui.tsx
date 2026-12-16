@@ -1,3 +1,4 @@
+import { useAnnounce } from "@/components/ui/live-region"
 import { Check, Copy, Volume2 } from 'lucide-react'
 import { useI18n } from '@/lib/i18n'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -35,6 +36,7 @@ export function IconButton({
 }
 
 export function CopyButton({ text, label }: { text: string; label?: string }) {
+  const announce = useAnnounce()
   const { t } = useI18n()
   const [status, setStatus] = useState<'idle' | 'copied' | 'error'>('idle')
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -55,6 +57,7 @@ export function CopyButton({ text, label }: { text: string; label?: string }) {
     navigator.clipboard.writeText(text).then(
       () => {
         setStatus('copied')
+        announce(t("reader.copied"))
         scheduleReset(1200)
       },
       () => {
@@ -72,11 +75,6 @@ export function CopyButton({ text, label }: { text: string; label?: string }) {
       >
         {status === 'copied' ? <Check className="size-4 text-success" /> : <Copy className="size-4" />}
       </IconButton>
-      {status === 'copied' && (
-        <span role="status" aria-live="polite" className="sr-only">
-          Copied
-        </span>
-      )}
       {status === 'error' && (
         <span role="status" aria-live="polite" className="text-xs text-primary">
           {t('reader.copyBlocked')}
