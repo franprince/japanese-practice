@@ -1,3 +1,15 @@
+## [3.21.2](https://github.com/franprince/japanese-practice/compare/v3.21.1...v3.21.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* **words:** scope wordset services without removing global accessibility controls ([1c2da67](https://github.com/franprince/japanese-practice/commit/1c2da67acaeb6703405f37d8488cf3da983887ad))
+
+
+### Performance Improvements
+
+* **words:** scope CacheInvalidator and Toaster to words layout ([ce77941](https://github.com/franprince/japanese-practice/commit/ce7794165a9043bc1c8864ee8461204b382c2473))
+
 ## [3.21.1](https://github.com/franprince/japanese-practice/compare/v3.21.0...v3.21.1) (2026-12-16)
 
 
