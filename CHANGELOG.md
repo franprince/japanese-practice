@@ -1,3 +1,10 @@
+## [3.21.4](https://github.com/franprince/japanese-practice/compare/v3.21.3...v3.21.4) (2026-12-16)
+
+
+### Performance Improvements
+
+* **wordsets:** throttle progress publications and gate desktop subscriptions ([d93a968](https://github.com/franprince/japanese-practice/commit/d93a9687124eae23bed34e352a62480dd9c077c4))
+
 ## [3.21.3](https://github.com/franprince/japanese-practice/compare/v3.21.2...v3.21.3) (2026-12-16)
 
 
