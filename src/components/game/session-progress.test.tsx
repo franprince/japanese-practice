@@ -4,7 +4,7 @@ import { I18nProvider } from "@/lib/i18n"
 import { SessionProgress } from "./session-progress"
 
 describe("SessionProgress", () => {
-  it("exposes exact correct, incorrect, and skipped counts in ProgressMarks aria-label", () => {
+  it("exposes exact correct, incorrect, and skipped counts in progress bar aria-label", () => {
     const { rerender } = render(
       <I18nProvider initialLang="en">
         <SessionProgress
@@ -17,7 +17,7 @@ describe("SessionProgress", () => {
       </I18nProvider>,
     )
 
-    const marks = screen.getByRole("img", {
+    const marks = screen.getByRole("progressbar", {
       name: "5 of 10 completed: 3 correct, 1 incorrect, 1 skipped",
     })
     expect(marks).toBeTruthy()
@@ -35,13 +35,13 @@ describe("SessionProgress", () => {
     )
 
     expect(
-      screen.getByRole("img", {
+      screen.getByRole("progressbar", {
         name: "6 of 10 completed: 3 correct, 2 incorrect, 1 skipped",
       }),
     ).toBeTruthy()
   })
 
-  it("localizes ProgressMarks outcome summary in Spanish", () => {
+  it("localizes progress bar outcome summary in Spanish", () => {
     render(
       <I18nProvider initialLang="es">
         <SessionProgress
@@ -55,7 +55,7 @@ describe("SessionProgress", () => {
     )
 
     expect(
-      screen.getByRole("img", {
+      screen.getByRole("progressbar", {
         name: "2 de 5 completadas: 1 correctas, 0 incorrectas, 1 saltadas",
       }),
     ).toBeTruthy()

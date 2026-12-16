@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'bun:test'
-import { FALLBACK_LANGUAGES, filterLanguages, googleCode, nativeName, pickLanguage, toTag } from '../lib/languages'
+import { afterEach, describe, expect, it } from 'bun:test'
+import { detectLanguages, FALLBACK_LANGUAGES, filterLanguages, googleCode, nativeName, pickLanguage, toTag } from '../lib/languages'
+import { vi } from './vi'
 
 const deepl = new Set(FALLBACK_LANGUAGES.map((l) => l.code))
 const withLatam = new Set([...deepl, 'ES-419', 'HE'])
@@ -56,5 +57,23 @@ describe('language names and codes', () => {
     expect(filterLanguages('port', FALLBACK_LANGUAGES).map((l) => l.code)).toEqual(['PT-BR', 'PT-PT'])
     expect(filterLanguages('', FALLBACK_LANGUAGES)).toEqual([])
     expect(filterLanguages('zzz', FALLBACK_LANGUAGES)).toEqual([])
+  })
+})
+
+describe('detectLanguages', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('exposes translationConfigured from /api/reader/languages', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+      if (input.includes('api/reader/locale')) return Response.json({ country: 'US' })
+      return Response.json({ configured: false, languages: FALLBACK_LANGUAGES })
+    }))
+
+    const result = await detectLanguages()
+    expect(result.translationConfigured).toBe(false)
+    expect(result.detected).toBe('EN-US')
+    expect(result.languages.length).toBeGreaterThan(0)
   })
 })

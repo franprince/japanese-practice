@@ -2,8 +2,9 @@ import { describe, expect, it, spyOn } from "bun:test"
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime"
 import { SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime"
 import { StrictMode } from "react"
-import { act, fireEvent, render, screen } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import WordsPage from "../../../app/words/page"
+import { GameCard } from "./game-card"
 import { I18nProvider } from "@/lib/i18n"
 import { ThemeProvider } from "@/lib/theme"
 import * as shared from "@/lib/japanese/shared"
@@ -47,4 +48,107 @@ describe("Words filter initialization", () => {
             }
         })
     }
+})
+
+describe("Words load error recovery", () => {
+    it("renders a retryable alert on rejected word load and recovers when Try again is clicked", async () => {
+        const consoleError = spyOn(console, "error").mockImplementation(() => {})
+        const load = spyOn(shared, "getCharacterGroups").mockResolvedValue(groups)
+        let shouldFail = true
+        const getWord = spyOn(words, "getRandomWord").mockImplementation(async () => {
+            if (shouldFail) throw new Error("wordset load failed")
+            return { kana: "あいう", romaji: "aiu", type: "hiragana", groups: [] }
+        })
+        const fetcher = spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(fixtureManifest({ version: 1 }))))
+        let unmount: (() => void) | undefined
+        try {
+            ;({ unmount } = render(ui))
+            const alert = await screen.findByRole("alert")
+            expect(alert.textContent).toContain("Could not load this practice. Try again.")
+            expect(screen.queryByText("No words available")).toBeNull()
+
+            shouldFail = false
+            const retryButton = screen.getByRole("button", { name: "Try again" })
+            fireEvent.click(retryButton)
+
+            await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
+            expect((await screen.findByTestId("question-display")).textContent).toBe("あいう")
+        } finally {
+            unmount?.()
+            load.mockRestore(); getWord.mockRestore(); fetcher.mockRestore(); consoleError.mockRestore()
+        }
+    })
+
+    it("renders a retryable alert instead of an infinite spinner when Guess distractors fail", async () => {
+        const consoleError = spyOn(console, "error").mockImplementation(() => {})
+        let charCalls = 0
+        const getChar = spyOn(words, "getRandomCharacter").mockImplementation(async () => {
+            charCalls += 1
+            if (charCalls === 1) return { kana: "あ", romaji: "a", type: "hiragana", groups: [] }
+            if (charCalls === 2) throw new Error("distractor failure")
+            const fallback = [
+                { kana: "い", romaji: "i", type: "hiragana" as const, groups: [] },
+                { kana: "う", romaji: "u", type: "hiragana" as const, groups: [] },
+                { kana: "え", romaji: "e", type: "hiragana" as const, groups: [] },
+            ]
+            return fallback[(charCalls - 3) % fallback.length]!
+        })
+        let unmount: (() => void) | undefined
+        try {
+            const rendered = render(
+                <ThemeProvider>
+                    <I18nProvider initialLang="en">
+                        <GameCard
+                            mode="hiragana"
+                            filter={{ selectedGroups: ["vowels"], minLength: 1, maxLength: 6 }}
+                            gameType="guess"
+                            sessionId={0}
+                            onSessionEvent={() => {}}
+                            suppressFocus
+                        />
+                    </I18nProvider>
+                </ThemeProvider>,
+            )
+            unmount = rendered.unmount
+            const alert = await screen.findByRole("alert")
+            expect(alert.textContent).toContain("Could not load this practice. Try again.")
+            expect(rendered.container.querySelector(".animate-spin")).toBeNull()
+
+            fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+
+            await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
+            expect(await screen.findByText("い")).toBeTruthy()
+            expect(screen.getAllByTestId("guess-option")).toHaveLength(3)
+        } finally {
+            unmount?.()
+            getChar.mockRestore(); consoleError.mockRestore()
+        }
+    })
+
+    it("keeps the Settings-only empty state for genuine empty-filter null results", async () => {
+        const getWord = spyOn(words, "getRandomWord").mockResolvedValue(null)
+        let unmount: (() => void) | undefined
+        try {
+            ;({ unmount } = render(
+                <ThemeProvider>
+                    <I18nProvider initialLang="en">
+                        <GameCard
+                            mode="hiragana"
+                            filter={{ selectedGroups: ["vowels"], minLength: 1, maxLength: 6 }}
+                            gameType="words"
+                            sessionId={0}
+                            onSessionEvent={() => {}}
+                            suppressFocus
+                        />
+                    </I18nProvider>
+                </ThemeProvider>,
+            ))
+            expect(await screen.findByRole("button", { name: "Settings" })).toBeTruthy()
+            expect(screen.queryByRole("alert")).toBeNull()
+            expect(screen.queryByRole("button", { name: "Try again" })).toBeNull()
+        } finally {
+            unmount?.()
+            getWord.mockRestore()
+        }
+    })
 })

@@ -36,6 +36,36 @@ test.describe('Home Page', () => {
         await expect(page.locator('html')).toHaveAttribute('lang', 'es')
         await expect(page.locator('a[href="/numbers"]')).toContainText(es['games.numbers.title'])
     })
+
+    test('displays compact hero and all 4 practice cards above the fold on 1280x800 desktop', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 800 })
+        await page.addInitScript(() => localStorage.setItem('practice-last', 'words'))
+        await page.goto('/')
+
+        const heroBox = (await page.locator('main section').first().boundingBox())!
+        expect(heroBox.height).toBeLessThan(200)
+
+        const cards = page.getByTestId('game-selector')
+        await expect(cards).toHaveCount(4)
+        for (let i = 0; i < 4; i++) {
+            const box = (await cards.nth(i).boundingBox())!
+            expect(box.y + box.height).toBeLessThanOrEqual(800)
+        }
+    })
+
+    test('displays adaptive spotlight bar and first practice card above the fold on 390x844 mobile', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 })
+        await page.addInitScript(() => localStorage.setItem('practice-last', 'words'))
+        await page.goto('/')
+
+        const spotlight = page.getByRole('link', { name: 'Practice again', exact: true })
+        await expect(spotlight).toBeVisible()
+        const spotlightBox = (await spotlight.boundingBox())!
+        expect(spotlightBox.y + spotlightBox.height).toBeLessThanOrEqual(844)
+
+        const firstCardBox = (await page.getByTestId('game-selector').first().boundingBox())!
+        expect(firstCardBox.y).toBeLessThan(844)
+    })
 })
 
 
@@ -50,7 +80,7 @@ test('hydrates saved language and theme, then persists a theme selection on relo
     await page.goto('/')
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'mint')
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
-    await page.getByRole('button', { name: en['a11y.themeTrigger'].replace('{theme}', en['themes.mint.label']), exact: true }).click()
+    await page.getByRole('button', { name: `${en['themes.prefix']}: ${en['themes.mint.label']}`, exact: true }).click()
     await page.getByRole('button', { name: new RegExp(en['themes.ocean.label']) }).click()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'ocean')
     await page.reload()
