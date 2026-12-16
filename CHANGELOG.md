@@ -1,3 +1,15 @@
+# [3.16.0](https://github.com/franprince/japanese-practice/compare/v3.15.1...v3.16.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **reader:** localize recovery actions and preserve mixed-language lyric chunks ([01d0a3f](https://github.com/franprince/japanese-practice/commit/01d0a3fb64e7d740bb8ef381ee63cb9e48f6fc54))
+
+
+### Features
+
+* **reader:** add worker recovery, capability detection, and inline retry actions ([1bf62ee](https://github.com/franprince/japanese-practice/commit/1bf62ee01de5f0e1c75083135ba575095f51de87))
+
 ## [3.15.1](https://github.com/franprince/japanese-practice/compare/v3.15.0...v3.15.1) (2026-12-16)
 
 
