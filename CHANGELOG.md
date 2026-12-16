@@ -1,3 +1,15 @@
+# [3.12.0](https://github.com/franprince/japanese-practice/compare/v3.11.0...v3.12.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **nav:** keep module navigation through hydration and analyzer recovery ([031d819](https://github.com/franprince/japanese-practice/commit/031d81970aa4c59577ccf30e0c01af822d8e2e46))
+
+
+### Features
+
+* add inline header module tabs, palette theme icon, and stacked page subtitles ([f786abe](https://github.com/franprince/japanese-practice/commit/f786abe4561a1316ce25a2a6722593fa66b4a405))
+
 # [3.11.0](https://github.com/franprince/japanese-practice/compare/v3.10.0...v3.11.0) (2026-12-16)
 
 
