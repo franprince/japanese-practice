@@ -69,6 +69,8 @@ const store = {
   },
 }
 
+const LOADING_TRANSLATION: Translation = { status: 'loading' }
+
 function detect(text: string): Exclude<Mode, 'auto'> {
   if (hasJapanese(text)) return 'japanese'
   return looksLikeRomaji(text) ? 'romaji' : 'english'
