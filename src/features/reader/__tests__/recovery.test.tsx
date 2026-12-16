@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
+import { I18nProvider } from '@/lib/i18n'
 import { JapaneseTextarea } from '../components/JapaneseTextarea'
 import { LyricsView } from '../components/LyricsView'
 import { Transcriptions, TranslationContent } from '../components/SentenceView'
@@ -10,7 +11,10 @@ import { FALLBACK_LANGUAGES } from '../lib/languages'
 import { resetTokenizerForTests, setTokenizerTimeoutForTests, tokenize, warmUp } from '../lib/tokenizer'
 import { vi } from './vi'
 
+const withI18n = (ui: ReactNode) => <I18nProvider initialLang="en">{ui}</I18nProvider>
+
 beforeEach(() => {
+  resetTokenizerForTests()
   const win = window as unknown as { happyDOM?: { setURL: (url: string) => void } }
   win.happyDOM?.setURL('http://localhost/analyzer')
 })
@@ -112,13 +116,15 @@ describe('translation unavailable and retryable error views', () => {
 
   it('renders a calm neutral unavailability bar with Google Translate and DeepL links in SentenceView', () => {
     render(
-      <Transcriptions
-        text="私は本を読む。"
-        hiragana="わたしはほんをよむ。"
-        romaji="watashi wa hon o yomu."
-        translation={{ status: 'unavailable' }}
-        language={language}
-      />,
+      withI18n(
+        <Transcriptions
+          text="私は本を読む。"
+          hiragana="わたしはほんをよむ。"
+          romaji="watashi wa hon o yomu."
+          translation={{ status: 'unavailable' }}
+          language={language}
+        />,
+      ),
     )
 
     expect(screen.getByText('Automatic translation is unavailable here.')).toBeInTheDocument()
@@ -133,10 +139,12 @@ describe('translation unavailable and retryable error views', () => {
     const user = userEvent.setup()
     const onRetry = vi.fn()
     render(
-      <TranslationContent
-        translation={{ status: 'error', message: 'Translation timed out. Please try again.', retryable: true }}
-        onRetry={onRetry}
-      />,
+      withI18n(
+        <TranslationContent
+          translation={{ status: 'error', message: 'Translation timed out. Please try again.', retryable: true }}
+          onRetry={onRetry}
+        />,
+      ),
     )
 
     expect(screen.getByRole('alert')).toHaveTextContent('Translation timed out. Please try again.')
@@ -146,19 +154,21 @@ describe('translation unavailable and retryable error views', () => {
 
   it('renders the neutral unavailability bar in LyricsView', () => {
     render(
-      <LyricsView
-        text={'猫を見た\n犬も見た'}
-        lines={[
-          { text: '猫を見た', segments: [] },
-          { text: '犬も見た', segments: [] },
-        ]}
-        translation={{ status: 'unavailable' }}
-        options={{ furigana: true, romaji: true }}
-        onOptions={() => {}}
-        language={language}
-        onSelect={() => {}}
-        onKanji={() => {}}
-      />,
+      withI18n(
+        <LyricsView
+          text={'猫を見た\n犬も見た'}
+          lines={[
+            { text: '猫を見た', segments: [] },
+            { text: '犬も見た', segments: [] },
+          ]}
+          translation={{ status: 'unavailable' }}
+          options={{ furigana: true, romaji: true }}
+          onOptions={() => {}}
+          language={language}
+          onSelect={() => {}}
+          onKanji={() => {}}
+        />,
+      ),
     )
 
     expect(screen.getByText('Automatic translation is unavailable here.')).toBeInTheDocument()
@@ -176,7 +186,7 @@ describe('CopyButton and SpeakButton feedback', () => {
       configurable: true,
     })
 
-    render(<CopyButton text="日本語" label="Copy text" />)
+    render(withI18n(<CopyButton text="日本語" label="Copy text" />))
     await user.click(screen.getByRole('button', { name: 'Copy text' }))
 
     await waitFor(() => {
@@ -212,7 +222,7 @@ describe('CopyButton and SpeakButton feedback', () => {
       addEventListener: vi.fn(),
     })
 
-    render(<SpeakButton text="こんにちは" label="Listen" />)
+    render(withI18n(<SpeakButton text="こんにちは" label="Listen" />))
     await user.click(screen.getByRole('button', { name: 'Listen' }))
     expect(lastUtterance).toBeDefined()
 
@@ -244,10 +254,10 @@ describe('JapaneseTextarea IME recovery', () => {
     vi.stubGlobal('Worker', FakeWorker as unknown as typeof Worker)
     const user = userEvent.setup({ delay: null })
 
-    render(<ImeHarness />)
+    render(withI18n(<ImeHarness />))
     const area = screen.getByLabelText('IME input') as HTMLTextAreaElement
     await user.click(area)
-    await user.type(area, 'neko')
+    await user.type(area, 'a')
     await user.keyboard(' ')
 
     await waitFor(() => {

@@ -48,6 +48,12 @@ test("manifest revalidates and hashed payloads have immutable caching", async ({
         expect(asset.ok()).toBe(true)
         expect(asset.headers()["cache-control"]).toBe("public, max-age=31536000, immutable")
         expect(Number(asset.headers()["content-length"])).toBe(entry.bytes)
+        if (entry.mobile) {
+            const mobileAsset = await request.head(entry.mobile.url)
+            expect(mobileAsset.ok()).toBe(true)
+            expect(mobileAsset.headers()["cache-control"]).toBe("public, max-age=31536000, immutable")
+            expect(Number(mobileAsset.headers()["content-length"])).toBe(entry.mobile.bytes)
+        }
     }
     expect((await request.get(`/wordsets/en-${"0".repeat(64)}.json`)).status()).toBe(404)
     expect((await request.get("/api/wordset?lang=en")).status()).toBe(404)

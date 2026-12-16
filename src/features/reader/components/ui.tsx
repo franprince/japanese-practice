@@ -1,5 +1,6 @@
 import { Check, Copy, Volume2 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useI18n } from '@/lib/i18n'
 import type { FuriganaPart } from '../lib/japanese'
 import { isSpeechAvailable, speak } from '../lib/speech'
 
@@ -33,9 +34,11 @@ export function IconButton({
   )
 }
 
-export function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
+export function CopyButton({ text, label }: { text: string; label?: string }) {
+  const { t } = useI18n()
   const [status, setStatus] = useState<'idle' | 'copied' | 'error'>('idle')
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const resolvedLabel = label ?? t('reader.copy')
 
   useEffect(() => () => clearTimeout(timer.current), [])
 
@@ -65,14 +68,14 @@ export function CopyButton({ text, label = 'Copy' }: { text: string; label?: str
   return (
     <span className="inline-flex items-center gap-1">
       <IconButton
-        label={status === 'copied' ? 'Copied' : status === 'error' ? 'Could not copy' : label}
+        label={status === 'copied' ? t('reader.copied') : status === 'error' ? 'Could not copy' : resolvedLabel}
         onClick={handleCopy}
       >
         {status === 'copied' ? <Check className="size-4 text-success" /> : <Copy className="size-4" />}
       </IconButton>
       {status === 'copied' && (
         <span role="status" aria-live="polite" className="sr-only">
-          Copied
+          {t('reader.copied')}
         </span>
       )}
       {status === 'error' && (
@@ -84,11 +87,13 @@ export function CopyButton({ text, label = 'Copy' }: { text: string; label?: str
   )
 }
 
-export function SpeakButton({ text, label = 'Listen' }: { text: string; label?: string }) {
+export function SpeakButton({ text, label }: { text: string; label?: string }) {
+  const { t } = useI18n()
   const [status, setStatus] = useState<'idle' | 'speaking' | 'error'>('idle')
   const [feedback, setFeedback] = useState<string>()
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const available = isSpeechAvailable()
+  const resolvedLabel = label ?? t('reader.listen')
 
   useEffect(() => () => clearTimeout(timer.current), [])
 
@@ -117,7 +122,7 @@ export function SpeakButton({ text, label = 'Listen' }: { text: string; label?: 
   return (
     <span className="inline-flex items-center gap-1">
       <IconButton
-        label={status === 'speaking' ? 'Speaking…' : available ? label : 'Speech is not available in this browser'}
+        label={status === 'speaking' ? 'Speaking…' : available ? resolvedLabel : t('reader.speechUnavailable')}
         pressed={status === 'speaking'}
         onClick={handleSpeak}
         disabled={!available}
