@@ -1,3 +1,16 @@
+## [3.8.5](https://github.com/franprince/japanese-practice/compare/v3.8.4...v3.8.5) (2026-12-16)
+
+
+### Bug Fixes
+
+* **reader:** preserve indexed search and shared data caching for stroke shards ([89db1d2](https://github.com/franprince/japanese-practice/commit/89db1d293910bc14a229cc59b3b302865dd4287a))
+* **reader:** replace backtracking romaji regex with linear-time scanner ([154645d](https://github.com/franprince/japanese-practice/commit/154645d4afe5e39afa5b3574b4af80b0e1f03e89))
+
+
+### Performance Improvements
+
+* **reader:** shard stroke data into 64 deterministic code-point buckets ([22b333b](https://github.com/franprince/japanese-practice/commit/22b333b00702b5a8b457b0c9dd9d063d137354bd))
+
 ## [3.8.4](https://github.com/franprince/japanese-practice/compare/v3.8.3...v3.8.4) (2026-12-16)
 
 
