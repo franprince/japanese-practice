@@ -254,5 +254,12 @@
     "error.backHome": "Volver al inicio",
     "notFound.kicker": "Página no encontrada",
     "notFound.title": "Esta página no está en tu cuaderno.",
-    "notFound.description": "El enlace puede estar desactualizado o la dirección puede tener un error. Vuelve al inicio para elegir una práctica."
+    "notFound.description": "El enlace puede estar desactualizado o la dirección puede tener un error. Vuelve al inicio para elegir una práctica.",
+    "nav.modules": "Módulos de práctica",
+    "nav.romaji": "Rōmaji",
+    "nav.numbers": "Números",
+    "nav.kanji": "Kanji",
+    "nav.dates": "Fechas",
+    "nav.analyzer": "Analizador",
+    "themes.prefix": "Tema"
 }

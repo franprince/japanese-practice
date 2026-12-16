@@ -1,8 +1,5 @@
 "use client"
 import type { ReactNode } from "react"
-import Link from "next/link"
-import { ArrowLeft } from "lucide-react"
-import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { SiteHeader } from "@/components/layouts/site-header"
 import { useHydrated } from "@/hooks/use-hydrated"
@@ -16,17 +13,7 @@ export function PracticeReady({ children }: { children: ReactNode }) {
 
   return (
     <>
-      <SiteHeader
-        label={t("home")}
-        start={
-          <Button asChild variant="ghost" className="min-h-11 gap-2 px-2 font-bold">
-            <Link href="/">
-              <ArrowLeft className="size-[18px]" aria-hidden="true" />
-              {t("home")}
-            </Link>
-          </Button>
-        }
-      />
+      <SiteHeader showModules />
       <main className="flex-1 px-4 pb-16 pt-8 sm:pt-10" role="status" aria-busy="true">
         <span className="sr-only">{t("loading")}</span>
         <div className="mx-auto w-full max-w-[60rem]" aria-hidden="true">

@@ -254,5 +254,12 @@
     "error.backHome": "ホームに戻る",
     "notFound.kicker": "ページが見つかりません",
     "notFound.title": "このページはノートにありません。",
-    "notFound.description": "リンクが古いか、アドレスに誤りがあるかもしれません。ホームに戻って練習を選んでください。"
+    "notFound.description": "リンクが古いか、アドレスに誤りがあるかもしれません。ホームに戻って練習を選んでください。",
+    "nav.modules": "練習モジュール",
+    "nav.romaji": "ローマ字",
+    "nav.numbers": "数字",
+    "nav.kanji": "漢字",
+    "nav.dates": "日付",
+    "nav.analyzer": "解析",
+    "themes.prefix": "テーマ"
 }

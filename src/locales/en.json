@@ -254,5 +254,12 @@
     "error.backHome": "Back to home",
     "notFound.kicker": "Page not found",
     "notFound.title": "This page isn't in your notebook.",
-    "notFound.description": "The link may be outdated or the address might have a typo. Return home to pick a practice exercise."
+    "notFound.description": "The link may be outdated or the address might have a typo. Return home to pick a practice exercise.",
+    "nav.modules": "Practice modules",
+    "nav.romaji": "Romaji",
+    "nav.numbers": "Numbers",
+    "nav.kanji": "Kanji",
+    "nav.dates": "Dates",
+    "nav.analyzer": "Analyzer",
+    "themes.prefix": "Theme"
 }

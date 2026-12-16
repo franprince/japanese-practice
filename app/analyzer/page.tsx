@@ -1,11 +1,8 @@
 "use client"
 import dynamic from "next/dynamic"
-import Link from "next/link"
-import { ArrowLeft } from "lucide-react"
 import { SiteHeader } from "@/components/layouts/site-header"
 import { ErrorBoundary } from "@/components/error-boundary"
 import { ErrorStateCard } from "@/components/error-state-card"
-import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { useI18n } from "@/lib/i18n"
 
@@ -48,7 +45,7 @@ const ReaderApp = dynamic(() => import("@/features/reader/reader-app"), {
 export default function ReaderPage() {
   const { t } = useI18n()
   return <>
-    <SiteHeader label={t("home")} start={<Button asChild variant="ghost" className="min-h-11 gap-2 px-2 font-bold"><Link href="/"><ArrowLeft className="size-[18px]" aria-hidden="true" />{t("home")}</Link></Button>} />
+    <SiteHeader showModules />
     <main className="flex-1 px-4 pb-16 pt-8 sm:px-6 sm:pt-10">
       <div className="mx-auto max-w-[75rem]">
         <ErrorBoundary
