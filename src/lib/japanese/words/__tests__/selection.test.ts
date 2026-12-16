@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
-import { FILTERED_WORD_CACHE_MAX, getRandomWord } from "../selection"
+import { FILTERED_WORD_CACHE_MAX, getRandomWord, handleWordsetUpdate } from "../selection"
 import { wordsetAcquisition } from "../../wordsets"
-import { indexedDbStorage } from "../../wordsets/storage"
 import type { JapaneseWord } from "@/types/japanese"
 import type { WordSets } from "@/types/api"
 
@@ -15,36 +14,6 @@ function supply(data: WordSets) {
     const random = spyOn(Math, "random").mockReturnValue(0)
     restores.push(() => load.mockRestore(), () => device.mockRestore(), () => random.mockRestore())
     return { load, random }
-}
-
-async function emitWordsetUpdated(lang: "en" | "es", data: WordSets) {
-    const payload = JSON.stringify(data)
-    const bytes = new TextEncoder().encode(payload)
-    const digest = await crypto.subtle.digest("SHA-256", bytes)
-    const checksum = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("")
-    const meta = { language: lang, version: data.version, bytes: bytes.byteLength, checksum, url: `/wordsets/${lang}-${checksum}.json` }
-    const otherLang = lang === "en" ? "es" : "en"
-    const manifest = {
-        schemaVersion: 1,
-        datasets: {
-            [lang]: meta,
-            [otherLang]: { ...meta, language: otherLang, url: `/wordsets/${otherLang}-${checksum}.json` },
-        },
-    }
-    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (input: RequestInfo | URL) => {
-        const url = String(input)
-        if (url.includes("manifest")) {
-            return new Response(JSON.stringify(manifest), { status: 200 })
-        }
-        return new Response(bytes, { status: 200 })
-    }) as typeof fetch)
-    const writeSpy = spyOn(indexedDbStorage, "write").mockResolvedValue(undefined)
-    try {
-        await wordsetAcquisition.update(lang)
-    } finally {
-        fetchSpy.mockRestore()
-        writeSpy.mockRestore()
-    }
 }
 
 describe("vocabulary selection contract", () => {
@@ -202,7 +171,7 @@ describe("vocabulary selection contract", () => {
                 : { version: 2, hiraganaWords: [enV2], katakanaWords: [] }
         ))
 
-        await emitWordsetUpdated("en", { version: 2, hiraganaWords: [enV2], katakanaWords: [] })
+        handleWordsetUpdate({ type: "updated", lang: "en" })
 
         expect(await getRandomWord("hiragana", filter, "en")).toBe(enV2)
         expect(await getRandomWord("hiragana", filter, "ja")).toBe(enV2)
