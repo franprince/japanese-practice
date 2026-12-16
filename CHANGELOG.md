@@ -1,3 +1,15 @@
+# [3.11.0](https://github.com/franprince/japanese-practice/compare/v3.10.0...v3.11.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **theme:** keep the localized loading shell with the shared practice card ([a7ccce4](https://github.com/franprince/japanese-practice/commit/a7ccce487a3cb5d769e4a0cb6080eaa692d48aea))
+
+
+### Features
+
+* add pre-paint theme script, sync toast theme, and stabilize loading shells ([eeccfcd](https://github.com/franprince/japanese-practice/commit/eeccfcd2381f07d56823243c79dfd027a5b86f3f))
+
 # [3.10.0](https://github.com/franprince/japanese-practice/compare/v3.9.0...v3.10.0) (2026-12-16)
 
 
