@@ -49,7 +49,7 @@ describe("Words settings drafts", () => {
     it("hides length controls for Guess while retaining session controls", () => {
         render(<I18nProvider initialLang="en"><WordsSettingsOverlay {...base} open onOpenChange={mock()} onApply={mock()} /></I18nProvider>)
 
-        fireEvent.click(screen.getByRole("button", { name: /multiple choice/i }))
+        fireEvent.click(screen.getByRole("radio", { name: /multiple choice/i }))
 
         expect(screen.queryByText("Character Length")).toBeNull()
         expect(screen.queryByRole("button", { name: "Infinite" })).toBeTruthy()
@@ -84,7 +84,7 @@ describe("Words settings drafts", () => {
         const apply = mock()
         render(<I18nProvider initialLang="en"><WordsSettingsOverlay {...base} open onOpenChange={mock()} onApply={apply} /></I18nProvider>)
         expect(screen.queryByRole("button", { name: /deselect all/i })).toBeNull()
-        fireEvent.click(screen.getByRole("button", { name: /custom/i }))
+        fireEvent.click(screen.getByRole("radio", { name: /custom/i }))
         expect(screen.getByRole("heading", { name: "Advanced options" })).toBeVisible()
         fireEvent.click(screen.getByRole("button", { name: /deselect all/i }))
         expect(screen.getByRole("button", { name: "Save Settings" })).toBeDisabled()

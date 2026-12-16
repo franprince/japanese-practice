@@ -31,8 +31,10 @@ describe("PracticeReady", () => {
     const homeLink = header?.querySelector('a[href="/"]')
     expect(homeLink).not.toBeNull()
 
-    const main = container.querySelector('main[role="status"]')
+    const main = container.querySelector("main")
     expect(main).not.toBeNull()
+    expect(main?.getAttribute("role")).toBeNull()
+    expect(main?.querySelector('[role="status"]')).not.toBeNull()
     expect(main?.querySelector(".max-w-\\[60rem\\]")).not.toBeNull()
     expect(main?.querySelector(".notebook-panel")).not.toBeNull()
     expect(main?.querySelector('[data-slot="card"]')).not.toBeNull()

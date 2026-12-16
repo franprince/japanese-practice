@@ -15,6 +15,7 @@ import { vi } from './vi'
 const render = (view: ReactElement) => renderView(<I18nProvider initialLang="en">{view}</I18nProvider>)
 
 beforeEach(() => {
+  resetTokenizerForTests()
   const win = window as unknown as { happyDOM?: { setURL: (url: string) => void } }
   win.happyDOM?.setURL('http://localhost/analyzer')
 })

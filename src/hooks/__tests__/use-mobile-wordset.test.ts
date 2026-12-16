@@ -176,3 +176,77 @@ test("acquisition snapshots are stable while idle and Strict Mode never download
     expect(result.current.mobileConfirmOpen).toBe(false)
     expect(h.fetcher).not.toHaveBeenCalled()
 })
+
+describe("desktop gating", () => {
+    test("skips manifest metadata fetches and acquisition subscriptions on desktop with zero re-renders during chunked download", async () => {
+        window.matchMedia = () => ({ matches: false }) as MediaQueryList
+        const manifestFetch = mock(async () => new Response(JSON.stringify(fixtureManifest(data))))
+        globalThis.fetch = manifestFetch as unknown as typeof fetch
+
+        const saved = new Map<string, unknown>()
+        const body = JSON.stringify(data) + " ".repeat(4096)
+        const payloadBytes = new TextEncoder().encode(body)
+        const digest = await crypto.subtle.digest("SHA-256", payloadBytes)
+        const checksum = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("")
+        const manifest = fixtureManifest(data)
+        manifest.datasets.en.bytes = payloadBytes.byteLength
+        manifest.datasets.en.checksum = checksum
+        manifest.datasets.en.url = `/wordsets/en-${checksum}.json`
+
+        const service = new WordsetAcquisition({
+            storage: {
+                read: async lang => saved.get(lang),
+                write: async (lang, value) => { saved.set(lang, value) },
+                remove: async lang => { saved.delete(lang) },
+            },
+            fetch: async input => {
+                if (String(input).endsWith("manifest.json")) {
+                    return new Response(JSON.stringify(manifest))
+                }
+                return new Response(new ReadableStream<Uint8Array>({
+                    start(controller) {
+                        for (let offset = 0; offset < payloadBytes.byteLength; offset += 16) {
+                            controller.enqueue(payloadBytes.subarray(offset, Math.min(offset + 16, payloadBytes.byteLength)))
+                        }
+                        controller.close()
+                    },
+                }))
+            },
+            mobile: () => false,
+            confirmation: () => {},
+        })
+
+        const subscribeSpy = mock(service.subscribe.bind(service))
+        service.subscribe = subscribeSpy
+
+        let renderCount = 0
+        const { result, rerender } = renderHook(
+            ({ lang }: { lang: Language }) => {
+                renderCount += 1
+                return useMobileWordset(lang, service)
+            },
+            { initialProps: { lang: "en" as Language } },
+        )
+
+        expect(result.current.isMobile).toBe(false)
+        expect(result.current.gameType).toBe("words")
+        expect(result.current.busy).toBe(false)
+        expect(result.current.downloadProgress).toBeNull()
+        expect(result.current.wordsetSizeMB).toBe(13)
+        expect(manifestFetch).not.toHaveBeenCalled()
+        expect(subscribeSpy).not.toHaveBeenCalled()
+
+        const rendersBeforeDownload = renderCount
+        await act(async () => {
+            await service.acquire("en")
+        })
+
+        expect(renderCount).toBe(rendersBeforeDownload)
+        expect(manifestFetch).not.toHaveBeenCalled()
+        expect(subscribeSpy).not.toHaveBeenCalled()
+
+        rerender({ lang: "es" })
+        expect(result.current.wordsetSizeMB).toBe(2.5)
+        expect(manifestFetch).not.toHaveBeenCalled()
+    })
+})

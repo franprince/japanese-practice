@@ -2,6 +2,7 @@
 
 import { useI18n } from "@/lib/i18n"
 import { difficultyRanges, type Difficulty } from "@/lib/japanese/numbers"
+import { RadioOptionGroup } from "@/components/ui/radio-option-group"
 
 interface DifficultySelectorProps {
   difficulty: Difficulty
@@ -13,26 +14,26 @@ export function DifficultySelector({ difficulty, onDifficultyChange }: Difficult
   const { t } = useI18n()
 
   return (
-    <div
-      role="group"
-      aria-label={t("selectDifficulty")}
-      className="grid grid-cols-2 gap-2"
-    >
-      {difficulties.map((d) => (
-        <button
-          key={d}
-          type="button"
-          onClick={() => onDifficultyChange(d)}
-          aria-pressed={difficulty === d}
-          className={`min-h-11 rounded-xl border px-3 py-2 text-center text-sm font-medium transition-colors ${
-            difficulty === d
-              ? "bg-primary text-primary-foreground border-primary"
-              : "bg-secondary border-border hover:border-primary/30 text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          {t(d)} <span className="opacity-70">({difficultyRanges[d].label})</span>
-        </button>
-      ))}
-    </div>
+    <RadioOptionGroup
+      value={difficulty}
+      onValueChange={onDifficultyChange}
+      ariaLabel={t("selectDifficulty")}
+      className="flex flex-wrap items-center gap-1 rounded-full border border-border/60 bg-card/70 p-1 flex-1 sm:flex-none w-full sm:w-auto"
+      options={difficulties.map((d) => ({
+        value: d,
+        content: (
+          <>
+            {t(d)} <span className="opacity-60">({difficultyRanges[d].label})</span>
+          </>
+        ),
+      }))}
+      optionClassName={(_option, selected) =>
+        `min-h-11 rounded-full px-2 py-1 text-sm font-medium transition-colors whitespace-nowrap flex-1 basis-0 sm:flex-none sm:basis-auto sm:w-auto text-center ${
+          selected
+            ? "bg-primary text-primary-foreground"
+            : "text-muted-foreground hover:text-foreground"
+        }`
+      }
+    />
   )
 }

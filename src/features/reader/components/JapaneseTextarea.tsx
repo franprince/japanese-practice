@@ -380,11 +380,23 @@ export function JapaneseTextarea({
               </div>
               <div className="mt-1 flex items-center justify-between gap-2 border-t border-border px-1 pt-1 text-xs text-muted-foreground">
                 <span>{phrase.chosen + 1}/{phrase.candidates.length}</span>
-                <span className="flex">
-                  <button type="button" tabIndex={-1} aria-label={t('reader.ime.previous')} onClick={() => step(-1)} className="rounded p-0.5 hover:bg-secondary">
+                <span className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    aria-label={t('reader.ime.previous')}
+                    onClick={() => step(-1)}
+                    className="inline-flex size-6 items-center justify-center rounded hover:bg-secondary"
+                  >
                     <ChevronUp aria-hidden="true" className="size-3.5" />
                   </button>
-                  <button type="button" tabIndex={-1} aria-label={t('reader.ime.next')} onClick={() => step(1)} className="rounded p-0.5 hover:bg-secondary">
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    aria-label={t('reader.ime.next')}
+                    onClick={() => step(1)}
+                    className="inline-flex size-6 items-center justify-center rounded hover:bg-secondary"
+                  >
                     <ChevronDown aria-hidden="true" className="size-3.5" />
                   </button>
                 </span>
