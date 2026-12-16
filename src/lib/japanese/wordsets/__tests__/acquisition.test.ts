@@ -326,9 +326,10 @@ describe("acquisition lifecycle", () => {
     expect(h.events).toHaveLength(count)
   })
   test.each(["network", "http", "parse", "validation", "storage"])("failed background %s preserves the previous cache", async kind => {
-    const h = harness(false, { ...dataset(), assetChecksum: fixtureChecksum(dataset()) })
+    const initial = { ...dataset(), assetChecksum: fixtureChecksum(dataset()) }
+    const h = harness(false, createWordsetEnvelope(initial))
     await h.service.acquire("en")
-    await h.service.revalidate("en", dataset())
+    await h.service.revalidate("en", initial)
     h.metadata.mockImplementation(async () => {
       if (kind === "network") throw new Error("offline")
       if (kind === "http") return new Response(null, { status: 500 })
