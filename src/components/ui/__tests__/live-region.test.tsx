@@ -2,6 +2,7 @@ import { describe, expect, it, mock } from "bun:test"
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { renderToString } from "react-dom/server"
 import { I18nProvider } from "@/lib/i18n"
+import { ThemeProvider } from "@/lib/theme"
 import { LiveAnnouncerProvider, LiveRegion, useAnnounce } from "@/components/ui/live-region"
 import { PracticeReady } from "@/components/game/practice-ready"
 import { ResultDisplay } from "@/components/game/primitives/result-display"
@@ -133,11 +134,13 @@ describe("LiveAnnouncerProvider and LiveRegion", () => {
 describe("Accessible live announcements across components", () => {
   it("preserves the main landmark in PracticeReady during SSR hydration fallback", () => {
     const html = renderToString(
-      <I18nProvider initialLang="en">
-        <PracticeReady>
-          <main>Loaded</main>
-        </PracticeReady>
-      </I18nProvider>,
+      <ThemeProvider>
+        <I18nProvider initialLang="en">
+          <PracticeReady>
+            <main>Loaded</main>
+          </PracticeReady>
+        </I18nProvider>
+      </ThemeProvider>,
     )
     const wrapper = document.createElement("div")
     wrapper.innerHTML = html
@@ -152,7 +155,7 @@ describe("Accessible live announcements across components", () => {
     expect(status?.textContent).toBe("Loading...")
   })
 
-  it("announces ResultDisplay, GameFeedbackSection, and SessionSummaryCard without duplicate inline role=status", () => {
+  it("announces ResultDisplay and SessionSummaryCard without duplicate inline role=status", () => {
     const { container } = render(
       <I18nProvider initialLang="en">
         <LiveAnnouncerProvider>
@@ -196,9 +199,11 @@ describe("Accessible live announcements across components", () => {
     })
 
     const { container } = render(
-      <LiveAnnouncerProvider>
-        <CopyButton text="日本語" />
-      </LiveAnnouncerProvider>,
+      <I18nProvider initialLang="en">
+        <LiveAnnouncerProvider>
+          <CopyButton text="日本語" />
+        </LiveAnnouncerProvider>
+      </I18nProvider>,
     )
 
     const button = screen.getByRole("button", { name: "Copy" })
@@ -249,7 +254,11 @@ describe("Accessible live announcements across components", () => {
     const link = { kind: "track" as const, url: "https://open.spotify.com/track/1" }
     const errorState: SpotifyState = { status: "error", link, message: "Track not found" }
 
-    const { rerender } = render(<SpotifySource state={errorState} />)
+    const { rerender } = render(
+      <I18nProvider initialLang="en">
+        <SpotifySource state={errorState} />
+      </I18nProvider>,
+    )
     expect(screen.getByRole("alert")).toHaveTextContent("Spotify: Track not found")
 
     const doneMissing: SpotifyState = {
@@ -258,7 +267,11 @@ describe("Accessible live announcements across components", () => {
       title: "Song",
       lyrics: { status: "missing" },
     }
-    rerender(<SpotifySource state={doneMissing} />)
+    rerender(
+      <I18nProvider initialLang="en">
+        <SpotifySource state={doneMissing} />
+      </I18nProvider>,
+    )
     expect(screen.getByRole("status")).toHaveTextContent("No lyrics found")
 
     const doneError: SpotifyState = {
@@ -267,7 +280,11 @@ describe("Accessible live announcements across components", () => {
       title: "Song",
       lyrics: { status: "error", message: "Lyrics service unavailable" },
     }
-    rerender(<SpotifySource state={doneError} />)
+    rerender(
+      <I18nProvider initialLang="en">
+        <SpotifySource state={doneError} />
+      </I18nProvider>,
+    )
     expect(screen.getByRole("alert")).toHaveTextContent("Lyrics service unavailable")
   })
 })

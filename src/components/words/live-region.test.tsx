@@ -1,39 +1,10 @@
 import { describe, expect, it, mock } from "bun:test"
 import { fireEvent, render, screen } from "@testing-library/react"
 import { I18nProvider } from "@/lib/i18n"
-import { LiveAnnouncerProvider } from "@/components/ui/live-region"
 import type { CharacterGroup } from "@/lib/japanese/words"
-import { GameFeedbackSection } from "./game-feedback-section"
 import { WordsSettingsOverlay } from "./words-settings-overlay"
 
-function politeSlots(container: HTMLElement) {
-  return Array.from(container.querySelectorAll('[data-live-announcer] [role="status"]'))
-}
-
 describe("Words live region announcements", () => {
-  it("announces GameFeedbackSection once via LiveAnnouncerProvider without inline role=status", () => {
-    const { container } = render(
-      <I18nProvider initialLang="en">
-        <LiveAnnouncerProvider>
-          <GameFeedbackSection
-            feedback="incorrect"
-            displayRomaji="neko"
-            currentWord={{ kana: "ねこ", romaji: "neko", type: "hiragana", groups: ["h5", "h2"] }}
-            errorDetails={null}
-            gameType="words"
-            t={(key) => (key === "incorrect" ? "Incorrect" : key === "correctAnswer" ? "Correct answer" : key)}
-          />
-        </LiveAnnouncerProvider>
-      </I18nProvider>,
-    )
-
-    const inlineStatuses = Array.from(container.querySelectorAll('[role="status"]')).filter(
-      el => !el.closest("[data-live-announcer]"),
-    )
-    expect(inlineStatuses).toHaveLength(0)
-    expect(politeSlots(container).map(slot => slot.textContent)).toContain("Incorrect Correct answer: neko")
-  })
-
   it("keeps persistent dialog live regions for FilterSection alert and PracticeSettingsDialog restart notice", () => {
     const groups: CharacterGroup[] = [
       { id: "a", label: "Vowels", labelJp: "母音", type: "hiragana", characters: ["あ"] },

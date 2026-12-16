@@ -61,10 +61,8 @@ The evaluator never submits events or changes a prior question/diagnostic map.
 
 Filtering and generated choices do not mutate source data. The filtered cache
 uses the mode/language/device/group/length key with a 24-entry LRU limit.
-When a dataset updates, the cache evicts pools for that language. Character generation awaits dictionary data;
-`kanaToRomaji` keeps its synchronous map lookup and the exported `characterGroups`
-keeps its historical import-time snapshot.
-
+When a dataset updates, the cache evicts pools for that language. Character generation awaits dictionary data.
+`kanaToRomaji` uses the synchronous map lookup. Character groups load on demand.
 ### Datasets (`src/lib/japanese/wordsets`)
 
 | Module | Responsibility |
@@ -77,7 +75,7 @@ keeps its historical import-time snapshot.
 | `transport.ts` | Manifest revalidation, streamed downloads, progress and integrity checks |
 | `storage.ts` | IndexedDB transaction completion, cancellation and cleanup |
 | `acquisition.ts` | Memory, shared requests, lifecycle snapshots/events, revalidation and the default service instance |
-| `loader.ts` | Existing convenience signatures delegating to that service |
+| `loader.ts` | Language-only loading, updates and subscriptions |
 
 The service still owns consent, durable read-back, desktop memory fallback,
 subscriber notification, shared cancellation and background refresh semantics.

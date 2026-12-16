@@ -5,6 +5,7 @@ import { Analytics } from "@vercel/analytics/next"
 import { SpeedInsights } from "@vercel/speed-insights/next"
 import { I18nProvider } from "@/lib/i18n"
 import { ThemeProvider } from "@/lib/theme"
+import { DEFAULT_THEME, THEME_BOOTSTRAP_SCRIPT } from "@/lib/theme/constants"
 import { CacheInvalidator } from "@/components/cache-invalidator"
 import { Toaster } from "@/components/ui/sonner"
 import { LiveAnnouncerProvider } from "@/components/ui/live-region"
@@ -96,7 +97,10 @@ import { Footer } from "@/components/layouts/footer"
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" data-theme="notebook" className={`${inter.variable} ${interTight.variable} ${kleeOne.variable} ${zenKaku.variable} ${shippori.variable}`} suppressHydrationWarning>
+    <html lang="en" data-theme={DEFAULT_THEME} className={`${inter.variable} ${interTight.variable} ${kleeOne.variable} ${zenKaku.variable} ${shippori.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP_SCRIPT }} />
+      </head>
       <body className="min-h-screen bg-background text-foreground antialiased flex flex-col">
         <ThemeProvider>
           <I18nProvider>

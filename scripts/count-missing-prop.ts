@@ -1,6 +1,7 @@
 import fs from "fs"
 import path from "path"
 import readline from "readline"
+import { createArgGetter, promptSelect, selectKanjisetDataset } from "./kanjiset-cli-helpers"
 
 type CliArgs = {
   input?: string
@@ -8,34 +9,6 @@ type CliArgs = {
 }
 
 type KanjiEntry = Record<string, any>
-
-const readVersions = (dir: string): string[] => {
-  const files = fs.readdirSync(dir)
-  return files
-    .filter((f) => /^kanjiset-v\d+\.json$/i.test(f))
-    .sort((a, b) => {
-      const va = parseInt(a.match(/v(\d+)/i)?.[1] ?? "0", 10)
-      const vb = parseInt(b.match(/v(\d+)/i)?.[1] ?? "0", 10)
-      return va - vb
-    })
-}
-
-const promptSelect = async (message: string, options: string[], defaultIndex: number): Promise<string> => {
-  if (options.length === 0) return ""
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
-  const ask = (q: string) => new Promise<string>((res) => rl.question(q, res))
-  const safeDefault = Math.max(0, Math.min(defaultIndex, options.length - 1))
-  const list = options.map((o, i) => `${i + 1}) ${o}${i === safeDefault ? " (default)" : ""}`).join("\n")
-  const answer = await ask(`${message}\n${list}\nChoose [${safeDefault + 1}]: `)
-  rl.close()
-  const idx = parseInt(answer.trim(), 10)
-  if (!Number.isNaN(idx) && idx >= 1 && idx <= options.length) {
-    const selected = options[idx - 1]
-    if (selected !== undefined) return selected
-  }
-  const fallback: string = options[safeDefault] ?? options[0] ?? ""
-  return fallback
-}
 
 const promptYesNo = async (message: string, defaultYes = false): Promise<boolean> => {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
@@ -50,12 +23,7 @@ const promptYesNo = async (message: string, defaultYes = false): Promise<boolean
 }
 
 const parseArgs = (): CliArgs => {
-  const args = process.argv.slice(2)
-  const get = (flag: string): string | undefined => {
-    const idx = args.indexOf(flag)
-    const val = idx >= 0 ? args[idx + 1] : undefined
-    return typeof val === "string" ? val : undefined
-  }
+  const get = createArgGetter()
   return {
     input: get("--input"),
     prop: get("--prop"),
@@ -73,14 +41,11 @@ const main = async () => {
   const args = parseArgs()
   const dataDir = path.join(process.cwd(), "data")
 
-  const versions = readVersions(dataDir)
-  const defaultIdx = versions.length > 0 ? versions.length - 1 : 0
-  const chosenDataset =
-    args.input ??
-    (versions.length > 0
-      ? await promptSelect("Select kanjiset dataset to scan:", versions, defaultIdx)
-      : "kanjiset.json")
-  const datasetPath = path.resolve(dataDir, chosenDataset)
+  const { chosenDataset, datasetPath } = await selectKanjisetDataset({
+    input: args.input,
+    promptMessage: "Select kanjiset dataset to scan:",
+    dataDir,
+  })
 
   const raw = fs.readFileSync(datasetPath, "utf8")
   const entries: KanjiEntry[] = JSON.parse(raw)

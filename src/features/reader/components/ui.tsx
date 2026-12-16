@@ -3,6 +3,7 @@
 import { Check, Copy, Volume2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useAnnounce } from '@/components/ui/live-region'
+import { useI18n } from '@/lib/i18n'
 import type { FuriganaPart } from '../lib/japanese'
 import { canSpeak, speak } from '../lib/speech'
 
@@ -31,16 +32,18 @@ export function IconButton({
   )
 }
 
-export function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
+export function CopyButton({ text, label }: { text: string; label?: string }) {
+  const { t } = useI18n()
   const [done, setDone] = useState(false)
   const announce = useAnnounce()
+  const resolvedLabel = label ?? t('reader.copy')
   return (
     <IconButton
-      label={done ? 'Copied' : label}
+      label={done ? t('reader.copied') : resolvedLabel}
       onClick={() => {
         navigator.clipboard?.writeText(text).then(() => {
           setDone(true)
-          announce('Copied')
+          announce(t('reader.copied'))
           setTimeout(() => setDone(false), 1200)
         })
       }}
@@ -50,9 +53,11 @@ export function CopyButton({ text, label = 'Copy' }: { text: string; label?: str
   )
 }
 
-export function SpeakButton({ text, label = 'Listen' }: { text: string; label?: string }) {
+export function SpeakButton({ text, label }: { text: string; label?: string }) {
+  const { t } = useI18n()
+  const resolvedLabel = label ?? t('reader.listen')
   return (
-    <IconButton label={canSpeak ? label : 'Speech is not available in this browser'} onClick={() => speak(text)} disabled={!canSpeak}>
+    <IconButton label={canSpeak ? resolvedLabel : t('reader.speechUnavailable')} onClick={() => speak(text)} disabled={!canSpeak}>
       <Volume2 className="size-4" />
     </IconButton>
   )
