@@ -1,3 +1,10 @@
+## [3.8.6](https://github.com/franprince/japanese-practice/compare/v3.8.5...v3.8.6) (2026-12-16)
+
+
+### Performance Improvements
+
+* **reader:** memoize reader child views and derived data ([7c629fb](https://github.com/franprince/japanese-practice/commit/7c629fb0560b780709d00f37ec7ade90bc347dae))
+
 ## [3.8.5](https://github.com/franprince/japanese-practice/compare/v3.8.4...v3.8.5) (2026-12-16)
 
 
