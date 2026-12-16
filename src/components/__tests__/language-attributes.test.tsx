@@ -228,58 +228,66 @@ describe("KanjiOptionCard and KanjiGameCard fallback meaning language attributes
 
   it("tags English fallback meanings with lang='en' in Spanish and Japanese pages", () => {
     const { rerender } = render(
-      <KanjiOptionCard
-        kanji={kanjiEnOnly}
-        difficulty="easy"
-        language="es"
-        isSelected={false}
-        isCorrect={null}
-        isRevealed={false}
-        onClick={mock()}
-        disabled={false}
-      />,
+      <I18nProvider initialLang="es">
+        <KanjiOptionCard
+          kanji={kanjiEnOnly}
+          difficulty="easy"
+          language="es"
+          isSelected={false}
+          isCorrect={null}
+          isRevealed={false}
+          onClick={mock()}
+          disabled={false}
+        />
+      </I18nProvider>,
     )
     expect(screen.getByText("storm")).toHaveAttribute("lang", "en")
 
     rerender(
-      <KanjiOptionCard
-        kanji={kanjiWithEs}
-        difficulty="easy"
-        language="es"
-        isSelected={false}
-        isCorrect={null}
-        isRevealed={false}
-        onClick={mock()}
-        disabled={false}
-      />,
+      <I18nProvider initialLang="es">
+        <KanjiOptionCard
+          kanji={kanjiWithEs}
+          difficulty="easy"
+          language="es"
+          isSelected={false}
+          isCorrect={null}
+          isRevealed={false}
+          onClick={mock()}
+          disabled={false}
+        />
+      </I18nProvider>,
     )
     expect(screen.getByText("agua")).not.toHaveAttribute("lang")
 
     rerender(
-      <KanjiOptionCard
-        kanji={kanjiWithEs}
-        difficulty="easy"
-        language="ja"
-        isSelected={false}
-        isCorrect={null}
-        isRevealed={false}
-        onClick={mock()}
-        disabled={false}
-      />,
+      <I18nProvider initialLang="ja">
+        <KanjiOptionCard
+          kanji={kanjiWithEs}
+          difficulty="easy"
+          language="ja"
+          isSelected={false}
+          isCorrect={null}
+          isRevealed={false}
+          onClick={mock()}
+          disabled={false}
+        />
+      </I18nProvider>,
     )
     expect(screen.getByText("water")).toHaveAttribute("lang", "en")
 
     rerender(
-      <KanjiOptionCard
-        kanji={kanjiEnOnly}
-        difficulty="easy"
-        language="en"
-        isSelected={false}
-        isCorrect={null}
-        isRevealed={false}
-        onClick={mock()}
-        disabled={false}
-      />,
+      <I18nProvider initialLang="en">
+        <KanjiOptionCard
+          kanji={kanjiEnOnly}
+          difficulty="easy"
+          language="en"
+          isSelected={false}
+          isCorrect={null}
+          isRevealed={false}
+          onClick={mock()}
+          disabled={false}
+        />
+      </I18nProvider>,
     )
     expect(screen.getByText("storm")).not.toHaveAttribute("lang")
   })

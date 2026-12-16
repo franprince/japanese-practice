@@ -1,5 +1,6 @@
 import { ChevronDown, PanelRightOpen, X } from 'lucide-react'
 import { memo, useMemo } from 'react'
+import { useI18n } from '@/lib/i18n'
 import { transcriptions, type ReadingLine } from '../lib/analyze'
 import { toTag } from '../lib/languages'
 import { LanguagePicker } from './LanguagePicker'
@@ -31,6 +32,7 @@ export const LyricsView = memo(function LyricsView({ text, lines, translation, o
   /** Set while the kanji panel is folded away; the toolbar then offers a way to bring it back. */
   onShowKanji?: () => void
 }) {
+  const { t } = useI18n()
   const readings = useMemo(() => lines.map((line) => transcriptions(line.segments)), [lines])
   const readingOptions = useMemo(() => ({ ...options, romaji: false }), [options])
   const groups = translation?.status === 'done'
@@ -46,12 +48,12 @@ export const LyricsView = memo(function LyricsView({ text, lines, translation, o
       <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-t-2xl border-b border-border bg-card/95 px-3 py-3 backdrop-blur-md sm:px-4">
         <div className="flex items-center gap-1">
           <LanguagePicker {...language} />
-          {translation?.status === 'done' && <CopyButton text={translation.value} label="Copy translation" />}
+          {translation?.status === 'done' && <CopyButton text={translation.value} label={t('reader.translation.copy')} />}
         </div>
         <div className="flex items-center gap-1">
           <DisplayControls text={text} options={options} onOptions={onOptions} />
           {onShowKanji && (
-            <IconButton label="Show kanji panel" onClick={onShowKanji}>
+            <IconButton label={t('reader.showKanjiPanel')} onClick={onShowKanji}>
               <PanelRightOpen className="size-4" />
             </IconButton>
           )}
@@ -62,7 +64,7 @@ export const LyricsView = memo(function LyricsView({ text, lines, translation, o
           <TranslationContent translation={translation} />
         </div>
       )}
-      <div role="list" aria-label="Lyrics">
+      <div role="list" aria-label={t('reader.lyrics.listLabel')}>
         {groups.map((group) => {
           const source = lines.slice(group.start, group.end + 1)
           if (source.every((line) => !line.text.trim())) return null
@@ -96,7 +98,7 @@ export const LyricsView = memo(function LyricsView({ text, lines, translation, o
                           {word && (
                             <div id={`word-${word.index}`} className="mt-3 max-w-xl">
                               <div className="mb-1 flex justify-end">
-                                <IconButton label="Close word details" onClick={() => onSelect(word.index)}>
+                                <IconButton label={t('reader.lyrics.closeWordDetails')} onClick={() => onSelect(word.index)}>
                                   <X className="size-4" />
                                 </IconButton>
                               </div>
@@ -108,7 +110,7 @@ export const LyricsView = memo(function LyricsView({ text, lines, translation, o
                     })}
                   </div>
                   {pending && (
-                    <div role="status" aria-label="Translating" className="min-w-0 self-start pt-2">
+                    <div role="status" aria-label={t('reader.translation.translating')} className="min-w-0 self-start pt-2">
                       <Skeleton widths={source.map((_, i) => ['90%', '65%', '78%'][i % 3]!)} className="py-1" />
                     </div>
                   )}
@@ -121,7 +123,9 @@ export const LyricsView = memo(function LyricsView({ text, lines, translation, o
                 {/* At the row's edge, so it doesn't sit between the lyrics and their translation. */}
                 <SpeakButton
                   text={source.map((line) => line.text).join('\n')}
-                  label={group.start === group.end ? `Listen to line ${group.start + 1}` : `Listen to lines ${group.start + 1}–${group.end + 1}`}
+                  label={group.start === group.end
+                    ? t('reader.lyrics.listenLine', { line: group.start + 1 })
+                    : t('reader.lyrics.listenLines', { start: group.start + 1, end: group.end + 1 })}
                 />
               </div>
             </div>

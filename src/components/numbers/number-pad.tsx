@@ -69,13 +69,13 @@ export function NumberPad({
         </label>
       )}
 
-      <div id="number-pad" className="grid grid-cols-5 gap-2">
+      <div id="number-pad" className="grid grid-cols-5 gap-1.5 sm:gap-2">
         {renderedKeys.map(({ char, value }) => (
           <Button
             key={char}
             variant="secondary"
             lang={resolvedKeyLang}
-            className="pad-key pad-key-glyph h-14 text-2xl font-bold hover:bg-primary/20 hover:text-primary transition-all active:scale-95 disabled:opacity-50"
+            className="pad-key pad-key-glyph h-11 text-xl font-bold hover:bg-primary/20 hover:text-primary transition-all active:scale-95 disabled:opacity-50 sm:h-12 sm:text-2xl"
             onClick={() => onKeyPress(value)}
             disabled={disabled}
           >
@@ -87,10 +87,10 @@ export function NumberPad({
       {/* On phones the backspace key shrinks to its icon, leaving Clear and Check room for their
           labels: in equal thirds "Comprobar" overflows its button below about 400px. On the
           narrowest pads (320px phones) Check also drops its icon to fit. */}
-      <div className="grid grid-cols-[1fr_auto_1fr] gap-2 mt-3 sm:grid-cols-3">
+      <div className="grid grid-cols-[1fr_auto_1fr] gap-2 mt-2.5 sm:mt-3 sm:grid-cols-3">
         <Button
           variant="outline"
-          className="pad-key h-12 text-sm font-medium hover:bg-destructive/20 hover:text-destructive hover:border-destructive/50 transition-all bg-transparent"
+          className="pad-key h-11 text-sm font-medium hover:bg-destructive/20 hover:text-destructive hover:border-destructive/50 transition-all bg-transparent"
           onClick={onClear}
           disabled={disabled}
         >
@@ -98,7 +98,7 @@ export function NumberPad({
         </Button>
         <Button
           variant="outline"
-          className="pad-key h-12 text-sm font-medium hover:bg-muted transition-all bg-transparent"
+          className="pad-key h-11 text-sm font-medium hover:bg-muted transition-all bg-transparent"
           onClick={onDelete}
           disabled={disabled}
           aria-label={t("practice.deleteLast")}
@@ -106,7 +106,7 @@ export function NumberPad({
           <Delete className="h-5 w-5" />
         </Button>
         <Button
-          className="pad-key h-12 text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 transition-all"
+          className="pad-key h-11 text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 transition-all"
           onClick={onSubmit}
           disabled={disabled || submitDisabled}
         >

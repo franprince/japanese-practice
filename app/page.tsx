@@ -5,11 +5,9 @@ import { ArrowRight } from "lucide-react"
 import { SiteHeader } from "@/components/layouts/site-header"
 import { GameSelectorCard } from "@/components/game-selector-card"
 import { Button } from "@/components/ui/button"
-import { LangText } from "@/components/ui/lang-text"
 import { useI18n, useLanguage, type Language } from "@/lib/i18n"
 import { useStoredPreference } from "@/hooks/use-stored-preference"
 import { useHydrated } from "@/hooks/use-hydrated"
-import { beginnerSettings, practiceKey } from "@/lib/practice-preferences"
 import { GAMES } from "@/lib/core"
 const examples: Record<string, { prompt: string; answer: string; promptLang?: Language; answerLang?: Language }> = {
   romaji: { prompt: "ねこ", promptLang: "ja", answer: "neko" },
@@ -17,8 +15,7 @@ const examples: Record<string, { prompt: string; answer: string; promptLang?: La
   kanji: { prompt: "水", promptLang: "ja", answer: "みず", answerLang: "ja" },
   dates: { prompt: "月曜日", promptLang: "ja", answer: "getsuyoubi" },
 }
-const heroColumn = ["毎", "日", "練", "習"]
-const kanaRow = ["あ", "い", "う", "え", "お"]
+const heroRow = ["毎", "日", "練", "習"]
 const isLastPractice = (value: string | null): value is string => value !== null && ["", "words", "numbers", "kanji", "dates"].includes(value)
 
 /** Renders the headline with its last word in red ink, e.g. "A little Japanese, every <day>." */
@@ -34,68 +31,96 @@ export default function HomePage() {
   const router = useRouter()
   const hydrated = useHydrated()
   const [last] = useStoredPreference("practice-last", "", isLastPractice)
-  const [, setWordsSettings] = useStoredPreference(practiceKey("words"), "", (value): value is string => value !== null)
-  const startBeginner = () => { setWordsSettings(JSON.stringify(beginnerSettings)); router.push("/words?preset=beginner") }
-  const previous = GAMES.find(game => game.href === `/${last}`)
+  const startBeginner = () => { router.push("/words?preset=beginner") }
+  const previous = hydrated ? GAMES.find(game => game.href === `/${last}`) : undefined
   return <>
     <SiteHeader start={<Link href="/" className="flex items-stretch border border-border bg-card no-underline">
       <span lang="ja" className="flex items-center border-r border-border px-3.5 py-1.5 font-hand text-[22px] font-semibold tracking-[0.06em]">日本語 練習</span>
-      <span className="hidden flex-col justify-center px-3 py-1 text-[11px] leading-[1.3] text-muted-foreground sm:flex"><span>Nihongo Renshū</span><LangText lang="en">practice notebook</LangText></span>
+      <span className="hidden flex-col justify-center px-3 py-1 text-[11px] leading-[1.3] text-muted-foreground sm:flex"><span>Nihongo Renshū</span><span>{t("brand.subtitle")}</span></span>
     </Link>} />
     <main className="flex-1 px-4 sm:px-6">
       <div className="mx-auto max-w-[75rem]">
-        <section className="flex flex-wrap items-center justify-between gap-12 pb-16 pt-12 sm:pt-20">
-          <div className="min-w-0 flex-[1_1_32rem]">
-            <p className="mb-[18px] inline-flex items-center gap-2.5 text-sm font-bold text-primary">
-              <span lang="ja" className="font-hand text-lg font-normal">今日の練習</span>
+        <section className="flex flex-wrap items-center justify-between gap-4 pb-4 pt-4 sm:gap-6 sm:pb-5 sm:pt-6">
+          <div className="min-w-0 flex-[1_1_28rem]">
+            <p className="mb-1.5 inline-flex items-center gap-2 text-xs font-bold text-primary sm:text-sm">
+              <span lang="ja" className="font-hand text-sm font-normal sm:text-base">今日の練習</span>
               {language !== "ja" && <><span aria-hidden="true">—</span>{t("practice.todayLabel")}</>}
             </p>
-            <h1 className="max-w-[11em] text-balance font-hand text-[clamp(2.75rem,6vw,4.5rem)] font-[650] leading-[1.12] tracking-[-0.025em]"><Headline text={t("practice.homeHeadline")} /></h1>
-            <p className="mt-7 max-w-[500px] text-[19px] text-muted-foreground">{t("practice.homeTagline")}</p>
+            <h1 className="max-w-[16em] text-balance font-hand text-[clamp(1.85rem,4vw,2.75rem)] font-[700] leading-[1.1] tracking-[-0.025em]"><Headline text={t("practice.homeHeadline")} /></h1>
+            <p className="mt-2 max-w-[500px] text-sm text-muted-foreground sm:text-[15px]">{t("practice.homeTagline")}</p>
           </div>
-          <div aria-hidden="true" className="relative mr-7 hidden sm:flex">
-            <div className="flex flex-col bg-card">{heroColumn.map(ch => <span key={ch} lang="ja" className="genko-cell -mt-[1.5px] flex size-24 items-center justify-center font-hand text-[64px] font-semibold first:mt-0">{ch}</span>)}</div>
-            <div className="-ml-[1.5px] flex flex-col bg-card">{heroColumn.map((ch, i) => <span key={ch} lang="ja" className="genko-cell genko-trace -mt-[1.5px] flex size-24 items-center justify-center font-hand text-[64px] first:mt-0">{i < 2 ? ch : ""}</span>)}</div>
-            <span lang="ja" className="hanko absolute -bottom-6 -right-7 size-[88px] text-[26px]">よく<br />できた</span>
+          <div aria-hidden="true" className="relative mr-3 hidden pb-2 pr-3 sm:flex">
+            <div className="flex bg-card">{heroRow.map(ch => <span key={ch} lang="ja" className="genko-cell -ml-[1.5px] flex size-14 items-center justify-center font-hand text-[28px] font-semibold first:ml-0">{ch}</span>)}</div>
+            <span lang="ja" className="hanko absolute -bottom-1 -right-1 size-12 border-2 text-[10px] shadow-[inset_0_0_0_2px_var(--card),inset_0_0_0_3.5px_var(--primary)]">よく<br />できた</span>
           </div>
         </section>
 
-        <section aria-labelledby="kana-h" className="ink-card flex flex-wrap items-center justify-between gap-7 px-5 py-6 sm:px-8 sm:py-7">
-          <div className="flex min-w-0 flex-[1_1_30rem] flex-wrap items-center gap-7">
-            <div aria-hidden="true" className="flex">{kanaRow.map((ch, i) => <span key={ch} lang="ja" className={`genko-cell -ml-[1.5px] flex size-14 items-center justify-center font-hand text-4xl first:ml-0 ${i === 0 ? "font-semibold" : "genko-trace"}`}>{ch}</span>)}</div>
-            <div className="min-w-0 flex-[1_1_15rem]"><h2 id="kana-h" className="font-hand text-[28px] font-semibold leading-[1.3]">{t("practice.beginner")}</h2><p className="mt-1 text-muted-foreground">{t("practice.beginnerBody")}</p></div>
-          </div>
-          <Button onClick={startBeginner} className="ink-button h-auto min-h-[52px] gap-2.5 whitespace-normal px-6 text-base font-bold" disabled={!hydrated}>{t("practice.startBeginner")}<ArrowRight className="size-[18px]" aria-hidden="true" /></Button>
-        </section>
+        {previous ? (
+          <section aria-labelledby="again-h" className="ink-card flex flex-col justify-between gap-3.5 px-4 py-3.5 sm:flex-row sm:items-center sm:px-5 sm:py-3.5">
+            <div className="flex min-w-0 items-center gap-3.5">
+              <span lang="ja" aria-hidden="true" className="genko-cell flex size-11 shrink-0 items-center justify-center font-hand text-2xl font-semibold">{previous.icon}</span>
+              <div className="min-w-0">
+                <h2 id="again-h" className="text-sm font-bold leading-snug sm:text-base">{t("practice.again")} · {t(previous.titleKey)}</h2>
+                <p className="mt-0.5 text-xs text-muted-foreground sm:text-sm">{t("practice.againBody")}</p>
+              </div>
+            </div>
+            <Button asChild className="ink-button h-auto min-h-10 shrink-0 gap-2 px-5 py-2 text-sm font-bold">
+              <Link href={`${previous.href}?again=1`}>
+                {t("practice.again")}
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </Link>
+            </Button>
+          </section>
+        ) : (
+          <section aria-labelledby="kana-h" className="ink-card flex flex-col justify-between gap-3.5 px-4 py-3.5 sm:flex-row sm:items-center sm:px-5 sm:py-3.5">
+            <div className="flex min-w-0 items-center gap-3.5">
+              <span lang="ja" aria-hidden="true" className="genko-cell flex size-11 shrink-0 items-center justify-center font-hand text-2xl font-semibold">あ</span>
+              <div className="min-w-0">
+                <h2 id="kana-h" className="text-sm font-bold leading-snug sm:text-base">{t("practice.beginner")}</h2>
+                <p className="mt-0.5 text-xs text-muted-foreground sm:text-sm">{t("practice.beginnerBody")}</p>
+              </div>
+            </div>
+            <Button onClick={startBeginner} className="ink-button h-auto min-h-10 shrink-0 gap-2 whitespace-normal px-5 py-2 text-sm font-bold" disabled={!hydrated}>
+              {t("practice.startBeginner")}
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </Button>
+          </section>
+        )}
 
-        {previous && <section className="ink-card mt-6 flex flex-wrap items-center justify-between gap-3 p-4 !shadow-none">
-          <div><h2 className="font-medium">{t("practice.again")} · {t(previous.titleKey)}</h2><p className="mt-1 text-sm text-muted-foreground">{t("practice.againBody")}</p></div>
-          <Button asChild variant="outline" className="ink-button min-h-11"><Link href={`${previous.href}?again=1`}>{t("practice.again")}</Link></Button>
-        </section>}
-
-        <section className="pb-20 pt-[88px]" aria-labelledby="choose-heading">
-          <div className="mb-8 flex flex-wrap items-baseline gap-x-5 gap-y-2 border-b border-border pb-3.5">
-            <h2 id="choose-heading" className="font-hand text-4xl font-semibold leading-[1.2]">{t("practice.choose")}</h2>
-            {language !== "ja" && <span lang="ja" aria-hidden="true" className="font-hand text-xl text-primary">練習を選ぶ</span>}
+        <section className="pb-14 pt-6 sm:pt-7" aria-labelledby="choose-heading">
+          <div className="mb-4 flex flex-col justify-between gap-2 border-b border-border pb-2.5 sm:flex-row sm:items-baseline">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <h2 id="choose-heading" className="font-hand text-xl font-bold leading-tight sm:text-2xl">{t("practice.choose")}</h2>
+              {language !== "ja" && <span lang="ja" aria-hidden="true" className="font-hand text-sm text-muted-foreground">練習を選ぶ</span>}
+            </div>
+            {previous && (
+              <Link href="/words?preset=beginner" className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground transition-colors hover:text-primary sm:text-sm">
+                <span>{t("practice.beginner")}</span>
+                <span className="inline-flex items-center gap-1 font-semibold text-primary">
+                  {t("practice.startBeginner")}
+                  <ArrowRight className="size-3.5" aria-hidden="true" />
+                </span>
+              </Link>
+            )}
           </div>
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(250px,1fr))] gap-6">{GAMES.map((game, i) => {
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">{GAMES.map((game, i) => {
             const example = examples[game.id]
             return <GameSelectorCard key={game.id} index={i + 1} title={t(game.titleKey)} description={t(game.descriptionKey)} href={game.href} icon={game.icon} examplePrompt={example?.prompt ?? ""} exampleAnswer={example?.answer ?? ""} examplePromptLang={example?.promptLang} exampleAnswerLang={example?.answerLang} />
           })}</div>
         </section>
 
-        <section className="pb-24" aria-labelledby="tools-heading">
-          <div className="mb-8 flex flex-wrap items-baseline gap-x-5 gap-y-2 border-b border-border pb-3.5">
-            <h2 id="tools-heading" className="font-hand text-4xl font-semibold leading-[1.2]">{t("practice.tools")}</h2>
-            {language !== "ja" && <span lang="ja" aria-hidden="true" className="font-hand text-xl text-primary">道具</span>}
+        <section className="pb-20" aria-labelledby="tools-heading">
+          <div className="mb-5 flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border pb-2.5">
+            <h2 id="tools-heading" className="font-hand text-xl font-bold leading-tight sm:text-2xl">{t("practice.tools")}</h2>
+            {language !== "ja" && <span lang="ja" aria-hidden="true" className="font-hand text-sm text-muted-foreground">道具</span>}
           </div>
-          <Link href="/analyzer" className="ink-card group flex flex-wrap items-center gap-7 px-7 py-6 transition-transform hover:-translate-y-0.5">
-            <span lang="ja" aria-hidden="true" className="reader-mark flex shrink-0 items-end gap-1 font-hand text-[44px] font-semibold leading-none"><ruby>読<rt>よ</rt></ruby>む</span>
+          <Link href="/analyzer" className="ink-card group flex flex-wrap items-center gap-6 px-6 py-5 transition-transform hover:-translate-y-0.5">
+            <span lang="ja" aria-hidden="true" className="reader-mark flex shrink-0 items-end gap-1 font-hand text-[40px] font-semibold leading-none"><ruby>読<rt>よ</rt></ruby>む</span>
             <span className="flex min-w-0 flex-[1_1_22rem] flex-col gap-1">
-              <span className="font-hand text-2xl font-semibold">{t("tools.reader.title")}</span>
-              <span className="text-[15px] text-muted-foreground">{t("tools.reader.description")}</span>
+              <span className="font-hand text-xl font-semibold">{t("tools.reader.title")}</span>
+              <span className="text-sm text-muted-foreground">{t("tools.reader.description")}</span>
             </span>
-            <span className="inline-flex items-center gap-2 font-bold text-primary">{t("tools.reader.open")}<ArrowRight className="size-[18px] transition-transform group-hover:translate-x-0.5" aria-hidden="true" /></span>
+            <span className="inline-flex items-center gap-2 text-sm font-bold text-primary">{t("tools.reader.open")}<ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" /></span>
           </Link>
         </section>
       </div>
