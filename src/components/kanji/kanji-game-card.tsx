@@ -38,16 +38,16 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
   const promptLabel = t("practice.choosePrompt")
 
   return (
-    <div className="space-y-3">
-      <div className="ink-card relative overflow-hidden p-4 text-center sm:p-5">
+    <div className="space-y-2.5 sm:space-y-3">
+      <div className="ink-card relative overflow-hidden p-3 text-center sm:p-5">
         <div className="theme-wash absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-accent/5 pointer-events-none" />
 
-        <p className="text-xs uppercase tracking-widest text-muted-foreground mb-4">{promptLabel}</p>
+        <p className="text-xs uppercase tracking-widest text-muted-foreground mb-2 sm:mb-3">{promptLabel}</p>
 
-        <div data-testid="question-display" lang="ja" className="question-cells relative mb-4 flex justify-center font-hand text-6xl font-semibold sm:text-7xl"><span className="genko-cell flex size-24 items-center justify-center sm:size-28">{currentKanji.char}</span></div>
+        <div data-testid="question-display" lang="ja" className="question-cells relative mb-1 flex justify-center font-hand text-5xl font-semibold sm:mb-3 sm:text-7xl"><span className="genko-cell flex size-20 items-center justify-center sm:size-28">{currentKanji.char}</span></div>
 
         {isRevealed && (
-          <div className="mt-4">
+          <div className="mt-3 sm:mt-4">
             <ResultDisplay
               isCorrect={isCorrect}
               expectedAnswer={meaning ?? t("meaning")}
@@ -77,16 +77,16 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
         )}
       </div>
 
-      <div className="flex justify-center">
-        {isRevealed && (
+      {isRevealed && (
+        <div className="flex justify-center">
           <Button onClick={handleNext} size="lg" className="ink-button min-h-11 w-full gap-2" disabled={disableNext}>
             {t("nextKanji")}
             <ArrowRight className="w-4 h-4" />
           </Button>
-        )}
-      </div>
+        </div>
+      )}
 
-      <div id="kanji-options" className="grid grid-cols-1 gap-3">
+      <div id="kanji-options" className="grid grid-cols-1 gap-2 sm:gap-3">
         {options.map((option) => (
           <KanjiOptionCard
             key={option.char}

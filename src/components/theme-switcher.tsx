@@ -13,7 +13,7 @@ export function ThemeSwitcher() {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
   return <Popover.Root open={open} onOpenChange={setOpen}>
-    <Popover.Trigger asChild><Button variant="ghost" className="theme-trigger min-h-11 gap-1 px-2 text-sm">{t(`themes.${theme}.label`)}<ChevronDown className="size-4" /></Button></Popover.Trigger>
+    <Popover.Trigger asChild><Button variant="ghost" className="theme-trigger min-h-11 gap-1 whitespace-nowrap px-2 text-xs sm:px-3 sm:text-sm">{t(`themes.${theme}.label`)}<ChevronDown className="size-3.5 shrink-0 sm:size-4" /></Button></Popover.Trigger>
     <Popover.Portal><Popover.Content align="end" sideOffset={6} className="z-[110] max-h-[70dvh] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border bg-popover p-2 text-popover-foreground shadow-lg" onKeyDown={event => event.stopPropagation()}>
       {themes.map((option, index) => <div key={option}>
         {(index === 0 || index === firstDarkIndex) && <p className="px-3 py-2 text-sm font-semibold text-muted-foreground">{t(index === 0 ? "themes.light.title" : "themes.dark.title")}</p>}
