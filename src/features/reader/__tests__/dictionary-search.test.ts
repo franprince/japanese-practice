@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'bun:test'
-import { addWords, searchEnglish, type RawWord, type Word } from '../lib/dictionary'
+import { addWords, resetDictionaryForTests, searchEnglish, type RawWord, type Word } from '../lib/dictionary'
 
 const normalizeGloss = (g: string) =>
   ` ${g.toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/^\s*to\s+/, '').replace(/[^\p{L}\p{N}'-]+/gu, ' ').trim()} `
@@ -159,6 +159,7 @@ describe('searchEnglish', () => {
   })
 
   it('matches the original full-scan results identically across words-common.json', () => {
+    resetDictionaryForTests()
     const raw = JSON.parse(readFileSync('public/reader/data/words-common.json', 'utf8')) as RawWord[]
     addWords(raw)
 

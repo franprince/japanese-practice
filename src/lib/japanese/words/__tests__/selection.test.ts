@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
 import { FILTERED_WORD_CACHE_MAX, getRandomWord } from "../selection"
 import { wordsetAcquisition } from "../../wordsets"
-import { indexedDbStorage } from "../../wordsets/storage"
 import type { JapaneseWord } from "@/types/japanese"
 import type { WordSets } from "@/types/api"
 
@@ -38,12 +37,37 @@ async function emitWordsetUpdated(lang: "en" | "es", data: WordSets) {
         }
         return new Response(bytes, { status: 200 })
     }) as typeof fetch)
-    const writeSpy = spyOn(indexedDbStorage, "write").mockResolvedValue(undefined)
+    const prevIndexedDB = globalThis.indexedDB
+    const fakeDb = {
+        close: () => {},
+        transaction: () => {
+            const tx = {
+                oncomplete: null as (() => void) | null,
+                onerror: null as (() => void) | null,
+                onabort: null as (() => void) | null,
+                abort: () => {},
+                objectStore: () => ({
+                    put: () => {
+                        queueMicrotask(() => tx.oncomplete?.())
+                        return { result: undefined, onerror: null }
+                    },
+                }),
+            }
+            return tx
+        },
+    }
+    ;(globalThis as unknown as { indexedDB: unknown }).indexedDB = {
+        open: () => {
+            const req = { result: fakeDb, onsuccess: null as (() => void) | null }
+            queueMicrotask(() => req.onsuccess?.())
+            return req
+        },
+    }
     try {
         await wordsetAcquisition.update(lang)
     } finally {
         fetchSpy.mockRestore()
-        writeSpy.mockRestore()
+        ;(globalThis as unknown as { indexedDB: unknown }).indexedDB = prevIndexedDB
     }
 }
 
