@@ -1,4 +1,5 @@
 "use client"
+import { useRef } from "react"
 import type { PracticeReviewProps } from "@/hooks/use-mistake-review"
 import type { KanjiEntry } from "@/lib/japanese/kanji"
 
@@ -19,6 +20,7 @@ interface KanjiGameCardProps extends GameSessionProps, PracticeReviewProps<Kanji
 
 export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNext = false, reviewQuestions, onQuestionMissed }: KanjiGameCardProps) {
   const { t, lang } = useI18n()
+  const firstOptionRef = useRef<HTMLButtonElement>(null)
   const {
     currentKanji, error, retry,
     options,
@@ -99,9 +101,10 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
       )}
 
       <div id="kanji-options" className="grid grid-cols-1 gap-2 sm:gap-3">
-        {options.map((option) => (
+        {options.map((option, index) => (
           <KanjiOptionCard
             key={option.char}
+            ref={index === 0 ? firstOptionRef : undefined}
             kanji={option}
             difficulty={difficulty}
             language={lang}
@@ -121,6 +124,8 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
           onSkip={handleSkip}
           skipDisabled={disableNext}
           nextDisabled={disableNext}
+          returnFocusTarget={firstOptionRef}
+          isReady={Boolean(currentKanji && options.length > 0)}
           nextLabel={t("nextKanji")}
           t={t}
         />

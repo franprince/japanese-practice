@@ -13,7 +13,7 @@ import type { GameMode, WordsGameType } from "@/types/game"
 import { Check, X } from "lucide-react"
 import { useWordGame } from "@/hooks/use-word-game"
 import { GameCardContainer, QuestionDisplay, AnswerSection, ResultDisplay, ActionBar, OptionStateIndicator } from "@/components/game/primitives"
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import { preloadKanaDictionary } from "@/lib/japanese/shared"
 
 function FeedbackIcon({ feedback }: { feedback: "correct" | "incorrect" | null }) {
@@ -55,6 +55,9 @@ export function GameCard({
 }: GameCardProps) {
   const { t, lang } = useI18n()
 
+  const firstGuessOptionRef = useRef<HTMLButtonElement>(null)
+  const hadLoadedWordRef = useRef(false)
+
   useEffect(() => {
     preloadKanaDictionary()
   }, [])
@@ -92,6 +95,20 @@ export function GameCard({
   })
 
 
+
+  useEffect(() => {
+    if (isLoading || !currentWord) return
+    const wasLoadedBefore = hadLoadedWordRef.current
+    hadLoadedWordRef.current = true
+    if (!wasLoadedBefore || gameType !== "guess" || suppressFocus || disableNext || feedback !== null) return
+    const target = firstGuessOptionRef.current
+    if (!target || target.disabled) return
+    const active = document.activeElement
+    const card = target.closest("[data-game-card]")
+    if (!active || active === document.body || active === document.documentElement || card?.contains(active)) {
+      target.focus()
+    }
+  }, [isLoading, currentWord, gameType, suppressFocus, disableNext, feedback])
 
   
   if (isLoading) {
@@ -167,7 +184,7 @@ export function GameCard({
           {gameType === "guess" ? (
             <div className="grid grid-cols-1 gap-2 w-full sm:grid-cols-3">
               {options ? (
-                options.map((option) => {
+                options.map((option, index) => {
                   const isSelected = selectedOption === option
                   const isCorrectOption = option === currentWord.romaji
                   const resultState = feedback !== null
@@ -181,6 +198,7 @@ export function GameCard({
                   return (
                     <Button
                       key={option}
+                      ref={index === 0 ? firstGuessOptionRef : undefined}
                       data-testid="guess-option"
                       aria-pressed={isSelected}
                       data-result={resultState}
@@ -322,6 +340,8 @@ export function GameCard({
             submitDisabled={disableNext || gameType === "guess" || !userInput.trim()}
             skipDisabled={disableNext}
             nextDisabled={disableNext}
+            suppressFocus={suppressFocus}
+            returnFocusTarget={gameType === "guess" ? firstGuessOptionRef : inputRef}
             nextLabel={t("nextWord")}
             t={t}
           />

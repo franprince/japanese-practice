@@ -207,6 +207,7 @@ export function useWordGame({
     
     const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
         if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+            e.preventDefault()
             if (feedback) {
                 if (!disableNext && !isLoading) loadNewWord()
             } else if (gameType !== "guess") {

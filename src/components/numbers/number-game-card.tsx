@@ -1,4 +1,5 @@
 "use client"
+import { useRef } from "react"
 import type { PracticeReviewProps } from "@/hooks/use-mistake-review"
 
 import type { GameSessionProps } from "@/lib/core/game-session"
@@ -12,6 +13,7 @@ import {
 } from "@/lib/japanese/numbers"
 import { useI18n } from "@/lib/i18n"
 import { useNumberGame } from "@/hooks/use-number-game"
+import { useGameFocusHandoff } from "@/hooks/use-game-focus-handoff"
 import { GameCardContainer, QuestionDisplay, ResultDisplay } from "@/components/game/primitives"
 
 interface NumberGameCardProps extends GameSessionProps, PracticeReviewProps<number> {
@@ -22,6 +24,8 @@ interface NumberGameCardProps extends GameSessionProps, PracticeReviewProps<numb
 
 export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, disableNext = false, reviewQuestions, onQuestionMissed }: NumberGameCardProps) {
   const { t } = useI18n()
+  const nextButtonRef = useRef<HTMLButtonElement>(null)
+  const firstPadKeyRef = useRef<HTMLButtonElement>(null)
   const {
     isReady,
     userAnswer,
@@ -39,6 +43,14 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
     handleNext,
     handleSkip,
   } = useNumberGame({ difficulty, mode, sessionId, onSessionEvent, disableNext, reviewQuestions, onQuestionMissed })
+
+  useGameFocusHandoff({
+    showResult,
+    nextDisabled: disableNext,
+    nextButtonRef,
+    returnFocusTarget: firstPadKeyRef,
+    isReady,
+  })
 
   if (!isReady) return null
 
@@ -85,6 +97,7 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
         {showResult ? (
           <div className="flex justify-center">
             <Button
+              ref={nextButtonRef}
               onClick={handleNext}
               className="ink-button w-full min-h-11 h-12 text-base font-medium bg-primary text-primary-foreground hover:bg-primary/90 sm:h-14 sm:text-lg"
               disabled={disableNext}
@@ -96,6 +109,7 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
         ) : (
           <>
             <NumberPad
+              firstKeyRef={firstPadKeyRef}
               submitDisabled={!userAnswer.trim()}
               onKeyPress={handleKeyPress}
               onDelete={handleDelete}

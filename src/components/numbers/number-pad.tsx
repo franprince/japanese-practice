@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useMemo, useState, type Ref } from "react"
 import { useHydrated } from "@/hooks/use-hydrated"
 import { createRandomSeed, createSeededRandom, shuffleArray } from "@/lib/core/random"
 import { Button } from "@/components/ui/button"
@@ -20,6 +20,7 @@ interface NumberPadProps {
   keys?: readonly NumberPadKey[]
   keyLang?: Language
   disableShuffle?: boolean
+  firstKeyRef?: Ref<HTMLButtonElement>
 }
 
 type NumberPadKey = (typeof numberPadKeysKanji)[number] | (typeof numberPadKeysArabic)[number]
@@ -38,6 +39,7 @@ export function NumberPad({
   keys = numberPadKeysKanji,
   keyLang,
   disableShuffle = false,
+  firstKeyRef,
 }: NumberPadProps) {
   const { t } = useI18n()
   const resolvedKeyLang: Language | undefined =
@@ -70,9 +72,10 @@ export function NumberPad({
       )}
 
       <div id="number-pad" className="grid grid-cols-5 gap-1.5 sm:gap-2">
-        {renderedKeys.map(({ char, value }) => (
+        {renderedKeys.map(({ char, value }, index) => (
           <Button
             key={char}
+            ref={index === 0 ? firstKeyRef : undefined}
             variant="secondary"
             lang={resolvedKeyLang}
             className="pad-key pad-key-glyph h-11 text-xl font-bold hover:bg-primary/20 hover:text-primary transition-all active:scale-95 disabled:opacity-50 sm:h-12 sm:text-2xl"
