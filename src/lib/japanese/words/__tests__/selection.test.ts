@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
 import { FILTERED_WORD_CACHE_MAX, getRandomWord } from "../selection"
-import { wordsetAcquisition } from "../../wordsets"
-import { indexedDbStorage } from "../../wordsets/storage"
+import { wordsetAcquisition, type WordsetStorage } from "../../wordsets"
 import type { JapaneseWord } from "@/types/japanese"
 import type { WordSets } from "@/types/api"
 
@@ -38,7 +37,8 @@ async function emitWordsetUpdated(lang: "en" | "es", data: WordSets) {
         }
         return new Response(bytes, { status: 200 })
     }) as typeof fetch)
-    const writeSpy = spyOn(indexedDbStorage, "write").mockResolvedValue(undefined)
+    const storage = (wordsetAcquisition as unknown as { deps: { storage: WordsetStorage } }).deps.storage
+    const writeSpy = spyOn(storage, "write").mockResolvedValue(undefined)
     try {
         await wordsetAcquisition.update(lang)
     } finally {

@@ -114,6 +114,7 @@ function stubReaderFetch(restPromise?: Promise<dictionary.RawWord[]>) {
 
 describe('Reader memoization and prop stability', () => {
   beforeEach(() => {
+    dictionary.resetDictionary()
     ;(window as unknown as { happyDOM?: { setURL: (url: string) => void } }).happyDOM?.setURL('http://localhost:3000/')
     localStorage.clear()
     stubWideScreen()
@@ -121,6 +122,7 @@ describe('Reader memoization and prop stability', () => {
   })
 
   afterEach(() => {
+    dictionary.resetDictionary()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })

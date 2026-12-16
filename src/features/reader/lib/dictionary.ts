@@ -116,6 +116,18 @@ export function clearStrokeCache(): void {
   strokeBuckets.clear()
 }
 
+/** Clears all in-memory dictionary state. Exported for tests. */
+export function resetDictionary(): void {
+  words.length = 0
+  byForm.clear()
+  kanjiByChar.clear()
+  glossIndex.clear()
+  indexedWordCount = 0
+  strokeBuckets.clear()
+  core = undefined
+  restCount = undefined
+}
+
 export function getStrokes(char: string): Promise<string[] | undefined> {
   const bucket = strokeBucketFor(char)
   if (bucket === undefined) return Promise.resolve(undefined)
