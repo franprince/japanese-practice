@@ -1,39 +1,24 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
+import { I18nProvider } from '@/lib/i18n'
 import { JapaneseTextarea } from '../components/JapaneseTextarea'
 import { LanguagePicker, type LanguageChoice } from '../components/LanguagePicker'
 import { DisplayControls, type DisplayOptions } from '../components/SentenceView'
 import { ActiveKanji, KanjiChips, SegmentCard } from '../components/WordCard'
 import type { Segment } from '../lib/analyze'
-import { loadCore, type Word } from '../lib/dictionary'
+import * as dictionary from '../lib/dictionary'
+import type { Word } from '../lib/dictionary'
 import type { Language } from '../lib/languages'
+import * as tokenizer from '../lib/tokenizer'
 import { vi } from './vi'
 
-type WorkerReply = { id: number; phrases?: { reading: string; candidates: string[] }[] }
-type PendingConvert = { id: number; resolve: (phrases: { reading: string; candidates: string[] }[]) => void }
+type PendingConvert = { resolve: (phrases: { reading: string; candidates: string[] }[]) => void }
 
 let pendingConverts: PendingConvert[] = []
 
-class MockTokenizerWorker {
-  onmessage: ((event: MessageEvent<WorkerReply>) => void) | null = null
-
-  postMessage(message: { id: number; convert?: string }) {
-    if (message.convert !== undefined) {
-      pendingConverts.push({
-        id: message.id,
-        resolve: (phrases) => {
-          this.onmessage?.({ data: { id: message.id, phrases } } as MessageEvent<WorkerReply>)
-        },
-      })
-      return
-    }
-    queueMicrotask(() => {
-      this.onmessage?.({ data: { id: message.id } } as MessageEvent<WorkerReply>)
-    })
-  }
-}
+const withI18n = (ui: ReactNode) => <I18nProvider initialLang="en">{ui}</I18nProvider>
 
 function TextareaHarness({ ime }: { ime: boolean }) {
   const [value, setValue] = useState('')
@@ -59,40 +44,37 @@ function DisplayControlsHarness() {
   return <DisplayControls text="日本語" options={options} onOptions={setOptions} />
 }
 
-beforeAll(async () => {
-  const happyDOM = (window as unknown as { happyDOM?: { setURL: (url: string) => void } }).happyDOM
-  if (location.href === 'about:blank' && happyDOM) {
-    happyDOM.setURL('http://localhost:3000/analyzer')
-  }
-  vi.stubGlobal('Worker', MockTokenizerWorker)
-  const originalFetch = globalThis.fetch
-  globalThis.fetch = (async (input: string | URL | Request) => {
-    const url = String(input)
-    if (url.endsWith('words-common.json')) return new Response(JSON.stringify([]))
-    if (url.endsWith('kanji.json')) {
-      return new Response(JSON.stringify([['日', ['day', 'sun', 'Japan'], ['ニチ'], ['ひ'], 4, 1, 'N5']]))
-    }
-    if (url.endsWith('meta.json')) return new Response(JSON.stringify({ words: 'test', kanji: 'test' }))
-    return new Response('{}', { status: 404 })
-  }) as typeof fetch
-  try {
-    await loadCore()
-  } finally {
-    globalThis.fetch = originalFetch
-  }
+beforeEach(() => {
+  vi.spyOn(tokenizer, 'prepareConversion').mockResolvedValue(undefined)
+  vi.spyOn(tokenizer, 'convertKana').mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        pendingConverts.push({ resolve })
+      }),
+  )
+  vi.spyOn(dictionary, 'getKanji').mockImplementation((char: string) =>
+    char === '日'
+      ? {
+          char: '日',
+          meanings: ['day', 'sun', 'Japan'],
+          onyomi: ['ニチ'],
+          kunyomi: ['ひ'],
+          strokeCount: 4,
+          grade: 1,
+          jlpt: 'N5',
+        }
+      : undefined,
+  )
 })
 
 afterEach(() => {
   pendingConverts = []
-})
-
-afterAll(() => {
-  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 describe('JapaneseTextarea accessibility', () => {
   it('omits combobox ARIA attributes when IME is disabled', () => {
-    render(<TextareaHarness ime={false} />)
+    render(withI18n(<TextareaHarness ime={false} />))
     const textarea = screen.getByRole('textbox', { name: 'Japanese text' })
     expect(textarea).not.toHaveAttribute('role')
     expect(textarea).not.toHaveAttribute('aria-haspopup')
@@ -104,7 +86,7 @@ describe('JapaneseTextarea accessibility', () => {
 
   it('sets combobox semantics when IME is enabled and renders only options inside role="listbox"', async () => {
     const user = userEvent.setup()
-    render(<TextareaHarness ime={true} />)
+    render(withI18n(<TextareaHarness ime={true} />))
     const combobox = screen.getByRole('combobox', { name: 'Japanese text' })
     expect(combobox).toHaveAttribute('aria-haspopup', 'listbox')
     expect(combobox).toHaveAttribute('aria-autocomplete', 'list')
@@ -161,7 +143,7 @@ describe('LanguagePicker accessibility and focus', () => {
 
   it('avoids dangling aria-controls when closed, names the listbox, retains focus on selection and Escape, and reopens on typing', async () => {
     const user = userEvent.setup()
-    render(<LanguagePickerHarness languages={languages} />)
+    render(withI18n(<LanguagePickerHarness languages={languages} />))
 
     const input = screen.getByRole('combobox', { name: 'Other language' })
     expect(input).toHaveAttribute('aria-autocomplete', 'list')
@@ -205,7 +187,7 @@ describe('LanguagePicker accessibility and focus', () => {
 
 describe('DisplayControls accessible names', () => {
   it('aligns furigana and romaji toggle chip accessible names with their visible text', () => {
-    render(<DisplayControlsHarness />)
+    render(withI18n(<DisplayControlsHarness />))
 
     const furiganaChip = screen.getByRole('button', { name: 'ふりがな (Furigana)' })
     expect(furiganaChip).toHaveTextContent('ふりがな')
@@ -246,7 +228,7 @@ describe('WordCard accessible names', () => {
       entries: [makeWord(1, 8), makeWord(2, 1), makeWord(3, 1)],
     }
 
-    render(<SegmentCard segment={segment} onKanji={() => {}} />)
+    render(withI18n(<SegmentCard segment={segment} onKanji={() => {}} />))
 
     const moreMeanings = screen.getByRole('button', { name: '+3 more meanings' })
     expect(moreMeanings).toHaveTextContent('+3')
@@ -262,9 +244,11 @@ describe('WordCard accessible names', () => {
 
   it('uses visible kanji and meanings as KanjiChips accessible name while keeping title tooltip', () => {
     render(
-      <ActiveKanji.Provider value="日">
-        <KanjiChips text="日" onKanji={() => {}} />
-      </ActiveKanji.Provider>,
+      withI18n(
+        <ActiveKanji.Provider value="日">
+          <KanjiChips text="日" onKanji={() => {}} />
+        </ActiveKanji.Provider>,
+      ),
     )
 
     const chip = screen.getByRole('button', { name: '日 day, sun' })
