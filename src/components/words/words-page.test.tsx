@@ -104,8 +104,6 @@ describe("Words load error recovery", () => {
                             gameType="guess"
                             sessionId={0}
                             onSessionEvent={() => {}}
-                            submittedCount={0}
-                            answerAccuracy={0}
                             suppressFocus
                         />
                     </I18nProvider>
@@ -140,8 +138,6 @@ describe("Words load error recovery", () => {
                             gameType="words"
                             sessionId={0}
                             onSessionEvent={() => {}}
-                            submittedCount={0}
-                            answerAccuracy={0}
                             suppressFocus
                         />
                     </I18nProvider>
