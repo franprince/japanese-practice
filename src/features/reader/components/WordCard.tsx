@@ -17,7 +17,7 @@ function More({ count, open, onToggle, label }: { count: number; open: boolean; 
       aria-expanded={open}
       aria-label={label}
       title={label}
-      className="inline-flex items-center gap-0.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+      className="inline-flex min-h-6 min-w-6 items-center justify-center gap-0.5 rounded px-1.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
     >
       <ChevronDown aria-hidden="true" className={`size-3.5 transition ${open ? 'rotate-180' : ''}`} />
       {open ? '' : `+${count}`}
