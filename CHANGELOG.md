@@ -1,3 +1,10 @@
+# [3.10.0](https://github.com/franprince/japanese-practice/compare/v3.9.0...v3.10.0) (2026-12-16)
+
+
+### Features
+
+* standardize practice cards and settings on shared primitives ([b99a742](https://github.com/franprince/japanese-practice/commit/b99a742b09a7bb7025fae6110468bbebb42c858e))
+
 # [3.9.0](https://github.com/franprince/japanese-practice/compare/v3.8.9...v3.9.0) (2026-12-16)
 
 
