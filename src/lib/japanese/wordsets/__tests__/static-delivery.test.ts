@@ -76,8 +76,13 @@ describe("static wordset contract", () => {
     let body = JSON.stringify(data)
     if (kind === "hash") { body = JSON.stringify(data) + " "; manifest.datasets.en.bytes++ }
     if (kind === "version") manifest.datasets.en.version = 2
-    if (kind === "parse") { body = "{"; manifest.datasets.en.bytes = 1 }
-    if (kind === "shape") { body = "{}"; manifest.datasets.en.bytes = 2 }
+    if (kind === "parse" || kind === "shape") {
+      body = kind === "parse" ? "{" : "{}"
+      const checksum = createHash("sha256").update(body).digest("hex")
+      manifest.datasets.en.bytes = Buffer.byteLength(body)
+      manifest.datasets.en.checksum = checksum
+      manifest.datasets.en.url = `/wordsets/en-${checksum}.json`
+    }
     const write = mock(async () => {})
     const service = new WordsetAcquisition({
       storage: { read: async () => null, write, remove: async () => {} },

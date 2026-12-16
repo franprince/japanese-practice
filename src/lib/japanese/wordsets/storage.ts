@@ -1,8 +1,67 @@
 /** IndexedDB operations complete only when the whole transaction is durable. */
 import { openDb, runDbTransaction, STORE_WORDSETS } from "@/lib/core/db"
-import type { DatasetLanguage, WordsetStorage } from "./contracts"
+import { encodeCompactWordset } from "./compact"
+import type { DatasetLanguage, StoredWordsetEnvelope, WordsetStorage, WordSets } from "./contracts"
 import { WordsetError } from "./errors"
 import { getWordsetCacheKey } from "./policy"
+import { validateWordset } from "./validation"
+
+export const STORED_WORDSET_FORMAT = "compact-v1-bytes" as const
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+
+const isUint8Array = (value: unknown): value is Uint8Array =>
+  value instanceof Uint8Array ||
+  (ArrayBuffer.isView(value) && Object.prototype.toString.call(value) === "[object Uint8Array]")
+
+export const isStoredWordsetEnvelope = (value: unknown): value is StoredWordsetEnvelope =>
+  isRecord(value) && value.format === STORED_WORDSET_FORMAT
+
+export const hasValidEnvelopeShape = (value: unknown): value is StoredWordsetEnvelope =>
+  isStoredWordsetEnvelope(value) &&
+  Number.isSafeInteger(value.version) &&
+  Number(value.version) > 0 &&
+  (value.assetChecksum === undefined ||
+    (typeof value.assetChecksum === "string" && /^[a-f0-9]{64}$/.test(value.assetChecksum))) &&
+  isUint8Array(value.bytes) &&
+  value.bytes.byteLength > 0
+
+export function createWordsetEnvelope(data: WordSets, bytes?: Uint8Array): StoredWordsetEnvelope {
+  const payloadBytes = bytes ?? new TextEncoder().encode(JSON.stringify(encodeCompactWordset(data)))
+  const envelope: StoredWordsetEnvelope = {
+    format: STORED_WORDSET_FORMAT,
+    version: data.version,
+    bytes: payloadBytes,
+  }
+  if (data.assetChecksum !== undefined) {
+    envelope.assetChecksum = data.assetChecksum
+  }
+  return envelope
+}
+
+export function decodeWordsetEnvelope(value: unknown): WordSets {
+  if (!hasValidEnvelopeShape(value)) {
+    throw new WordsetError("validation")
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(new TextDecoder().decode(value.bytes))
+  } catch (error) {
+    throw new WordsetError("validation", error)
+  }
+  const decoded = validateWordset(parsed)
+  if (decoded.version !== value.version) {
+    throw new WordsetError("validation")
+  }
+  if (value.assetChecksum !== undefined) {
+    if (decoded.assetChecksum !== undefined && decoded.assetChecksum !== value.assetChecksum) {
+      throw new WordsetError("validation")
+    }
+    return { ...decoded, assetChecksum: value.assetChecksum }
+  }
+  return decoded
+}
 
 // A successful request only queues a result; durability requires transaction completion.
 export async function cacheTransaction(
@@ -25,6 +84,9 @@ export async function cacheTransaction(
 }
 export const indexedDbStorage: WordsetStorage = {
   read: lang => cacheTransaction(lang, "readonly", (store, key) => store.get(key)),
-  write: async (lang, data, signal) => { await cacheTransaction(lang, "readwrite", (store, key) => store.put(data, key), openDb, signal) },
+  write: async (lang, data, signal) => {
+    const record = isStoredWordsetEnvelope(data) ? data : createWordsetEnvelope(data)
+    await cacheTransaction(lang, "readwrite", (store, key) => store.put(record, key), openDb, signal)
+  },
   remove: async lang => { await cacheTransaction(lang, "readwrite", (store, key) => store.delete(key)) },
 }
