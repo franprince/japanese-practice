@@ -636,6 +636,244 @@ describe('api/spotify', () => {
     expect(maxLyricInFlight).toBe(3)
     expect(lyricStageElapsed).toBeLessThan(180)
   })
+
+  const abortableDelay = (ms: number, signal?: AbortSignal | null) =>
+    new Promise<void>((resolve, reject) => {
+      if (signal?.aborted) {
+        reject(signal.reason ?? new DOMException('Aborted', 'AbortError'))
+        return
+      }
+      const timer = setTimeout(resolve, ms)
+      signal?.addEventListener(
+        'abort',
+        () => {
+          clearTimeout(timer)
+          reject(signal.reason ?? new DOMException('Aborted', 'AbortError'))
+        },
+        { once: true },
+      )
+    })
+
+  it('short-circuits on a fast primary LRCLIB hit, aborts slow lower-priority siblings, and makes zero NetEase calls', async () => {
+    const siblingSignals: AbortSignal[] = []
+    let netEaseCalls = 0
+    const fetch = vi.fn().mockImplementation(async (input: string, init?: RequestInit) => {
+      if (input.startsWith('https://open.spotify.com/embed/track/')) return embed(yoasobi)
+      if (input.startsWith('https://lrclib.net/api/get?')) {
+        await abortableDelay(80, init?.signal)
+        return Response.json({ trackName: '夜に駆ける', artistName: 'YOASOBI', plainLyrics: '沈むように溶けてゆくように' })
+      }
+      if (input.startsWith('https://lrclib.net/api/search?')) {
+        if (init?.signal) siblingSignals.push(init.signal)
+        await abortableDelay(1500, init?.signal)
+        return Response.json([])
+      }
+      if (input.startsWith('https://music.163.com/')) {
+        netEaseCalls++
+        return new Response('', { status: 404 })
+      }
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const started = performance.now()
+    const res = await spotify(new Request(`https://site.example/api/spotify?url=${yoasobiUrl}&lyrics=1`))
+    const elapsed = performance.now() - started
+
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ lyrics: '沈むように溶けてゆくように' })
+    expect(res.headers.get('cache-control')).toContain('s-maxage=86400')
+    expect(elapsed).toBeLessThan(200)
+    expect(siblingSignals.length).toBe(1)
+    expect(siblingSignals[0]!.aborted).toBe(true)
+    expect(netEaseCalls).toBe(0)
+  })
+
+  it('holds a lower-priority LRCLIB hit while a higher-priority lookup is pending and aborts candidates ranked below it', async () => {
+    const lowerPrioritySignals: AbortSignal[] = []
+    let lowerPriorityAbortedAt: number | undefined
+    let higherPrioritySettledAt: number | undefined
+
+    const fetch = vi.fn().mockImplementation(async (input: string, init?: RequestInit) => {
+      if (input.startsWith('https://open.spotify.com/embed/track/6KcVn17IwE2D4HqZ70yYUL?locale=ja')) {
+        return embed({ title: 'Pain', artists: [{ name: '家入レオ' }], duration: 236000 })
+      }
+      if (input.startsWith('https://open.spotify.com/embed/track/')) {
+        return embed({ title: 'Pain', artists: [{ name: 'Leo Ieiri' }], duration: 236000 })
+      }
+      if (input.startsWith('https://lrclib.net/')) {
+        const artist = new URL(input).searchParams.get('artist_name')
+        const isGet = input.startsWith('https://lrclib.net/api/get?')
+        if (artist === '家入レオ' && isGet) {
+          // Priority 0: slower miss
+          await abortableDelay(120, init?.signal)
+          higherPrioritySettledAt = performance.now()
+          return new Response('', { status: 404 })
+        }
+        if (artist === '家入レオ' && !isGet) {
+          // Priority 1: fast hit while priority 0 is still pending
+          await abortableDelay(30, init?.signal)
+          return Response.json([{ trackName: 'Pain', artistName: '家入レオ', plainLyrics: '痛みを抱えて' }])
+        }
+        // Priorities 2 & 3 (Leo Ieiri get/search): slow siblings that should be aborted when priority 1 hits
+        if (init?.signal) {
+          lowerPrioritySignals.push(init.signal)
+          init.signal.addEventListener('abort', () => {
+            lowerPriorityAbortedAt ??= performance.now()
+          }, { once: true })
+        }
+        await abortableDelay(1500, init?.signal)
+        return new Response('', { status: 404 })
+      }
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const url = encodeURIComponent('https://open.spotify.com/track/6KcVn17IwE2D4HqZ70yYUL')
+    const started = performance.now()
+    const result = await call(spotify, `/api/spotify?url=${url}&lyrics=1`)
+    const elapsed = performance.now() - started
+
+    expect(result).toEqual({ status: 200, body: { lyrics: '痛みを抱えて' } })
+    expect(elapsed).toBeLessThan(250)
+    expect(lowerPrioritySignals.length).toBe(2)
+    expect(lowerPrioritySignals.every((s) => s.aborted)).toBe(true)
+    expect(lowerPriorityAbortedAt).toBeDefined()
+    expect(higherPrioritySettledAt).toBeDefined()
+    expect(lowerPriorityAbortedAt!).toBeLessThan(higherPrioritySettledAt!)
+  })
+
+  it('starts NetEase immediately when LRCLIB misses before the hedge delay', async () => {
+    const fetch = vi.fn().mockImplementation(async (input: string) => {
+      if (input.startsWith('https://open.spotify.com/embed/track/')) return embed(yoasobi)
+      if (input.startsWith('https://lrclib.net/')) return new Response('', { status: 404 })
+      if (input.startsWith('https://music.163.com/api/search/get')) {
+        return Response.json({
+          result: { songs: [{ id: 101, name: '夜に駆ける', artists: [{ name: 'YOASOBI' }] }] },
+        })
+      }
+      if (input.startsWith('https://music.163.com/api/song/lyric?id=101')) {
+        return Response.json({ lrc: { lyric: '[00:01.00]沈むように' } })
+      }
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const started = performance.now()
+    const result = await call(spotify, `/api/spotify?url=${yoasobiUrl}&lyrics=1`)
+    const elapsed = performance.now() - started
+
+    expect(result).toEqual({ status: 200, body: { lyrics: '沈むように' } })
+    // Must not wait for the 350ms hedge timer when LRCLIB misses immediately.
+    expect(elapsed).toBeLessThan(150)
+  })
+
+  it('hedges NetEase during a 1200ms LRCLIB stall, completes under 900ms, and aborts stalled LRCLIB and slower NetEase siblings', async () => {
+    const lrcSignals: AbortSignal[] = []
+    let slowNetEaseSignal: AbortSignal | undefined
+    const fetch = vi.fn().mockImplementation(async (input: string, init?: RequestInit) => {
+      if (input.startsWith('https://open.spotify.com/embed/track/')) return embed(yoasobi)
+      if (input.startsWith('https://lrclib.net/')) {
+        if (init?.signal) lrcSignals.push(init.signal)
+        await abortableDelay(1200, init?.signal)
+        return new Response('', { status: 404 })
+      }
+      if (input.startsWith('https://music.163.com/api/search/get')) {
+        await abortableDelay(120, init?.signal)
+        return Response.json({
+          result: {
+            songs: [
+              { id: 101, name: '夜に駆ける', artists: [{ name: 'YOASOBI' }] },
+              { id: 102, name: '夜に駆ける', artists: [{ name: 'YOASOBI' }] },
+            ],
+          },
+        })
+      }
+      if (input.startsWith('https://music.163.com/api/song/lyric?id=101')) {
+        await abortableDelay(120, init?.signal)
+        return Response.json({ lrc: { lyric: '[00:01.00]沈むように溶けてゆくように' } })
+      }
+      if (input.startsWith('https://music.163.com/api/song/lyric?id=102')) {
+        slowNetEaseSignal = init?.signal ?? undefined
+        await abortableDelay(1200, init?.signal)
+        return Response.json({ lrc: { lyric: '[00:01.00]遅いコピー' } })
+      }
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const started = performance.now()
+    const result = await call(spotify, `/api/spotify?url=${yoasobiUrl}&lyrics=1`)
+    const elapsed = performance.now() - started
+
+    expect(result).toEqual({ status: 200, body: { lyrics: '沈むように溶けてゆくように' } })
+    expect(elapsed).toBeLessThan(900)
+    expect(lrcSignals.length).toBeGreaterThan(0)
+    expect(lrcSignals.every((s) => s.aborted)).toBe(true)
+    expect(slowNetEaseSignal?.aborted).toBe(true)
+  })
+
+  it('cancels the hedged NetEase fallback immediately if LRCLIB returns lyrics after the hedge timer fires', async () => {
+    let netEaseSignal: AbortSignal | undefined
+    const fetch = vi.fn().mockImplementation(async (input: string, init?: RequestInit) => {
+      if (input.startsWith('https://open.spotify.com/embed/track/')) return embed(yoasobi)
+      if (input.startsWith('https://lrclib.net/api/get?')) {
+        await abortableDelay(420, init?.signal)
+        return Response.json({ trackName: '夜に駆ける', artistName: 'YOASOBI', plainLyrics: '沈むように溶けてゆくように' })
+      }
+      if (input.startsWith('https://lrclib.net/api/search?')) {
+        await abortableDelay(1500, init?.signal)
+        return Response.json([])
+      }
+      if (input.startsWith('https://music.163.com/api/search/get')) {
+        netEaseSignal = init?.signal ?? undefined
+        await abortableDelay(1000, init?.signal)
+        return Response.json({ result: { songs: [] } })
+      }
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const result = await call(spotify, `/api/spotify?url=${yoasobiUrl}&lyrics=1`)
+    expect(result).toEqual({ status: 200, body: { lyrics: '沈むように溶けてゆくように' } })
+    expect(netEaseSignal).toBeDefined()
+    expect(netEaseSignal!.aborted).toBe(true)
+  })
+
+  it('aborts all pending upstream requests immediately when the client request aborts', async () => {
+    const upstreamSignals: AbortSignal[] = []
+    let lrcStarted!: () => void
+    const lrcStartedPromise = new Promise<void>((resolve) => {
+      lrcStarted = resolve
+    })
+
+    const fetch = vi.fn().mockImplementation(async (input: string, init?: RequestInit) => {
+      if (input.startsWith('https://open.spotify.com/embed/track/')) return embed(yoasobi)
+      if (input.startsWith('https://lrclib.net/')) {
+        if (init?.signal) upstreamSignals.push(init.signal)
+        if (upstreamSignals.length >= 2) lrcStarted()
+        return await new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+        })
+      }
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const clientController = new AbortController()
+    const requestPromise = spotify(
+      new Request(`https://site.example/api/spotify?url=${yoasobiUrl}&lyrics=1`, { signal: clientController.signal }),
+    )
+
+    await lrcStartedPromise
+    clientController.abort()
+
+    const res = await requestPromise
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({})
+    expect(upstreamSignals.length).toBe(2)
+    expect(upstreamSignals.every((s) => s.aborted)).toBe(true)
+  })
 })
 
 describe('api/locale', () => {

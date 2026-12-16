@@ -18,6 +18,8 @@ const SPOTIFY_LIMIT: RateLimitRule = {
 const NEXT_DATA = /<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/
 // Each upstream call gets its own budget, so one slow provider cannot hold the whole request.
 const TIMEOUT_MS = 5000
+// Start the unofficial NetEase fallback in parallel only if LRCLIB misses early or stalls past this delay.
+const NETEASE_HEDGE_MS = 350
 const CACHED = 'public, s-maxage=86400, stale-while-revalidate=604800'
 // A missed lyrics lookup may be a provider hiccup; retry it soon instead of caching the miss for days.
 const MISS = 'public, s-maxage=600'
@@ -67,7 +69,109 @@ interface Song {
   durationSec?: number
 }
 
-const get = (url: string, init?: RequestInit) => fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) })
+const get = (url: string, init?: RequestInit) => {
+  const timeout = AbortSignal.timeout(TIMEOUT_MS)
+  const signal = init?.signal ? AbortSignal.any([timeout, init.signal]) : timeout
+  return fetch(url, { ...init, signal })
+}
+
+/**
+ * Runs candidate lookups concurrently while preserving strict priority order.
+ * Aborts lower-priority siblings as soon as a valid result arrives, and returns
+ * immediately once every higher-priority candidate has settled without a value.
+ */
+async function resolveFirstInOrder<T>(
+  tasks: readonly ((signal: AbortSignal) => Promise<T | undefined>)[],
+  parentSignal?: AbortSignal,
+): Promise<T | undefined> {
+  if (tasks.length === 0 || parentSignal?.aborted) return undefined
+
+  const controllers = tasks.map(() => new AbortController())
+  const settled = new Array<boolean>(tasks.length).fill(false)
+  const values = new Array<T | undefined>(tasks.length).fill(undefined)
+
+  let onParentAbort: (() => void) | undefined
+
+  try {
+    return await new Promise<T | undefined>((resolve) => {
+      let done = false
+      let bestIndex = tasks.length
+
+      const abortFrom = (startIndex: number, reason?: unknown) => {
+        for (let i = startIndex; i < controllers.length; i += 1) {
+          if (!controllers[i]!.signal.aborted) {
+            controllers[i]!.abort(reason)
+          }
+        }
+      }
+
+      const finish = (value: T | undefined) => {
+        if (done) return
+        done = true
+        abortFrom(0)
+        resolve(value)
+      }
+
+      const checkProgress = () => {
+        if (done) return
+        for (let i = 0; i < tasks.length; i += 1) {
+          if (!settled[i]) return
+          if (values[i] !== undefined) {
+            finish(values[i])
+            return
+          }
+        }
+        finish(undefined)
+      }
+
+      onParentAbort = () => {
+        abortFrom(0, parentSignal?.reason)
+        finish(undefined)
+      }
+
+      parentSignal?.addEventListener('abort', onParentAbort, { once: true })
+
+      for (let i = 0; i < tasks.length; i += 1) {
+        const taskSignal = parentSignal
+          ? AbortSignal.any([parentSignal, controllers[i]!.signal])
+          : controllers[i]!.signal
+        let promise: Promise<T | undefined>
+        try {
+          promise = tasks[i]!(taskSignal)
+        } catch {
+          settled[i] = true
+          values[i] = undefined
+          continue
+        }
+        void promise.then(
+          (value) => {
+            if (done) return
+            settled[i] = true
+            values[i] = value
+            if (value !== undefined && i < bestIndex) {
+              bestIndex = i
+              abortFrom(i + 1)
+            }
+            checkProgress()
+          },
+          () => {
+            if (done) return
+            settled[i] = true
+            values[i] = undefined
+            checkProgress()
+          },
+        )
+      }
+
+      checkProgress()
+    })
+  } finally {
+    if (onParentAbort) parentSignal?.removeEventListener('abort', onParentAbort)
+    for (const controller of controllers) {
+      if (!controller.signal.aborted) controller.abort()
+    }
+  }
+}
 
 const norm = (s?: string) => (s ?? '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
 
@@ -107,9 +211,9 @@ function parseEmbedHtml(html: string): TrackMeta | undefined {
 
 // The embed page is not a public API; when Spotify changes it we fall back to the oEmbed title alone.
 // With locale=ja it names Japanese artists and songs as written in Japanese (家入レオ, not Leo Ieiri).
-async function fetchTrackMeta(trackId: string, locale?: 'ja'): Promise<TrackMeta | undefined> {
+async function fetchTrackMeta(trackId: string, locale?: 'ja', signal?: AbortSignal): Promise<TrackMeta | undefined> {
   try {
-    const res = await get(`https://open.spotify.com/embed/track/${trackId}${locale ? `?locale=${locale}` : ''}`)
+    const res = await get(`https://open.spotify.com/embed/track/${trackId}${locale ? `?locale=${locale}` : ''}`, { signal })
     return res.ok ? parseEmbedHtml(await res.text()) : undefined
   } catch {
     return undefined
@@ -122,18 +226,18 @@ function extractLrcLibText(item?: LrcLibItem): string | undefined {
   return undefined
 }
 
-async function lrcLibGet(song: Song, { title, artist }: Song['names'][number]): Promise<string | undefined> {
+async function lrcLibGet(song: Song, { title, artist }: Song['names'][number], signal?: AbortSignal): Promise<string | undefined> {
   if (!artist) return undefined
   const params = new URLSearchParams({ track_name: title, artist_name: artist })
   if (song.durationSec) params.set('duration', String(song.durationSec))
-  const res = await get(`https://lrclib.net/api/get?${params}`, { headers: lrclibHeaders() })
+  const res = await get(`https://lrclib.net/api/get?${params}`, { headers: lrclibHeaders(), signal })
   return res.ok ? extractLrcLibText((await res.json()) as LrcLibItem) : undefined
 }
 
-async function lrcLibSearch(song: Song, { title, artist }: Song['names'][number]): Promise<string | undefined> {
+async function lrcLibSearch(song: Song, { title, artist }: Song['names'][number], signal?: AbortSignal): Promise<string | undefined> {
   const params = new URLSearchParams({ track_name: title })
   if (artist) params.set('artist_name', artist)
-  const res = await get(`https://lrclib.net/api/search?${params}`, { headers: lrclibHeaders() })
+  const res = await get(`https://lrclib.net/api/search?${params}`, { headers: lrclibHeaders(), signal })
   if (!res.ok) return undefined
   const list = (await res.json()) as unknown
   if (!Array.isArray(list)) return undefined
@@ -145,16 +249,18 @@ async function lrcLibSearch(song: Song, { title, artist }: Song['names'][number]
   return undefined
 }
 
-async function fetchFromLrcLib(song: Song): Promise<string | undefined> {
+async function fetchFromLrcLib(song: Song, signal?: AbortSignal): Promise<string | undefined> {
   // Every lookup for every spelling runs at once; earlier names and exact matches win.
-  const lookups = song.names.flatMap((name) => [lrcLibGet(song, name), lrcLibSearch(song, name)])
-  const results = await Promise.allSettled(lookups)
-  return results.map((r) => (r.status === 'fulfilled' ? r.value : undefined)).find(Boolean)
+  const tasks = song.names.flatMap((name) => [
+    (taskSignal: AbortSignal) => lrcLibGet(song, name, taskSignal),
+    (taskSignal: AbortSignal) => lrcLibSearch(song, name, taskSignal),
+  ])
+  return resolveFirstInOrder(tasks, signal)
 }
 
-async function fetchNetEaseLyric(id: number): Promise<string | undefined> {
+async function fetchNetEaseLyric(id: number, signal?: AbortSignal): Promise<string | undefined> {
   // lv=-1 asks for the latest lyrics version; lv=1 comes back empty for songs that have newer ones.
-  const lyricRes = await get(`https://music.163.com/api/song/lyric?id=${id}&lv=-1&kv=-1&tv=-1`)
+  const lyricRes = await get(`https://music.163.com/api/song/lyric?id=${id}&lv=-1&kv=-1&tv=-1`, { signal })
   if (!lyricRes.ok) return undefined
   const raw = ((await lyricRes.json()) as { lrc?: { lyric?: string } }).lrc?.lyric
   const text = typeof raw === 'string' ? parseLrc(raw) : ''
@@ -162,22 +268,119 @@ async function fetchNetEaseLyric(id: number): Promise<string | undefined> {
 }
 
 // NetEase's web API is unofficial and may be unreachable from some regions; it is only a fallback.
-async function fetchFromNetEase(song: Song): Promise<string | undefined> {
+async function fetchFromNetEase(song: Song, signal?: AbortSignal): Promise<string | undefined> {
+  if (signal?.aborted) return undefined
   const { title, artist } = song.names[0]!
   try {
     const searchRes = await get('https://music.163.com/api/search/get', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: 'https://music.163.com' },
       body: new URLSearchParams({ s: [title, artist].filter(Boolean).join(' '), type: '1', limit: '10' }),
+      signal,
     })
-    if (!searchRes.ok) return undefined
+    if (!searchRes.ok || signal?.aborted) return undefined
     const searchData = (await searchRes.json()) as { result?: { songs?: NetEaseSong[] } }
     const matches = (searchData.result?.songs ?? []).filter((s) => s.id && sameSong(song, s.name, s.artists?.map((a) => a.name ?? '')))
     // The same song is often listed more than once (single, album) and only some copies have lyrics.
-    const results = await Promise.allSettled(matches.slice(0, 3).map((match) => fetchNetEaseLyric(match.id!)))
-    return results.map((r) => (r.status === 'fulfilled' ? r.value : undefined)).find(Boolean)
+    const tasks = matches.slice(0, 3).map((match) => (taskSignal: AbortSignal) => fetchNetEaseLyric(match.id!, taskSignal))
+    return await resolveFirstInOrder(tasks, signal)
   } catch {
     return undefined
+  }
+}
+
+async function fetchLyricsWithHedge(song: Song, parentSignal?: AbortSignal): Promise<string | undefined> {
+  if (parentSignal?.aborted) return undefined
+
+  const lrcController = new AbortController()
+  const netEaseController = new AbortController()
+  const lrcSignal = parentSignal ? AbortSignal.any([parentSignal, lrcController.signal]) : lrcController.signal
+  const netEaseSignal = parentSignal ? AbortSignal.any([parentSignal, netEaseController.signal]) : netEaseController.signal
+
+  let hedgeTimer: ReturnType<typeof setTimeout> | undefined
+  let onParentAbort: (() => void) | undefined
+
+  try {
+    return await new Promise<string | undefined>((resolve) => {
+      let settled = false
+      let lrcDone = false
+      let netEaseDone = false
+      let netEaseStarted = false
+
+      const clearHedgeTimer = () => {
+        if (hedgeTimer !== undefined) {
+          clearTimeout(hedgeTimer)
+          hedgeTimer = undefined
+        }
+      }
+
+      const finish = (lyrics: string | undefined) => {
+        if (settled) return
+        settled = true
+        clearHedgeTimer()
+        lrcController.abort()
+        netEaseController.abort()
+        resolve(lyrics)
+      }
+
+      onParentAbort = () => {
+        lrcController.abort(parentSignal?.reason)
+        netEaseController.abort(parentSignal?.reason)
+        finish(undefined)
+      }
+
+      const startNetEase = () => {
+        if (settled || netEaseStarted) return
+        netEaseStarted = true
+        clearHedgeTimer()
+        void fetchFromNetEase(song, netEaseSignal).then(
+          (lyrics) => {
+            netEaseDone = true
+            if (settled) return
+            if (lyrics) {
+              finish(lyrics)
+            } else if (lrcDone) {
+              finish(undefined)
+            }
+          },
+          () => {
+            netEaseDone = true
+            if (!settled && lrcDone) finish(undefined)
+          },
+        )
+      }
+
+      parentSignal?.addEventListener('abort', onParentAbort, { once: true })
+      hedgeTimer = setTimeout(startNetEase, NETEASE_HEDGE_MS)
+
+      void fetchFromLrcLib(song, lrcSignal).then(
+        (lyrics) => {
+          lrcDone = true
+          if (settled) return
+          if (lyrics) {
+            finish(lyrics)
+          } else if (!netEaseStarted) {
+            startNetEase()
+          } else if (netEaseDone) {
+            finish(undefined)
+          }
+        },
+        () => {
+          lrcDone = true
+          if (settled) return
+          if (!netEaseStarted) {
+            startNetEase()
+          } else if (netEaseDone) {
+            finish(undefined)
+          }
+        },
+      )
+    })
+  } finally {
+    if (hedgeTimer !== undefined) clearTimeout(hedgeTimer)
+    if (onParentAbort) parentSignal?.removeEventListener('abort', onParentAbort)
+    if (!lrcController.signal.aborted) lrcController.abort()
+    if (!netEaseController.signal.aborted) netEaseController.abort()
   }
 }
 
@@ -185,9 +388,9 @@ type OEmbedResult =
   | { ok: true; data: { title?: unknown; thumbnail_url?: unknown } }
   | { ok: false; status: number; invalidJson?: boolean }
 
-async function fetchOEmbed(url: string): Promise<OEmbedResult> {
+async function fetchOEmbed(url: string, signal?: AbortSignal): Promise<OEmbedResult> {
   try {
-    const res = await get(`https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`)
+    const res = await get(`https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`, { signal })
     if (!res.ok) return { ok: false, status: res.status }
     const data = (await res.json().catch(() => undefined)) as { title?: unknown; thumbnail_url?: unknown } | undefined
     if (!data || typeof data !== 'object') return { ok: false, status: 502, invalidJson: true }
@@ -207,12 +410,13 @@ function oembedErrorResponse(oembed: Extract<OEmbedResult, { ok: false }>): Resp
   )
 }
 
-async function lyricsResponse(url: string, kind: string, id: string): Promise<Response> {
+async function lyricsResponse(url: string, kind: string, id: string, signal?: AbortSignal): Promise<Response> {
   if (kind !== 'track') return Response.json({ error: 'Only songs have lyrics' }, { status: 400 })
-  const metas = (await Promise.all([fetchTrackMeta(id, 'ja'), fetchTrackMeta(id)])).filter((m) => m?.title)
+  const metas = (await Promise.all([fetchTrackMeta(id, 'ja', signal), fetchTrackMeta(id, undefined, signal)])).filter((m) => m?.title)
+  if (signal?.aborted) return Response.json({}, { headers: { 'Cache-Control': MISS } })
   const names = metas.map((m) => ({ title: m!.title!, artist: m!.artists[0] }))
   if (names.length === 0) {
-    const oembed = await fetchOEmbed(url)
+    const oembed = await fetchOEmbed(url, signal)
     if (!oembed.ok) return oembedErrorResponse(oembed)
     const title = typeof oembed.data.title === 'string' ? oembed.data.title : undefined
     if (!title) return Response.json({}, { headers: { 'Cache-Control': MISS } })
@@ -222,7 +426,7 @@ async function lyricsResponse(url: string, kind: string, id: string): Promise<Re
     names: names.filter((n, i) => names.findIndex((o) => o.title === n.title && o.artist === n.artist) === i),
     durationSec: metas[0]?.durationSec,
   }
-  const found = (await fetchFromLrcLib(song)) ?? (await fetchFromNetEase(song))
+  const found = await fetchLyricsWithHedge(song, signal)
   const lyrics = found && japaneseGlyphs(found)
   return Response.json(lyrics ? { lyrics } : {}, { headers: { 'Cache-Control': lyrics ? CACHED : MISS } })
 }
@@ -245,11 +449,11 @@ export async function GET(request: Request): Promise<Response> {
   const limited = await checkRateLimit(request, SPOTIFY_LIMIT)
   if (limited) return limited
 
-  if (lyricsParam === '1') return lyricsResponse(url, kind, id)
+  if (lyricsParam === '1') return lyricsResponse(url, kind, id, request.signal)
 
   const [oembed, meta] = await Promise.all([
-    fetchOEmbed(url),
-    kind === 'track' ? fetchTrackMeta(id, 'ja') : Promise.resolve(undefined),
+    fetchOEmbed(url, request.signal),
+    kind === 'track' ? fetchTrackMeta(id, 'ja', request.signal) : Promise.resolve(undefined),
   ])
   if (!oembed.ok) return oembedErrorResponse(oembed)
   const { title, thumbnail_url } = oembed.data
