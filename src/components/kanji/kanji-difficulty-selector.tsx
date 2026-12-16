@@ -21,7 +21,7 @@ export function KanjiDifficultySelector({ difficulty, onDifficultyChange }: Kanj
     <div
       role="group"
       aria-label={t("selectDifficulty")}
-      className="flex flex-wrap items-center gap-0.5 p-1 rounded-full bg-card/70 border border-border/60"
+      className="flex flex-wrap items-center gap-0.5 p-1 rounded-full bg-card border border-border"
     >
       {difficulties.map((d) => (
         <button
@@ -35,7 +35,7 @@ export function KanjiDifficultySelector({ difficulty, onDifficultyChange }: Kanj
           }`}
         >
           {t(d.value)}
-          <span className="ml-1 opacity-60">({d.level})</span>
+          <span className={difficulty === d.value ? "ml-1" : "ml-1 text-muted-foreground"}>({d.level})</span>
         </button>
       ))}
     </div>

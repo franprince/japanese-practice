@@ -45,27 +45,27 @@ export function GameFeedbackSection({
                             <div
                                 key={idx}
                                 className={cn(
-                                    "flex flex-col items-center px-2 py-1 rounded-md text-sm font-mono",
+                                    "flex flex-col items-center px-2 py-1 rounded-md text-sm font-mono bg-card border",
                                     char.isCorrect
-                                        ? "bg-success/20 text-success border border-success/30"
-                                        : "bg-destructive/20 text-destructive border border-destructive/30"
+                                        ? "text-success border-success"
+                                        : "text-destructive border-destructive"
                                 )}
                             >
                                 <span lang="ja" className="text-lg">{char.kana}</span>
-                                <span className="break-all text-xs opacity-80">
+                                <span className="break-all text-xs">
                                     {char.userInput || "—"}
                                     {!char.isCorrect && char.expectedRomaji[0] && (
-                                        <span className="text-muted-foreground"> → {char.expectedRomaji[0]}</span>
+                                        <span className="text-foreground"> → {char.expectedRomaji[0]}</span>
                                     )}
                                 </span>
                             </div>
                         ))}
                         {errorDetails.extraInput && (
                             <div
-                                className="flex flex-col items-center px-2 py-1 rounded-md text-sm font-mono bg-destructive/20 text-destructive border border-destructive/30"
+                                className="flex flex-col items-center px-2 py-1 rounded-md text-sm font-mono bg-card text-destructive border border-destructive"
                             >
                                 <span className="text-lg">?</span>
-                                <span className="break-all text-xs opacity-80">{errorDetails.extraInput}</span>
+                                <span className="break-all text-xs">{errorDetails.extraInput}</span>
                             </div>
                         )}
                     </div>
@@ -75,7 +75,7 @@ export function GameFeedbackSection({
             {currentWord.meaning && (
                 <div className="pt-2 border-t border-border/30">
                     <p className="text-xs text-muted-foreground mb-1 ">{t("meaning")}</p>
-                    <p className="text-base text-foreground/90">{currentWord.meaning}</p>
+                    <p className="text-base text-foreground">{currentWord.meaning}</p>
                 </div>
             )}
 

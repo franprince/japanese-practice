@@ -16,7 +16,7 @@ export function DifficultySelector({ difficulty, onDifficultyChange }: Difficult
     <div
       role="group"
       aria-label={t("selectDifficulty")}
-      className="flex flex-wrap items-center gap-1 rounded-full border border-border/60 bg-card/70 p-1 flex-1 sm:flex-none w-full sm:w-auto"
+      className="flex flex-wrap items-center gap-1 rounded-full border border-border bg-card p-1 flex-1 sm:flex-none w-full sm:w-auto"
     >
       {difficulties.map((d) => (
         <button
@@ -29,7 +29,7 @@ export function DifficultySelector({ difficulty, onDifficultyChange }: Difficult
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
-          {t(d)} <span className="opacity-60">({difficultyRanges[d].label})</span>
+          {t(d)} <span className={difficulty === d ? undefined : "text-muted-foreground"}>({difficultyRanges[d].label})</span>
         </button>
       ))}
     </div>
