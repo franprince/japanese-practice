@@ -363,5 +363,17 @@
     "reader.clearHistory": "Clear recent history",
     "reader.ime.label": "Kana IME",
     "reader.ime.instructions": "Type romaji for kana, then Space or ↓ for kanji",
-    "reader.otherPlaceholder": "Other..."
+    "reader.otherPlaceholder": "Other...",
+    "reader.translation.unavailable": "Automatic translation is unavailable here.",
+    "reader.copyFailed": "Could not copy",
+    "reader.copyBlocked": "Copy blocked",
+    "reader.speaking": "Speaking…",
+    "reader.noSpeech": "Speech is not available in this browser",
+    "reader.pasteUnavailable": "Paste unavailable — use Ctrl/Cmd+V",
+    "reader.pasteEmpty": "Clipboard is empty",
+    "reader.pasteBlocked": "Clipboard blocked — use Ctrl/Cmd+V",
+    "reader.retryLink": "Try loading the Spotify link again",
+    "reader.analysisFailed": "Could not analyze this text. Please try again.",
+    "reader.dictionaryFailed": "The dictionary could not be loaded. Please try again.",
+    "reader.analyzerFailed": "The text analyzer could not be started. Please try again."
 }

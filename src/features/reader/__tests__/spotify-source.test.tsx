@@ -80,4 +80,19 @@ describe('SpotifySource', () => {
     await user.click(screen.getByRole('button', { name: 'Show song lyrics' }))
     expect(screen.getByLabelText('Active reader text')).toHaveTextContent('手放した 花びらが')
   })
+
+  it('shows a role=alert banner and Retry button for Spotify metadata errors', async () => {
+    const user = userEvent.setup()
+    const onRetry = vi.fn()
+    render(withI18n(
+      <SpotifySource
+        state={{ status: 'error', link, message: 'Could not read Spotify details' }}
+        onRetry={onRetry}
+      />
+    ))
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Spotify: Could not read Spotify details')
+    await user.click(screen.getByRole('button', { name: 'Try loading the Spotify link again' }))
+    expect(onRetry).toHaveBeenCalledTimes(1)
+  })
 })

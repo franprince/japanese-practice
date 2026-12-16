@@ -363,5 +363,17 @@
     "reader.clearHistory": "履歴を削除",
     "reader.ime.label": "かな入力",
     "reader.ime.instructions": "ローマ字でかなを入力し、スペースまたは↓で漢字に変換",
-    "reader.otherPlaceholder": "その他…"
+    "reader.otherPlaceholder": "その他…",
+    "reader.translation.unavailable": "ここでは自動翻訳を利用できません。",
+    "reader.copyFailed": "コピーできませんでした",
+    "reader.copyBlocked": "コピーがブロックされました",
+    "reader.speaking": "読み上げ中…",
+    "reader.noSpeech": "このブラウザは読み上げに対応していません",
+    "reader.pasteUnavailable": "貼り付けできません。Ctrl/Cmd+V を使ってください",
+    "reader.pasteEmpty": "クリップボードが空です",
+    "reader.pasteBlocked": "クリップボードがブロックされました。Ctrl/Cmd+V を使ってください",
+    "reader.retryLink": "Spotifyのリンクを再読み込み",
+    "reader.analysisFailed": "解析できませんでした。もう一度お試しください。",
+    "reader.dictionaryFailed": "辞書を読み込めませんでした。もう一度お試しください。",
+    "reader.analyzerFailed": "解析ツールを起動できませんでした。もう一度お試しください。"
 }
