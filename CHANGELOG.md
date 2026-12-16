@@ -1,3 +1,11 @@
+## [3.19.1](https://github.com/franprince/japanese-practice/compare/v3.19.0...v3.19.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **a11y:** render keyboard outlines immediately above utility styles ([c60ae47](https://github.com/franprince/japanese-practice/commit/c60ae47b498400a037101c51650152e1b08fd7b9))
+* **a11y:** unify keyboard focus with layered CSS and shared outline primitives ([e5597cb](https://github.com/franprince/japanese-practice/commit/e5597cb0f8734a3af042e3f2ea871511898ba675))
+
 # [3.19.0](https://github.com/franprince/japanese-practice/compare/v3.18.1...v3.19.0) (2026-12-16)
 
 
