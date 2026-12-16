@@ -1,3 +1,11 @@
+## [3.16.1](https://github.com/franprince/japanese-practice/compare/v3.16.0...v3.16.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **reader:** fix analyzer combobox ARIA structure, picker focus, and control labels ([5c97486](https://github.com/franprince/japanese-practice/commit/5c974866d5eb5528d8234f2b1072da57efc35c4a))
+* **reader:** localize accessible names and isolate tokenizer and kanji test state ([b523298](https://github.com/franprince/japanese-practice/commit/b523298e8426c5cb2cf8f66193efbc0d88e02319))
+
 # [3.16.0](https://github.com/franprince/japanese-practice/compare/v3.15.1...v3.16.0) (2026-12-16)
 
 
