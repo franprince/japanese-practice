@@ -413,10 +413,11 @@ function oembedErrorResponse(oembed: Extract<OEmbedResult, { ok: false }>): Resp
 async function lyricsResponse(url: string, kind: string, id: string, signal?: AbortSignal): Promise<Response> {
   if (kind !== 'track') return Response.json({ error: 'Only songs have lyrics' }, { status: 400 })
   const metas = (await Promise.all([fetchTrackMeta(id, 'ja', signal), fetchTrackMeta(id, undefined, signal)])).filter((m) => m?.title)
-  if (signal?.aborted) return Response.json({}, { headers: { 'Cache-Control': MISS } })
+  if (signal?.aborted) return Response.json({}, { headers: { 'Cache-Control': 'no-store' } })
   const names = metas.map((m) => ({ title: m!.title!, artist: m!.artists[0] }))
   if (names.length === 0) {
     const oembed = await fetchOEmbed(url, signal)
+    if (signal?.aborted) return Response.json({}, { headers: { 'Cache-Control': 'no-store' } })
     if (!oembed.ok) return oembedErrorResponse(oembed)
     const title = typeof oembed.data.title === 'string' ? oembed.data.title : undefined
     if (!title) return Response.json({}, { headers: { 'Cache-Control': MISS } })
@@ -427,6 +428,7 @@ async function lyricsResponse(url: string, kind: string, id: string, signal?: Ab
     durationSec: metas[0]?.durationSec,
   }
   const found = await fetchLyricsWithHedge(song, signal)
+  if (signal?.aborted) return Response.json({}, { headers: { 'Cache-Control': 'no-store' } })
   const lyrics = found && japaneseGlyphs(found)
   return Response.json(lyrics ? { lyrics } : {}, { headers: { 'Cache-Control': lyrics ? CACHED : MISS } })
 }
@@ -455,6 +457,7 @@ export async function GET(request: Request): Promise<Response> {
     fetchOEmbed(url, request.signal),
     kind === 'track' ? fetchTrackMeta(id, 'ja', request.signal) : Promise.resolve(undefined),
   ])
+  if (request.signal.aborted) return Response.json({}, { headers: { 'Cache-Control': 'no-store' } })
   if (!oembed.ok) return oembedErrorResponse(oembed)
   const { title, thumbnail_url } = oembed.data
   if (typeof title !== 'string' || !title) {

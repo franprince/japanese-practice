@@ -869,6 +869,7 @@ describe('api/spotify', () => {
     clientController.abort()
 
     const res = await requestPromise
+    expect(res.headers.get('Cache-Control')).toBe('no-store')
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({})
     expect(upstreamSignals.length).toBe(2)
