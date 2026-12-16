@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import * as Dialog from "@radix-ui/react-dialog"
 import { Settings2, X } from "lucide-react"
 import { useI18n } from "@/lib/i18n"
@@ -10,11 +10,12 @@ export function PracticeSettingsTrigger({ onClick }: { onClick: () => void }) {
   const { t } = useI18n()
   return <Button
     variant="outline"
-    className="ink-button min-h-11 gap-2"
+    className="ink-button practice-settings-trigger h-11 w-11 shrink-0 gap-2 px-0 sm:w-auto sm:px-3.5"
     onClick={onClick}
     data-testid="settings-trigger"
   >
-    <Settings2 className="size-4" aria-hidden="true" />{t("practice.settings")}
+    <Settings2 className="size-4" aria-hidden="true" />
+    <span className="sr-only sm:not-sr-only">{t("practice.settings")}</span>
   </Button>
 }
 
@@ -28,6 +29,34 @@ export function PracticeSettingsDialog({ open, onOpenChange, children, onApply, 
 }) {
   const { t } = useI18n()
   const [returnFocus] = useState(() => typeof document !== "undefined" ? document.activeElement as HTMLElement | null : null)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const [hasMoreBelow, setHasMoreBelow] = useState(false)
+
+  const updateScrollCue = useCallback(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const remaining = el.scrollHeight - el.scrollTop - el.clientHeight
+    setHasMoreBelow(remaining > 4)
+  }, [])
+
+  useEffect(() => {
+    if (!open) return
+    const el = scrollRef.current
+    const content = contentRef.current
+    if (!el) return
+    const frame = requestAnimationFrame(updateScrollCue)
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(updateScrollCue) : null
+    observer?.observe(el)
+    if (content) observer?.observe(content)
+    window.addEventListener("resize", updateScrollCue)
+    return () => {
+      cancelAnimationFrame(frame)
+      observer?.disconnect()
+      window.removeEventListener("resize", updateScrollCue)
+    }
+  }, [open, updateScrollCue, children])
+
   return <Dialog.Root open={open} onOpenChange={onOpenChange}>
     <Dialog.Portal>
       <Dialog.Overlay data-testid="popover-backdrop" className="fixed inset-0 z-[100] bg-black/50" />
@@ -47,7 +76,22 @@ export function PracticeSettingsDialog({ open, onOpenChange, children, onApply, 
             </Button>
           </Dialog.Close>
         </header>
-        <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain p-5">{children}</div>
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <div
+            ref={scrollRef}
+            onScroll={updateScrollCue}
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5"
+          >
+            <div ref={contentRef} className="space-y-6">{children}</div>
+          </div>
+          {hasMoreBelow && (
+            <div
+              aria-hidden="true"
+              data-testid="settings-scroll-cue"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-card via-card/80 to-transparent"
+            />
+          )}
+        </div>
         <footer className="shrink-0 space-y-3 border-t bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {changed && <p className="text-sm text-muted-foreground" role="status">{t("practice.restartNotice")}</p>}
           <div className="flex gap-3">

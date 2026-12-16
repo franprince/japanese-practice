@@ -233,10 +233,10 @@ test.describe('Keyboard focus visibility and contrast', () => {
         expect(styles.answer.boxShadow).toBe('none')
 
         expect(styles.langSwitch.overflow).toBe('visible')
-        expect(styles.langSwitch.borderRadius).toBe('12px')
+        expect(styles.langSwitch.borderRadius).toBe('9999px')
         expect(styles.langSwitch.gap).toBe('0px')
-        expect(styles.langFirst.borderTopLeftRadius).toBe('11px')
-        expect(styles.langLast.borderTopRightRadius).toBe('11px')
+        expect(styles.langFirst.borderTopLeftRadius).toBe('9999px')
+        expect(styles.langLast.borderTopRightRadius).toBe('9999px')
 
         // Open practice settings dialog and verify unfocused notebook dialog styling
         await page.getByTestId('settings-trigger').click()

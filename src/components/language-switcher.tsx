@@ -24,14 +24,14 @@ export function LanguageSwitcher({ className }: LanguageSwitcherProps) {
     return (
       <div
         className={cn(
-          "lang-switch flex flex-wrap items-center",
+          "lang-switch flex flex-nowrap items-center",
           className,
         )}
       >
         {languages.map(({ code, label }) => (
           <div
             key={code}
-            className="px-3 py-1.5 text-muted-foreground"
+            className="flex items-center justify-center px-2 py-1 sm:px-3 sm:py-1.5 text-muted-foreground"
           >
             <span>{label}</span>
           </div>
@@ -43,7 +43,7 @@ export function LanguageSwitcher({ className }: LanguageSwitcherProps) {
   return (
     <div
       className={cn(
-        "lang-switch flex flex-wrap items-center cursor-pointer",
+        "lang-switch flex flex-nowrap items-center cursor-pointer",
         className,
       )}
     >
@@ -53,7 +53,7 @@ export function LanguageSwitcher({ className }: LanguageSwitcherProps) {
             onClick={() => setLanguage(code)}
             aria-pressed={language === code}
             className={cn(
-            "px-3 py-1.5 transition-colors duration-200 cursor-pointer",
+            "px-2 py-1 sm:px-3 sm:py-1.5 transition-colors duration-200 cursor-pointer",
             language !== code && "hover:text-foreground hover:bg-secondary/80",
           )}
         >
