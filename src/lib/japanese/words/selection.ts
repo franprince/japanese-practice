@@ -5,32 +5,39 @@ import {
   buildFilterKey,
   clampWordsetForMobile,
   filterWordPools,
-  sanitizeWordSets,
+  isMeaningBlacklisted,
   selectWordPools,
-  type SanitizedWordSets,
 } from "./filtering"
 import type { GameMode } from "@/types/game"
 import type { JapaneseWord, WordFilter } from "@/types/japanese"
 
 export const FILTERED_WORD_CACHE_MAX = 24
 
+type WordValidationMap = WeakMap<JapaneseWord, boolean>
+
 type CachedWordPool = {
   lang: DatasetLanguage
   words: JapaneseWord[]
+  validationMap: WordValidationMap
 }
 
 const filteredWordCache = new Map<string, CachedWordPool>()
-const sanitizedWordSetsCache = new WeakMap<WordSets, SanitizedWordSets>()
+const wordValidationCache = new WeakMap<WordSets, WordValidationMap>()
 
-function getCachedWords(cacheKey: string): JapaneseWord[] | undefined {
+function getCachedEntry(cacheKey: string): CachedWordPool | undefined {
   const entry = filteredWordCache.get(cacheKey)
   if (entry === undefined) return undefined
   filteredWordCache.delete(cacheKey)
   filteredWordCache.set(cacheKey, entry)
-  return entry.words
+  return entry
 }
 
-function setCachedWords(cacheKey: string, lang: DatasetLanguage, words: JapaneseWord[]): void {
+function setCachedEntry(
+  cacheKey: string,
+  lang: DatasetLanguage,
+  words: JapaneseWord[],
+  validationMap: WordValidationMap,
+): void {
   if (filteredWordCache.has(cacheKey)) {
     filteredWordCache.delete(cacheKey)
   } else if (filteredWordCache.size >= FILTERED_WORD_CACHE_MAX) {
@@ -39,16 +46,39 @@ function setCachedWords(cacheKey: string, lang: DatasetLanguage, words: Japanese
       filteredWordCache.delete(oldestKey)
     }
   }
-  filteredWordCache.set(cacheKey, { lang, words })
+  filteredWordCache.set(cacheKey, { lang, words, validationMap })
 }
 
-function getSanitizedWordSets(wordSets: WordSets): SanitizedWordSets {
-  let sanitized = sanitizedWordSetsCache.get(wordSets)
-  if (!sanitized) {
-    sanitized = sanitizeWordSets(wordSets)
-    sanitizedWordSetsCache.set(wordSets, sanitized)
+function getValidationMap(wordSets: WordSets): WordValidationMap {
+  let validationMap = wordValidationCache.get(wordSets)
+  if (!validationMap) {
+    validationMap = new WeakMap<JapaneseWord, boolean>()
+    wordValidationCache.set(wordSets, validationMap)
   }
-  return sanitized
+  return validationMap
+}
+
+function isWordPlayable(validationMap: WordValidationMap, word: JapaneseWord): boolean {
+  const cached = validationMap.get(word)
+  if (cached !== undefined) return cached
+  const playable = word.romaji.trim().length > 0 && !isMeaningBlacklisted(word.meaning)
+  validationMap.set(word, playable)
+  return playable
+}
+
+function drawValidWord(words: JapaneseWord[], validationMap: WordValidationMap): JapaneseWord | null {
+  while (words.length > 0) {
+    const index = Math.floor(Math.random() * words.length)
+    const candidate = words[index]
+    if (candidate && isWordPlayable(validationMap, candidate)) {
+      return candidate
+    }
+    const last = words.pop()
+    if (index < words.length && last !== undefined) {
+      words[index] = last
+    }
+  }
+  return null
 }
 
 export function handleWordsetUpdate(event: import("../wordsets").WordsetEvent) {
@@ -89,16 +119,25 @@ export async function getRandomWord(
   const datasetLang = normalizeLang(lang)
   const mobile = isMobileDevice()
   const cacheKey = buildFilterKey(type, filter, datasetLang, mobile)
-  let words = getCachedWords(cacheKey)
+  const cached = getCachedEntry(cacheKey)
 
-  if (!words) {
-    const sanitized = getSanitizedWordSets(wordSets)
-    const pools = selectWordPools(sanitized, type)
-    words = clampWordsetForMobile(filterWordPools(pools, filter, { skipBlacklist: true }), mobile)
-    setCachedWords(cacheKey, datasetLang, words)
+  if (cached) {
+    return drawValidWord(cached.words, cached.validationMap)
   }
 
-  if (words.length === 0) return null
-  const choice = words[Math.floor(Math.random() * words.length)]
-  return choice ?? null
+  const pools = selectWordPools(wordSets, type)
+  const filtered = filterWordPools(pools, filter, { skipBlacklist: true })
+  const clamped = clampWordsetForMobile(filtered, mobile)
+  const validationMap = getValidationMap(wordSets)
+
+  let choice = drawValidWord(clamped, validationMap)
+  let poolToCache = clamped
+  if (choice === null && clamped !== filtered) {
+    // A wholly invalid sample must not leave the full corpus in the mobile cache.
+    const playable = filtered.filter(word => isWordPlayable(validationMap, word))
+    poolToCache = clampWordsetForMobile(playable, mobile)
+    choice = drawValidWord(poolToCache, validationMap)
+  }
+  setCachedEntry(cacheKey, datasetLang, poolToCache, validationMap)
+  return choice
 }

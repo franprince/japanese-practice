@@ -196,4 +196,109 @@ describe("vocabulary selection contract", () => {
         expect(await getRandomWord("hiragana", { selectedGroups: ["no-char-groups"], minLength: 1, maxLength: 1 }, "en")).toBe(candidate)
         expect(getGroups).not.toHaveBeenCalled()
     })
+    test("validates drawn words lazily without inspecting undrawn words or touching inactive script pools", async () => {
+        let drawnMeaningReads = 0
+        let rejectedMeaningReads = 0
+        let undrawnMeaningReads = 0
+        let katakanaReads = 0
+        let bothFormsReads = 0
+
+        const rejected: JapaneseWord = {
+            kana: "ああ",
+            romaji: "aa",
+            type: "hiragana",
+            groups: ["lazy-validate"],
+            get meaning() {
+                rejectedMeaningReads += 1
+                return "contains SEXUAL term"
+            },
+        }
+        const undrawn: JapaneseWord = {
+            kana: "いい",
+            romaji: "ii",
+            type: "hiragana",
+            groups: ["lazy-validate"],
+            get meaning() {
+                undrawnMeaningReads += 1
+                return "never drawn"
+            },
+        }
+        const drawn: JapaneseWord = {
+            kana: "うう",
+            romaji: "uu",
+            type: "hiragana",
+            groups: ["lazy-validate"],
+            get meaning() {
+                drawnMeaningReads += 1
+                return "clean word"
+            },
+        }
+
+        const hiraganaWords = [rejected, undrawn, drawn]
+        const originalOrder = [...hiraganaWords]
+        const dataset: WordSets = {
+            version: 1,
+            hiraganaWords,
+            get katakanaWords() {
+                katakanaReads += 1
+                return []
+            },
+            get bothForms() {
+                bothFormsReads += 1
+                return []
+            },
+        }
+        supply(dataset)
+
+        // Math.random() = 0 draws index 0 (rejected), swap-removes it with the last element (drawn), then draws drawn.
+        expect(await getRandomWord("hiragana", { selectedGroups: ["lazy-validate"], minLength: 2, maxLength: 2 }, "en")).toBe(drawn)
+        expect(rejectedMeaningReads).toBe(1)
+        expect(drawnMeaningReads).toBe(1)
+        expect(undrawnMeaningReads).toBe(0)
+        expect(katakanaReads).toBe(0)
+        expect(bothFormsReads).toBe(0)
+        expect(hiraganaWords).toEqual(originalOrder)
+
+        // Switching to a different filter on the same WordSets instance reuses memoized validation results.
+        expect(await getRandomWord("hiragana", { selectedGroups: ["lazy-validate"], minLength: 1, maxLength: 3 }, "en")).toBe(drawn)
+        expect(rejectedMeaningReads).toBe(1)
+        expect(drawnMeaningReads).toBe(1)
+        expect(undrawnMeaningReads).toBe(0)
+        expect(katakanaReads).toBe(0)
+        expect(bothFormsReads).toBe(0)
+    })
+    test("rejects blank romaji and blacklisted entries and returns null when every matching word is invalid", async () => {
+        const blankRomaji = word("ー", ["all-invalid"], { romaji: "   " })
+        const emptyRomaji = word("っ", ["all-invalid"], { romaji: "" })
+        const blacklisted = word("あ", ["all-invalid"], { meaning: "disfunción ERÉCTIL" })
+        const source = [blankRomaji, emptyRomaji, blacklisted]
+        const original = [...source]
+        supply({ version: 1, hiraganaWords: source, katakanaWords: [] })
+
+        const filter = { selectedGroups: ["all-invalid"], minLength: 1, maxLength: 2 }
+        expect(await getRandomWord("hiragana", filter, "en")).toBeNull()
+        // Subsequent call hits the now-empty cached pool and returns null without mutating source.
+        expect(await getRandomWord("hiragana", filter, "en")).toBeNull()
+        expect(source).toEqual(original)
+    })
+    test("mobile clamping falls back to remaining filtered entries if the sampled subset is all invalid", async () => {
+        const invalidWords = Array.from({ length: 1505 }, (_, i) =>
+            word(`あ${i}`, ["mobile-fallback"], { romaji: "   " }))
+        const validWord = word("あい", ["mobile-fallback"], { romaji: "ai", meaning: "love" })
+        const source = [...invalidWords, validWord]
+        const original = [...source]
+
+        const load = spyOn(wordsetAcquisition, "acquire").mockResolvedValue({
+            version: 1,
+            hiraganaWords: source,
+            katakanaWords: [],
+        })
+        const device = spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList)
+        const random = spyOn(Math, "random").mockReturnValue(0)
+        restores.push(() => load.mockRestore(), () => device.mockRestore(), () => random.mockRestore())
+
+        const filter = { selectedGroups: ["mobile-fallback"], minLength: 1, maxLength: 10 }
+        expect(await getRandomWord("hiragana", filter, "en")).toBe(validWord)
+        expect(source).toEqual(original)
+    })
 })
