@@ -133,8 +133,10 @@ export async function getRandomWord(
   let choice = drawValidWord(clamped, validationMap)
   let poolToCache = clamped
   if (choice === null && clamped !== filtered) {
-    choice = drawValidWord(filtered, validationMap)
-    poolToCache = filtered
+    // A wholly invalid sample must not leave the full corpus in the mobile cache.
+    const playable = filtered.filter(word => isWordPlayable(validationMap, word))
+    poolToCache = clampWordsetForMobile(playable, mobile)
+    choice = drawValidWord(poolToCache, validationMap)
   }
   setCachedEntry(cacheKey, datasetLang, poolToCache, validationMap)
   return choice
