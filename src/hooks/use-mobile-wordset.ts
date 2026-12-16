@@ -43,7 +43,7 @@ export const useMobileWordset = (lang: Language, acquisition: WordsetAcquisition
 
     useEffect(() => {
         const controller = new AbortController()
-        fetchWordsetMetadata(fetch, datasetLang, controller.signal)
+        fetchWordsetMetadata(fetch, datasetLang, controller.signal, "mobile")
             .then(metadata => {
                 if (!controller.signal.aborted) {
                     setSize({ lang: datasetLang, mb: Math.round(metadata.bytes / 1024 / 1024 * 10) / 10 })
@@ -101,7 +101,7 @@ export const useMobileWordset = (lang: Language, acquisition: WordsetAcquisition
         isMobile, mobileConfirmOpen, downloadProgress, busy,
         downloadError: !dismissed && currentState.status === "failed" ? currentState.error.messageKey : null,
         persisting: currentState.status === "persisting",
-        wordsetSizeMB: size?.lang === datasetLang ? size.mb : datasetLang === "es" ? 5 : 33,
+        wordsetSizeMB: size?.lang === datasetLang ? size.mb : isMobile ? 0.2 : datasetLang === "es" ? 2.5 : 13,
         setGameType, confirmWordMode, cancelConfirm,
     }
 }

@@ -16,6 +16,7 @@ interface ActionBarProps {
     skipDisabled?: boolean
     suppressFocus?: boolean
     returnFocusTarget?: FocusTarget
+    isReady?: boolean
     submitLabel?: string
     nextLabel?: string
     skipLabel?: string
@@ -33,6 +34,7 @@ export function ActionBar({
     skipDisabled = false,
     suppressFocus = false,
     returnFocusTarget,
+    isReady = true,
     submitLabel,
     nextLabel,
     skipLabel,
@@ -46,6 +48,7 @@ export function ActionBar({
         suppressFocus,
         nextButtonRef,
         returnFocusTarget,
+        isReady,
     })
 
     if (showResult) {

@@ -51,11 +51,11 @@ export function ModeSection({ mode, gameType, onModeChange, onGameTypeChange }: 
       </div>
       <div role="group" aria-label={t("practice.format")} className="grid grid-cols-1 gap-3">
         {gameTypes.map(gt => (
-          <button key={gt.value} onClick={() => onGameTypeChange(gt.value as WordsGameType)} aria-pressed={gameType === gt.value} className={cn(
+          <button key={gt.value} type="button" onClick={() => onGameTypeChange(gt.value as WordsGameType)} aria-pressed={gameType === gt.value} className={cn(
             "flex min-h-11 items-center gap-4 p-3 rounded-xl border transition-colors duration-300 text-left",
-            gameType === gt.value ? "bg-accent text-accent-foreground border-accent" : "bg-secondary border-border hover:border-accent/30 text-muted-foreground hover:text-foreground"
+            gameType === gt.value ? "bg-primary text-primary-foreground border-primary" : "bg-secondary border-border hover:border-primary/30 text-muted-foreground hover:text-foreground"
           )}>
-            <div className={cn("p-2 rounded-xl transition-colors", gameType === gt.value ? "bg-accent-foreground/10" : "bg-secondary")}>
+            <div className={cn("p-2 rounded-xl transition-colors", gameType === gt.value ? "bg-primary-foreground/10" : "bg-secondary")}>
               <gt.icon className="w-5 h-5" />
             </div>
             <div>
