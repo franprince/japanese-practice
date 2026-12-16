@@ -108,10 +108,15 @@ export function KanjiDetails({ char, onKanji, actions }: { char: string; onKanji
           <ul className="divide-y divide-border" aria-label={`Words with ${char}`}>
             {examples.map((w) => (
               <li key={w.id} className="flex items-baseline gap-3 py-2">
-                <span className="shrink-0 font-hand text-lg">
+                <span className="inline-flex shrink-0 items-baseline font-hand text-lg">
                   {[...w.kanji[0]!].map((c, i) =>
                     c !== char && getKanji(c) ? (
-                      <button key={i} type="button" onClick={() => onKanji(c)} className="hover:text-primary">
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => onKanji(c)}
+                        className="inline-flex min-h-6 min-w-6 items-center justify-center rounded px-0.5 hover:text-primary"
+                      >
                         {c}
                       </button>
                     ) : (

@@ -480,17 +480,17 @@ export default function ReaderApp({ title }: { title: string }) {
         </ActiveKanji.Provider>
       )}
 
-      <p className="mt-10 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+      <p className="mt-10 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         {/* Attribution required by the EDRDG and KanjiVG licences. Dictionary versions are in reader/data/meta.json. */}
         <a
-          className="hover:text-foreground"
+          className="inline-flex min-h-6 items-center py-1 hover:text-foreground"
           href="https://www.edrdg.org/edrdg/licence.html"
           title={meta ? `${wordCount().toLocaleString()} words · ${meta.words} · ${meta.kanji}` : undefined}
         >
           JMdict &amp; KANJIDIC2 © EDRDG, CC BY-SA 4.0
         </a>
-        <a className="hover:text-foreground" href="https://kanjivg.tagaini.net/">KanjiVG, CC BY-SA 3.0</a>
-        <a className="hover:text-foreground" href="http://www.tanos.co.uk/jlpt/">JLPT lists © Jonathan Waller</a>
+        <a className="inline-flex min-h-6 items-center py-1 hover:text-foreground" href="https://kanjivg.tagaini.net/">KanjiVG, CC BY-SA 3.0</a>
+        <a className="inline-flex min-h-6 items-center py-1 hover:text-foreground" href="http://www.tanos.co.uk/jlpt/">JLPT lists © Jonathan Waller</a>
         <span>Translations by DeepL</span>
       </p>
 
