@@ -584,23 +584,45 @@ export function decodeCompactWordset(value: unknown): WordSets {
     if (value.bothForms !== undefined) {
       decoded.bothForms = decodeV2WordList(value.bothForms, "katakana")
     } else if (value.deriveBothForms === true) {
-      Object.defineProperty(decoded, "bothForms", {
-        enumerable: true,
-        configurable: true,
-        get() {
-          const derived = deriveBothForms(hiraganaWords, katakanaWords)
-          Object.defineProperty(this, "bothForms", {
-            value: derived,
-            enumerable: true,
-            writable: true,
-            configurable: true,
-          })
-          return derived
-        },
-      })
+      installLazyBothForms(decoded)
     }
     return decoded
   }
 
   throw new WordsetError("validation")
+}
+
+
+export function installLazyBothForms(decoded: WordSets) {
+  Object.defineProperty(decoded, "bothForms", {
+    enumerable: true,
+    configurable: true,
+    get() {
+      const derived = deriveBothForms(decoded.hiraganaWords, decoded.katakanaWords)
+      Object.defineProperty(this, "bothForms", {
+        value: derived,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      })
+      return derived
+    },
+  })
+}
+
+// Structured cloning invokes enumerable getters. Send only stored fields and
+// restore shared accessors on the receiving side, one bounded chunk at a time.
+export type TransferWord = Omit<JapaneseWord, "romaji" | "groups"> & Partial<Pick<JapaneseWord, "romaji" | "groups">>
+
+export function prepareTransferWord(word: JapaneseWord): TransferWord {
+  const stored: TransferWord = word
+  if (Object.getOwnPropertyDescriptor(word, "romaji")?.get) delete stored.romaji
+  if (Object.getOwnPropertyDescriptor(word, "groups")?.get) delete stored.groups
+  return stored
+}
+
+export function restoreTransferWord(word: TransferWord): JapaneseWord {
+  if (word.romaji === undefined) Object.defineProperty(word, "romaji", lazyRomaji)
+  if (word.groups === undefined) Object.defineProperty(word, "groups", lazyGroups)
+  return word as JapaneseWord
 }
