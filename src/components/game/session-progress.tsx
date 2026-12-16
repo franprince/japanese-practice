@@ -11,7 +11,7 @@ export interface SessionProgressProps {
   outcomes?: SessionOutcome[]
 }
 
-export function SessionProgress({ answeredCount, targetCount, playMode, sessionComplete, reviewing }: SessionProgressProps) {
+export function SessionProgress({ answeredCount, targetCount, playMode, sessionComplete, reviewing, outcomes = [] }: SessionProgressProps) {
   const { t } = useI18n()
   const label = playMode === "infinite" || sessionComplete
     ? t("practice.completedProgress").replace("{count}", String(answeredCount))
@@ -24,7 +24,12 @@ export function SessionProgress({ answeredCount, targetCount, playMode, sessionC
         className="session-progress-bar block h-1.5 min-w-12 flex-1 overflow-hidden rounded-full"
         max={targetCount}
         value={Math.min(answeredCount, targetCount)}
-        aria-label={label}
+        aria-label={t("practice.progressSummary", {
+          progress: label,
+          correct: outcomes.filter(value => value === "correct").length,
+          incorrect: outcomes.filter(value => value === "incorrect").length,
+          skipped: outcomes.filter(value => value === "skipped").length,
+        })}
       />
     ) : !reviewing && (
       <span className="ml-auto whitespace-nowrap text-xs text-muted-foreground">{t("playModeInfinite")}</span>
