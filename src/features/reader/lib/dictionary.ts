@@ -30,10 +30,15 @@ const getJSON = async <T,>(file: string): Promise<T> => {
   return res.json()
 }
 
+type GlossPosting = { word: Word; normalized: string; penalty: number }
+
 const words: Word[] = []
 const byForm = new Map<string, Word[]>()
 const kanjiByChar = new Map<string, Kanji>()
-let strokes: Promise<Record<string, string[]>> | undefined
+const glossIndex = new Map<string, GlossPosting[]>()
+let indexedWordCount = 0
+const STROKE_BUCKET_COUNT = 64
+const strokeBuckets = new Map<number, Promise<Record<string, string[]>>>()
 
 /** Adds raw entries (the words-*.json format) to the index. Exported for tests. */
 export function addWords(raw: RawWord[]) {
@@ -100,9 +105,29 @@ export const lookup = (form: string): Word[] => byForm.get(form) ?? []
 export const getKanji = (char: string): Kanji | undefined => kanjiByChar.get(char)
 export const wordCount = () => words.length
 
+/** Maps a character to its deterministic stroke bucket (0..63). Exported for tests. */
+export function strokeBucketFor(char: string): number | undefined {
+  const codePoint = char.codePointAt(0)
+  return codePoint === undefined ? undefined : codePoint % STROKE_BUCKET_COUNT
+}
+
+/** Clears the in-memory stroke bucket cache. Exported for tests. */
+export function clearStrokeCache(): void {
+  strokeBuckets.clear()
+}
+
 export function getStrokes(char: string): Promise<string[] | undefined> {
-  strokes ??= getJSON<Record<string, string[]>>('strokes.json')
-  return strokes.then((s) => s[char])
+  const bucket = strokeBucketFor(char)
+  if (bucket === undefined) return Promise.resolve(undefined)
+  let promise = strokeBuckets.get(bucket)
+  if (!promise) {
+    promise = getJSON<Record<string, string[]>>(`strokes/${bucket}.json`).catch((e) => {
+      if (strokeBuckets.get(bucket) === promise) strokeBuckets.delete(bucket)
+      throw e
+    })
+    strokeBuckets.set(bucket, promise)
+  }
+  return promise.then((s) => (Object.hasOwn(s, char) ? s[char] : undefined))
 }
 
 /** Coarse word classes, used to match dictionary entries to the tokenizer's parts of speech. */
@@ -157,24 +182,61 @@ const normalizeGloss = (g: string) =>
 // Basic vocabulary first: an N5 word beats an N1 word with the same gloss.
 const JLPT_BONUS: Record<string, number> = { N5: 10, N4: 8, N3: 6, N2: 4, N1: 2 }
 
+function syncGlossIndex() {
+  for (; indexedWordCount < words.length; indexedWordCount++) {
+    const word = words[indexedWordCount]!
+    for (let si = 0; si < word.senses.length; si++) {
+      const glosses = word.senses[si]!.glosses
+      for (let gi = 0; gi < glosses.length; gi++) {
+        const normalized = normalizeGloss(glosses[gi]!)
+        const trimmed = normalized.trim()
+        if (!trimmed) continue
+        const posting: GlossPosting = {
+          word,
+          normalized,
+          penalty: si * 6 + Math.min(gi * 0.3, 1.5),
+        }
+        for (const token of new Set(trimmed.split(' '))) {
+          const list = glossIndex.get(token)
+          if (list) list.push(posting)
+          else glossIndex.set(token, [posting])
+        }
+      }
+    }
+  }
+}
+
 /** English → Japanese search over the glosses. */
 export function searchEnglish(query: string, limit = 40): Word[] {
   const q = normalizeGloss(query)
-  if (q.trim().length < 2) return []
+  const trimmed = q.trim()
+  if (trimmed.length < 2) return []
+  syncGlossIndex()
+  const tokens = trimmed.split(' ')
+  let shortest: GlossPosting[] | undefined
+  for (const token of tokens) {
+    const list = glossIndex.get(token)
+    if (!list) return []
+    if (!shortest || list.length < shortest.length) shortest = list
+  }
+  if (!shortest) return []
+  const bestByWord = new Map<Word, number>()
+  for (const posting of shortest) {
+    let s = 0
+    if (posting.normalized === q) s = 100
+    else if (posting.normalized.startsWith(q)) s = 60
+    else if (posting.normalized.includes(q)) s = 30
+    if (s) {
+      const score = s - posting.penalty
+      if (score > 0) {
+        const prev = bestByWord.get(posting.word) ?? 0
+        if (score > prev) bestByWord.set(posting.word, score)
+      }
+    }
+  }
   const scored: [Word, number][] = []
-  for (const w of words) {
-    let best = 0
-    w.senses.forEach((sense, si) => {
-      sense.glosses.forEach((g, gi) => {
-        const n = normalizeGloss(g)
-        let s = 0
-        if (n === q) s = 100
-        else if (n.startsWith(q)) s = 60
-        else if (n.includes(q)) s = 30
-        if (s) best = Math.max(best, s - si * 6 - Math.min(gi * 0.3, 1.5))
-      })
-    })
-    if (best > 0) scored.push([w, best + (w.common ? 12 : 0) + (JLPT_BONUS[w.jlpt] ?? 0)])
+  for (const [w, best] of bestByWord) {
+    scored.push([w, best + (w.common ? 12 : 0) + (JLPT_BONUS[w.jlpt] ?? 0)])
   }
   return scored
     .sort((a, b) => b[1] - a[1] || a[0].id - b[0].id)
