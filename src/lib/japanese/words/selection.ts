@@ -1,8 +1,6 @@
 /** Own vocabulary acquisition and bounded LRU filtered cache with update invalidation. */
 import { loadWordSets, normalizeLang, isMobileDevice, subscribeWordsetUpdates } from "../wordsets"
 import type { DatasetLanguage, WordSets } from "../wordsets"
-import { getCharacterGroups } from "../shared/kana-dictionary-loader"
-import { kanaToRomaji } from "./romaji"
 import {
   buildFilterKey,
   clampWordsetForMobile,
@@ -23,8 +21,6 @@ type CachedWordPool = {
 
 const filteredWordCache = new Map<string, CachedWordPool>()
 const sanitizedWordSetsCache = new WeakMap<WordSets, SanitizedWordSets>()
-const hasHiragana = (text: string) => /[\u3040-\u309F]/.test(text)
-const hasKatakana = (text: string) => /[\u30A0-\u30FF]/.test(text)
 
 function getCachedWords(cacheKey: string): JapaneseWord[] | undefined {
   const entry = filteredWordCache.get(cacheKey)
@@ -76,17 +72,9 @@ export async function getRandomWord(
   filter?: WordFilter,
   lang?: "en" | "es" | "ja",
 ): Promise<JapaneseWord | null> {
-
-  const loadedCharacterGroups = await getCharacterGroups()
-
   let wordSets
   try {
-    wordSets = await loadWordSets({
-      characterGroups: loadedCharacterGroups,
-      kanaToRomaji,
-      hasHiragana,
-      hasKatakana,
-    }, lang)
+    wordSets = await loadWordSets(lang)
   } catch (err: unknown) {
     if (err instanceof Error) {
       const coded = err as CodedError
