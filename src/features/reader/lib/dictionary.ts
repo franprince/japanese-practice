@@ -129,6 +129,8 @@ export function resetDictionary(): void {
   kanjiByChar.clear()
   glossIndex.clear()
   indexedWordCount = 0
+  glossIndexUrgent = false
+  wakeIdleWaiter?.()
   core = undefined
   restCount = undefined
   strokeBuckets.clear()

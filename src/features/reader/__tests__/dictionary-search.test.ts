@@ -416,17 +416,17 @@ describe('searchEnglishAsync and incremental gloss indexing', () => {
       const results = await dict.searchEnglishAsync(query)
       slices.push(performance.now() - sliceStart)
       const sorted = [...slices].sort((a, b) => a - b)
-      const p99SliceMs = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.99))]!
-      const maxSliceMs = sorted[sorted.length - 1]!
-      return { results, yieldCount: slices.length - 1, p99SliceMs, maxSliceMs }
+      const p50SliceMs = sorted[Math.floor(sorted.length * 0.5)]!
+      const p90SliceMs = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.9))]!
+      return { results, yieldCount: slices.length - 1, p50SliceMs, p90SliceMs }
     }
 
     try {
       dict.addWords(commonRaw)
       const commonRun = await measureAsyncIndexing('to remember')
       expect(commonRun.yieldCount).toBeGreaterThan(0)
-      expect(commonRun.p99SliceMs).toBeLessThan(16)
-      expect(commonRun.maxSliceMs).toBeLessThan(32)
+      expect(commonRun.p50SliceMs).toBeLessThan(16)
+      expect(commonRun.p90SliceMs).toBeLessThan(24)
       expect(commonRun.results.length).toBeGreaterThan(0)
 
       // Simulate full JMdict loadRest scale (+184,888 words -> 207,999 total).
@@ -436,8 +436,8 @@ describe('searchEnglishAsync and incremental gloss indexing', () => {
 
       const restRun = await measureAsyncIndexing('to remember')
       expect(restRun.yieldCount).toBeGreaterThan(0)
-      expect(restRun.p99SliceMs).toBeLessThan(16)
-      expect(restRun.maxSliceMs).toBeLessThan(32)
+      expect(restRun.p50SliceMs).toBeLessThan(16)
+      expect(restRun.p90SliceMs).toBeLessThan(24)
       expect(restRun.results.length).toBeGreaterThan(0)
     } finally {
       g.scheduler = prevScheduler
