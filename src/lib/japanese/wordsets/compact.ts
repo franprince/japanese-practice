@@ -8,6 +8,7 @@ import { WordsetError } from "./errors"
 export const COMPACT_WORDSET_V1_FORMAT = "compact-v1" as const
 export const COMPACT_WORDSET_V2_FORMAT = "compact-v2" as const
 export const COMPACT_WORDSET_FORMAT = COMPACT_WORDSET_V2_FORMAT
+export const EMPTY_ROMAJI_KANA_RE = /^[ゝゞゐゑヽヾヰヱー]$/
 
 export type CompactV1WordTuple =
   | [string, string, number[]]
@@ -356,7 +357,13 @@ function decodeV1WordList(
     }
 
     const [kana, romaji, groupIndexes, meaning, kanji, typeFlag] = tuple
-    if (typeof kana !== "string" || typeof romaji !== "string" || !Array.isArray(groupIndexes)) {
+    if (
+      typeof kana !== "string" ||
+      !kana.trim() ||
+      typeof romaji !== "string" ||
+      !Array.isArray(groupIndexes) ||
+      (!romaji.trim() && !(romaji === "" && EMPTY_ROMAJI_KANA_RE.test(kana) && groupIndexes.length === 0))
+    ) {
       throw new WordsetError("validation")
     }
 
@@ -405,7 +412,7 @@ function decodeV2WordList(
     }
 
     const [kana, meaning, kanji, romajiOverride, typeFlag, groupsOverride] = tuple
-    if (typeof kana !== "string") {
+    if (typeof kana !== "string" || !kana.trim()) {
       throw new WordsetError("validation")
     }
     if (meaning !== undefined && meaning !== null && typeof meaning !== "string") {
@@ -426,8 +433,13 @@ function decodeV2WordList(
 
     let groups: string[]
     if (groupsOverride !== undefined) {
-      if (!Array.isArray(groupsOverride) || !groupsOverride.every(g => typeof g === "string")) {
+      if (!Array.isArray(groupsOverride)) {
         throw new WordsetError("validation")
+      }
+      for (let g = 0; g < groupsOverride.length; g += 1) {
+        if (typeof groupsOverride[g] !== "string") {
+          throw new WordsetError("validation")
+        }
       }
       groups = groupsOverride as string[]
     } else {
@@ -435,6 +447,12 @@ function decodeV2WordList(
     }
 
     const romaji = typeof romajiOverride === "string" ? romajiOverride : deriveWordRomaji(kana)
+    if (
+      !romaji.trim() &&
+      !(romaji === "" && EMPTY_ROMAJI_KANA_RE.test(kana) && groups.length === 0)
+    ) {
+      throw new WordsetError("validation")
+    }
     const word: JapaneseWord = { kana, romaji, type, groups }
     if (typeof meaning === "string") word.meaning = meaning
     if (typeof kanji === "string") word.kanji = kanji
@@ -451,10 +469,14 @@ export function decodeCompactWordset(value: unknown): WordSets {
   if (!Number.isSafeInteger(value.version) || Number(value.version) <= 0) {
     throw new WordsetError("validation")
   }
-
   if (value.format === COMPACT_WORDSET_V1_FORMAT) {
-    if (!Array.isArray(value.groupTable) || !value.groupTable.every(group => typeof group === "string")) {
+    if (!Array.isArray(value.groupTable)) {
       throw new WordsetError("validation")
+    }
+    for (let i = 0; i < value.groupTable.length; i += 1) {
+      if (typeof value.groupTable[i] !== "string") {
+        throw new WordsetError("validation")
+      }
     }
     const groupTable = value.groupTable as string[]
     const decoded: WordSets = {

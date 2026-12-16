@@ -7,6 +7,8 @@ import { downloadWordset } from "./transport"
 import { validateWordset } from "./validation"
 
 const checkAbort = (signal?: AbortSignal) => { signal?.throwIfAborted() }
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
 
 type Options = { consent?: boolean; signal?: AbortSignal; verifyCache?: boolean }
 type Operation = { controller: AbortController; promise: Promise<WordSets>; users: number }
@@ -72,21 +74,42 @@ export class WordsetAcquisition {
       return null
     }
   }
-  async prime(language: string, raw: unknown, signal?: AbortSignal): Promise<WordSets> {
-    const lang = normalizeLang(language)
-    const data = validateWordset(raw)
+  private async verifyMobilePersistence(lang: DatasetLanguage, expected: WordSets, signal?: AbortSignal): Promise<void> {
+    let saved: unknown
+    try { saved = await this.deps.storage.read(lang) }
+    catch (error) { checkAbort(signal); throw failure(error, "storage") }
+    checkAbort(signal)
+    if (
+      !isRecord(saved) ||
+      saved.version !== expected.version ||
+      saved.assetChecksum !== expected.assetChecksum ||
+      !Array.isArray(saved.hiraganaWords) ||
+      saved.hiraganaWords.length !== expected.hiraganaWords.length ||
+      !Array.isArray(saved.katakanaWords) ||
+      saved.katakanaWords.length !== expected.katakanaWords.length ||
+      (expected.bothForms === undefined
+        ? saved.bothForms !== undefined
+        : !Array.isArray(saved.bothForms) || saved.bothForms.length !== expected.bothForms.length)
+    ) {
+      throw new WordsetError("storage")
+    }
+  }
+  private async persistValidated(lang: DatasetLanguage, data: WordSets, signal?: AbortSignal): Promise<WordSets> {
     checkAbort(signal)
     try { await this.deps.storage.write(lang, data, signal) }
     catch (error) { throw failure(error, "storage") }
     checkAbort(signal)
     if (this.deps.mobile()) {
-      const saved = await this.readCache(lang)
-      checkAbort(signal)
-      if (!saved || saved.version !== data.version || saved.assetChecksum !== data.assetChecksum) throw new WordsetError("storage")
+      await this.verifyMobilePersistence(lang, data, signal)
       this.confirm(lang, true)
     }
     this.memory.set(lang, data)
     return data
+  }
+  async prime(language: string, raw: unknown, signal?: AbortSignal): Promise<WordSets> {
+    const lang = normalizeLang(language)
+    const data = validateWordset(raw)
+    return this.persistValidated(lang, data, signal)
   }
   acquire(language: string, options: Options = {}): Promise<WordSets> {
     const lang = normalizeLang(language)
@@ -157,7 +180,7 @@ export class WordsetAcquisition {
       })
       if (typeof data === "string") throw new WordsetError("http")
       publish({ lang, status: "persisting" })
-      try { await this.prime(lang, data, signal) }
+      try { await this.persistValidated(lang, data, signal) }
       catch (error) {
         checkAbort(signal)
         if (this.deps.mobile()) throw error
@@ -189,7 +212,7 @@ export class WordsetAcquisition {
         })
         if (result === "not-modified") return
         if (result === "update-available") { this.emit({ type: result, lang }); return }
-        await this.prime(lang, result)
+        await this.persistValidated(lang, result)
         this.emit({ type: "updated", lang })
       } catch (error) {
         this.emit({ type: "revalidation-failed", lang, error: failure(error, "network") })
@@ -204,7 +227,7 @@ export class WordsetAcquisition {
     const tier = this.deps.mobile() ? "mobile" : "full"
     const data = await downloadWordset(this.deps.fetch, lang, { tier })
     if (typeof data === "string") throw new WordsetError("http")
-    await this.prime(lang, data)
+    await this.persistValidated(lang, data)
     this.publish({ lang, status: "ready", persistence: "durable" })
     this.emit({ type: "updated", lang })
     return data

@@ -1,4 +1,4 @@
-import { describe, expect, test, mock } from "bun:test"
+import { describe, expect, test, mock, spyOn } from "bun:test"
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
@@ -7,6 +7,7 @@ import { publishWordsets } from "../../../../../scripts/publish-wordsets"
 import { fixtureChecksum, fixtureManifest } from "@/test/wordset-fixture"
 import { WordsetAcquisition } from "../acquisition"
 import type { WordsetFetch } from "../contracts"
+import { WordsetError } from "../errors"
 import { downloadWordset, fetchWordsetMetadata } from "../transport"
 import { validateManifest } from "../manifest"
 import {
@@ -300,12 +301,82 @@ describe("compact wordset codec", () => {
     ["v1 invalid tuple arity", { format: COMPACT_WORDSET_V1_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["あ", "a"]], katakanaWords: [] }],
     ["v1 invalid type override flag", { format: COMPACT_WORDSET_V1_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["あ", "a", [0], null, null, 2]], katakanaWords: [] }],
     ["v1 invalid group table entry", { format: COMPACT_WORDSET_V1_FORMAT, version: 1, groupTable: [123], hiraganaWords: [], katakanaWords: [] }],
+    ["v1 empty kana", { format: COMPACT_WORDSET_V1_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["", "a", [0]]], katakanaWords: [] }],
+    ["v1 whitespace kana", { format: COMPACT_WORDSET_V1_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["   ", "a", [0]]], katakanaWords: [] }],
+    ["v1 empty romaji for normal kana", { format: COMPACT_WORDSET_V1_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["あ", "", []]], katakanaWords: [] }],
+    ["v1 empty romaji for special kana with non-empty groups", { format: COMPACT_WORDSET_V1_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["ー", "", [0]]], katakanaWords: [] }],
+    ["v1 whitespace romaji for special kana", { format: COMPACT_WORDSET_V1_FORMAT, version: 1, groupTable: [], hiraganaWords: [["ー", " ", []]], katakanaWords: [] }],
+    ["v1 non-string meaning", { format: COMPACT_WORDSET_V1_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["あ", "a", [0], 123]], katakanaWords: [] }],
+    ["v1 non-string kanji", { format: COMPACT_WORDSET_V1_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["あ", "a", [0], null, 123]], katakanaWords: [] }],
+    ["v1 invalid version zero", { format: COMPACT_WORDSET_V1_FORMAT, version: 0, groupTable: [], hiraganaWords: [], katakanaWords: [] }],
+    ["v1 invalid version float", { format: COMPACT_WORDSET_V1_FORMAT, version: 1.5, groupTable: [], hiraganaWords: [], katakanaWords: [] }],
+    ["v1 invalid bothForms", { format: COMPACT_WORDSET_V1_FORMAT, version: 1, groupTable: [], hiraganaWords: [], katakanaWords: [], bothForms: false }],
     ["v2 unexpected groupTable", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["あ"]], katakanaWords: [] }],
     ["v2 empty tuple", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [[]], katakanaWords: [] }],
     ["v2 invalid type override flag", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [["あ", null, null, null, 2]], katakanaWords: [] }],
     ["v2 invalid deriveBothForms", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, deriveBothForms: false, hiraganaWords: [], katakanaWords: [] }],
+    ["v2 empty kana", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [[""]], katakanaWords: [] }],
+    ["v2 whitespace kana", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [["   "]], katakanaWords: [] }],
+    ["v2 empty romaji for normal kana", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [["あ", null, null, ""]], katakanaWords: [] }],
+    ["v2 empty romaji for special kana with non-empty groups", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [["ー", null, null, "", null, ["h1"]]], katakanaWords: [] }],
+    ["v2 whitespace romaji for special kana", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [["ー", null, null, " "]], katakanaWords: [] }],
+    ["v2 non-string meaning", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [["あ", 123]], katakanaWords: [] }],
+    ["v2 non-string kanji", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [["あ", null, 123]], katakanaWords: [] }],
+    ["v2 invalid version zero", { format: COMPACT_WORDSET_V2_FORMAT, version: 0, hiraganaWords: [], katakanaWords: [] }],
+    ["v2 invalid bothForms", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [], katakanaWords: [], bothForms: false }],
   ])("rejects compact payload with %s", (_label, malformed) => {
-    expect(() => validateWordset(malformed)).toThrow()
+    try {
+      validateWordset(malformed)
+      throw new Error("Expected validateWordset to throw")
+    } catch (error) {
+      expect(error).toBeInstanceOf(WordsetError)
+      expect((error as WordsetError).kind).toBe("validation")
+    }
+  })
+
+  test("accepts empty romaji in compact payloads only for single special kana with empty groups", () => {
+    const specialKana = ["ゝ", "ゞ", "ゐ", "ゑ", "ヽ", "ヾ", "ヰ", "ヱ", "ー"]
+    const expected = specialKana.map(kana => ({ kana, romaji: "", type: "hiragana" as const, groups: [] }))
+    const compactV1 = {
+      format: COMPACT_WORDSET_V1_FORMAT,
+      version: 1,
+      groupTable: [],
+      hiraganaWords: specialKana.map(kana => [kana, "", []]),
+      katakanaWords: [],
+    }
+    expect(validateWordset(compactV1).hiraganaWords).toEqual(expected)
+
+    const compactV2 = {
+      format: COMPACT_WORDSET_V2_FORMAT,
+      version: 1,
+      hiraganaWords: specialKana.map(kana => [kana]),
+      katakanaWords: [],
+    }
+    expect(validateWordset(compactV2).hiraganaWords).toEqual(expected)
+  })
+
+  test("validateWordset on a compact payload executes a single pass without re-invoking validateWordset", () => {
+    const sample = {
+      version: 1,
+      hiraganaWords: [{ kana: "あ", romaji: "a", type: "hiragana" as const, groups: ["h1"] }],
+      katakanaWords: [],
+    }
+    const encoded = encodeCompactWordset(sample)
+    let kanaTrims = 0
+    let romajiTrims = 0
+    const originalTrim = String.prototype.trim
+    const trimSpy = spyOn(String.prototype, "trim").mockImplementation(function (this: string) {
+      if (this === "あ") kanaTrims += 1
+      if (this === "a") romajiTrims += 1
+      return originalTrim.call(this)
+    })
+    try {
+      expect(validateWordset(encoded)).toEqual(sample)
+      expect(kanaTrims).toBe(1)
+      expect(romajiTrims).toBe(1)
+    } finally {
+      trimSpy.mockRestore()
+    }
   })
 })
 
