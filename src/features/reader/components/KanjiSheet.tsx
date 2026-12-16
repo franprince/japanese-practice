@@ -1,6 +1,7 @@
 import { RotateCcw, X } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useState } from 'react'
+import { Dialog, DialogContent, DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog'
 import { getKanji, getStrokes, wordsWithKanji } from '../lib/dictionary'
 import { hepburn, toRomaji } from '../lib/japanese'
 import { Badge, IconButton, SpeakButton } from './ui'
@@ -133,30 +134,49 @@ export function KanjiDetails({ char, onKanji, actions }: { char: string; onKanji
 }
 
 /** Bottom sheet for narrow screens; wide screens show KanjiDetails in the page's side panel. */
-export function KanjiSheet({ char, onClose, onKanji }: { char: string; onClose: () => void; onKanji: (c: string) => void }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
-  }, [onClose])
+export function KanjiSheet({
+  open,
+  char,
+  onClose,
+  onKanji,
+}: {
+  open?: boolean
+  char?: string
+  onClose: () => void
+  onKanji: (c: string) => void
+}) {
+  const isOpen = open ?? Boolean(char)
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center" role="dialog" aria-modal="true" aria-label={`Kanji ${char}`}>
-      <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" />
-      <div className="relative flex max-h-[88vh] w-full flex-col overflow-hidden rounded-t-[20px] border border-border bg-card shadow-2xl">
-        <div className="overflow-y-auto px-5 py-5">
-          <KanjiDetails
-            char={char}
-            onKanji={onKanji}
-            actions={<>
-              <SpeakButton text={char} />
-              <IconButton label="Close" onClick={onClose}>
-                <X className="size-4" />
-              </IconButton>
-            </>}
-          />
-        </div>
-      </div>
-    </div>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onClose()
+      }}
+    >
+      <DialogPortal>
+        <DialogOverlay className="backdrop-blur-[2px]" />
+        <DialogContent
+          aria-describedby={undefined}
+          className="inset-x-0 bottom-0 flex max-h-[88vh] w-full flex-col overflow-hidden rounded-t-[20px] shadow-2xl"
+        >
+          <DialogTitle className="sr-only">{char ? `Kanji ${char}` : 'Kanji'}</DialogTitle>
+          {char && (
+            <div className="overflow-y-auto px-5 py-5">
+              <KanjiDetails
+                char={char}
+                onKanji={onKanji}
+                actions={<>
+                  <SpeakButton text={char} />
+                  <IconButton label="Close" onClick={onClose}>
+                    <X className="size-4" />
+                  </IconButton>
+                </>}
+              />
+            </div>
+          )}
+        </DialogContent>
+      </DialogPortal>
+    </Dialog>
   )
 }

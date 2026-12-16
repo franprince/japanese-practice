@@ -1,7 +1,15 @@
 "use client"
 
-import { Card, CardContent } from "@/components/ui/card"
+import { useId } from "react"
 import { Button } from "@/components/ui/button"
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogOverlay,
+    DialogPortal,
+    DialogTitle,
+} from "@/components/ui/dialog"
 
 interface MobileWordsetModalProps {
     open: boolean
@@ -34,26 +42,55 @@ export function MobileWordsetModal({
     confirmLabel,
     cancelLabel,
 }: MobileWordsetModalProps) {
-    if (!open) return null
+    const statusId = useId()
 
     return (
-        <div data-testid="mobile-wordset-modal" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
-            <Card className="w-full max-w-sm border-border/50 bg-card/95 backdrop-blur-sm shadow-lg">
-                <CardContent className="p-6 space-y-4">
+        <Dialog
+            open={open}
+            onOpenChange={(nextOpen) => {
+                if (!nextOpen && !cancelDisabled) onCancel()
+            }}
+        >
+            <DialogPortal>
+                <DialogOverlay />
+                <DialogContent
+                    data-testid="mobile-wordset-modal"
+                    className="left-1/2 top-1/2 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-xl border-border/50 bg-card/95 p-6 backdrop-blur-sm space-y-4"
+                    onKeyDown={(event) => event.stopPropagation()}
+                    onEscapeKeyDown={(event) => {
+                        if (cancelDisabled) event.preventDefault()
+                    }}
+                    onPointerDownOutside={(event) => {
+                        if (cancelDisabled) event.preventDefault()
+                    }}
+                    onInteractOutside={(event) => {
+                        if (cancelDisabled) event.preventDefault()
+                    }}
+                >
                     <div className="space-y-2">
-                        <p className="text-sm font-semibold text-foreground">{title}</p>
-                        <p className="text-sm text-muted-foreground">{message}</p>
+                        <DialogTitle className="text-sm font-semibold text-foreground">{title}</DialogTitle>
+                        <DialogDescription className="text-sm text-muted-foreground">{message}</DialogDescription>
                     </div>
                     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
                     {busy && (
                         <div className="space-y-2" role="status" aria-live="polite">
-                            <div className="h-2 w-full rounded-full bg-muted/40 overflow-hidden">
+                            <div
+                                role="progressbar"
+                                aria-labelledby={statusMessage ? statusId : undefined}
+                                aria-label={statusMessage ? undefined : title}
+                                aria-valuemin={0}
+                                aria-valuemax={100}
+                                aria-valuenow={progress ?? undefined}
+                                className="h-2 w-full rounded-full bg-muted/40 overflow-hidden"
+                            >
                                 <div
                                     className={`h-full bg-primary transition-[width] duration-200 ${progress === null ? "animate-pulse" : ""}`}
                                     style={{ width: progress === null ? "100%" : `${progress}%` }}
                                 />
                             </div>
-                            <p className="text-xs text-muted-foreground text-right tabular-nums">{statusMessage}{progress !== null ? ` ${progress}%` : ""}</p>
+                            <p id={statusId} className="text-xs text-muted-foreground text-right tabular-nums">
+                                {statusMessage}{progress !== null ? ` ${progress}%` : ""}
+                            </p>
                         </div>
                     )}
                     <div className="flex justify-end gap-2">
@@ -73,8 +110,8 @@ export function MobileWordsetModal({
                             {confirmLabel}
                         </Button>
                     </div>
-                </CardContent>
-            </Card>
-        </div>
+                </DialogContent>
+            </DialogPortal>
+        </Dialog>
     )
 }
