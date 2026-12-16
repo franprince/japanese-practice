@@ -171,11 +171,11 @@ export function GameCard({
                 onKeyDown={handleKeyDown}
                 placeholder={t("placeholder")}
                 className={cn(
-                  "notebook-answer text-center text-lg h-14 font-mono bg-background/50 border-2",
+                  "notebook-answer text-center",
                   "transition-[box-shadow,background-color] duration-200", // Focused transition only for specific props
                   feedback === "correct" && "border-success",
                   feedback === "incorrect" && "border-destructive",
-                  !feedback && "border-border/50 focus:border-primary focus:ring-1 focus:ring-primary/20"
+                  !feedback && "focus:border-primary"
                 )}
                 readOnly={feedback !== null || disableNext}
                 autoComplete="off"

@@ -29,7 +29,7 @@ export function ResultDisplay({
         <div
             role="status" aria-live="polite" aria-atomic="true"
             className={cn(
-                "result-sheet p-4 rounded-xl border transition-all",
+                "result-sheet p-4 transition-all",
                 isCorrect ? "bg-success/10 border-success/30" : "bg-destructive/10 border-destructive/30",
                 className
             )}

@@ -102,9 +102,10 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
           aria-disabled={showResult || disableNext}
           placeholder={t("typeHiraganaOrRomaji")}
           className={`
-            notebook-answer w-full px-4 py-3 text-lg text-center rounded-xl border-2 bg-background
-            placeholder:text-muted-foreground/50 focus:outline-none transition-all
-            ${showResult || disableNext ? "border-border opacity-60" : "border-border focus:border-primary"}
+            notebook-answer notebook-answer-date w-full px-4 py-3 text-center
+            placeholder:text-muted-foreground/50 transition-all
+            focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring focus-visible:outline-offset-2
+            ${showResult || disableNext ? "opacity-60" : "focus:border-primary"}
           `}
         />
       </div>

@@ -69,7 +69,7 @@ export function NumberPad({
             key={char}
             variant="secondary"
             lang="ja"
-            className="pad-key pad-key-glyph h-14 text-2xl font-bold hover:bg-primary/20 hover:text-primary transition-all active:scale-95 disabled:opacity-50"
+            className="pad-key pad-key-glyph h-14 hover:bg-primary/20 hover:text-primary transition-all active:scale-95 disabled:opacity-50"
             onClick={() => onKeyPress(value)}
             disabled={disabled}
           >

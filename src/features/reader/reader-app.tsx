@@ -329,7 +329,7 @@ export default function ReaderApp({ title }: { title: string }) {
                 autoFocus
                 spellCheck={false}
                 lang="ja"
-                className="block min-h-28 w-full resize-y bg-transparent px-6 py-5 pr-12 font-hand text-[22px] leading-relaxed placeholder:text-muted-foreground focus:outline-none sm:text-[26px]"
+                className="block min-h-28 w-full resize-y bg-transparent px-6 py-5 pr-12 font-hand text-[22px] leading-relaxed placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring focus-visible:-outline-offset-2 sm:text-[26px]"
               />
               {(busy || spotifyView?.status === 'loading') && (
                 <LoaderCircle className="absolute top-4 right-4 size-4 animate-spin text-muted-foreground" aria-label="Working" />

@@ -41,6 +41,6 @@ export function SessionProgress({ answeredCount, targetCount, playMode, sessionC
       </span>
     </div>
     <ProgressMarks marks={marks} small={playMode === "session" && targetCount > 20} label={label} />
-    {playMode === "session" && <progress className="session-progress-bar block h-1.5 w-full overflow-hidden rounded-full" max={targetCount} value={Math.min(answeredCount, targetCount)} aria-label={label} />}
+    {playMode === "session" && <progress className="session-progress-bar h-1.5 w-full overflow-hidden rounded-full" max={targetCount} value={Math.min(answeredCount, targetCount)} aria-label={label} />}
   </div>
 }

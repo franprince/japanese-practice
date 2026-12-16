@@ -56,7 +56,7 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
         />
 
         <div role="group" aria-label={t("practice.answerLabel")}
-          className="notebook-answer-line min-h-12 flex items-center justify-center rounded-xl bg-secondary/30 border border-border/50 mb-4">
+          className="notebook-answer-line min-h-12 flex items-center justify-center mb-4">
           {userAnswer ? (
             <span
               lang={mode === "arabicToKanji" ? "ja" : undefined}

@@ -96,7 +96,7 @@ export function LanguagePicker({
               e.currentTarget.blur()
             }
           }}
-          className={`${CHIP} w-28 pl-7 focus:w-44 focus:bg-secondary focus:text-foreground focus:outline-none ${
+          className={`${CHIP} w-28 pl-7 focus:w-44 focus:bg-secondary focus:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring focus-visible:outline-offset-2 ${
             choice.mode === 'custom' && !editing ? ON : 'text-muted-foreground'
           }`}
         />
