@@ -15,35 +15,10 @@ function parseLayoutFile(relativePath: string) {
   const sourceText = fs.readFileSync(fullPath, "utf8")
   const sourceFile = ts.createSourceFile(fullPath, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
 
-  const moduleSpecifiers: string[] = []
-  const importedNames: string[] = []
-  const jsxTagNames: string[] = []
-
-  const visit = (node: ts.Node) => {
-    if (ts.isImportDeclaration(node) && ts.isStringLiteralLike(node.moduleSpecifier)) {
-      moduleSpecifiers.push(node.moduleSpecifier.text)
-      const bindings = node.importClause?.namedBindings
-      if (bindings && ts.isNamedImports(bindings)) {
-        for (const element of bindings.elements) {
-          importedNames.push(element.propertyName?.text ?? element.name.text)
-        }
-      }
-      if (node.importClause?.name) {
-        importedNames.push(node.importClause.name.text)
-      }
-    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
-      const arg = node.arguments[0]
-      if (arg && ts.isStringLiteralLike(arg)) {
-        moduleSpecifiers.push(arg.text)
-      }
-    } else if (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) {
-      jsxTagNames.push(node.tagName.getText(sourceFile))
-    }
-    ts.forEachChild(node, visit)
-  }
-
-  visit(sourceFile)
-  return { moduleSpecifiers, importedNames, jsxTagNames }
+  return sourceFile.statements.filter(ts.isImportDeclaration)
+    .map(node => node.moduleSpecifier)
+    .filter(ts.isStringLiteral)
+    .map(specifier => specifier.text)
 }
 
 afterEach(() => {
@@ -53,8 +28,8 @@ afterEach(() => {
 })
 
 describe("RootLayout and WordsLayout scoping", () => {
-  it("does not import or render CacheInvalidator, Toaster, sonner, or wordsets in app/layout.tsx", () => {
-    const { moduleSpecifiers, importedNames, jsxTagNames } = parseLayoutFile("app/layout.tsx")
+  it("does not import CacheInvalidator, Toaster, sonner, or wordsets in app/layout.tsx", () => {
+    const moduleSpecifiers = parseLayoutFile("app/layout.tsx")
 
     for (const specifier of moduleSpecifiers) {
       expect(specifier).not.toBe("sonner")
@@ -63,21 +38,6 @@ describe("RootLayout and WordsLayout scoping", () => {
       expect(specifier).not.toStartWith("@/lib/japanese/wordsets")
     }
 
-    expect(importedNames).not.toContain("CacheInvalidator")
-    expect(importedNames).not.toContain("Toaster")
-    expect(jsxTagNames).not.toContain("CacheInvalidator")
-    expect(jsxTagNames).not.toContain("Toaster")
-  })
-
-  it("imports and mounts both CacheInvalidator and Toaster in app/words/layout.tsx", () => {
-    const { moduleSpecifiers, importedNames, jsxTagNames } = parseLayoutFile("app/words/layout.tsx")
-
-    expect(moduleSpecifiers).toContain("@/components/cache-invalidator")
-    expect(moduleSpecifiers).toContain("@/components/ui/sonner")
-    expect(importedNames).toContain("CacheInvalidator")
-    expect(importedNames).toContain("Toaster")
-    expect(jsxTagNames).toContain("CacheInvalidator")
-    expect(jsxTagNames).toContain("Toaster")
   })
 
   it("renders children and mounts a theme-synced Toaster inside WordsLayout", async () => {

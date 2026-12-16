@@ -17,13 +17,13 @@ test.describe('Error and 404 routes', () => {
         await expect(homeLink).toBeVisible()
 
         // Switch language to Spanish and verify localized 404 copy
-        await page.getByRole('button', { name: 'ES', exact: true }).click()
+        await page.getByRole('radio', { name: en['languages.es'], exact: true }).click()
         await expect(page.locator('html')).toHaveAttribute('lang', 'es')
         await expect(page.getByRole('heading', { level: 1 })).toHaveText(es['notFound.title'])
         await expect(page.getByText(es['notFound.description'])).toBeVisible()
 
         // Switch language to Japanese and verify localized 404 copy
-        await page.getByRole('button', { name: 'JA', exact: true }).click()
+        await page.getByRole('radio', { name: es['languages.ja'], exact: true }).click()
         await expect(page.locator('html')).toHaveAttribute('lang', 'ja')
         await expect(page.getByRole('heading', { level: 1 })).toHaveText(ja['notFound.title'])
         await expect(page.getByText(ja['notFound.description'])).toBeVisible()
