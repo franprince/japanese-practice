@@ -25,7 +25,7 @@ async function answerCorrectly(page: Page, game: Game) {
         await page.locator('#number-pad').getByRole('button', { name: symbols[value]!, exact: true }).click()
     } else {
         const showNumber = page.getByRole('button', { name: 'Show Number', exact: true })
-        if (await showNumber.isVisible()) await showNumber.click()
+        if ((await showNumber.getAttribute('aria-pressed')) !== 'true') await showNumber.click()
         const month = Number((await page.getByTestId('question-display').textContent())?.trim())
         expect(month).toBeGreaterThanOrEqual(1)
         expect(month).toBeLessThanOrEqual(12)
@@ -64,7 +64,7 @@ for (const game of games) {
             if (game.name === 'Dates') {
                 await page.getByTestId('settings-trigger').click()
                 const settings = page.getByRole('dialog', { name: 'Practice Settings', exact: true })
-                await settings.getByRole('button', { name: 'Months', exact: true }).click()
+                await settings.getByRole('radio', { name: 'Months', exact: true }).click()
                 await settings.getByRole('button', { name: 'Save Settings', exact: true }).click()
                 await expect(settings).toBeHidden()
             }
@@ -93,7 +93,7 @@ for (const game of games) {
             await expect(page.getByTestId('stats-display')).toContainText('5 rounds left')
             await expectFreshQuestion(page, game)
             if (game.name === 'Dates') {
-                await expect(page.getByRole('button', { name: 'Show Number', exact: true })).toBeVisible()
+                await expect(page.getByRole('button', { name: 'Show Number', exact: true })).toHaveAttribute('aria-pressed', 'false')
             }
 
             await answerCorrectly(page, game)

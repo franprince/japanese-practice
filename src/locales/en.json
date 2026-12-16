@@ -349,6 +349,14 @@
     "notFound.kicker": "Page not found",
     "notFound.title": "This page isn't in your notebook.",
     "notFound.description": "The link may be outdated or the address might have a typo. Return home to pick a practice exercise.",
+    "a11y.skipToMain": "Skip to main content",
+    "a11y.language": "Language",
+    "a11y.themeTrigger": "Theme: {theme}",
+    "languages.en": "English",
+    "languages.ja": "Japanese",
+    "languages.es": "Spanish",
+    "practice.progressSummary": "{progress}: {correct} correct, {incorrect} incorrect, {skipped} skipped",
+    "practice.showNumbers": "Show numbers",
     "nav.modules": "Practice modules",
     "nav.romaji": "Romaji",
     "nav.numbers": "Numbers",
@@ -377,5 +385,6 @@
     "reader.dictionaryFailed": "The dictionary could not be loaded. Please try again.",
     "reader.analyzerFailed": "The text analyzer could not be started. Please try again.",
     "reader.word.hideMatches": "Hide other dictionary matches",
-    "reader.language.options": "Translation languages"
+    "reader.language.options": "Translation languages",
+    "reader.detected": "detected"
 }
