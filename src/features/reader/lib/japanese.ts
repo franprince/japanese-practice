@@ -27,7 +27,18 @@ export function japaneseGlyphs(text: string): string {
 
 /** Katakana to hiragana by code point; unlike wanakana it keeps ー as written. */
 export function kataToHira(s: string): string {
-  return s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60))
+  let out = ''
+  let last = 0
+  for (let i = 0; i < s.length; i++) {
+    const code = s.charCodeAt(i)
+    if (code >= 0x30a1 && code <= 0x30f6) {
+      if (i > last) out += s.slice(last, i)
+      out += String.fromCharCode(code - 0x60)
+      last = i + 1
+    }
+  }
+  if (last === 0) return s
+  return last < s.length ? out + s.slice(last) : out
 }
 
 export function hiraToKata(s: string): string {
