@@ -1,3 +1,47 @@
+# [3.13.0](https://github.com/franprince/japanese-practice/compare/v3.12.0...v3.13.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **layout:** retain shared cards, navigation and subtitles in compact layout ([9cbb7d9](https://github.com/franprince/japanese-practice/commit/9cbb7d91be9e59ec95e26ba32d87b48132e722ab))
+
+
+### Features
+
+* compact adaptive home launcher and ephemeral beginner preset ([b5a5bb4](https://github.com/franprince/japanese-practice/commit/b5a5bb4d2cf448d275cd00f88355dd72a032210f))
+* compact responsive practice shell and adaptive exercise controls ([afee13a](https://github.com/franprince/japanese-practice/commit/afee13ad11cc93b649fb80d59e993f86cb4b6d08))
+
+# [3.12.0](https://github.com/franprince/japanese-practice/compare/v3.11.0...v3.12.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **nav:** keep module navigation through hydration and analyzer recovery ([031d819](https://github.com/franprince/japanese-practice/commit/031d81970aa4c59577ccf30e0c01af822d8e2e46))
+
+
+### Features
+
+* add inline header module tabs, palette theme icon, and stacked page subtitles ([f786abe](https://github.com/franprince/japanese-practice/commit/f786abe4561a1316ce25a2a6722593fa66b4a405))
+
+# [3.11.0](https://github.com/franprince/japanese-practice/compare/v3.10.0...v3.11.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **theme:** keep the localized loading shell with the shared practice card ([a7ccce4](https://github.com/franprince/japanese-practice/commit/a7ccce487a3cb5d769e4a0cb6080eaa692d48aea))
+
+
+### Features
+
+* add pre-paint theme script, sync toast theme, and stabilize loading shells ([eeccfcd](https://github.com/franprince/japanese-practice/commit/eeccfcd2381f07d56823243c79dfd027a5b86f3f))
+
+# [3.10.0](https://github.com/franprince/japanese-practice/compare/v3.9.0...v3.10.0) (2026-12-16)
+
+
+### Features
+
+* standardize practice cards and settings on shared primitives ([b99a742](https://github.com/franprince/japanese-practice/commit/b99a742b09a7bb7025fae6110468bbebb42c858e))
+
 # [3.9.0](https://github.com/franprince/japanese-practice/compare/v3.8.9...v3.9.0) (2026-12-16)
 
 
