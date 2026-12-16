@@ -43,8 +43,9 @@ describe('SpotifySource', () => {
 
   it('disables the button while the lyrics load', () => {
     render(withI18n(<SpotifySource state={song({ status: 'loading' })} onRequestLyrics={() => {}} />))
-    expect(screen.getByRole('button', { name: 'Load song lyrics' })).toBeDisabled()
-    expect(screen.getByText('Loading lyrics…')).toBeInTheDocument()
+    const button = screen.getByRole('button', { name: 'Loading lyrics…' })
+    expect(button).toBeDisabled()
+    expect(button).not.toHaveAttribute('aria-label')
   })
 
   it('says when no lyrics were found and lets the user retry after an error', async () => {
@@ -55,7 +56,7 @@ describe('SpotifySource', () => {
     const onRequestLyrics = vi.fn()
     rerender(withI18n(<SpotifySource state={song({ status: 'error', message: 'Spotify answered 502' })} onRequestLyrics={onRequestLyrics} />))
     expect(screen.getByText('Spotify answered 502')).toBeInTheDocument()
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Try loading the lyrics again' }))
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Retry loading song lyrics' }))
     expect(onRequestLyrics).toHaveBeenCalledTimes(1)
   })
 
@@ -79,5 +80,20 @@ describe('SpotifySource', () => {
 
     await user.click(screen.getByRole('button', { name: 'Show song lyrics' }))
     expect(screen.getByLabelText('Active reader text')).toHaveTextContent('手放した 花びらが')
+  })
+
+  it('shows a role=alert banner and Retry button for Spotify metadata errors', async () => {
+    const user = userEvent.setup()
+    const onRetry = vi.fn()
+    render(withI18n(
+      <SpotifySource
+        state={{ status: 'error', link, message: 'Could not read Spotify details' }}
+        onRetry={onRetry}
+      />
+    ))
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Spotify: Could not read Spotify details')
+    await user.click(screen.getByRole('button', { name: 'Try loading the Spotify link again' }))
+    expect(onRetry).toHaveBeenCalledTimes(1)
   })
 })

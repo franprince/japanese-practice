@@ -25,6 +25,13 @@ test.describe('Keyboard focus handoff across practice routes', () => {
         await firstKey.focus()
         await page.keyboard.press('Enter')
         const checkBtn = page.getByRole('button', { name: 'Check', exact: true })
+        await expect(checkBtn).toBeEnabled()
+        for (const key of ["Backspace", "Escape"]) {
+            await page.keyboard.press(key)
+            await expect(checkBtn).toBeDisabled()
+            await firstKey.press("Enter")
+            await expect(checkBtn).toBeEnabled()
+        }
         await checkBtn.focus()
         await page.keyboard.press('Enter')
 

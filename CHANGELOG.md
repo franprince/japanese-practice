@@ -1,3 +1,84 @@
+# [3.19.0](https://github.com/franprince/japanese-practice/compare/v3.18.1...v3.19.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **dialog:** keep localized actions reachable on short screens ([0bfba42](https://github.com/franprince/japanese-practice/commit/0bfba42dfe356e2ea9a00478bcfb7f497c94c552))
+
+
+### Features
+
+* **a11y:** migrate MobileWordsetModal and KanjiSheet to shared Radix Dialog ([a4812c1](https://github.com/franprince/japanese-practice/commit/a4812c1dcab995dc20d0d8a0e0a96da045887a71))
+
+## [3.18.1](https://github.com/franprince/japanese-practice/compare/v3.18.0...v3.18.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **a11y:** align SSR default lang and add shared language primitives ([7924c82](https://github.com/franprince/japanese-practice/commit/7924c82cdbd004c22e46fde7a3fe765adb8bbf3f))
+* **i18n:** tag mixed-language content while preserving localized screens ([154a11d](https://github.com/franprince/japanese-practice/commit/154a11d9266cc71b95df48eabd680e5222383833))
+
+# [3.18.0](https://github.com/franprince/japanese-practice/compare/v3.17.1...v3.18.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **a11y:** format OptionStateIndicator sr-only text parenthetically ([a949080](https://github.com/franprince/japanese-practice/commit/a9490808b13d920395c35f3f36e0bcf078c05ef2))
+* **a11y:** share localized keyboard controls and preserve link targets ([e019717](https://github.com/franprince/japanese-practice/commit/e01971758e4d3b1fddab34b48ebb2429707ef465))
+
+
+### Features
+
+* **a11y:** add link underlines, shared option state cues, and Arrow-key radiogroup ([54bf901](https://github.com/franprince/japanese-practice/commit/54bf901c7bb72398e66f63240d6680145afa3222))
+
+## [3.17.1](https://github.com/franprince/japanese-practice/compare/v3.17.0...v3.17.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **a11y:** enlarge interactive target boxes to 24x24px ([8e77853](https://github.com/franprince/japanese-practice/commit/8e77853f1951ab9772738489f91c92ba2934a496))
+* **a11y:** retain solid focus rings on larger controls ([1ad6031](https://github.com/franprince/japanese-practice/commit/1ad6031043c12c704f983197dd56f86e8d02badd))
+
+# [3.17.0](https://github.com/franprince/japanese-practice/compare/v3.16.2...v3.17.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **a11y:** integrate radio groups, progress summaries and skip targets with compact pages ([90d52a9](https://github.com/franprince/japanese-practice/commit/90d52a9b7666fe22c7f8069c55bcb26bdd153dcc))
+
+
+### Features
+
+* **a11y:** add shared SkipLink and RadioOptionGroup primitives with control label fixes ([c3a4409](https://github.com/franprince/japanese-practice/commit/c3a4409c884515aa1dd7ed9bcdbe958e0a371038))
+
+## [3.16.2](https://github.com/franprince/japanese-practice/compare/v3.16.1...v3.16.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* **a11y:** unify theme contrast tokens and base UI controls ([b0f81b3](https://github.com/franprince/japanese-practice/commit/b0f81b3be5af6cb857f21042cc37cf4991e9adbf))
+* **theme:** keep responsive control sizes with contrasting borders and stable reader state ([7792017](https://github.com/franprince/japanese-practice/commit/779201729e2e2f914c7b2edda41829f59861fc53))
+
+## [3.16.1](https://github.com/franprince/japanese-practice/compare/v3.16.0...v3.16.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **reader:** fix analyzer combobox ARIA structure, picker focus, and control labels ([5c97486](https://github.com/franprince/japanese-practice/commit/5c974866d5eb5528d8234f2b1072da57efc35c4a))
+* **reader:** localize accessible names and isolate tokenizer and kanji test state ([b523298](https://github.com/franprince/japanese-practice/commit/b523298e8426c5cb2cf8f66193efbc0d88e02319))
+
+# [3.16.0](https://github.com/franprince/japanese-practice/compare/v3.15.1...v3.16.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **reader:** localize recovery actions and preserve mixed-language lyric chunks ([01d0a3f](https://github.com/franprince/japanese-practice/commit/01d0a3fb64e7d740bb8ef381ee63cb9e48f6fc54))
+
+
+### Features
+
+* **reader:** add worker recovery, capability detection, and inline retry actions ([1bf62ee](https://github.com/franprince/japanese-practice/commit/1bf62ee01de5f0e1c75083135ba575095f51de87))
+
 ## [3.15.1](https://github.com/franprince/japanese-practice/compare/v3.15.0...v3.15.1) (2026-12-16)
 
 
