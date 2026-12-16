@@ -1,3 +1,15 @@
+# [3.17.0](https://github.com/franprince/japanese-practice/compare/v3.16.2...v3.17.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **a11y:** integrate radio groups, progress summaries and skip targets with compact pages ([90d52a9](https://github.com/franprince/japanese-practice/commit/90d52a9b7666fe22c7f8069c55bcb26bdd153dcc))
+
+
+### Features
+
+* **a11y:** add shared SkipLink and RadioOptionGroup primitives with control label fixes ([c3a4409](https://github.com/franprince/japanese-practice/commit/c3a4409c884515aa1dd7ed9bcdbe958e0a371038))
+
 ## [3.16.2](https://github.com/franprince/japanese-practice/compare/v3.16.1...v3.16.2) (2026-12-16)
 
 
