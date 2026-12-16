@@ -6,6 +6,7 @@ export interface KeyboardHandlers {
     onEnter?: () => void
     onEscape?: () => void
     onBackspace?: () => void
+    onDigit?: (digit: string) => void
 }
 
 
@@ -17,8 +18,15 @@ export function useKeyboardNavigation(
         if (!enabled) return
 
         const handleKeyDown = (e: KeyboardEvent) => {
-            const target = e.target as HTMLElement | null
-            if (e.defaultPrevented || target?.closest("[role=dialog], button, a, select, summary") || e.isComposing) return
+            const target = e.target instanceof Element ? e.target : null
+            if (e.defaultPrevented || e.isComposing || target?.closest("[role=dialog]")) return
+            const isEditable = Boolean(target?.closest("input, textarea, select, [contenteditable=true]"))
+            if (handlers.onDigit && !isEditable && !e.ctrlKey && !e.metaKey && !e.altKey && /^[0-9]$/.test(e.key)) {
+                e.preventDefault()
+                handlers.onDigit(e.key)
+                return
+            }
+            if (target?.closest("button, a, select, summary")) return
             // Native editing must retain selection, caret and IME behavior.
             if ((e.key === "Backspace" || e.key === "Escape") && target?.matches("input, textarea, [contenteditable=true]")) return
             if (e.key === "Enter" && handlers.onEnter) {
