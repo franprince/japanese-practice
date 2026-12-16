@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, mock } from "bun:test"
+import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
+import * as kanjiData from "@/lib/japanese/kanji"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { I18nProvider, DEFAULT_LANG } from "@/lib/i18n"
 import { LangText } from "@/components/ui/lang-text"
@@ -228,7 +229,7 @@ describe("KanjiOptionCard and KanjiGameCard fallback meaning language attributes
 
   it("tags English fallback meanings with lang='en' in Spanish and Japanese pages", () => {
     const { rerender } = render(
-      <KanjiOptionCard
+      <I18nProvider initialLang="es"><KanjiOptionCard
         kanji={kanjiEnOnly}
         difficulty="easy"
         language="es"
@@ -237,12 +238,12 @@ describe("KanjiOptionCard and KanjiGameCard fallback meaning language attributes
         isRevealed={false}
         onClick={mock()}
         disabled={false}
-      />,
+      /></I18nProvider>,
     )
     expect(screen.getByText("storm")).toHaveAttribute("lang", "en")
 
     rerender(
-      <KanjiOptionCard
+      <I18nProvider initialLang="es"><KanjiOptionCard
         kanji={kanjiWithEs}
         difficulty="easy"
         language="es"
@@ -251,12 +252,12 @@ describe("KanjiOptionCard and KanjiGameCard fallback meaning language attributes
         isRevealed={false}
         onClick={mock()}
         disabled={false}
-      />,
+      /></I18nProvider>,
     )
     expect(screen.getByText("agua")).not.toHaveAttribute("lang")
 
     rerender(
-      <KanjiOptionCard
+      <I18nProvider initialLang="es"><KanjiOptionCard
         kanji={kanjiWithEs}
         difficulty="easy"
         language="ja"
@@ -265,12 +266,12 @@ describe("KanjiOptionCard and KanjiGameCard fallback meaning language attributes
         isRevealed={false}
         onClick={mock()}
         disabled={false}
-      />,
+      /></I18nProvider>,
     )
     expect(screen.getByText("water")).toHaveAttribute("lang", "en")
 
     rerender(
-      <KanjiOptionCard
+      <I18nProvider initialLang="en"><KanjiOptionCard
         kanji={kanjiEnOnly}
         difficulty="easy"
         language="en"
@@ -279,22 +280,22 @@ describe("KanjiOptionCard and KanjiGameCard fallback meaning language attributes
         isRevealed={false}
         onClick={mock()}
         disabled={false}
-      />,
+      /></I18nProvider>,
     )
     expect(screen.getByText("storm")).not.toHaveAttribute("lang")
   })
 
-  it("tags fallback meanings in KanjiGameCard ResultDisplay when active language is not English", () => {
-    const { container } = render(
-      <I18nProvider initialLang="es">
-        <KanjiGameCard difficulty="easy" sessionId={1} onSessionEvent={mock()} reviewQuestions={[kanjiEnOnly]} />
-      </I18nProvider>,
-    )
-    const optionButton = container.querySelector("#kanji-options button") as HTMLButtonElement | null
-    if (optionButton) {
-      fireEvent.click(optionButton)
-      const status = screen.getByRole("status")
-      expect(status.querySelector("p")).toHaveAttribute("lang", "en")
-    }
+  it("tags fallback meanings in KanjiGameCard ResultDisplay when active language is not English", async () => {
+    const loader = spyOn(kanjiData, "loadKanjiByLevels").mockResolvedValue([kanjiEnOnly, kanjiWithEs])
+    try {
+      const { container } = render(
+        <I18nProvider initialLang="es">
+          <KanjiGameCard difficulty="easy" sessionId={1} onSessionEvent={mock()} reviewQuestions={[kanjiEnOnly]} />
+        </I18nProvider>,
+      )
+      const option = await screen.findByText("storm")
+      fireEvent.click(option)
+      expect(container.querySelector("[role=status] p[lang=en]")).toHaveTextContent("storm")
+    } finally { loader.mockRestore() }
   })
 })

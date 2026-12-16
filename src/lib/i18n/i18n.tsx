@@ -8,10 +8,12 @@ import { useStoredPreference } from "@/hooks/use-stored-preference"
 
 const LANG_STORAGE_KEY = "kana-words-lang"
 
+export type TranslationParams = Record<string, string | number>
+
 interface I18nContextValue {
   lang: Language
   setLang: (lang: Language) => void
-  t: (key: TranslationKey) => string
+  t: (key: TranslationKey, params?: TranslationParams) => string
   isLoading: boolean
 }
 
@@ -63,7 +65,13 @@ export function I18nProvider({ children, initialLang = DEFAULT_LANG, translation
   useEffect(() => { document.documentElement.lang = lang }, [lang])
 
   const t = useMemo(() => {
-    return (key: TranslationKey) => translationsMap[key] || en[key as keyof typeof en] || key
+    return (key: TranslationKey, params?: TranslationParams) => {
+      const template = translationsMap[key] || en[key as keyof typeof en] || key
+      if (!params) return template
+      return template.replace(/\{(\w+)\}/g, (match, name: string) =>
+        Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match
+      )
+    }
   }, [translationsMap])
 
   const value = useMemo<I18nContextValue>(() => ({ lang, setLang, t, isLoading }), [lang, setLang, t, isLoading])

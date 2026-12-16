@@ -251,4 +251,178 @@ describe("Guess selection characterization", () => {
             expect(result.current.options).toContain("a")
         } finally { selected.mockRestore(); random.mockRestore() }
     })
+
+    it("tracks selectedOption on Guess submission and resets it on loadNewWord", async () => {
+        const selected = spyOn(words, "getRandomCharacter").mockResolvedValue(word("a"))
+        try {
+            const { result } = renderHook(() => useWordGame({
+                mode: "hiragana", filter, gameType: "guess",
+                disableNext: false, suppressFocus: true, lang: "en", sessionId: 0, onSessionEvent: mock(),
+            }))
+            await waitFor(() => expect(result.current.options).toHaveLength(3))
+            expect(result.current.selectedOption).toBeNull()
+
+            const wrongOption = result.current.options!.find((opt) => opt !== "a")!
+            await act(async () => { result.current.checkAnswer(wrongOption) })
+            expect(result.current.selectedOption).toBe(wrongOption)
+            expect(result.current.feedback).toBe("incorrect")
+
+            await act(async () => { await result.current.loadNewWord() })
+            expect(result.current.selectedOption).toBeNull()
+            expect(result.current.feedback).toBeNull()
+        } finally { selected.mockRestore() }
+    })
+})
+
+describe("Words load errors and retry", () => {
+    it("surfaces loadError on rejected getRandomWord and recovers on retry", async () => {
+        const consoleError = spyOn(console, "error").mockImplementation(() => {})
+        let rejectFirst!: (reason?: unknown) => void
+        let resolveRetry!: (value: JapaneseWord | null) => void
+        const getWord = spyOn(words, "getRandomWord")
+            .mockImplementationOnce(() => new Promise((_, reject) => { rejectFirst = reject }))
+            .mockImplementationOnce(() => new Promise(resolve => { resolveRetry = resolve }))
+        try {
+            const { result } = renderHook(() => useWordGame({
+                mode: "hiragana", filter, gameType: "words",
+                disableNext: false, suppressFocus: true, lang: "en", sessionId: 0, onSessionEvent: mock(),
+            }))
+            await act(async () => { rejectFirst(new Error("network down")) })
+            expect(result.current).toMatchObject({
+                loadError: true,
+                noWordsAvailable: false,
+                currentWord: null,
+                displayRomaji: "",
+                options: null,
+                isLoading: false,
+            })
+
+            act(() => { void result.current.loadNewWord() })
+            expect(result.current).toMatchObject({ loadError: false, isLoading: true })
+
+            await act(async () => { resolveRetry(word("recovered")) })
+            expect(result.current).toMatchObject({
+                loadError: false,
+                noWordsAvailable: false,
+                isLoading: false,
+                displayRomaji: "recovered",
+            })
+            expect(result.current.currentWord?.romaji).toBe("recovered")
+        } finally {
+            getWord.mockRestore()
+            consoleError.mockRestore()
+        }
+    })
+
+    it("surfaces loadError on rejected Guess distractor fetch and recovers on retry", async () => {
+        const consoleError = spyOn(console, "error").mockImplementation(() => {})
+        const getChar = spyOn(words, "getRandomCharacter")
+            .mockResolvedValueOnce(word("a"))
+            .mockRejectedValueOnce(new Error("distractor failed"))
+            .mockResolvedValueOnce(word("i"))
+            .mockResolvedValueOnce(word("u"))
+            .mockResolvedValueOnce(word("e"))
+        try {
+            const { result } = renderHook(() => useWordGame({
+                mode: "hiragana", filter, gameType: "guess",
+                disableNext: false, suppressFocus: true, lang: "en", sessionId: 0, onSessionEvent: mock(),
+            }))
+            await waitFor(() => expect(result.current.isLoading).toBe(false))
+            expect(result.current).toMatchObject({
+                loadError: true,
+                noWordsAvailable: false,
+                currentWord: null,
+                displayRomaji: "",
+                options: null,
+            })
+
+            await act(async () => { await result.current.loadNewWord() })
+            expect(result.current).toMatchObject({
+                loadError: false,
+                noWordsAvailable: false,
+                isLoading: false,
+            })
+            expect(result.current.currentWord?.romaji).toBe("i")
+            expect(result.current.options).toHaveLength(3)
+            expect(result.current.options).toContain("i")
+        } finally {
+            getChar.mockRestore()
+            consoleError.mockRestore()
+        }
+    })
+
+    it("keeps genuine empty-filter null results as noWordsAvailable without loadError", async () => {
+        const getWord = spyOn(words, "getRandomWord").mockResolvedValueOnce(null)
+        try {
+            const { result } = renderHook(() => useWordGame({
+                mode: "hiragana", filter, gameType: "words",
+                disableNext: false, suppressFocus: true, lang: "en", sessionId: 0, onSessionEvent: mock(),
+            }))
+            await waitFor(() => expect(result.current.isLoading).toBe(false))
+            expect(result.current).toMatchObject({
+                noWordsAvailable: true,
+                loadError: false,
+                currentWord: null,
+                options: null,
+            })
+        } finally {
+            getWord.mockRestore()
+        }
+    })
+
+    it("clears loadError when filters, mode, or language change", async () => {
+        const consoleError = spyOn(console, "error").mockImplementation(() => {})
+        let resolveNext!: (value: JapaneseWord | null) => void
+        const getWord = spyOn(words, "getRandomWord")
+            .mockRejectedValueOnce(new Error("initial failure"))
+            .mockImplementationOnce(() => new Promise(resolve => { resolveNext = resolve }))
+        try {
+            const { result, rerender } = renderHook(
+                ({ lang }: { lang: "en" | "es" }) => useWordGame({
+                    mode: "hiragana", filter, gameType: "words",
+                    disableNext: false, suppressFocus: true, lang, sessionId: 0, onSessionEvent: mock(),
+                }),
+                { initialProps: { lang: "en" as "en" | "es" } },
+            )
+            await waitFor(() => expect(result.current.loadError).toBe(true))
+
+            rerender({ lang: "es" })
+            expect(result.current).toMatchObject({ loadError: false, isLoading: true })
+
+            await act(async () => { resolveNext(word("ok")) })
+            expect(result.current).toMatchObject({ loadError: false, isLoading: false })
+            expect(result.current.currentWord?.romaji).toBe("ok")
+        } finally {
+            getWord.mockRestore()
+            consoleError.mockRestore()
+        }
+    })
+
+    it("ignores stale rejected requests after a newer request succeeds", async () => {
+        const consoleError = spyOn(console, "error").mockImplementation(() => {})
+        const pending: Array<{ resolve: (value: JapaneseWord | null) => void; reject: (reason?: unknown) => void }> = []
+        const getWord = spyOn(words, "getRandomWord").mockImplementation(
+            () => new Promise((resolve, reject) => { pending.push({ resolve, reject }) }),
+        )
+        try {
+            const { result } = renderHook(() => useWordGame({
+                mode: "hiragana", filter, gameType: "words",
+                disableNext: false, suppressFocus: true, lang: "en", sessionId: 0, onSessionEvent: mock(),
+            }), { wrapper: StrictMode })
+            expect(pending).toHaveLength(2)
+
+            await act(async () => { pending[1]!.resolve(word("fresh")) })
+            await act(async () => { pending[0]!.reject(new Error("stale failure")) })
+
+            expect(result.current).toMatchObject({
+                loadError: false,
+                noWordsAvailable: false,
+                isLoading: false,
+            })
+            expect(result.current.currentWord?.romaji).toBe("fresh")
+        } finally {
+            getWord.mockRestore()
+            consoleError.mockRestore()
+        }
+    })
 })

@@ -1,5 +1,7 @@
+import { I18nProvider } from "@/lib/i18n"
+import type { ReactElement } from "react"
 import { afterEach, describe, expect, it, spyOn } from 'bun:test'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render as mount, screen } from '@testing-library/react'
 import { DisplayControls, TranscriptionRows } from '../components/SentenceView'
 import { KanjiChips, SegmentCard } from '../components/WordCard'
 import { KanjiDetails } from '../components/KanjiSheet'
@@ -10,6 +12,7 @@ import * as dictionary from '../lib/dictionary'
 import * as languages from '../lib/languages'
 import * as tokenizer from '../lib/tokenizer'
 
+const render = (node: ReactElement) => mount(<I18nProvider initialLang="en">{node}</I18nProvider>)
 afterEach(() => {
   cleanup()
   localStorage.clear()
@@ -66,7 +69,7 @@ describe('reader language attributes', () => {
     expect(screen.getByText('読ん')).toHaveAttribute('lang', 'ja')
     expect(screen.getByText('で')).toHaveAttribute('lang', 'ja')
     expect(screen.getByTitle('Dictionary form')).toHaveAttribute('lang', 'ja')
-    expect(screen.getByRole('button', { name: 'Kanji 水' }).querySelector('span')).toHaveAttribute('lang', 'ja')
+    expect(screen.getByRole('button', { name: '水' }).querySelector('span')).toHaveAttribute('lang', 'ja')
     expect(container.querySelector('div[lang="ja"] ruby')).not.toBeNull()
   })
 
@@ -116,16 +119,16 @@ describe('reader language attributes', () => {
     expect(screen.getByText('かな')).toHaveAttribute('lang', 'ja')
   })
 
-  it('sets lang="en" on .reader root, titleLang on h1, and lang="ja" only on Japanese example chips', () => {
+  it('uses the UI language on the reader, and lang="ja" only on Japanese example chips', () => {
     const happyDom = (window as unknown as { happyDOM?: { setURL: (url: string) => void } }).happyDOM
     happyDom?.setURL('http://localhost:3000/analyzer')
     const loadCoreSpy = spyOn(dictionary, 'loadCore').mockImplementation(() => new Promise(() => {}))
     const warmUpSpy = spyOn(tokenizer, 'warmUp').mockImplementation(() => new Promise(() => {}))
     const detectLanguagesSpy = spyOn(languages, 'detectLanguages').mockImplementation(() => new Promise(() => {}))
     try {
-      const { container } = render(<ReaderApp title="Analizador de textos" titleLang="es" />)
+      const { container } = render(<ReaderApp title="Text Analyzer" />)
       expect(container.querySelector('.reader')).toHaveAttribute('lang', 'en')
-      expect(screen.getByRole('heading', { level: 1 })).toHaveAttribute('lang', 'es')
+      expect(screen.getByRole("heading", { level: 1 }).closest("[lang]")).toHaveAttribute("lang", "en")
       expect(screen.getByText('私は昨日、図書館で日本語の本を読んでいました。')).toHaveAttribute('lang', 'ja')
       expect(screen.getByText('花鬘')).toHaveAttribute('lang', 'ja')
       expect(screen.getByText('watashi wa sushi ga tabetai desu')).not.toHaveAttribute('lang')

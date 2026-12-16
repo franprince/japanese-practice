@@ -1,3 +1,170 @@
+## [3.17.1](https://github.com/franprince/japanese-practice/compare/v3.17.0...v3.17.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **a11y:** enlarge interactive target boxes to 24x24px ([8e77853](https://github.com/franprince/japanese-practice/commit/8e77853f1951ab9772738489f91c92ba2934a496))
+* **a11y:** retain solid focus rings on larger controls ([1ad6031](https://github.com/franprince/japanese-practice/commit/1ad6031043c12c704f983197dd56f86e8d02badd))
+
+# [3.17.0](https://github.com/franprince/japanese-practice/compare/v3.16.2...v3.17.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **a11y:** integrate radio groups, progress summaries and skip targets with compact pages ([90d52a9](https://github.com/franprince/japanese-practice/commit/90d52a9b7666fe22c7f8069c55bcb26bdd153dcc))
+
+
+### Features
+
+* **a11y:** add shared SkipLink and RadioOptionGroup primitives with control label fixes ([c3a4409](https://github.com/franprince/japanese-practice/commit/c3a4409c884515aa1dd7ed9bcdbe958e0a371038))
+
+## [3.16.2](https://github.com/franprince/japanese-practice/compare/v3.16.1...v3.16.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* **a11y:** unify theme contrast tokens and base UI controls ([b0f81b3](https://github.com/franprince/japanese-practice/commit/b0f81b3be5af6cb857f21042cc37cf4991e9adbf))
+* **theme:** keep responsive control sizes with contrasting borders and stable reader state ([7792017](https://github.com/franprince/japanese-practice/commit/779201729e2e2f914c7b2edda41829f59861fc53))
+
+## [3.16.1](https://github.com/franprince/japanese-practice/compare/v3.16.0...v3.16.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **reader:** fix analyzer combobox ARIA structure, picker focus, and control labels ([5c97486](https://github.com/franprince/japanese-practice/commit/5c974866d5eb5528d8234f2b1072da57efc35c4a))
+* **reader:** localize accessible names and isolate tokenizer and kanji test state ([b523298](https://github.com/franprince/japanese-practice/commit/b523298e8426c5cb2cf8f66193efbc0d88e02319))
+
+# [3.16.0](https://github.com/franprince/japanese-practice/compare/v3.15.1...v3.16.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **reader:** localize recovery actions and preserve mixed-language lyric chunks ([01d0a3f](https://github.com/franprince/japanese-practice/commit/01d0a3fb64e7d740bb8ef381ee63cb9e48f6fc54))
+
+
+### Features
+
+* **reader:** add worker recovery, capability detection, and inline retry actions ([1bf62ee](https://github.com/franprince/japanese-practice/commit/1bf62ee01de5f0e1c75083135ba575095f51de87))
+
+## [3.15.1](https://github.com/franprince/japanese-practice/compare/v3.15.0...v3.15.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **reader:** secure JMdict download with HTTPS, SHA-256 verification, and bounded gunzip ([1a5566c](https://github.com/franprince/japanese-practice/commit/1a5566c050d25d48351bd970fbde4a80af9ceeb0))
+* **words:** surface retryable load errors instead of empty state or spinner ([82c0862](https://github.com/franprince/japanese-practice/commit/82c0862bfeb1471fb3df3e9cf7b7469d43c87cb0))
+
+# [3.15.0](https://github.com/franprince/japanese-practice/compare/v3.14.0...v3.15.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **reader:** translate examples, input hints and language picker controls ([a065183](https://github.com/franprince/japanese-practice/commit/a065183b31fe404e0c9a727f738a1b16f9b3ef83))
+
+
+### Features
+
+* add inline labels, keyboard digits, and persistent examples ([b6ddd28](https://github.com/franprince/japanese-practice/commit/b6ddd28280c5bfaeab0388a62dcd1a2cef4f2b17))
+
+# [3.14.0](https://github.com/franprince/japanese-practice/compare/v3.13.0...v3.14.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **i18n:** localize compact stats and retain isolated reader fixtures ([0c6b1e2](https://github.com/franprince/japanese-practice/commit/0c6b1e2269c755b45dcf949dcddd82e5132ff4de))
+
+
+### Features
+
+* **i18n:** unify Text Analyzer and shared UI on useI18n ([dcbc928](https://github.com/franprince/japanese-practice/commit/dcbc928220b173848bc612e779bfd4cc583bb13b))
+
+# [3.13.0](https://github.com/franprince/japanese-practice/compare/v3.12.0...v3.13.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **layout:** retain shared cards, navigation and subtitles in compact layout ([9cbb7d9](https://github.com/franprince/japanese-practice/commit/9cbb7d91be9e59ec95e26ba32d87b48132e722ab))
+
+
+### Features
+
+* compact adaptive home launcher and ephemeral beginner preset ([b5a5bb4](https://github.com/franprince/japanese-practice/commit/b5a5bb4d2cf448d275cd00f88355dd72a032210f))
+* compact responsive practice shell and adaptive exercise controls ([afee13a](https://github.com/franprince/japanese-practice/commit/afee13ad11cc93b649fb80d59e993f86cb4b6d08))
+
+# [3.12.0](https://github.com/franprince/japanese-practice/compare/v3.11.0...v3.12.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **nav:** keep module navigation through hydration and analyzer recovery ([031d819](https://github.com/franprince/japanese-practice/commit/031d81970aa4c59577ccf30e0c01af822d8e2e46))
+
+
+### Features
+
+* add inline header module tabs, palette theme icon, and stacked page subtitles ([f786abe](https://github.com/franprince/japanese-practice/commit/f786abe4561a1316ce25a2a6722593fa66b4a405))
+
+# [3.11.0](https://github.com/franprince/japanese-practice/compare/v3.10.0...v3.11.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **theme:** keep the localized loading shell with the shared practice card ([a7ccce4](https://github.com/franprince/japanese-practice/commit/a7ccce487a3cb5d769e4a0cb6080eaa692d48aea))
+
+
+### Features
+
+* add pre-paint theme script, sync toast theme, and stabilize loading shells ([eeccfcd](https://github.com/franprince/japanese-practice/commit/eeccfcd2381f07d56823243c79dfd027a5b86f3f))
+
+# [3.10.0](https://github.com/franprince/japanese-practice/compare/v3.9.0...v3.10.0) (2026-12-16)
+
+
+### Features
+
+* standardize practice cards and settings on shared primitives ([b99a742](https://github.com/franprince/japanese-practice/commit/b99a742b09a7bb7025fae6110468bbebb42c858e))
+
+# [3.9.0](https://github.com/franprince/japanese-practice/compare/v3.8.9...v3.9.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **wordsets:** verify mobile bytes and retain tier selection during cache updates ([833d9f9](https://github.com/franprince/japanese-practice/commit/833d9f905a0f99084531e870f49349e33e174e11))
+
+
+### Features
+
+* add themed error boundaries and custom 404 route ([5bbd147](https://github.com/franprince/japanese-practice/commit/5bbd147f650929312360d5bb14b87a8c98810300))
+
+
+### Performance Improvements
+
+* **wordsets:** store compact binary wordset envelopes in IndexedDB ([c9b3204](https://github.com/franprince/japanese-practice/commit/c9b320448180437551c2d977509297a5f3db9452))
+
+## [3.8.9](https://github.com/franprince/japanese-practice/compare/v3.8.8...v3.8.9) (2026-12-16)
+
+
+### Bug Fixes
+
+* **wordsets:** preserve explicit lengths and integrate mobile assets with security headers ([d6654b4](https://github.com/franprince/japanese-practice/commit/d6654b4192648a39f244f6ca72fea4dbfc475fb5))
+
+
+### Performance Improvements
+
+* **wordsets:** use compact-v2 wire format and tiered mobile/full bundles ([6ece2f0](https://github.com/franprince/japanese-practice/commit/6ece2f08a5c9209f699db95899bba72c6cc33d4c))
+
+## [3.8.8](https://github.com/franprince/japanese-practice/compare/v3.8.7...v3.8.8) (2026-12-16)
+
+
+### Bug Fixes
+
+* retain cache invalidation and isolate dictionary fixtures across test suites ([c569a32](https://github.com/franprince/japanese-practice/commit/c569a32db22a570c3e9d8c8e80e33b75a04086ee))
+
+## [3.8.7](https://github.com/franprince/japanese-practice/compare/v3.8.6...v3.8.7) (2026-12-16)
+
+
+### Bug Fixes
+
+* **security:** add baseline HTTP security headers in Next.js config ([73f6308](https://github.com/franprince/japanese-practice/commit/73f6308208c26556bc85436810cd45db41dfd62f))
+
 ## [3.8.6](https://github.com/franprince/japanese-practice/compare/v3.8.5...v3.8.6) (2026-12-16)
 
 

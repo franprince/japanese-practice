@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { fixtureChecksum, fixtureManifest } from "../../src/test/wordset-fixture"
 import { type Page } from '@playwright/test'
 import { test, expect } from '../fixtures'
@@ -24,7 +25,12 @@ for (const fault of [
         let downloads = 0
         await page.route('**/wordsets/manifest.json', route => {
             const manifest = fixtureManifest(wordset)
-            if (downloads === 0 && fault.status === 200) manifest.datasets.en.bytes = Buffer.byteLength(fault.body)
+            if (downloads === 0 && fault.status === 200) {
+                const checksum = createHash('sha256').update(fault.body).digest('hex')
+                manifest.datasets.en.bytes = Buffer.byteLength(fault.body)
+                manifest.datasets.en.checksum = checksum
+                manifest.datasets.en.url = `/wordsets/en-${checksum}.json`
+            }
             return route.fulfill({ json: manifest })
         })
         await page.route('**/wordsets/en-*.json', async route => {
@@ -137,12 +143,12 @@ test('Japanese reuses English data; Spanish needs its own consent and durable en
     const modal = page.getByTestId('mobile-wordset-modal')
     await modal.getByRole('button', { name: 'Download', exact: true }).click()
     await expect(modal).toBeHidden()
-    await page.getByRole('button', { name: 'JA', exact: true }).click()
+    await page.getByRole('radio', { name: 'Japanese', exact: true }).click()
     await expect(page.locator('html')).toHaveAttribute('lang', 'ja')
     await expect(page.getByTestId('question-display')).toHaveText('あいう')
     await expect(modal).toBeHidden()
     expect(downloads).toEqual(['en'])
-    await page.getByRole('button', { name: 'ES', exact: true }).click()
+    await page.getByRole('radio', { name: 'スペイン語', exact: true }).click()
     await expect(page.locator('html')).toHaveAttribute('lang', 'es')
     await expect(modal).toBeVisible()
     expect(await confirmation(page, 'es')).toBeNull()

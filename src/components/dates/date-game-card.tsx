@@ -17,7 +17,7 @@ interface DateGameCardProps extends GameSessionProps, PracticeReviewProps<DateQu
 }
 
 export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = false, reviewQuestions, onQuestionMissed }: DateGameCardProps) {
-  const { t, lang } = useI18n()
+  const { t } = useI18n()
   const {
     question,
     userInput,
@@ -60,11 +60,11 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
   }
 
   const usesNumberToggle = mode === "months" || mode === "week_days"
+  const toggleLabel = t("showNumber")
   const displayValue = usesNumberToggle && showNumbers ? question.displayNumber : question.display
-  const displayLang = usesNumberToggle && !showNumbers && lang === "ja" ? "ja" : undefined
-  const userAnswerLang = /[\u3040-\u30ff\u4e00-\u9faf]/.test(userInput) ? "ja" : undefined
+  const displayLang = /[\u3040-\u30ff\u3400-\u9fff]/.test(displayValue || "") ? "ja" : undefined
+  const userAnswerLang = /[ぁ-ヿ一-龯]/.test(userInput) ? "ja" : undefined
 
-  
   const feedback = showResult ? (isCorrect ? "correct" : "incorrect") : null
 
   return (
@@ -72,12 +72,15 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
       {(mode === "months" || mode === "week_days") && (
         <div className="mb-2 flex justify-end">
           <button
+            type="button"
             onClick={() => setShowNumbers(!showNumbers)}
             aria-pressed={showNumbers}
-            className="min-h-11 min-w-11 p-2 rounded-full hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
-            title={showNumbers ? t("showName") || "Show Name" : t("showNumber") || "Show Number"}
+            aria-label={toggleLabel}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border/60 bg-secondary/50 px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            title={toggleLabel}
           >
-            {showNumbers ? <Type className="w-5 h-5" /> : <Hash className="w-5 h-5" />}
+            {showNumbers ? <Type className="h-4 w-4 shrink-0" aria-hidden="true" /> : <Hash className="h-4 w-4 shrink-0" aria-hidden="true" />}
+            <span>{toggleLabel}</span>
           </button>
         </div>
       )}
@@ -89,8 +92,8 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
         icon={getModeIcon()}
       />
 
-      <div className="mb-4">
-        <label htmlFor="date-answer" className="mb-2 block text-sm font-medium">{t("practice.dateLabel")}</label>
+      <div className="mb-3 sm:mb-4">
+        <label htmlFor="date-answer" className="mb-1.5 block text-sm font-medium">{t("practice.dateLabel")}</label>
         <input
           id="date-answer"
           aria-invalid={showResult && !isCorrect}
@@ -103,8 +106,8 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
           aria-disabled={showResult || disableNext}
           placeholder={t("typeHiraganaOrRomaji")}
           className={`
-            notebook-answer w-full px-4 py-3 text-lg text-center rounded-xl border-2 bg-background
-            placeholder:text-muted-foreground/50 focus:outline-none transition-all
+            notebook-answer w-full px-2 sm:px-4 py-2.5 text-base sm:text-lg text-center rounded-xl border-2 bg-background
+            placeholder:text-muted-foreground/50 placeholder:text-sm sm:placeholder:text-base focus:outline-none transition-all
             ${showResult || disableNext ? "border-border opacity-60" : "border-border focus:border-primary"}
           `}
         />
