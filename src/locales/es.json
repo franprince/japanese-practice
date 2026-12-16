@@ -355,5 +355,13 @@
     "nav.kanji": "Kanji",
     "nav.dates": "Fechas",
     "nav.analyzer": "Analizador",
-    "themes.prefix": "Tema"
+    "themes.prefix": "Tema",
+    "reader.inputPlaceholder": "Pega texto en japonés, rōmaji, inglés o el enlace de una canción de Spotify...",
+    "reader.suggestions": "Sugerencias",
+    "reader.examples": "Ejemplos",
+    "reader.recent": "Recientes",
+    "reader.clearHistory": "Borrar historial reciente",
+    "reader.ime.label": "IME de kana",
+    "reader.ime.instructions": "Escribe en rōmaji para introducir kana y pulsa Espacio o ↓ para convertir a kanji",
+    "reader.otherPlaceholder": "Otro..."
 }

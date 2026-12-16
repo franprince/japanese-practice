@@ -355,5 +355,13 @@
     "nav.kanji": "漢字",
     "nav.dates": "日付",
     "nav.analyzer": "解析",
-    "themes.prefix": "テーマ"
+    "themes.prefix": "テーマ",
+    "reader.inputPlaceholder": "日本語、ローマ字、英語、またはSpotifyの曲のリンクを貼り付けてください…",
+    "reader.suggestions": "候補",
+    "reader.examples": "例文",
+    "reader.recent": "履歴",
+    "reader.clearHistory": "履歴を削除",
+    "reader.ime.label": "かな入力",
+    "reader.ime.instructions": "ローマ字でかなを入力し、スペースまたは↓で漢字に変換",
+    "reader.otherPlaceholder": "その他…"
 }

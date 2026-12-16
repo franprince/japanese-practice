@@ -23,6 +23,25 @@ const japaneseWeekday: DateQuestion = {
 }
 
 describe("DateGameCard", () => {
+  for (const mode of ["months", "week_days"] as const) {
+    it(`renders visible localized text and matching aria-label in ${mode} mode`, () => {
+      const { getByRole } = render(
+        <I18nProvider initialLang="en">
+          <DateGameCard mode={mode} sessionId={1} onSessionEvent={() => {}} />
+        </I18nProvider>
+      )
+      const toggle = getByRole("button", { name: "Show Number" })
+      expect(toggle.textContent).toContain("Show Number")
+      expect(toggle.getAttribute("aria-label")).toBe("Show Number")
+      expect(toggle.getAttribute("aria-pressed")).toBe("false")
+
+      fireEvent.click(toggle)
+      expect(toggle.textContent).toContain("Show Name")
+      expect(toggle.getAttribute("aria-label")).toBe("Show Name")
+      expect(toggle.getAttribute("aria-pressed")).toBe("true")
+    })
+  }
+
   it("renders Latin weekday prompts without lang=ja or genko-cell splitting and shows visible toggle label", () => {
     render(
       <I18nProvider initialLang="es">
