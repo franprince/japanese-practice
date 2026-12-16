@@ -98,7 +98,7 @@ export default function HomePage() {
               </Link>
             )}
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">{GAMES.map((game, i) => <GameSelectorCard key={game.id} index={i + 1} title={t(game.titleKey)} description={t(game.descriptionKey)} href={game.href} icon={game.icon} examplePrompt={examples[game.id]?.[0] ?? ""} exampleAnswer={examples[game.id]?.[1] ?? ""} />)}</div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">{GAMES.map((game, i) => <GameSelectorCard key={game.id} index={i + 1} title={t(game.titleKey)} description={t(game.descriptionKey)} href={game.href} icon={game.icon} examplePromptLang={game.id === "numbers" ? undefined : "ja"} exampleAnswerLang={game.id === "kanji" || game.id === "numbers" ? "ja" : undefined} examplePrompt={examples[game.id]?.[0] ?? ""} exampleAnswer={examples[game.id]?.[1] ?? ""} />)}</div>
         </section>
 
         <section className="pb-20" aria-labelledby="tools-heading">

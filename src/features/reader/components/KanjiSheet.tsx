@@ -33,7 +33,7 @@ function StrokeOrder({ char }: { char: string }) {
             </g>
           </svg>
         ) : (
-          <div className="absolute inset-0 flex items-center justify-center font-hand text-8xl">{char}</div>
+          <div lang="ja" className="absolute inset-0 flex items-center justify-center font-hand text-8xl">{char}</div>
         )}
       </div>
       {paths && (
@@ -61,7 +61,7 @@ function Readings({ label, items }: { label: string; items: string[] }) {
               key={r}
               className="inline-flex items-baseline gap-1.5 rounded-lg bg-secondary px-2 py-1"
             >
-              <span className="font-hand">
+              <span lang="ja" className="font-hand">
                 {stem}
                 {okurigana && <span className="text-muted-foreground">{okurigana}</span>}
               </span>
@@ -137,7 +137,7 @@ export const KanjiDetails = memo(function KanjiDetails({
           <ul className="divide-y divide-border" aria-label={t('reader.kanji.wordsWith', { char })}>
             {examples.map((w) => (
               <li key={w.id} className="flex items-baseline gap-3 py-2">
-                <span className="inline-flex shrink-0 items-baseline font-hand text-lg">
+                <span lang="ja" className="inline-flex shrink-0 items-baseline font-hand text-lg">
                   {[...w.kanji[0]!].map((c, i) =>
                     c !== char && getKanji(c) ? (
                       <button
@@ -155,7 +155,7 @@ export const KanjiDetails = memo(function KanjiDetails({
                     ),
                   )}
                 </span>
-                <span className="shrink-0 font-hand text-sm text-primary">{w.kana[0]}</span>
+                <span lang="ja" className="shrink-0 font-hand text-sm text-primary">{w.kana[0]}</span>
                 <span className="min-w-0 truncate text-sm text-muted-foreground">{w.senses[0]?.glosses.slice(0, 3).join(', ')}</span>
               </li>
             ))}

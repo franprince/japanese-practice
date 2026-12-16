@@ -397,7 +397,7 @@ export default function ReaderApp({ title }: { title: string }) {
   }
 
   return (
-    <div className="reader">
+    <div className="reader" lang={lang}>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           {lang !== 'ja' && <p lang="ja" className="font-hand text-lg text-primary">ルビ · 読む</p>}
@@ -498,7 +498,7 @@ export default function ReaderApp({ title }: { title: string }) {
                 >
                   {showingRecent && <Clock className="size-3 shrink-0 opacity-60" />}
                   {parseSpotifyLink(ex.value) && <Music className="size-3 shrink-0 text-[#1db954]" />}
-                  <span className="truncate">{ex.labelKey ? t(ex.labelKey) : (ex.label ?? ex.value)}</span>
+                  <span lang={!ex.labelKey && hasJapanese(ex.label ?? ex.value) ? "ja" : undefined} className="truncate">{ex.labelKey ? t(ex.labelKey) : (ex.label ?? ex.value)}</span>
                 </button>
               ))}
               {!input && showingRecent && (

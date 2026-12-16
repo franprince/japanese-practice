@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import { Info } from "lucide-react"
 
 import { cn } from "@/lib/core"
+import { LangText } from "@/components/ui/lang-text"
 import { kanaToRomaji } from "@/lib/japanese/words"
 import { getKanaRomajiMap } from "@/lib/japanese/shared"
 import type { KanjiEntry, KanjiDifficulty } from "@/lib/japanese/kanji"
@@ -37,8 +38,11 @@ export function KanjiOptionCard({
   const { t } = useI18n()
   const showMeaning = difficulty === "easy" || difficulty === "medium"
   const showReading = difficulty === "easy"
-  const meaning = kanji.meaning_es && language === "es" ? kanji.meaning_es : kanji.meaning_en
-  const usedEnglishMeaning = language === "es" && !kanji.meaning_es && !!kanji.meaning_en
+  const hasSpanishMeaning = language === "es" && Boolean(kanji.meaning_es)
+  const meaning = hasSpanishMeaning ? kanji.meaning_es : kanji.meaning_en
+  const usedEnglishMeaning = language === "es" && !kanji.meaning_es && Boolean(kanji.meaning_en)
+  const meaningLang: Language | undefined =
+    !hasSpanishMeaning && language !== "en" && Boolean(kanji.meaning_en) ? "en" : undefined
 
   const [romajiReading, setRomajiReading] = useState(kanji.reading || "—")
 
@@ -84,7 +88,7 @@ export function KanjiOptionCard({
             {showReading && <span className="">{romajiReading}</span>}
             {showMeaning && (
               <span className="inline-flex items-center gap-2">
-                {meaning ?? "—"}
+                <LangText lang={meaningLang}>{meaning ?? "—"}</LangText>
                 {usedEnglishMeaning && (
                   <span
                     className="inline-flex items-center gap-1 text-[10px] text-muted-foreground/80 border border-border/50 rounded-full px-2 py-[1px]"
