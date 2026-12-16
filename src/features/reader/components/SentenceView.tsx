@@ -1,4 +1,5 @@
 import { ExternalLink } from 'lucide-react'
+import { memo } from 'react'
 import { useI18n } from '@/lib/i18n'
 import type { Segment } from '../lib/analyze'
 import type { Provider } from '../lib/translate'
@@ -10,7 +11,7 @@ import { Badge, Card, CopyButton, Ruby, Skeleton, SpeakButton, ToggleChip } from
 
 export type DisplayOptions = { furigana: boolean; romaji: boolean }
 
-export function Reading({
+export const Reading = memo(function Reading({
   segments,
   options,
   selected,
@@ -53,7 +54,7 @@ export function Reading({
       )}
     </p>
   )
-}
+})
 
 export function DisplayControls({ text, options, onOptions }: {
   text: string
@@ -75,7 +76,7 @@ export function DisplayControls({ text, options, onOptions }: {
   )
 }
 
-export function SentenceView({ text, segments, options, onOptions, selected, onSelect }: {
+export const SentenceView = memo(function SentenceView({ text, segments, options, onOptions, selected, onSelect }: {
   text: string
   segments: Segment[]
   options: DisplayOptions
@@ -91,7 +92,7 @@ export function SentenceView({ text, segments, options, onOptions, selected, onS
       <Reading segments={segments} options={options} selected={selected} onSelect={onSelect} />
     </Card>
   )
-}
+})
 
 const PROVIDER_URL: Record<Provider, string> = {
   DeepL: 'https://www.deepl.com/',
@@ -210,7 +211,7 @@ export function DictionaryFootnote({ target }: { target?: string }) {
   ) : null
 }
 
-export function Transcriptions({ text, hiragana, romaji, translation, language }: {
+export const Transcriptions = memo(function Transcriptions({ text, hiragana, romaji, translation, language }: {
   text: string
   hiragana: string
   romaji: string
@@ -234,4 +235,4 @@ export function Transcriptions({ text, hiragana, romaji, translation, language }
       <DictionaryFootnote target={language.target} />
     </Card>
   )
-}
+})
