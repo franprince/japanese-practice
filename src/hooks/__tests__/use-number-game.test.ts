@@ -21,4 +21,85 @@ describe("Number answer syntax", () => {
         expect(result.current.session).toMatchObject({ score: 0, correctCount: 0, answeredCount: 1 })
         expect(result.current.session.sessionSummaryProps.missedCount).toBe(1)
     })
+
+    it("accepts physical keyboard digits 0-9 in kanjiToArabic mode and completes a round", () => {
+        const questions = [42]
+        const { result } = renderHook(() => {
+            const session = useSessionProgress<number>()
+            const game = useNumberGame({
+                difficulty: "medium", mode: "kanjiToArabic", reviewQuestions: questions,
+                sessionId: session.sessionId, onSessionEvent: session.handleSessionEvent,
+                onQuestionMissed: session.onQuestionMissed,
+            })
+            return { session, game }
+        })
+        act(() => {
+            window.dispatchEvent(new KeyboardEvent("keydown", { key: "4", bubbles: true }))
+            window.dispatchEvent(new KeyboardEvent("keydown", { key: "9", bubbles: true }))
+            window.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }))
+            window.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true }))
+        })
+        expect(result.current.game.userAnswer).toBe("42")
+
+        // Modifier keys are ignored
+        act(() => {
+            window.dispatchEvent(new KeyboardEvent("keydown", { key: "5", ctrlKey: true, bubbles: true }))
+            window.dispatchEvent(new KeyboardEvent("keydown", { key: "6", metaKey: true, bubbles: true }))
+            window.dispatchEvent(new KeyboardEvent("keydown", { key: "7", altKey: true, bubbles: true }))
+        })
+        expect(result.current.game.userAnswer).toBe("42")
+
+        // Digits inside a dialog or text input are ignored
+        const dialog = document.createElement("div")
+        dialog.setAttribute("role", "dialog")
+        const dialogBtn = document.createElement("button")
+        dialog.appendChild(dialogBtn)
+        const textInput = document.createElement("input")
+        document.body.append(dialog, textInput)
+        try {
+            act(() => {
+                dialogBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "3", bubbles: true }))
+                textInput.dispatchEvent(new KeyboardEvent("keydown", { key: "8", bubbles: true }))
+            })
+            expect(result.current.game.userAnswer).toBe("42")
+        } finally {
+            dialog.remove()
+            textInput.remove()
+        }
+
+        // Enter submits, and digits are ignored while showResult is true
+        act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })) })
+        expect(result.current.game).toMatchObject({ showResult: true, isCorrect: true })
+        act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true })) })
+        expect(result.current.game.userAnswer).toBe("42")
+    })
+
+    it("ignores physical keyboard digits in arabicToKanji mode and when disableNext is true", () => {
+        const { result } = renderHook(
+            ({ mode, disableNext }: { mode: "arabicToKanji" | "kanjiToArabic"; disableNext?: boolean }) =>
+                useNumberGame({ difficulty: "easy", mode, disableNext, reviewQuestions: [7], sessionId: 1, onSessionEvent: () => {} }),
+            { initialProps: { mode: "arabicToKanji" as "arabicToKanji" | "kanjiToArabic", disableNext: false } }
+        )
+        act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "7", bubbles: true })) })
+        expect(result.current.userAnswer).toBe("")
+
+        const { result: disabledResult } = renderHook(() =>
+            useNumberGame({ difficulty: "easy", mode: "kanjiToArabic", disableNext: true, reviewQuestions: [7], sessionId: 1, onSessionEvent: () => {} })
+        )
+        act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "7", bubbles: true })) })
+        expect(disabledResult.current.userAnswer).toBe("")
+    })
+
+    it("toggles shuffleNumbers in arabicToKanji mode without resetting the current question", () => {
+        const { result } = renderHook(() =>
+            useNumberGame({ difficulty: "medium", mode: "arabicToKanji", reviewQuestions: [25], sessionId: 1, onSessionEvent: () => {} })
+        )
+        expect(result.current.shuffleNumbers).toBe(true)
+        const questionBefore = result.current.currentNumber
+        act(() => result.current.handleKeyPress("二"))
+        act(() => result.current.setShuffleNumbers(false))
+        expect(result.current.shuffleNumbers).toBe(false)
+        expect(result.current.currentNumber).toBe(questionBefore)
+        expect(result.current.userAnswer).toBe("二")
+    })
 })

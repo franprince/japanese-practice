@@ -185,12 +185,13 @@ const getJSON = async <T,>(path: string): Promise<T | undefined> => {
 }
 
 /** The languages DeepL offers (live list when the function is there) and the one that fits this visitor. */
-export async function detectLanguages(): Promise<{ languages: Language[]; detected: string }> {
+export async function detectLanguages(): Promise<{ languages: Language[]; detected: string; translationConfigured: boolean }> {
   const [locale, live] = await Promise.all([
     getJSON<{ country?: string | null }>('api/reader/locale'),
-    getJSON<{ languages?: Language[] }>('api/reader/languages'),
+    getJSON<{ configured?: boolean; languages?: Language[] }>('api/reader/languages'),
   ])
   const languages = (live?.languages?.length ? live.languages : FALLBACK_LANGUAGES).filter((l) => base(l.code) !== 'JA')
   const detected = pickLanguage(locale?.country ?? undefined, navigator.languages ?? [navigator.language], new Set(languages.map((l) => l.code)))
-  return { languages, detected }
+  const translationConfigured = live?.configured ?? true
+  return { languages, detected, translationConfigured }
 }

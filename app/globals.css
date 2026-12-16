@@ -20,17 +20,17 @@
   --accent-foreground: #102825;
   --destructive: #ff9999;
   --destructive-foreground: #351313;
-  --border: #40535e;
-  --input: #40535e;
+  --border: #63737c;
+  --input: #63737c;
   --ring: #5cddd0;
   --radius: 0.75rem;
   --success: #8ae0aa;
   --success-foreground: #102c1a;
 }
-[data-theme="sakura"] { --background: #211922; --card: #302431; --popover: #302431; --primary: #f3b2d4; --primary-foreground: #35202d; --secondary: #433244; --muted: #433244; --border: #645064; --input: #645064; --accent: #f3b2d4; --accent-foreground: #35202d; --ring: #f3b2d4; }
-[data-theme="ocean"] { --background: #101d2b; --card: #1a2c3e; --popover: #1a2c3e; --primary: #9dceff; --primary-foreground: #10283d; --secondary: #263c52; --muted: #263c52; --border: #47617b; --input: #47617b; --accent: #9dceff; --accent-foreground: #10283d; --ring: #9dceff; }
-[data-theme="forest"] { --background: #152019; --card: #213126; --popover: #213126; --primary: #b3d9a3; --primary-foreground: #1e3117; --secondary: #324736; --muted: #324736; --border: #536c57; --input: #536c57; --accent: #b3d9a3; --accent-foreground: #1e3117; --ring: #b3d9a3; }
-[data-theme="sunset"] { --background: #261c18; --card: #362a24; --popover: #362a24; --primary: #ffc095; --primary-foreground: #382215; --secondary: #49382e; --muted: #49382e; --border: #715748; --input: #715748; --accent: #ffc095; --accent-foreground: #382215; --ring: #ffc095; }
+[data-theme="sakura"] { --background: #211922; --card: #302431; --popover: #302431; --primary: #f3b2d4; --primary-foreground: #35202d; --secondary: #433244; --muted: #433244; --border: #7f6f7f; --input: #7f6f7f; --accent: #f3b2d4; --accent-foreground: #35202d; --ring: #f3b2d4; }
+[data-theme="ocean"] { --background: #101d2b; --card: #1a2c3e; --popover: #1a2c3e; --primary: #9dceff; --primary-foreground: #10283d; --secondary: #263c52; --muted: #263c52; --border: #62798f; --input: #62798f; --accent: #9dceff; --accent-foreground: #10283d; --ring: #9dceff; }
+[data-theme="forest"] { --background: #152019; --card: #213126; --popover: #213126; --primary: #b3d9a3; --primary-foreground: #1e3117; --secondary: #324736; --muted: #324736; --border: #697f6c; --input: #697f6c; --accent: #b3d9a3; --accent-foreground: #1e3117; --ring: #b3d9a3; }
+[data-theme="sunset"] { --background: #261c18; --card: #362a24; --popover: #362a24; --primary: #ffc095; --primary-foreground: #382215; --secondary: #49382e; --muted: #49382e; --border: #8a7468; --input: #8a7468; --accent: #ffc095; --accent-foreground: #382215; --ring: #ffc095; }
 [data-theme="daylight"], [data-theme="lavender"], [data-theme="mint"] {
   color-scheme: light;
   --background: #f5f7f7; --foreground: #172c33;
@@ -40,12 +40,12 @@
   --secondary: #e6eeee; --secondary-foreground: #172c33;
   --muted: #e6eeee; --muted-foreground: #4c626a;
   --accent: #086a63; --accent-foreground: #ffffff;
-  --border: #a3b5b9; --input: #82999f; --ring: #086a63;
+  --border: #808e91; --input: #73878d; --ring: #086a63;
   --destructive: #ae2435; --destructive-foreground: #ffffff;
   --success: #237342; --success-foreground: #ffffff;
 }
-[data-theme="lavender"] { --background: #f5f2fa; --primary: #684298; --primary-foreground: #ffffff; --secondary: #ece4f5; --muted: #ece4f5; --accent: #684298; --ring: #684298; --border: #b8a8c9; --input: #9985af; }
-[data-theme="mint"] { --background: #eff7ef; --primary: #31693b; --primary-foreground: #ffffff; --secondary: #e0efe1; --muted: #e0efe1; --accent: #31693b; --ring: #31693b; --border: #a0bba4; --input: #779a7e; }
+[data-theme="lavender"] { --background: #f5f2fa; --primary: #684298; --primary-foreground: #ffffff; --secondary: #ece4f5; --muted: #ece4f5; --accent: #684298; --ring: #684298; --border: #91849e; --input: #8c7aa1; }
+[data-theme="mint"] { --background: #eff7ef; --primary: #31693b; --primary-foreground: #ffffff; --secondary: #e0efe1; --muted: #e0efe1; --accent: #31693b; --ring: #31693b; --border: #7b8f7e; --input: #6a8a71; }
 
 /* Notebook (genkō yōshi): grid paper, sumi ink, red-pen accents */
 [data-theme^="notebook"] {
@@ -57,54 +57,12 @@
   --secondary: #ece5d6; --secondary-foreground: #22201c;
   --muted: #ece5d6; --muted-foreground: #5c564c;
   --accent: #b5371f; --accent-foreground: #ffffff;
-  --border: #ddd6c7; --input: #b9b09f; --ring: #b5371f;
+  --border: #22201c; --input: #22201c; --ring: #b5371f;
   --destructive: #b5371f; --destructive-foreground: #ffffff;
   --success: #2e6b4f; --success-foreground: #ffffff;
   --radius: 0.25rem;
   --font-display: var(--font-inter-tight), "Inter Tight", var(--font-klee), "Klee One", sans-serif;
-  --grid-line: rgb(181 55 31 / 0.055);
-  --nb-hair: color-mix(in srgb, var(--foreground) 13%, transparent);
-  --nb-radius: 16px; --nb-radius-sm: 10px;
-  --nb-shadow: 0 1px 2px rgb(34 32 28 / 0.05), 0 14px 32px -18px rgb(34 32 28 / 0.28);
-  --nb-shadow-sm: 0 1px 2px rgb(34 32 28 / 0.07);
-  --nb-shadow-red: 0 1px 2px rgb(181 55 31 / 0.2), 0 8px 18px -10px rgb(181 55 31 / 0.55);
-}
-
-/* ── Notebook dark variants ──────────────────────────────────────────────
-   Same notebook components (they match [data-theme^="notebook"]); only the palette changes. */
-[data-theme="notebook-dark"] {
-  color-scheme: dark;
-  --background: #161412; --foreground: #ede6d8;
-  --card: #211e1b; --card-foreground: #ede6d8;
-  --popover: #211e1b; --popover-foreground: #ede6d8;
-  --primary: #e06a50; --primary-foreground: #1a1210;
-  --secondary: #2a2622; --secondary-foreground: #ede6d8;
-  --muted: #2a2622; --muted-foreground: #a9a193;
-  --accent: #e06a50; --accent-foreground: #1a1210;
-  --border: #34302b; --input: #4a443d; --ring: #e06a50;
-  --destructive: #e06a50; --destructive-foreground: #1a1210;
-  --success: #6dbb94; --success-foreground: #0f1a14;
-  --grid-line: rgb(224 106 80 / 0.06);
-  --nb-shadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 14px 32px -18px rgb(0 0 0 / 0.55);
-  --nb-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
-  --nb-shadow-red: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 18px -10px rgb(224 106 80 / 0.45);
-}
-[data-theme="notebook-indigo"] {
-  color-scheme: dark;
-  --background: #0f1320; --foreground: #e4e7ef;
-  --card: #181e2c; --card-foreground: #e4e7ef;
-  --popover: #181e2c; --popover-foreground: #e4e7ef;
-  --primary: #f0785c; --primary-foreground: #1a0f0c;
-  --secondary: #20283a; --secondary-foreground: #e4e7ef;
-  --muted: #20283a; --muted-foreground: #9aa3b5;
-  --accent: #f0785c; --accent-foreground: #1a0f0c;
-  --border: #262e40; --input: #3a4357; --ring: #f0785c;
-  --destructive: #f0785c; --destructive-foreground: #1a0f0c;
-  --success: #7cc7a0; --success-foreground: #0d1a13;
-  --grid-line: rgb(143 176 240 / 0.065);
-  --nb-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 14px 32px -18px rgb(0 0 0 / 0.6);
-  --nb-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.35);
-  --nb-shadow-red: 0 1px 2px rgb(0 0 0 / 0.35), 0 8px 18px -10px rgb(240 120 92 / 0.45);
+  --grid-line: rgb(181 55 31 / 0.09);
 }
 
 @theme inline {
@@ -138,7 +96,6 @@
   body { @apply bg-background text-foreground antialiased min-h-screen; }
   button, a, input, summary { touch-action: manipulation; }
   button:not(:disabled), summary { cursor: pointer; }
-  :focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
   progress { accent-color: var(--primary); background: var(--secondary); }
   progress::-webkit-progress-bar { background: var(--secondary); border-radius: 999px; }
   progress::-webkit-progress-value { background: var(--primary); border-radius: 999px; }
@@ -147,38 +104,6 @@
 @layer components {
   .glass-card { @apply bg-card border border-border; }
   .practice-settings button { white-space: normal; }
-
-  /* Shared primitive defaults — placed in @layer components so theme component overrides win cleanly */
-  [data-slot="button"] { border-radius: var(--radius-md); }
-  [data-slot="button"][data-variant="outline"] { border: 1px solid var(--border); background-color: var(--background); box-shadow: var(--shadow-xs); }
-  .dark [data-slot="button"][data-variant="outline"] { background-color: color-mix(in oklab, var(--input) 30%, transparent); border-color: var(--input); }
-  [data-slot="input"] { height: 2.25rem; border-radius: var(--radius-md); border: 1px solid var(--input); background-color: transparent; box-shadow: var(--shadow-xs); }
-  .dark [data-slot="input"] { background-color: color-mix(in oklab, var(--input) 30%, transparent); }
-
-  /* Default (non-notebook) component defaults for classes themed by [data-theme^="notebook"] */
-  .lang-switch { gap: 0.125rem; padding: 0.125rem; border-radius: 9999px; background-color: color-mix(in oklab, var(--secondary) 50%, transparent); border: 1px solid color-mix(in oklab, var(--border) 50%, transparent); }
-  .lang-switch > * { position: relative; min-height: 2.75rem; border-radius: 9999px; font-size: 0.75rem; line-height: 1rem; font-weight: 500; }
-  @media (min-width: 640px) {
-    .lang-switch { gap: 0.25rem; padding: 0.25rem; }
-    .lang-switch > * { font-size: 0.875rem; line-height: 1.25rem; }
-  }
-  .lang-switch > [aria-pressed="true"] { background-color: var(--primary); color: var(--primary-foreground); box-shadow: var(--shadow-lg); }
-  .lang-switch > [aria-pressed="false"] { color: var(--muted-foreground); }
-  .lang-switch > :focus-visible { z-index: 1; outline: 2px solid var(--ring); outline-offset: 2px; }
-
-  .practice-settings-trigger { border-radius: 0.75rem; }
-  .practice-settings { border-radius: 1rem 1rem 0 0; border: 1px solid var(--border); box-shadow: var(--shadow-xl); }
-  @media (min-width: 640px) { .practice-settings { border-radius: 1rem; } }
-
-  .notebook-answer { height: 3.5rem; font-size: 1.125rem; line-height: 1.75rem; font-family: var(--font-mono); border-width: 2px; border-style: solid; border-color: color-mix(in oklab, var(--border) 50%, transparent); background-color: color-mix(in oklab, var(--background) 50%, transparent); }
-  .notebook-answer-date { height: auto; font-family: inherit; font-size: 1rem; line-height: 1.5rem; border-radius: 0.75rem; border-color: var(--border); background-color: var(--background); }
-  @media (min-width: 640px) { .notebook-answer-date { font-size: 1.125rem; line-height: 1.75rem; } }
-  .notebook-answer-line { border-radius: 0.75rem; background-color: color-mix(in oklab, var(--secondary) 30%, transparent); border: 1px solid color-mix(in oklab, var(--border) 50%, transparent); }
-  .choice-card { border-radius: 0.75rem; border-width: 2px; border-style: solid; }
-  .result-sheet { border-radius: 0.75rem; border-width: 1px; border-style: solid; }
-  .theme-trigger { padding-inline: 0.625rem; }
-  .pad-key-glyph { font-size: 1.25rem; line-height: 1.75rem; font-weight: 700; }
-  @media (min-width: 640px) { .pad-key-glyph { font-size: 1.5rem; line-height: 2rem; } }
 
   /* Notebook primitives — neutral in other themes, ink-and-paper in [data-theme^="notebook"] */
   .font-hand { font-family: var(--font-display, inherit); }
@@ -196,148 +121,247 @@
     font-family: var(--font-mincho), "Shippori Mincho", serif; font-weight: 800; color: var(--primary); background: var(--card);
     border: 3px solid var(--primary); box-shadow: inset 0 0 0 4px var(--card), inset 0 0 0 6px var(--primary); transform: rotate(-10deg);
   }
-
-  [data-theme^="notebook"] body {
-    font-family: var(--font-inter), "Inter", var(--font-zen), "Zen Kaku Gothic New", system-ui, sans-serif;
-    background-image: linear-gradient(var(--grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
-    background-size: 32px 32px;
-  }
-
-  /* ── Notebook practice screens ─────────────────────────────────────────── */
-  .notebook-only { display: none !important; }
-  [data-theme^="notebook"] .notebook-only { display: inline-flex !important; }
-  .session-marks { display: none; }
-  [data-theme^="notebook"] .session-marks { display: flex; }
-  :root:not([data-theme^="notebook"]) .question-cells .genko-cell { border: 0; background-image: none; margin: 0; width: auto; height: auto; }
-
-  [data-theme^="notebook"] .ink-card,
-  [data-theme^="notebook"] .glass-card { border: 1px solid var(--nb-hair); border-radius: var(--nb-radius); box-shadow: var(--nb-shadow); }
-  [data-theme^="notebook"] .ink-button { border: 1px solid var(--nb-hair); border-radius: var(--nb-radius-sm); box-shadow: var(--nb-shadow-sm); transition: transform .15s ease, box-shadow .15s ease, background-color .15s ease; }
-  [data-theme^="notebook"] .ink-button.bg-primary,
-  [data-theme^="notebook"] .ink-button[data-variant="default"] { border-color: transparent; box-shadow: var(--nb-shadow-red); }
-  [data-theme^="notebook"] .ink-button:hover:not(:disabled) { transform: translateY(-1px); }
-  [data-theme^="notebook"] .ink-button:active:not(:disabled) { transform: translateY(0); box-shadow: var(--nb-shadow-sm); }
-  [data-theme^="notebook"] .ink-button:disabled { box-shadow: none; opacity: .45; }
-
-  [data-theme^="notebook"] .genko-cell { border-width: 1.5px; }
-  [data-theme^="notebook"] .notebook-panel { background: var(--card); border: 1px solid var(--nb-hair); border-radius: var(--nb-radius); box-shadow: var(--nb-shadow-sm); padding: 0.5rem 0.75rem; }
-  @media (min-width: 640px) { [data-theme^="notebook"] .notebook-panel { padding: 0.625rem 1rem; } }
-  [data-theme^="notebook"] .config-tag { display: inline-flex; padding: 0.125rem 0.75rem; border: 1px solid var(--nb-hair); border-radius: 999px; background: var(--card); color: var(--foreground); font-weight: 600; font-size: 0.8125rem; }
-  [data-theme^="notebook"] .notebook-kicker { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; }
-
-  /* Answer written on a ruled line */
-  [data-theme^="notebook"] .notebook-answer {
-    border-width: 0 0 2px; border-color: var(--foreground); border-radius: 0; box-shadow: none;
-    background: transparent; font-family: var(--font-display); font-weight: 400; font-size: clamp(1rem, 4.2vw, 1.5rem); height: 3rem;
-  }
-  [data-theme^="notebook"] .notebook-answer::placeholder { font-size: clamp(0.875rem, 3.8vw, 1.125rem); }
-  @media (min-width: 640px) { [data-theme^="notebook"] .notebook-answer { height: 3.5rem; } }
-  [data-theme^="notebook"] .notebook-answer[aria-invalid="true"] { text-decoration: line-through; text-decoration-color: var(--primary); text-decoration-thickness: 3px; color: var(--muted-foreground); }
-  [data-theme^="notebook"] .answer-ink { color: var(--primary); }
-
-  /* Multiple choice: the right answer gets circled in red pen */
-  [data-theme^="notebook"] .guess-option { border: 1px solid var(--nb-hair); border-radius: 12px; box-shadow: var(--nb-shadow-sm); background: var(--card); color: var(--foreground); }
-  [data-theme^="notebook"] .guess-option.is-answer { border: 2.5px solid var(--primary); border-radius: 2rem; box-shadow: none; background: var(--card); opacity: 1; }
-
-  /* Stats as inline metrics inside the summary strip */
-  [data-theme^="notebook"] .stats-display { border-top: 0; }
-  [data-theme^="notebook"] .stat-box { border: 0; border-radius: 0; background: transparent; box-shadow: none; padding: 0; }
-  [data-theme^="notebook"] .stat-box--accent { background: transparent; color: var(--primary); }
-  [data-theme^="notebook"] .stat-box--accent .stat-value { color: var(--primary); }
-  [data-theme^="notebook"] .stats-display .stat-box { box-shadow: none; }
-
-  /* Settings sheet: worksheet form with numbered sections and circled choices */
-  [data-theme^="notebook"] .practice-settings { border: 1px solid var(--nb-hair); border-radius: 20px 20px 0 0; box-shadow: 0 24px 60px -20px rgb(34 32 28 / 0.4); overflow: hidden; }
-  @media (min-width: 640px) { [data-theme^="notebook"] .practice-settings { border-radius: 20px; } }
-  [data-theme^="notebook"] .practice-settings > header,
-  [data-theme^="notebook"] .practice-settings > footer { border-color: var(--nb-hair); border-width: 0 0 1px; }
-  [data-theme^="notebook"] .practice-settings > footer { border-width: 1px 0 0; background: var(--background); }
-  [data-theme^="notebook"] .practice-settings > div { counter-reset: worksheet; }
-  [data-theme^="notebook"] .practice-settings h3 { font-size: 0.95rem; font-weight: 700; }
-  [data-theme^="notebook"] .practice-settings h3::before {
-    counter-increment: worksheet; content: counter(worksheet, cjk-decimal); margin-right: 0.6em;
-    font-family: var(--font-display); color: var(--primary); font-size: 1.15em;
-  }
-  [data-theme^="notebook"] .practice-settings [role="group"] { background: transparent; border: 0; padding: 0; }
-  [data-theme^="notebook"] .practice-settings button[aria-pressed] {
-    background: var(--card); color: var(--foreground); border: 1px solid var(--nb-hair); border-radius: 12px; box-shadow: var(--nb-shadow-sm); opacity: 1; filter: none;
-  }
-  [data-theme^="notebook"] .practice-settings button[aria-pressed="true"] {
-    border: 1.5px solid var(--primary); background: color-mix(in srgb, var(--primary) 6%, var(--card)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 12%, transparent);
-  }
-  [data-theme^="notebook"] .practice-settings button[aria-pressed]:disabled { opacity: 0.4; }
-
-  /* Numbers / dates / kanji in the notebook */
-  [data-theme^="notebook"] .notebook-answer-line { border-width: 0 0 2px; border-color: var(--foreground); border-radius: 0; background: transparent; }
-  [data-theme^="notebook"] .notebook-answer-line > span:first-child { font-family: var(--font-display); }
-  [data-theme^="notebook"] .pad-key { background: var(--card); color: var(--foreground); border: 1px solid var(--nb-hair); border-radius: 12px; box-shadow: var(--nb-shadow-sm); }
-  [data-theme^="notebook"] .pad-key:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 8%, var(--card)); color: var(--primary); }
-  [data-theme^="notebook"] .pad-key:active:not(:disabled) { transform: scale(.97); box-shadow: none; }
-  [data-theme^="notebook"] .pad-key.bg-primary { background: var(--primary); color: var(--primary-foreground); border-color: transparent; box-shadow: var(--nb-shadow-red); }
-  [data-theme^="notebook"] .result-sheet { background: var(--card); border: 1px dashed color-mix(in srgb, var(--foreground) 28%, transparent); border-radius: 12px; }
-  [data-theme^="notebook"] .result-sheet .text-success { color: var(--success); }
-  [data-theme^="notebook"] .result-user[data-correct="true"] { color: var(--foreground); }
-  [data-theme^="notebook"] .result-user[data-correct="false"] { color: var(--muted-foreground); text-decoration: line-through; text-decoration-color: var(--primary); text-decoration-thickness: 2px; }
-  [data-theme^="notebook"] .theme-wash { display: none; }
-  [data-theme^="notebook"] .choice-card { background: var(--card); border: 1px solid var(--nb-hair); border-radius: 12px; box-shadow: var(--nb-shadow-sm); opacity: 1; }
-  [data-theme^="notebook"] .choice-card[data-result="correct"] { border: 2.5px solid var(--primary); border-radius: 2rem; box-shadow: none; }
-  [data-theme^="notebook"] .choice-card[data-result="wrong"] { border-color: var(--nb-hair); text-decoration: line-through; text-decoration-color: var(--primary); }
-  [data-theme^="notebook"] .choice-card[data-result="other"] { opacity: .55; }
-
-  /* Keypad glyphs use mincho: in the handwriting face 一 reads like a dash */
-  [data-theme^="notebook"] .pad-key-glyph { font-family: var(--font-mincho), "Shippori Mincho", serif; font-weight: 800; font-size: 1.375rem; }
-  @media (min-width: 640px) { [data-theme^="notebook"] .pad-key-glyph { font-size: 1.625rem; } }
-
-  /* Header controls: bordered theme menu + segmented language switch (canvas design) */
-  [data-theme^="notebook"] .theme-trigger { border: 1px solid var(--nb-hair); border-radius: 9999px; background: var(--card); padding: 0 10px; font-weight: 700; }
-  [data-theme^="notebook"] .theme-trigger:hover, [data-theme^="notebook"] .theme-trigger[data-state="open"] { background: var(--secondary); color: var(--foreground); }
-  [data-theme^="notebook"] .lang-switch { gap: 0; padding: 0; border: 1px solid var(--nb-hair); border-radius: 9999px; background: var(--card); }
-  [data-theme^="notebook"] .lang-switch > * { position: relative; min-height: 44px; min-width: 36px; border-radius: 0; font-size: 12px; font-weight: 700; box-shadow: none; display: flex; align-items: center; justify-content: center; }
-  [data-theme^="notebook"] .lang-switch > :first-child { border-top-left-radius: 9999px; border-bottom-left-radius: 9999px; }
-  [data-theme^="notebook"] .lang-switch > :last-child { border-top-right-radius: 9999px; border-bottom-right-radius: 9999px; }
-  [data-theme^="notebook"] .lang-switch > :focus-visible { z-index: 1; outline: 2px solid var(--ring); outline-offset: 2px; }
-  @media (min-width: 640px) {
-    [data-theme^="notebook"] .theme-trigger { padding: 0 12px; }
-    [data-theme^="notebook"] .lang-switch > * { min-width: 44px; font-size: 13px; }
-  }
-  [data-theme^="notebook"] .lang-switch > [aria-pressed="true"] { background: var(--foreground); color: var(--card); }
-  [data-theme^="notebook"] .lang-switch > [aria-pressed="false"] { color: var(--foreground); }
-
-  /* ── Reader (Nihongo Rubi) ─────────────────────────────────────────────── */
-  .reader rt, .reader-mark rt { font-family: var(--font-display); font-size: 0.45em; font-weight: 500; color: var(--primary); letter-spacing: 0.04em; }
-  .reader .no-furigana rt { visibility: hidden; }
-  .seg-switch { display: flex; border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
-  .seg-switch > button { position: relative; min-height: 40px; padding: 0 14px; font-size: 13px; font-weight: 700; color: var(--foreground); transition: background-color .15s; }
-  .seg-switch > button:first-child { border-top-left-radius: 11px; border-bottom-left-radius: 11px; }
-  .seg-switch > button:last-child { border-top-right-radius: 11px; border-bottom-right-radius: 11px; }
-  .seg-switch > button:focus-visible { z-index: 1; outline: 2px solid var(--ring); outline-offset: 2px; }
-  .seg-switch > button[data-detected] { color: var(--primary); }
-  .seg-switch > button[aria-checked="true"] { background: var(--foreground); color: var(--card); }
-  .reader-tool-button { display: inline-flex; width: 40px; height: 40px; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--foreground); }
-  .reader-tool-button:hover { color: var(--primary); }
-  .reader-ime-button { font-family: var(--font-display); font-size: 19px; font-weight: 600; }
-  .reader-ime-button[aria-pressed="true"] { border-color: var(--foreground); background: var(--foreground); color: var(--card); }
-  /* The input method's marks: an underline mirrors the composed kana under the transparent textarea text. */
-  .ime-overlay { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; color: transparent; white-space: pre-wrap; overflow-wrap: break-word; }
-  .ime-overlay [data-ime] { border-bottom: 1.5px solid var(--muted-foreground); }
-  .ime-overlay [data-ime="active"] { border-bottom: 3px solid var(--primary); background: color-mix(in oklab, var(--primary) 12%, transparent); }
-  .ime-candidates { position: fixed; z-index: 60; width: 176px; padding: 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); box-shadow: var(--nb-shadow); font-family: var(--font-display); }
-  .ime-candidate { display: flex; align-items: baseline; gap: 8px; padding: 3px 8px; border-radius: 6px; font-size: 18px; cursor: pointer; }
-  .ime-candidate:hover { background: var(--secondary); }
-  .ime-candidate[aria-selected="true"] { background: var(--foreground); color: var(--card); }
-  .ime-candidate-number { min-width: 1.25em; font-size: 12px; opacity: 0.6; }
-  .ime-hint { position: fixed; z-index: 60; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); box-shadow: var(--nb-shadow-sm); color: var(--muted-foreground); font-size: 12px; white-space: nowrap; }
-  .ime-hint:hover { color: var(--foreground); }
-  .ime-hint kbd { min-width: 1.5em; padding: 0 4px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; background: var(--background); color: var(--foreground); font-family: inherit; font-size: 11px; text-align: center; }
-  .stroke-anim path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 0.55s ease-in-out forwards; }
-  @media (prefers-reduced-motion: reduce) { .stroke-anim path { animation: none; stroke-dashoffset: 0; } }
-
-  /* Narrow screens: drop the kanji half of the stat labels so three boxes fit 320px. */
-  @media (max-width: 639px) { [data-theme^="notebook"] .stat-box .notebook-only { display: none !important; } }
 }
 
+[data-theme^="notebook"] body {
+  font-family: var(--font-inter), "Inter", var(--font-zen), "Zen Kaku Gothic New", system-ui, sans-serif;
+  background-image: linear-gradient(var(--grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+[data-theme^="notebook"] .ink-card,
+[data-theme^="notebook"] .glass-card { border: 2px solid var(--foreground); border-radius: 0; box-shadow: 4px 4px 0 var(--foreground); }
+[data-theme^="notebook"] .ink-button { border: 2px solid var(--foreground); border-radius: 4px; box-shadow: 3px 3px 0 var(--foreground); }
+[data-theme^="notebook"] .ink-button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--foreground); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* ── Notebook practice screens ─────────────────────────────────────────── */
+.notebook-only { display: none !important; }
+[data-theme^="notebook"] .notebook-only { display: inline-flex !important; }
+.session-marks { display: none; }
+[data-theme^="notebook"] .session-marks { display: flex; }
+:root:not([data-theme^="notebook"]) .question-cells .genko-cell { border: 0; background-image: none; margin: 0; width: auto; height: auto; }
+
+[data-theme^="notebook"] .notebook-panel { background: var(--card); border: 2px solid var(--foreground); padding: 0.5rem 0.75rem; }
+@media (min-width: 640px) { [data-theme^="notebook"] .notebook-panel { padding: 0.625rem 1rem; } }
+[data-theme^="notebook"] .config-tag { display: inline-flex; padding: 0.125rem 0.625rem; border: 1.5px solid var(--foreground); background: var(--card); color: var(--foreground); font-weight: 700; }
+[data-theme^="notebook"] .notebook-kicker { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; }
+
+/* Answer written on a ruled line */
+[data-theme^="notebook"] .notebook-answer {
+  border-width: 0 0 3px !important; border-color: var(--foreground) !important; border-radius: 0; box-shadow: none !important;
+  background: transparent !important; font-family: var(--font-display); font-weight: 400; font-size: clamp(1rem, 4.2vw, 1.5rem); height: 3rem;
+}
+[data-theme^="notebook"] .notebook-answer::placeholder { font-size: clamp(0.875rem, 3.8vw, 1.125rem); }
+@media (min-width: 640px) { [data-theme^="notebook"] .notebook-answer { height: 3.5rem; } }
+[data-theme^="notebook"] .notebook-answer[aria-invalid="true"] { text-decoration: line-through; text-decoration-color: var(--primary); text-decoration-thickness: 3px; color: var(--muted-foreground); }
+[data-theme^="notebook"] .answer-ink { color: var(--primary); }
+
+/* Multiple choice: the right answer gets circled in red pen */
+[data-theme^="notebook"] .guess-option { border: 2px solid var(--foreground); border-radius: 4px; background: var(--card); color: var(--foreground); }
+[data-theme^="notebook"] .guess-option.is-answer { border: 3px solid var(--primary); border-radius: 9999px; background: var(--card); opacity: 1; }
+
+/* Stats as inline metrics inside the summary strip */
+[data-theme^="notebook"] .stats-display { border-top: 0; }
+[data-theme^="notebook"] .stat-box { border: 0; background: transparent; padding: 0; }
+
+[data-theme^="notebook"] .stat-box--accent { color: var(--primary); }
+[data-theme^="notebook"] .stat-box--accent .stat-value { color: var(--primary); }
+
+/* Settings sheet: worksheet form with numbered sections and circled choices */
+[data-theme^="notebook"] .practice-settings { border: 2px solid var(--foreground); border-radius: 0; box-shadow: 8px 8px 0 var(--foreground); }
+[data-theme^="notebook"] .practice-settings > header,
+[data-theme^="notebook"] .practice-settings > footer { border-color: var(--foreground); border-width: 0 0 2px; }
+[data-theme^="notebook"] .practice-settings > footer { border-width: 2px 0 0; background: var(--background); }
+[data-theme^="notebook"] .practice-settings > div { counter-reset: worksheet; }
+[data-theme^="notebook"] .practice-settings h3 { font-size: 0.95rem; font-weight: 700; }
+[data-theme^="notebook"] .practice-settings h3::before {
+  counter-increment: worksheet; content: counter(worksheet, cjk-decimal); margin-right: 0.6em;
+  font-family: var(--font-display); color: var(--primary); font-size: 1.15em;
+}
+[data-theme^="notebook"] .practice-settings [role="group"],
+[data-theme^="notebook"] .practice-settings [role="radiogroup"] { background: transparent; border: 0; padding: 0; }
+[data-theme^="notebook"] .practice-settings button[aria-pressed],
+[data-theme^="notebook"] .practice-settings button[aria-checked] {
+  background: var(--card); color: var(--foreground); border: 2px solid var(--foreground); border-radius: 4px; opacity: 1; filter: none;
+}
+[data-theme^="notebook"] .practice-settings button[aria-pressed="true"],
+[data-theme^="notebook"] .practice-settings button[aria-checked="true"] {
+  background: color-mix(in srgb, var(--primary) 7%, var(--card)); border-color: var(--primary); box-shadow: 3px 3px 0 var(--primary);
+}
+[data-theme^="notebook"] .practice-settings button[aria-pressed]:disabled,
+[data-theme^="notebook"] .practice-settings button[aria-checked]:disabled { opacity: 0.4; }
+
+/* Numbers / dates / kanji in the notebook */
+[data-theme^="notebook"] .notebook-answer-line { border-width: 0 0 3px; border-color: var(--foreground); border-radius: 0; background: transparent; }
+[data-theme^="notebook"] .notebook-answer-line > span:first-child { font-family: var(--font-display); }
+[data-theme^="notebook"] .pad-key { background: var(--card); color: var(--foreground); border: 2px solid var(--foreground); border-radius: 4px; box-shadow: 2px 2px 0 var(--foreground); }
+[data-theme^="notebook"] .pad-key:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 8%, var(--card)); color: var(--primary); }
+[data-theme^="notebook"] .pad-key:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: none; }
+[data-theme^="notebook"] .pad-key.bg-primary { background: var(--primary); color: var(--primary-foreground); }
+[data-theme^="notebook"] .result-sheet { background: var(--card); border: 1.5px dashed color-mix(in srgb, var(--foreground) 45%, transparent); border-radius: 0; }
+[data-theme^="notebook"] .result-sheet .text-success { color: var(--success); }
+[data-theme^="notebook"] .result-user[data-correct="true"] { color: var(--foreground); }
+[data-theme^="notebook"] .result-user[data-correct="false"] { color: var(--muted-foreground); text-decoration: line-through; text-decoration-color: var(--primary); text-decoration-thickness: 2px; }
+[data-theme^="notebook"] .theme-wash { display: none; }
+[data-theme^="notebook"] .choice-card { background: var(--card); border: 2px solid var(--foreground); border-radius: 4px; opacity: 1; }
+[data-theme^="notebook"] .choice-card[data-result="correct"] { border: 3px solid var(--primary); border-radius: 2rem; }
+[data-theme^="notebook"] .choice-card[data-result="wrong"] { border-color: var(--muted-foreground); text-decoration: line-through; text-decoration-color: var(--primary); }
+[data-theme^="notebook"] .choice-card[data-result="other"] { opacity: .55; }
+[data-theme^="notebook"] .ink-button:disabled { box-shadow: none; opacity: .45; }
+
+/* Keypad glyphs use mincho: in the handwriting face 一 reads like a dash */
+[data-theme^="notebook"] .pad-key-glyph { font-family: var(--font-mincho), "Shippori Mincho", serif; font-weight: 800; font-size: 1.375rem; }
+@media (min-width: 640px) { [data-theme^="notebook"] .pad-key-glyph { font-size: 1.625rem; } }
+
+/* ── Notebook · modern pass ──────────────────────────────────────────────
+   Same paper, ink and red pen; softer chrome: hairline borders, rounded
+   corners and soft shadows instead of hard offset ink blocks.
+   Delete this block to get the original heavier notebook look back. */
+[data-theme^="notebook"] {
+  --border: #8c877e; --input: #867f73;
+  --grid-line: rgb(181 55 31 / 0.055);
+  --nb-hair: color-mix(in srgb, var(--foreground) 13%, transparent);
+  --nb-radius: 16px; --nb-radius-sm: 10px;
+  --nb-shadow: 0 1px 2px rgb(34 32 28 / 0.05), 0 14px 32px -18px rgb(34 32 28 / 0.28);
+  --nb-shadow-sm: 0 1px 2px rgb(34 32 28 / 0.07);
+  --nb-shadow-red: 0 1px 2px rgb(181 55 31 / 0.2), 0 8px 18px -10px rgb(181 55 31 / 0.55);
+}
+[data-theme^="notebook"] .ink-card,
+[data-theme^="notebook"] .glass-card { border: 1px solid var(--nb-hair); border-radius: var(--nb-radius); box-shadow: var(--nb-shadow); }
+[data-theme^="notebook"] .ink-button { border: 1px solid var(--border); border-radius: var(--nb-radius-sm); box-shadow: var(--nb-shadow-sm); transition: transform .15s ease, box-shadow .15s ease, background-color .15s ease; }
+[data-theme^="notebook"] .ink-button.bg-primary,
+[data-theme^="notebook"] .ink-button[data-variant="default"] { border-color: transparent; box-shadow: var(--nb-shadow-red); }
+[data-theme^="notebook"] .ink-button:hover:not(:disabled) { transform: translateY(-1px); }
+[data-theme^="notebook"] .ink-button:active:not(:disabled) { transform: translateY(0); box-shadow: var(--nb-shadow-sm); }
+[data-theme^="notebook"] .ink-button:disabled { box-shadow: none; opacity: .45; }
+
+[data-theme^="notebook"] .genko-cell { border-width: 1.5px; }
+[data-theme^="notebook"] .notebook-panel { border: 1px solid var(--nb-hair); border-radius: var(--nb-radius); box-shadow: var(--nb-shadow-sm); }
+[data-theme^="notebook"] .config-tag { border: 1px solid var(--nb-hair); border-radius: 999px; padding: 0.125rem 0.75rem; font-weight: 600; font-size: 0.8125rem; }
+[data-theme^="notebook"] .notebook-answer,
+[data-theme^="notebook"] .notebook-answer-line { border-bottom-width: 2px !important; }
+
+[data-theme^="notebook"] .guess-option,
+[data-theme^="notebook"] .choice-card { border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--nb-shadow-sm); }
+[data-theme^="notebook"] .guess-option.is-answer,
+[data-theme^="notebook"] .choice-card[data-result="correct"] { border: 2.5px solid var(--primary); border-radius: 2rem; box-shadow: none; }
+[data-theme^="notebook"] .choice-card[data-result="wrong"] { border-color: var(--border); }
+
+[data-theme^="notebook"] .stat-box { border: 0; border-radius: 0; box-shadow: none; padding: 0; }
+[data-theme^="notebook"] .stat-box--accent { background: transparent; color: var(--primary); }
+
+[data-theme^="notebook"] .pad-key { border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--nb-shadow-sm); }
+[data-theme^="notebook"] .pad-key:active:not(:disabled) { transform: scale(.97); box-shadow: none; }
+[data-theme^="notebook"] .pad-key.bg-primary { border-color: transparent; box-shadow: var(--nb-shadow-red); }
+[data-theme^="notebook"] .result-sheet { border: 1px dashed color-mix(in srgb, var(--foreground) 28%, transparent); border-radius: 12px; }
+
+[data-theme^="notebook"] .practice-settings { border: 1px solid var(--nb-hair); border-radius: 20px 20px 0 0; box-shadow: 0 24px 60px -20px rgb(34 32 28 / 0.4); overflow: hidden; }
+@media (min-width: 640px) { [data-theme^="notebook"] .practice-settings { border-radius: 20px; } }
+[data-theme^="notebook"] .practice-settings > header,
+[data-theme^="notebook"] .practice-settings > footer { border-color: var(--nb-hair); border-width: 0 0 1px; }
+[data-theme^="notebook"] .practice-settings > footer { border-width: 1px 0 0; }
+[data-theme^="notebook"] .practice-settings button[aria-pressed],
+[data-theme^="notebook"] .practice-settings button[aria-checked] { border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--nb-shadow-sm); }
+[data-theme^="notebook"] .practice-settings button[aria-pressed="true"],
+[data-theme^="notebook"] .practice-settings button[aria-checked="true"] { border: 1.5px solid var(--primary); background: color-mix(in srgb, var(--primary) 6%, var(--card)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 12%, transparent); }
+
+/* Header controls: bordered theme menu + segmented language switch (canvas design) */
+[data-theme^="notebook"] .theme-trigger { border: 1px solid var(--border); border-radius: 9999px; background: var(--card); padding: 0 10px; font-weight: 700; }
+[data-theme^="notebook"] .theme-trigger:hover, [data-theme^="notebook"] .theme-trigger[data-state="open"] { background: var(--secondary); color: var(--foreground); }
+[data-theme^="notebook"] .lang-switch { gap: 0; padding: 0; border: 1px solid var(--border); border-radius: 9999px; background: var(--card); overflow: visible; }
+[data-theme^="notebook"] .lang-switch > * { min-height: 44px; min-width: 36px; border-radius: 0; font-size: 12px; font-weight: 700; box-shadow: none; display: flex; align-items: center; justify-content: center; }
+@media (min-width: 640px) {
+  [data-theme^="notebook"] .theme-trigger { padding: 0 12px; }
+  [data-theme^="notebook"] .lang-switch > * { min-width: 44px; font-size: 13px; }
+}
+[data-theme^="notebook"] .lang-switch > [aria-checked="true"] { background: var(--foreground); color: var(--card); }
+[data-theme^="notebook"] .lang-switch > [aria-checked="false"] { color: var(--foreground); }
+[data-theme^="notebook"] .stats-display .stat-box { box-shadow: none; }
+
+/* ── Notebook dark variants ──────────────────────────────────────────────
+   Same notebook components (they match [data-theme^="notebook"]); only the palette changes. */
+[data-theme="notebook-dark"] {
+  color-scheme: dark;
+  --background: #161412; --foreground: #ede6d8;
+  --card: #211e1b; --card-foreground: #ede6d8;
+  --popover: #211e1b; --popover-foreground: #ede6d8;
+  --primary: #e06a50; --primary-foreground: #1a1210;
+  --secondary: #2a2622; --secondary-foreground: #ede6d8;
+  --muted: #2a2622; --muted-foreground: #a9a193;
+  --accent: #e06a50; --accent-foreground: #1a1210;
+  --border: #6e6c68; --input: #77736d; --ring: #e06a50;
+  --destructive: #e06a50; --destructive-foreground: #1a1210;
+  --success: #6dbb94; --success-foreground: #0f1a14;
+  --grid-line: rgb(224 106 80 / 0.06);
+  --nb-shadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 14px 32px -18px rgb(0 0 0 / 0.55);
+  --nb-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
+  --nb-shadow-red: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 18px -10px rgb(224 106 80 / 0.45);
+}
+[data-theme="notebook-indigo"] {
+  color-scheme: dark;
+  --background: #0f1320; --foreground: #e4e7ef;
+  --card: #181e2c; --card-foreground: #e4e7ef;
+  --popover: #181e2c; --popover-foreground: #e4e7ef;
+  --primary: #f0785c; --primary-foreground: #1a0f0c;
+  --secondary: #20283a; --secondary-foreground: #e4e7ef;
+  --muted: #20283a; --muted-foreground: #9aa3b5;
+  --accent: #f0785c; --accent-foreground: #1a0f0c;
+  --border: #666c78; --input: #6d7382; --ring: #f0785c;
+  --destructive: #f0785c; --destructive-foreground: #1a0f0c;
+  --success: #7cc7a0; --success-foreground: #0d1a13;
+  --grid-line: rgb(143 176 240 / 0.065);
+  --nb-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 14px 32px -18px rgb(0 0 0 / 0.6);
+  --nb-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.35);
+  --nb-shadow-red: 0 1px 2px rgb(0 0 0 / 0.35), 0 8px 18px -10px rgb(240 120 92 / 0.45);
+}
+
+/* ── Reader (Nihongo Rubi) ─────────────────────────────────────────────── */
+.reader rt, .reader-mark rt { font-family: var(--font-display); font-size: 0.45em; font-weight: 500; color: var(--primary); letter-spacing: 0.04em; }
+.reader .no-furigana rt { visibility: hidden; }
+.seg-switch { display: flex; max-width: 100%; overflow: visible; border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
+.seg-switch > button { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 14px; font-size: 13px; font-weight: 700; color: var(--foreground); transition: background-color .15s; }
+.seg-switch > button[data-detected] { color: var(--primary); text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; box-shadow: inset 0 -2px 0 currentColor; }
+.seg-switch .seg-detected-dot { width: 6px; height: 6px; border-radius: 9999px; background: currentColor; border: 1px solid currentColor; flex-shrink: 0; }
+.seg-switch > button[aria-checked="true"] { background: var(--foreground); color: var(--card); }
+@media (max-width: 399px) { .seg-switch > button { gap: 4px; padding: 0 10px; font-size: 12px; } }
+.reader-tool-button { display: inline-flex; width: 40px; height: 40px; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--foreground); }
+.reader-tool-button:hover { color: var(--primary); }
+.reader-ime-button { font-family: var(--font-display); font-size: 19px; font-weight: 600; }
+.reader-ime-button[aria-pressed="true"] { border-color: var(--foreground); background: var(--foreground); color: var(--card); }
+/* The input method's marks: an underline mirrors the composed kana under the transparent textarea text. */
+.ime-overlay { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; color: transparent; white-space: pre-wrap; overflow-wrap: break-word; }
+.ime-overlay [data-ime] { border-bottom: 1.5px solid var(--muted-foreground); }
+.ime-overlay [data-ime="active"] { border-bottom: 3px solid var(--primary); background: color-mix(in oklab, var(--primary) 12%, transparent); }
+.ime-candidates { position: fixed; z-index: 60; width: 176px; padding: 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); box-shadow: var(--nb-shadow); font-family: var(--font-display); }
+.ime-candidate { display: flex; align-items: baseline; gap: 8px; padding: 3px 8px; border-radius: 6px; font-size: 18px; cursor: pointer; }
+.ime-candidate:hover { background: var(--secondary); }
+.ime-candidate[aria-selected="true"] { background: var(--foreground); color: var(--card); }
+.ime-candidate-number { min-width: 1.25em; font-size: 12px; opacity: 0.6; }
+.ime-hint { position: fixed; z-index: 60; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); box-shadow: var(--nb-shadow-sm); color: var(--muted-foreground); font-size: 12px; white-space: nowrap; }
+.ime-hint:hover { color: var(--foreground); }
+.ime-hint kbd { min-width: 1.5em; padding: 0 4px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; background: var(--background); color: var(--foreground); font-family: inherit; font-size: 11px; text-align: center; }
 @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 @keyframes draw { to { stroke-dashoffset: 0; } }
+.stroke-anim path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 0.55s ease-in-out forwards; }
+@media (prefers-reduced-motion: reduce) { .stroke-anim path { animation: none; stroke-dashoffset: 0; } }
+
+/* Narrow screens: drop the kanji half of the stat labels so three boxes fit 320px. */
+@media (max-width: 639px) { [data-theme^="notebook"] .stat-box .notebook-only { display: none !important; } }
+
+/* Keep keyboard outlines above utility resets without changing unfocused theme styles. */
+@layer keyboard {
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; transition-property: background-color, color, border-color, transform, box-shadow; }
+  .lang-switch > button, .seg-switch > button { position: relative; }
+  .lang-switch > :focus-visible, .seg-switch > :focus-visible { z-index: 1; outline-offset: 2px; }
+  .reader textarea:focus-visible { outline-offset: -4px; }
+  @media (forced-colors: active) {
+    :focus-visible { outline-color: Highlight; }
+  }
+}
+
+[data-theme^="notebook"] .lang-switch > :first-child { border-radius: 9999px 0 0 9999px; }
+[data-theme^="notebook"] .lang-switch > :last-child { border-radius: 0 9999px 9999px 0; }
+.seg-switch > :first-child { border-radius: 11px 0 0 11px; }
+.seg-switch > :last-child { border-radius: 0 11px 11px 0; }

@@ -10,7 +10,7 @@ export function PracticeSettingsTrigger({ onClick }: { onClick: () => void }) {
   const { t } = useI18n()
   return <Button
     variant="outline"
-    className="ink-button practice-settings-trigger h-11 w-11 shrink-0 gap-2 px-0 sm:w-auto sm:px-3.5"
+    className="ink-button h-11 w-11 shrink-0 gap-2 rounded-xl px-0 sm:w-auto sm:px-3.5"
     onClick={onClick}
     data-testid="settings-trigger"
   >
@@ -62,7 +62,7 @@ export function PracticeSettingsDialog({ open, onOpenChange, children, onApply, 
       <Dialog.Overlay data-testid="popover-backdrop" className="fixed inset-0 z-[100] bg-black/50" />
       <Dialog.Content
         onCloseAutoFocus={event => { event.preventDefault(); returnFocus?.focus() }}
-        className="practice-settings fixed inset-x-0 bottom-0 z-[101] flex max-h-[92dvh] flex-col bg-card text-card-foreground sm:inset-auto sm:left-1/2 sm:top-1/2 sm:w-[min(640px,calc(100vw_-_2rem))] sm:-translate-x-1/2 sm:-translate-y-1/2"
+        className="practice-settings fixed inset-x-0 bottom-0 z-[101] flex max-h-[92dvh] flex-col rounded-t-2xl border bg-card text-card-foreground shadow-xl sm:inset-auto sm:left-1/2 sm:top-1/2 sm:w-[min(640px,calc(100vw_-_2rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl"
         onKeyDown={event => event.stopPropagation()}
       >
         <header className="flex shrink-0 items-start justify-between gap-3 border-b p-5">

@@ -1,5 +1,6 @@
-import { ExternalLink } from 'lucide-react'
+import { ExternalLink, Info, RotateCcw } from 'lucide-react'
 import { memo } from 'react'
+import { useI18n } from '@/lib/i18n'
 import type { Segment } from '../lib/analyze'
 import type { Provider } from '../lib/translate'
 import type { TranslationGroup } from '../lib/translationTypes'
@@ -60,16 +61,17 @@ export function DisplayControls({ text, options, onOptions }: {
   options: DisplayOptions
   onOptions: (o: DisplayOptions) => void
 }) {
+  const { t } = useI18n()
   return (
     <div className="flex flex-wrap items-center gap-1">
-      <ToggleChip label="Furigana" pressed={options.furigana} onChange={(furigana) => onOptions({ ...options, furigana })}>
-        <span className="font-hand">ふりがな</span>
+      <ToggleChip label={'ふりがな (' + t('reader.display.furigana') + ')'} title={t('reader.display.furigana')} pressed={options.furigana} onChange={(furigana) => onOptions({ ...options, furigana })}>
+        <span lang="ja" className="font-hand">ふりがな</span>
       </ToggleChip>
-      <ToggleChip label="Romaji" pressed={options.romaji} onChange={(romaji) => onOptions({ ...options, romaji })}>
+      <ToggleChip pressed={options.romaji} onChange={(romaji) => onOptions({ ...options, romaji })}>
         romaji
       </ToggleChip>
-      <SpeakButton text={text} label="Listen to the text" />
-      <CopyButton text={text} label="Copy the text" />
+      <SpeakButton text={text} label={t('reader.display.listenText')} />
+      <CopyButton text={text} label={t('reader.display.copyText')} />
     </div>
   )
 }
@@ -99,7 +101,8 @@ const PROVIDER_URL: Record<Provider, string> = {
 export type Translation =
   | { status: 'loading' }
   | { status: 'done'; value: string; provider: Provider; lines?: string[]; groups?: TranslationGroup[] }
-  | { status: 'error'; message: string }
+  | { status: 'unavailable' }
+  | { status: 'error'; message: string; retryable?: boolean }
 
 export type LanguageControls = {
   languages: Language[]
@@ -110,22 +113,35 @@ export type LanguageControls = {
   target?: string
 }
 
-export function TranslationLinks({ text, target }: { text: string; target?: string }) {
+function externalTranslationUrls(text: string, target?: string) {
   const q = encodeURIComponent(text)
   const to = target ?? 'EN-US'
+  return [
+    {
+      name: 'Google Translate',
+      short: 'Google',
+      href: `https://translate.google.com/?sl=ja&tl=${googleCode(to)}&op=translate&text=${q}`,
+    },
+    {
+      name: 'DeepL',
+      short: 'DeepL',
+      href: `https://www.deepl.com/translator#ja/${toTag(to).toLowerCase()}/${q}`,
+    },
+  ]
+}
+
+export function TranslationLinks({ text, target }: { text: string; target?: string }) {
+  const { t } = useI18n()
   return (
     <div className="flex items-center">
-      {[
-        ['Google Translate', 'Google', `https://translate.google.com/?sl=ja&tl=${googleCode(to)}&op=translate&text=${q}`],
-        ['DeepL', 'DeepL', `https://www.deepl.com/translator#ja/${toTag(to).toLowerCase()}/${q}`],
-      ].map(([name, short, href]) => (
+      {externalTranslationUrls(text, target).map(({ name, short, href }) => (
         <a
           key={name}
           href={href}
           target="_blank"
           rel="noreferrer"
-          aria-label={`Open in ${name}`}
-          title={`Open in ${name}`}
+          aria-label={t('reader.translation.openIn', { provider: name! })}
+          title={t('reader.translation.openIn', { provider: name! })}
           className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
         >
           {short}
@@ -137,13 +153,14 @@ export function TranslationLinks({ text, target }: { text: string; target?: stri
 }
 
 export function ProviderBadge({ provider }: { provider: Provider }) {
+  const { t } = useI18n()
   return (
     <a
       href={PROVIDER_URL[provider]}
       target="_blank"
       rel="noreferrer"
-      aria-label={`Translated by ${provider}`}
-      title={`Translated by ${provider}`}
+      aria-label={t('reader.translation.translatedBy', { provider })}
+      title={t('reader.translation.translatedBy', { provider })}
       className="whitespace-nowrap align-[3px]"
     >
       <Badge tone={provider === 'DeepL' ? 'green' : 'neutral'}>{provider}</Badge>
@@ -151,16 +168,27 @@ export function ProviderBadge({ provider }: { provider: Provider }) {
   )
 }
 
-export function TranslationContent({ translation, attribution = true, skeleton = ['95%', '70%'] }: {
+export function TranslationContent({
+  translation,
+  attribution = true,
+  skeleton = ['95%', '70%'],
+  text,
+  target,
+  onRetry,
+}: {
   translation?: Translation
   attribution?: boolean
   /** Bar widths shown while the translation is loading. */
   skeleton?: string[]
+  text?: string
+  target?: string
+  onRetry?: () => void
 }) {
+  const { t } = useI18n()
   return (
     <div className="min-h-7" aria-live="polite">
       {translation?.status === 'loading' && (
-        <div role="status" aria-label="Translating">
+        <div role="status" aria-label={t('reader.translation.translating')}>
           <Skeleton widths={skeleton} className="py-1" />
         </div>
       )}
@@ -169,27 +197,69 @@ export function TranslationContent({ translation, attribution = true, skeleton =
           {translation.value}{attribution && <> <ProviderBadge provider={translation.provider} /></>}
         </p>
       )}
+      {translation?.status === 'unavailable' && (
+        <div className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-secondary/60 px-4 py-3 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-2.5 text-sm text-muted-foreground">
+            <Info className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span>{t("reader.translation.unavailable")}</span>
+          </div>
+          {text && (
+            <div className="flex flex-wrap items-center gap-2">
+              {externalTranslationUrls(text, target).map(({ name, href }) => (
+                <a
+                  key={name}
+                  href={href}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={t("reader.translation.openIn", { provider: name })}
+                  title={t("reader.translation.openIn", { provider: name })}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-medium text-foreground transition hover:bg-secondary"
+                >
+                  <span>{name}</span>
+                  <ExternalLink className="size-3 text-muted-foreground" aria-hidden="true" />
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       {translation?.status === 'error' && (
-        <p className="text-sm text-primary">Couldn’t translate: {translation.message}.</p>
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary/5 px-3.5 py-2.5 text-sm text-primary"
+        >
+          <span>{translation.message}</span>
+          {translation.retryable !== false && onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border border-primary/30 bg-card px-2.5 text-xs font-medium text-foreground transition hover:bg-secondary"
+            >
+              <RotateCcw className="size-3" aria-hidden="true" />
+              {t("reader.spotify.retry")}
+            </button>
+          )}
+        </div>
       )}
     </div>
   )
 }
 
 export function TranscriptionRows({ hiragana, romaji }: { hiragana: string; romaji: string }) {
+  const { t } = useI18n()
   const rows = [
-    { label: 'hiragana', value: hiragana, jp: true },
-    { label: 'katakana', value: hiraToKata(hiragana), jp: true },
-    { label: 'romaji', value: romaji, jp: false },
+    { key: 'hiragana', copyLabel: t('reader.transcription.copyHiragana'), value: hiragana, jp: true },
+    { key: 'katakana', copyLabel: t('reader.transcription.copyKatakana'), value: hiraToKata(hiragana), jp: true },
+    { key: 'romaji', copyLabel: t('reader.transcription.copyRomaji'), value: romaji, jp: false },
   ]
   return (
     <>
       {rows.map((r) => (
-        <div key={r.label} className="flex items-start gap-3 px-5 py-3">
-          <p className={`min-w-0 flex-1 whitespace-pre-line break-words pt-0.5 text-muted-foreground ${r.jp ? 'font-hand text-lg' : 'text-base'}`}>
+        <div key={r.key} className="flex items-start gap-3 px-5 py-3">
+          <p lang={r.jp ? "ja" : undefined} className={`min-w-0 flex-1 whitespace-pre-line break-words pt-0.5 text-muted-foreground ${r.jp ? 'font-hand text-lg' : 'text-base'}`}>
             {r.value}
           </p>
-          <CopyButton text={r.value} label={`Copy ${r.label}`} />
+          <CopyButton text={r.value} label={r.copyLabel} />
         </div>
       ))}
     </>
@@ -197,31 +267,39 @@ export function TranscriptionRows({ hiragana, romaji }: { hiragana: string; roma
 }
 
 export function DictionaryFootnote({ target }: { target?: string }) {
+  const { t } = useI18n()
   return target && !target.startsWith('EN') ? (
     <p className="px-5 py-2 text-[11px] text-muted-foreground">
-      <span className="text-primary">*</span> Word meanings and kanji are in English.
+      <span className="text-primary">*</span> {t('reader.dictionaryFootnote')}
     </p>
   ) : null
 }
 
-export const Transcriptions = memo(function Transcriptions({ text, hiragana, romaji, translation, language }: {
+export const Transcriptions = memo(function Transcriptions({ text, hiragana, romaji, translation, language, onRetryTranslation }: {
   text: string
   hiragana: string
   romaji: string
   translation?: Translation
   language: LanguageControls
+  onRetryTranslation?: () => void
 }) {
+  const { t } = useI18n()
   return (
     <Card className="divide-y divide-border">
-      <div className="space-y-1.5 px-5 py-3.5">
+      <div className="space-y-2.5 px-5 py-3.5">
         <div className="-mx-2.5 flex flex-wrap items-center justify-between gap-1">
           <LanguagePicker {...language} />
           <div className="flex items-center">
-            <TranslationLinks text={text} target={language.target} />
-            {translation?.status === 'done' && <CopyButton text={translation.value} label="Copy translation" />}
+            {translation?.status !== 'unavailable' && <TranslationLinks text={text} target={language.target} />}
+            {translation?.status === 'done' && <CopyButton text={translation.value} label={t("reader.translation.copy")} />}
           </div>
         </div>
-        <TranslationContent translation={translation} />
+        <TranslationContent
+          translation={translation}
+          text={text}
+          target={language.target}
+          onRetry={onRetryTranslation}
+        />
       </div>
       <TranscriptionRows hiragana={hiragana} romaji={romaji} />
       <DictionaryFootnote target={language.target} />

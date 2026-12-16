@@ -2,9 +2,9 @@
 // `npm test` does first) on sample sentences.
 import kuromoji, { type IpadicFeatures, type Tokenizer } from 'kuromoji'
 import { readFileSync } from 'node:fs'
-import { beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { analyze, readingLines, transcriptions } from '../lib/analyze'
-import { addWords, type RawWord } from '../lib/dictionary'
+import { addWords, resetDictionary, type RawWord } from '../lib/dictionary'
 import { japaneseGlyphs } from '../lib/japanese'
 
 let tokenizer: Tokenizer<IpadicFeatures>
@@ -12,10 +12,15 @@ const run = (text: string) => analyze(tokenizer.tokenize(text))
 const words = (text: string) => run(text).filter((s) => s.type === 'word')
 
 beforeAll(async () => {
+  resetDictionary()
   addWords(JSON.parse(readFileSync('public/reader/data/words-common.json', 'utf8')) as RawWord[])
   tokenizer = await new Promise((resolve, reject) =>
     kuromoji.builder({ dicPath: 'node_modules/kuromoji/dict' }).build((err, t) => (err ? reject(err) : resolve(t))),
   )
+})
+
+afterAll(() => {
+  resetDictionary()
 })
 
 describe('analyze', () => {

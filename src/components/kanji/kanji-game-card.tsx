@@ -8,7 +8,7 @@ import { KanjiOptionCard } from "./kanji-option-card"
 import type { KanjiDifficulty } from "@/lib/japanese/kanji"
 import { Button } from "@/components/ui/button"
 import { Info } from "lucide-react"
-import { useI18n } from "@/lib/i18n"
+import { useI18n, type Language } from "@/lib/i18n"
 import { useKanjiGame } from "@/hooks/use-kanji-game"
 import { ActionBar, GameCardContainer, QuestionDisplay, ResultDisplay } from "@/components/game/primitives"
 
@@ -33,7 +33,24 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
   if (error) return <div role="alert" className="space-y-3 rounded-xl border bg-card p-5"><p>{t("practice.loadingError")}</p><Button onClick={retry} className="min-h-11">{t("practice.retry")}</Button></div>
   if (!currentKanji) return <p role="status" className="rounded-xl border bg-card p-8 text-center">{t("loading")}</p>
 
-  const meaning = lang === "es" ? currentKanji.meaning_es ?? currentKanji.meaning_en : currentKanji.meaning_en ?? currentKanji.meaning_es
+  const resolveMeaning = (entry: KanjiEntry): { text?: string; lang?: Language } => {
+    if (lang === "es") {
+      if (entry.meaning_es) return { text: entry.meaning_es }
+      if (entry.meaning_en) return { text: entry.meaning_en, lang: "en" }
+      return {}
+    }
+    if (entry.meaning_en) {
+      return { text: entry.meaning_en, lang: lang === "en" ? undefined : "en" }
+    }
+    if (entry.meaning_es) {
+      return { text: entry.meaning_es, lang: "es" }
+    }
+    return {}
+  }
+
+  const expectedMeaning = resolveMeaning(currentKanji)
+  const selectedMeaning = selectedOption ? resolveMeaning(selectedOption) : undefined
+  const meaning = expectedMeaning.text
   const usedEnglishMeaning = lang === "es" && !currentKanji.meaning_es && !!currentKanji.meaning_en
   const levelLabel = currentKanji.jlpt ? currentKanji.jlpt.toUpperCase().replace("JLPT-", "JLPT ") : null
   const promptLabel = t("practice.choosePrompt")
@@ -52,7 +69,9 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
           <ResultDisplay
             isCorrect={isCorrect}
             expectedAnswer={meaning ?? t("meaning")}
-            userAnswer={selectedOption ? (lang === "es" ? selectedOption.meaning_es ?? selectedOption.meaning_en : selectedOption.meaning_en ?? selectedOption.meaning_es) ?? "" : ""}
+            expectedAnswerLang={expectedMeaning.lang}
+            userAnswer={selectedMeaning?.text ?? ""}
+            userAnswerLang={selectedMeaning?.lang}
             romaji={currentKanji.reading ?? t("reading")}
             t={t}
             additionalInfo={
@@ -61,7 +80,7 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
                   {usedEnglishMeaning && (
                     <span
                       className="inline-flex items-center gap-1 text-[11px] text-muted-foreground/80 border border-border/50 rounded-full px-2 py-[2px]"
-                      title="Meaning shown in English (missing Spanish translation)"
+                      title={t("kanji.fallback.englishMeaning")}
                     >
                       <Info className="w-3 h-3" />
                       <span>EN</span>

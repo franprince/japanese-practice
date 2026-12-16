@@ -16,7 +16,7 @@ export function ThemeSwitcher() {
   const prefix = t("themes.prefix")
   return <Popover.Root open={open} onOpenChange={setOpen}>
     <Popover.Trigger asChild>
-      <Button variant="ghost" aria-label={`${prefix}: ${themeLabel}`} className="theme-trigger min-h-11 gap-1.5 text-sm">
+      <Button variant="ghost" aria-label={`${prefix}: ${themeLabel}`} className="theme-trigger min-h-11 gap-1.5 px-2.5 text-sm">
         <Palette className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <span><span className="font-normal text-muted-foreground">{prefix}:</span> {themeLabel}</span>
         <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />

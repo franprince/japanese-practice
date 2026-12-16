@@ -12,7 +12,7 @@ import { useI18n } from "@/lib/i18n"
 import type { GameMode, WordsGameType } from "@/types/game"
 import { Check, X } from "lucide-react"
 import { useWordGame } from "@/hooks/use-word-game"
-import { GameCardContainer, QuestionDisplay, AnswerSection, ResultDisplay, ActionBar } from "@/components/game/primitives"
+import { GameCardContainer, QuestionDisplay, AnswerSection, ResultDisplay, ActionBar, OptionStateIndicator } from "@/components/game/primitives"
 import { useEffect } from "react"
 import { preloadKanaDictionary } from "@/lib/japanese/shared"
 
@@ -65,12 +65,14 @@ export function GameCard({
     setUserInput,
     feedback,
     noWordsAvailable,
+    loadError,
     isLoading,
     displayRomaji,
     errorDetails,
     incorrectChars,
     inputRef,
     options,
+    selectedOption,
     checkAnswer,
     skipWord,
     handleKeyDown,
@@ -98,6 +100,21 @@ export function GameCard({
         <Card className="border-border/50 bg-card/80 backdrop-blur-sm">
           <CardContent className="py-12 text-center">
             <p className="text-muted-foreground animate-pulse">{t("loading")}</p>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+
+  if (loadError) {
+    return (
+      <div className="w-full max-w-none mx-auto">
+        <Card role="alert" className="border-border/50 bg-card/80 backdrop-blur-sm">
+          <CardContent className="py-12 text-center space-y-4">
+            <p className="text-muted-foreground">{t("practice.loadingError")}</p>
+            <Button onClick={() => void loadNewWord()} className="min-h-11">
+              {t("practice.retry")}
+            </Button>
           </CardContent>
         </Card>
       </div>
@@ -150,26 +167,50 @@ export function GameCard({
           {gameType === "guess" ? (
             <div className="grid grid-cols-1 gap-2 w-full sm:grid-cols-3">
               {options ? (
-                options.map((option) => (
-                  <Button
-                    key={option}
-                    data-testid="guess-option"
-                    variant={feedback === null ? "outline" : option === currentWord.romaji ? "success" : "secondary"}
-                    className={cn("guess-option min-h-12 h-auto whitespace-normal break-words p-3 font-hand text-xl", feedback !== null && option === currentWord.romaji && "is-answer border-success bg-success/15 text-foreground")}
-                    onClick={() => {
-                      if (feedback === null) {
-                        setUserInput(option)
-                        checkAnswer(option)
-                      }
-                    }}
-                    disabled={feedback !== null || disableNext}
-                  >
-                    {option}
-                  </Button>
-                ))
+                options.map((option) => {
+                  const isSelected = selectedOption === option
+                  const isCorrectOption = option === currentWord.romaji
+                  const resultState = feedback !== null
+                    ? isCorrectOption
+                      ? "correct"
+                      : isSelected
+                        ? "wrong"
+                        : "other"
+                    : undefined
+
+                  return (
+                    <Button
+                      key={option}
+                      data-testid="guess-option"
+                      aria-pressed={isSelected}
+                      data-result={resultState}
+                      variant={feedback === null ? "outline" : isCorrectOption ? "success" : "secondary"}
+                      className={cn(
+                        "guess-option min-h-12 h-auto whitespace-normal break-words p-3 font-hand text-xl",
+                        feedback !== null && isCorrectOption && "is-answer border-success bg-success/15 text-foreground disabled:opacity-100",
+                        resultState === "wrong" && "border-destructive bg-destructive/10 text-foreground disabled:opacity-100"
+                      )}
+                      onClick={() => {
+                        if (feedback === null) {
+                          setUserInput(option)
+                          checkAnswer(option)
+                        }
+                      }}
+                      disabled={feedback !== null || disableNext}
+                    >
+                      <span className="min-w-0 break-words">{option}</span>
+                      {(resultState === "correct" || resultState === "wrong") && (
+                        <OptionStateIndicator state={resultState} t={t} />
+                      )}
+                    </Button>
+                  )
+                })
               ) : (
-                <div className="col-span-full flex justify-center items-center py-6">
-                  <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+                <div role="alert" className="col-span-full space-y-3 rounded-xl border bg-card p-5 text-center">
+                  <p className="text-muted-foreground">{t("practice.loadingError")}</p>
+                  <Button onClick={() => void loadNewWord()} className="min-h-11">
+                    {t("practice.retry")}
+                  </Button>
                 </div>
               )}
             </div>
@@ -186,11 +227,11 @@ export function GameCard({
                 onKeyDown={handleKeyDown}
                 placeholder={t("placeholder")}
                 className={cn(
-                  "notebook-answer text-center",
+                  "notebook-answer text-center text-lg h-14 font-mono bg-background/50 border-2",
                   "transition-[box-shadow,background-color] duration-200", // Focused transition only for specific props
                   feedback === "correct" && "border-success",
                   feedback === "incorrect" && "border-destructive",
-                  !feedback && "focus:border-primary"
+                  !feedback && "border-border/50 focus:border-primary focus:ring-1 focus:ring-primary/20"
                 )}
                 readOnly={feedback !== null || disableNext}
                 autoComplete="off"
@@ -221,25 +262,25 @@ export function GameCard({
                             <div
                               key={idx}
                               className={cn(
-                                "flex flex-col items-center px-2 py-1 rounded-md text-sm font-mono",
+                                "flex flex-col items-center px-2 py-1 rounded-md text-sm font-mono bg-card border",
                                 char.isCorrect
-                                  ? "bg-success/20 text-success border border-success/30"
-                                  : "bg-destructive/20 text-destructive border border-destructive/30"
+                                  ? "text-success border-success"
+                                  : "text-destructive border-destructive"
                               )}
                             >
                               <span lang="ja" className="text-lg">{char.kana}</span>
-                              <span className="break-all text-xs opacity-80">
+                              <span className="break-all text-xs">
                                 {char.userInput || "—"}
                                 {!char.isCorrect && char.expectedRomaji[0] && (
-                                  <span className="text-muted-foreground"> → {char.expectedRomaji[0]}</span>
+                                  <span className="text-foreground"> → {char.expectedRomaji[0]}</span>
                                 )}
                               </span>
                             </div>
                           ))}
                           {errorDetails.extraInput && (
-                            <div className="flex flex-col items-center px-2 py-1 rounded-md text-sm font-mono bg-destructive/20 text-destructive border border-destructive/30">
+                            <div className="flex flex-col items-center px-2 py-1 rounded-md text-sm font-mono bg-card text-destructive border border-destructive">
                               <span className="text-lg">?</span>
-                              <span className="break-all text-xs opacity-80">{errorDetails.extraInput}</span>
+                              <span className="break-all text-xs">{errorDetails.extraInput}</span>
                             </div>
                           )}
                         </div>
@@ -249,7 +290,7 @@ export function GameCard({
                     {currentWord.meaning && (
                       <div className={cn(feedback === "incorrect" && errorDetails && errorDetails.characters.length > 0 && "pt-2 border-t border-border/30")}>
                         <p className="text-xs text-muted-foreground mb-1">{t("meaning")}</p>
-                        <p className="text-base text-foreground/90">{currentWord.meaning}</p>
+                        <p className="text-base text-foreground">{currentWord.meaning}</p>
                       </div>
                     )}
 

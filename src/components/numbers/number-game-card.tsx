@@ -28,6 +28,7 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
     showResult,
     isCorrect,
     shuffleNumbers,
+    setShuffleNumbers,
     questionText,
     correctAnswerDisplay,
     correctAnswerRomaji,
@@ -56,7 +57,7 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
         />
 
         <div role="group" aria-label={t("practice.answerLabel")}
-          className="notebook-answer-line min-h-10 sm:min-h-11 flex items-center justify-center mb-3">
+          className="notebook-answer-line min-h-10 sm:min-h-11 flex items-center justify-center rounded-xl bg-secondary/30 border border-border/50 mb-3">
           {userAnswer ? (
             <span
               lang={mode === "arabicToKanji" ? "ja" : undefined}
@@ -73,7 +74,9 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
           <ResultDisplay
             isCorrect={isCorrect}
             expectedAnswer={correctAnswerDisplay}
+            expectedAnswerLang={mode === "arabicToKanji" ? "ja" : undefined}
             userAnswer={userAnswer || "—"}
+            userAnswerLang={mode === "arabicToKanji" ? "ja" : undefined}
             romaji={correctAnswerRomaji}
             t={t}
           />
@@ -100,7 +103,9 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
               onSubmit={handleSubmit}
               disabled={showResult || disableNext}
               shuffleNumbers={shuffleNumbers}
+              onShuffleChange={mode === "arabicToKanji" ? setShuffleNumbers : undefined}
               keys={mode === "arabicToKanji" ? undefined : numberPadKeysArabic}
+              keyLang={mode === "arabicToKanji" ? "ja" : undefined}
               disableShuffle={mode === "kanjiToArabic"}
             />
             <div className="flex justify-center">
