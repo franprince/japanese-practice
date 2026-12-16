@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { fixtureChecksum, fixtureManifest } from "../../src/test/wordset-fixture"
 import { type Page } from '@playwright/test'
 import { test, expect } from '../fixtures'
@@ -24,7 +25,12 @@ for (const fault of [
         let downloads = 0
         await page.route('**/wordsets/manifest.json', route => {
             const manifest = fixtureManifest(wordset)
-            if (downloads === 0 && fault.status === 200) manifest.datasets.en.bytes = Buffer.byteLength(fault.body)
+            if (downloads === 0 && fault.status === 200) {
+                const checksum = createHash('sha256').update(fault.body).digest('hex')
+                manifest.datasets.en.bytes = Buffer.byteLength(fault.body)
+                manifest.datasets.en.checksum = checksum
+                manifest.datasets.en.url = `/wordsets/en-${checksum}.json`
+            }
             return route.fulfill({ json: manifest })
         })
         await page.route('**/wordsets/en-*.json', async route => {

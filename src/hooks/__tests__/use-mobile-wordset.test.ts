@@ -20,7 +20,7 @@ afterEach(() => {
 })
 
 function harness() {
-    const saved = new Map<string, WordSets>()
+    const saved = new Map<string, unknown>()
     const fetcher = mock<WordsetFetch>(async () => new Response(JSON.stringify(data)))
     const confirmation = mock((_lang: string, _value: boolean) => {})
     const service = new WordsetAcquisition({
@@ -77,7 +77,8 @@ describe("mobile acquisition UI", () => {
         expect(result.current.downloadError).toBeNull()
         expect(result.current.mobileConfirmOpen).toBe(false)
         expect(result.current.gameType).toBe("words")
-        expect(h.saved.get("en")).toMatchObject(data)
+        expect(h.saved.get("en")).toMatchObject({ format: "compact-v1-bytes", version: data.version })
+        expect(await h.service.readCache("en")).toMatchObject(data)
     })
     test("cancels a pending download and ignores a late response", async () => {
         const h = harness()
