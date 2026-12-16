@@ -1,3 +1,10 @@
+## [3.8.7](https://github.com/franprince/japanese-practice/compare/v3.8.6...v3.8.7) (2026-12-16)
+
+
+### Bug Fixes
+
+* **security:** add baseline HTTP security headers in Next.js config ([73f6308](https://github.com/franprince/japanese-practice/commit/73f6308208c26556bc85436810cd45db41dfd62f))
+
 ## [3.8.6](https://github.com/franprince/japanese-practice/compare/v3.8.5...v3.8.6) (2026-12-16)
 
 
