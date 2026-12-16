@@ -1,5 +1,6 @@
 import { RotateCcw, X } from 'lucide-react'
 import { memo, useEffect, useMemo, useState } from 'react'
+import { Dialog, DialogContent, DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog'
 import { useI18n } from '@/lib/i18n'
 import { getKanji, getStrokes, wordsWithKanji } from '../lib/dictionary'
 import { hepburn, toRomaji } from '../lib/japanese'
@@ -168,31 +169,42 @@ export const KanjiDetails = memo(function KanjiDetails({
 
 /** Bottom sheet for narrow screens; wide screens show KanjiDetails in the page's side panel. */
 export const KanjiSheet = memo(function KanjiSheet({
+  open,
   char,
   dictVersion = 0,
   onClose,
   onKanji,
 }: {
-  char: string
+  open?: boolean
+  char?: string
   dictVersion?: number
   onClose: () => void
   onKanji: (c: string) => void
 }) {
   const { t } = useI18n()
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
-  }, [onClose])
+  const isOpen = open ?? Boolean(char)
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center" role="dialog" aria-modal="true" aria-label={t('reader.kanji.label', { char })}>
-      <button type="button" aria-label={t('reader.close')} onClick={onClose} className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" />
-      <div className="relative flex max-h-[88vh] w-full flex-col overflow-hidden rounded-t-[20px] border border-border bg-card shadow-2xl">
-        <div className="overflow-y-auto px-5 py-5">
-          <KanjiDetails char={char} dictVersion={dictVersion} onKanji={onKanji} onClose={onClose} />
-        </div>
-      </div>
-    </div>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onClose()
+      }}
+    >
+      <DialogPortal>
+        <DialogOverlay className="backdrop-blur-[2px]" />
+        <DialogContent
+          aria-describedby={undefined}
+          className="inset-x-0 bottom-0 flex max-h-[88vh] w-full flex-col overflow-hidden rounded-t-[20px] shadow-2xl"
+        >
+          <DialogTitle className="sr-only">{char ? t('reader.kanji.label', { char }) : t('reader.kanji')}</DialogTitle>
+          {char && (
+            <div className="overflow-y-auto px-5 py-5">
+              <KanjiDetails char={char} dictVersion={dictVersion} onKanji={onKanji} onClose={onClose} />
+            </div>
+          )}
+        </DialogContent>
+      </DialogPortal>
+    </Dialog>
   )
 })

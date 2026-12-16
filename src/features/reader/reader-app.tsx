@@ -694,7 +694,7 @@ export default function ReaderApp({ title }: { title: string }) {
         <span>{t('reader.attribution.translationsBy', { provider: 'DeepL' })}</span>
       </p>
 
-      {kanji && !wide && <KanjiSheet char={kanji} dictVersion={dictVersion} onClose={closeKanji} onKanji={setKanji} />}
+      <KanjiSheet open={Boolean(kanji && !wide)} char={kanji} dictVersion={dictVersion} onClose={closeKanji} onKanji={setKanji} />
     </div>
   )
 
