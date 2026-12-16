@@ -60,9 +60,8 @@ answers, guards delayed diagnostics, and accumulates admitted character errors.
 The evaluator never submits events or changes a prior question/diagnostic map.
 
 Filtering and generated choices do not mutate source data. The filtered cache
-keeps the existing mode/language/device/group/length key and process lifetime.
-It does not gain checksum invalidation: the existing update notification still
-asks the visitor to refresh. Character generation awaits dictionary data;
+uses the mode/language/device/group/length key with a 24-entry LRU limit.
+When a dataset updates, the cache evicts pools for that language. Character generation awaits dictionary data;
 `kanaToRomaji` keeps its synchronous map lookup and the exported `characterGroups`
 keeps its historical import-time snapshot.
 
