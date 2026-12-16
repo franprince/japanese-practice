@@ -57,7 +57,7 @@ describe('next.config.mjs Cache-Control header rules', () => {
     const rules = await nextConfig.headers!()
 
     expect(rules).toContainEqual({
-      source: '/wordsets/:asset((?:en|es)-[a-f0-9]{64}\\.json)',
+      source: '/wordsets/:asset((?:en|es)(?:-mobile)?-[a-f0-9]{64}\\.json)',
       headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
     })
     expect(rules).toContainEqual({

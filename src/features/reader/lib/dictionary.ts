@@ -60,17 +60,6 @@ export function addWords(raw: RawWord[]) {
   }
 }
 
-/** Clears loaded words, kanji, and search index. Exported for tests. */
-export function resetDictionaryForTests() {
-  words.length = 0
-  byForm.clear()
-  kanjiByChar.clear()
-  glossIndex.clear()
-  indexedWordCount = 0
-  core = undefined
-  restCount = undefined
-}
-
 // Loads are shared, so a second caller (React StrictMode runs effects twice in development) can't add every word twice.
 let core: Promise<Meta> | undefined
 let restCount: Promise<number> | undefined

@@ -1,3 +1,53 @@
+# [3.9.0](https://github.com/franprince/japanese-practice/compare/v3.8.9...v3.9.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **wordsets:** verify mobile bytes and retain tier selection during cache updates ([833d9f9](https://github.com/franprince/japanese-practice/commit/833d9f905a0f99084531e870f49349e33e174e11))
+
+
+### Features
+
+* add themed error boundaries and custom 404 route ([5bbd147](https://github.com/franprince/japanese-practice/commit/5bbd147f650929312360d5bb14b87a8c98810300))
+
+
+### Performance Improvements
+
+* **wordsets:** store compact binary wordset envelopes in IndexedDB ([c9b3204](https://github.com/franprince/japanese-practice/commit/c9b320448180437551c2d977509297a5f3db9452))
+
+## [3.8.9](https://github.com/franprince/japanese-practice/compare/v3.8.8...v3.8.9) (2026-12-16)
+
+
+### Bug Fixes
+
+* **wordsets:** preserve explicit lengths and integrate mobile assets with security headers ([d6654b4](https://github.com/franprince/japanese-practice/commit/d6654b4192648a39f244f6ca72fea4dbfc475fb5))
+
+
+### Performance Improvements
+
+* **wordsets:** use compact-v2 wire format and tiered mobile/full bundles ([6ece2f0](https://github.com/franprince/japanese-practice/commit/6ece2f08a5c9209f699db95899bba72c6cc33d4c))
+
+## [3.8.8](https://github.com/franprince/japanese-practice/compare/v3.8.7...v3.8.8) (2026-12-16)
+
+
+### Bug Fixes
+
+* retain cache invalidation and isolate dictionary fixtures across test suites ([c569a32](https://github.com/franprince/japanese-practice/commit/c569a32db22a570c3e9d8c8e80e33b75a04086ee))
+
+## [3.8.7](https://github.com/franprince/japanese-practice/compare/v3.8.6...v3.8.7) (2026-12-16)
+
+
+### Bug Fixes
+
+* **security:** add baseline HTTP security headers in Next.js config ([73f6308](https://github.com/franprince/japanese-practice/commit/73f6308208c26556bc85436810cd45db41dfd62f))
+
+## [3.8.6](https://github.com/franprince/japanese-practice/compare/v3.8.5...v3.8.6) (2026-12-16)
+
+
+### Performance Improvements
+
+* **reader:** memoize reader child views and derived data ([7c629fb](https://github.com/franprince/japanese-practice/commit/7c629fb0560b780709d00f37ec7ade90bc347dae))
+
 ## [3.8.5](https://github.com/franprince/japanese-practice/compare/v3.8.4...v3.8.5) (2026-12-16)
 
 
