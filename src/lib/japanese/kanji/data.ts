@@ -1,4 +1,4 @@
-import { openDb, STORE_KANJI } from "@/lib/core/db"
+import { openDb, runDbTransaction, STORE_KANJI } from "@/lib/core/db"
 import { shuffleArray } from "@/lib/core/random"
 import type { KanjiEntry } from "@/types/japanese"
 
@@ -15,29 +15,12 @@ export interface CachedKanjiData {
 
 const memoryCache: Record<string, Promise<KanjiEntry[]>> = {}
 
-export async function runKanjiTransaction<T>(
+export function runKanjiTransaction<T>(
   mode: IDBTransactionMode,
   execute: (store: IDBObjectStore) => IDBRequest<T>,
   openDatabase: () => Promise<IDBDatabase> = openDb,
 ): Promise<T> {
-  const db = await openDatabase()
-  try {
-    return await new Promise<T>((resolve, reject) => {
-      const tx = db.transaction(STORE_KANJI, mode)
-      const store = tx.objectStore(STORE_KANJI)
-      const req = execute(store)
-
-      tx.oncomplete = () => resolve(req.result)
-      tx.onerror = () =>
-        reject(tx.error ?? req.error ?? new Error("Kanji IndexedDB transaction error"))
-      tx.onabort = () =>
-        reject(tx.error ?? req.error ?? new Error("Kanji IndexedDB transaction aborted"))
-      req.onerror = () =>
-        reject(req.error ?? tx.error ?? new Error("Kanji IndexedDB request error"))
-    })
-  } finally {
-    db.close()
-  }
+  return runDbTransaction(STORE_KANJI, mode, execute, openDatabase)
 }
 
 export async function readKanjiCache(

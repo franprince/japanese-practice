@@ -130,7 +130,15 @@ export function romajiToKana(text: string): string {
 
 // One Hepburn/wāpuro syllable, a syllabic n, or the first half of a double consonant.
 const SYLLABLE = "(?:(?:[kgsztdnhbpmr]y?|ch|sh|j|jy|ts|f|w|y)?[aeiou]|n'?|([kgsztdhbpmrfjc])(?=\\1)|-)"
-const ROMAJI_WORD = new RegExp(`^${SYLLABLE}+$`)
+const SYLLABLE_STEP = new RegExp(SYLLABLE, 'y')
+
+function isRomajiWord(word: string): boolean {
+  SYLLABLE_STEP.lastIndex = 0
+  while (SYLLABLE_STEP.lastIndex < word.length) {
+    if (!SYLLABLE_STEP.test(word)) return false
+  }
+  return word.length > 0
+}
 
 /** True when every word could be romaji (so "sushi o tabemasu" passes and "I love you" does not). */
 export function looksLikeRomaji(text: string): boolean {
@@ -140,7 +148,7 @@ export function looksLikeRomaji(text: string): boolean {
     .replace(/[.,!?"'()]/g, ' ')
     .split(/\s+/)
     .filter(Boolean)
-  return words.length > 0 && words.every((w) => ROMAJI_WORD.test(w))
+  return words.length > 0 && words.every(isRomajiWord)
 }
 
 export type FuriganaPart = { text: string; rt?: string }

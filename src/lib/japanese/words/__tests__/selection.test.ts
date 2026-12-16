@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
-import { getRandomWord } from "../selection"
+import { FILTERED_WORD_CACHE_MAX, getRandomWord, handleWordsetUpdate } from "../selection"
 import { wordsetAcquisition } from "../../wordsets"
+import * as kanaDictionaryLoader from "../../shared/kana-dictionary-loader"
 import type { JapaneseWord } from "@/types/japanese"
 import type { WordSets } from "@/types/api"
 
@@ -77,6 +78,106 @@ describe("vocabulary selection contract", () => {
         expect(await getRandomWord("both", filter, "en")).toBe(original)
         expect(getterCalls).toBe(0)
     })
+    test("sanitizes each loaded WordSets reference once and skips blacklist scans on subsequent misses", async () => {
+        let meaningReads = 0
+        const cleanWord: JapaneseWord = {
+            kana: "ああ",
+            romaji: "aa",
+            type: "hiragana",
+            groups: ["sanitize-once"],
+            get meaning() {
+                meaningReads += 1
+                return "safe word"
+            },
+        }
+        const blockedWord = word("ああ", ["sanitize-once"], { meaning: "explicit SEXUAL gloss" })
+        const dataset: WordSets = { version: 1, hiraganaWords: [blockedWord, cleanWord], katakanaWords: [] }
+        supply(dataset)
+
+        expect(await getRandomWord("hiragana", { selectedGroups: ["sanitize-once"], minLength: 2, maxLength: 2 }, "en")).toBe(cleanWord)
+        expect(meaningReads).toBe(1)
+
+        expect(await getRandomWord("hiragana", { selectedGroups: ["sanitize-once"], minLength: 1, maxLength: 3 }, "en")).toBe(cleanWord)
+        expect(meaningReads).toBe(1)
+    })
+    test("mixed and custom cache misses filter source pools without full-array spread copies", async () => {
+        let iteratorCalls = 0
+        const trackSpread = (items: JapaneseWord[]) => new Proxy(items, {
+            get(target, prop, receiver) {
+                if (prop === Symbol.iterator) iteratorCalls += 1
+                return Reflect.get(target, prop, receiver)
+            },
+        })
+        const h = word("あ", ["no-spread"])
+        const k = word("ア", ["no-spread"], { type: "katakana" })
+        const b = word("あア", ["no-spread"])
+        const { random } = supply({
+            version: 1,
+            hiraganaWords: trackSpread([h]),
+            katakanaWords: trackSpread([k]),
+            bothForms: trackSpread([b]),
+        })
+        random.mockReturnValue(0.99)
+        const filter = { selectedGroups: ["no-spread"], minLength: 1, maxLength: 2 }
+        expect(await getRandomWord("both", filter, "en")).toBe(b)
+        expect(await getRandomWord("custom", filter, "en")).toBe(b)
+        expect(iteratorCalls).toBe(0)
+    })
+    test("evicts the least-recently-used filtered pool past the cache cap", async () => {
+        const makeGroup = (index: number) => `lru-evict-${index}`
+        const initialWords = Array.from({ length: FILTERED_WORD_CACHE_MAX + 1 }, (_, i) => word("あ", [makeGroup(i)]))
+        const updatedWords = Array.from({ length: FILTERED_WORD_CACHE_MAX + 1 }, (_, i) => word("い", [makeGroup(i)]))
+        const { load } = supply({ version: 1, hiraganaWords: initialWords, katakanaWords: [] })
+
+        for (let i = 0; i < FILTERED_WORD_CACHE_MAX; i += 1) {
+            const picked = await getRandomWord("hiragana", { selectedGroups: [makeGroup(i)], minLength: 1, maxLength: 1 }, "en")
+            expect(picked).toBe(initialWords[i]!)
+        }
+
+        // Refresh entry 0 so entry 1 becomes the least-recently-used entry.
+        expect(await getRandomWord("hiragana", { selectedGroups: [makeGroup(0)], minLength: 1, maxLength: 1 }, "en"))
+            .toBe(initialWords[0]!)
+
+        // Insert one more entry to trigger LRU eviction of entry 1.
+        expect(await getRandomWord("hiragana", { selectedGroups: [makeGroup(FILTERED_WORD_CACHE_MAX)], minLength: 1, maxLength: 1 }, "en"))
+            .toBe(initialWords[FILTERED_WORD_CACHE_MAX]!)
+
+        load.mockResolvedValue({ version: 2, hiraganaWords: updatedWords, katakanaWords: [] })
+
+        // Entry 0 was refreshed and should still hit the cache; entry 1 was evicted and should reload.
+        expect(await getRandomWord("hiragana", { selectedGroups: [makeGroup(0)], minLength: 1, maxLength: 1 }, "en"))
+            .toBe(initialWords[0]!)
+        expect(await getRandomWord("hiragana", { selectedGroups: [makeGroup(1)], minLength: 1, maxLength: 1 }, "en"))
+            .toBe(updatedWords[1]!)
+    })
+    test("clears cached pools for the updated language only when wordsetAcquisition emits updated", async () => {
+        const enV1 = word("あ", ["update-invalidation"])
+        const enV2 = word("い", ["update-invalidation"])
+        const esV1 = word("う", ["update-invalidation"])
+        const esV2 = word("え", ["update-invalidation"])
+        const { load } = supply({ version: 1, hiraganaWords: [enV1], katakanaWords: [] })
+        const filter = { selectedGroups: ["update-invalidation"], minLength: 1, maxLength: 1 }
+
+        load.mockImplementation(async lang => (
+            lang === "es"
+                ? { version: 1, hiraganaWords: [esV1], katakanaWords: [] }
+                : { version: 1, hiraganaWords: [enV1], katakanaWords: [] }
+        ))
+        expect(await getRandomWord("hiragana", filter, "en")).toBe(enV1)
+        expect(await getRandomWord("hiragana", filter, "es")).toBe(esV1)
+
+        load.mockImplementation(async lang => (
+            lang === "es"
+                ? { version: 2, hiraganaWords: [esV2], katakanaWords: [] }
+                : { version: 2, hiraganaWords: [enV2], katakanaWords: [] }
+        ))
+
+        handleWordsetUpdate({ type: "updated", lang: "en" })
+
+        expect(await getRandomWord("hiragana", filter, "en")).toBe(enV2)
+        expect(await getRandomWord("hiragana", filter, "ja")).toBe(enV2)
+        expect(await getRandomWord("hiragana", filter, "es")).toBe(esV1)
+    })
     test("preserves original acquisition errors and legacy consent error identity", async () => {
         const { load } = supply({ version: 1, hiraganaWords: [], katakanaWords: [] })
         const offline = new Error("offline")
@@ -86,5 +187,13 @@ describe("vocabulary selection contract", () => {
         load.mockRejectedValue(consent)
         await expect(getRandomWord("both")).rejects.toBe(consent)
         expect(consent).toHaveProperty("code", "MOBILE_AUTH_REQUIRED")
+    })
+    test("does not invoke getCharacterGroups when selecting a word", async () => {
+        const candidate = word("あ", ["no-char-groups"])
+        supply({ version: 1, hiraganaWords: [candidate], katakanaWords: [] })
+        const getGroups = spyOn(kanaDictionaryLoader, "getCharacterGroups")
+        restores.push(() => getGroups.mockRestore())
+        expect(await getRandomWord("hiragana", { selectedGroups: ["no-char-groups"], minLength: 1, maxLength: 1 }, "en")).toBe(candidate)
+        expect(getGroups).not.toHaveBeenCalled()
     })
 })

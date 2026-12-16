@@ -95,11 +95,6 @@ export async function getKanaRomajiMap(): Promise<Record<string, string>> {
 }
 
 
-export function getCharacterGroupsSync(): CharacterGroup[] {
-    return characterGroupsCache ?? []
-}
-
-
 export function getKanaRomajiMapSync(): Record<string, string> {
     return kanaRomajiMapCache ?? {}
 }
