@@ -1,3 +1,35 @@
+## [3.15.1](https://github.com/franprince/japanese-practice/compare/v3.15.0...v3.15.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **reader:** secure JMdict download with HTTPS, SHA-256 verification, and bounded gunzip ([1a5566c](https://github.com/franprince/japanese-practice/commit/1a5566c050d25d48351bd970fbde4a80af9ceeb0))
+* **words:** surface retryable load errors instead of empty state or spinner ([82c0862](https://github.com/franprince/japanese-practice/commit/82c0862bfeb1471fb3df3e9cf7b7469d43c87cb0))
+
+# [3.15.0](https://github.com/franprince/japanese-practice/compare/v3.14.0...v3.15.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **reader:** translate examples, input hints and language picker controls ([a065183](https://github.com/franprince/japanese-practice/commit/a065183b31fe404e0c9a727f738a1b16f9b3ef83))
+
+
+### Features
+
+* add inline labels, keyboard digits, and persistent examples ([b6ddd28](https://github.com/franprince/japanese-practice/commit/b6ddd28280c5bfaeab0388a62dcd1a2cef4f2b17))
+
+# [3.14.0](https://github.com/franprince/japanese-practice/compare/v3.13.0...v3.14.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **i18n:** localize compact stats and retain isolated reader fixtures ([0c6b1e2](https://github.com/franprince/japanese-practice/commit/0c6b1e2269c755b45dcf949dcddd82e5132ff4de))
+
+
+### Features
+
+* **i18n:** unify Text Analyzer and shared UI on useI18n ([dcbc928](https://github.com/franprince/japanese-practice/commit/dcbc928220b173848bc612e779bfd4cc583bb13b))
+
 # [3.13.0](https://github.com/franprince/japanese-practice/compare/v3.12.0...v3.13.0) (2026-12-16)
 
 

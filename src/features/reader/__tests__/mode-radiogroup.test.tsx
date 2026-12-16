@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test'
 import { fireEvent, render, screen } from '@testing-library/react'
+import { I18nProvider } from '@/lib/i18n'
 import ReaderApp from '../reader-app'
 import * as dictionary from '../lib/dictionary'
 import * as tokenizer from '../lib/tokenizer'
@@ -29,7 +30,11 @@ afterEach(() => {
 
 describe('ReaderApp input-type radiogroup', () => {
   it('uses roving tabIndex and supports Arrow, Home, and End navigation with wrap-around', () => {
-    render(<ReaderApp title="Text Analyzer" />)
+    render(
+      <I18nProvider initialLang="en">
+        <ReaderApp title="Text Analyzer" />
+      </I18nProvider>,
+    )
 
     const radios = screen.getAllByRole('radio')
     expect(radios).toHaveLength(4)
@@ -81,7 +86,11 @@ describe('ReaderApp input-type radiogroup', () => {
   })
 
   it('exposes a non-color dot and programmatic (detected) label when Auto detects input type', () => {
-    render(<ReaderApp title="Text Analyzer" />)
+    render(
+      <I18nProvider initialLang="en">
+        <ReaderApp title="Text Analyzer" />
+      </I18nProvider>,
+    )
 
     const textarea = screen.getByLabelText('Text to read')
     fireEvent.change(textarea, { target: { value: '日本語' } })
