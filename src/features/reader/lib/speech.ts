@@ -1,4 +1,11 @@
-export const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window
+export const isSpeechAvailable = () => typeof window !== 'undefined' && 'speechSynthesis' in window
+export const canSpeak = isSpeechAvailable()
+
+export type SpeakCallbacks = {
+  onStart?: () => void
+  onEnd?: () => void
+  onError?: (message: string) => void
+}
 
 let voice: SpeechSynthesisVoice | undefined
 function japaneseVoice() {
@@ -7,13 +14,31 @@ function japaneseVoice() {
 }
 if (canSpeak) speechSynthesis.addEventListener?.('voiceschanged', () => (voice = undefined))
 
-export function speak(text: string, rate = 0.9) {
-  if (!canSpeak) return
-  speechSynthesis.cancel()
-  const u = new SpeechSynthesisUtterance(text)
-  u.lang = 'ja-JP'
-  u.rate = rate
-  const v = japaneseVoice()
-  if (v) u.voice = v
-  speechSynthesis.speak(u)
+export function speak(text: string, rate = 0.9, callbacks?: SpeakCallbacks): boolean {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+    callbacks?.onError?.('Audio playback is unavailable in this browser.')
+    return false
+  }
+  try {
+    speechSynthesis.cancel()
+    const u = new SpeechSynthesisUtterance(text)
+    u.lang = 'ja-JP'
+    u.rate = rate
+    const v = japaneseVoice()
+    if (v) u.voice = v
+    u.onstart = () => callbacks?.onStart?.()
+    u.onend = () => callbacks?.onEnd?.()
+    u.onerror = (event) => {
+      if (event?.error === 'canceled' || event?.error === 'interrupted') {
+        callbacks?.onEnd?.()
+        return
+      }
+      callbacks?.onError?.('Could not play audio.')
+    }
+    speechSynthesis.speak(u)
+    return true
+  } catch {
+    callbacks?.onError?.('Could not play audio.')
+    return false
+  }
 }

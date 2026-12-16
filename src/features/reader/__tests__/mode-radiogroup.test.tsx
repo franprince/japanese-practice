@@ -13,7 +13,7 @@ beforeEach(() => {
   const core = spyOn(dictionary, 'loadCore').mockResolvedValue({ words: 'test', kanji: 'test' } as never)
   const rest = spyOn(dictionary, 'loadRest').mockResolvedValue(0 as never)
   const warm = spyOn(tokenizer, 'warmUp').mockResolvedValue(undefined)
-  const langs = spyOn(languages, 'detectLanguages').mockResolvedValue({ languages: [], detected: 'en' })
+  const langs = spyOn(languages, 'detectLanguages').mockResolvedValue({ languages: [], detected: 'en', translationConfigured: true })
   restoreMocks = () => {
     replaceState.mockRestore()
     core.mockRestore()

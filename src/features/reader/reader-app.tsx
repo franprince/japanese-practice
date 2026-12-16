@@ -1,6 +1,6 @@
 'use client'
 // Nihongo Rubi's reader, ported from github.com/franprince/nihongo-traductor and restyled for the notebook themes.
-import { ClipboardPaste, Clock, ExternalLink, LoaderCircle, Music, PanelRightClose, X } from 'lucide-react'
+import { ClipboardPaste, Clock, ExternalLink, LoaderCircle, Music, PanelRightClose, RotateCcw, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n, type TranslationKey } from '@/lib/i18n'
 import { JapaneseTextarea } from './components/JapaneseTextarea'
@@ -16,7 +16,7 @@ import { hasJapanese, japaneseGlyphs, looksLikeRomaji, romajiToKana } from './li
 import { detectLanguages, type Language } from './lib/languages'
 import { fetchSpotifyInfo, fetchSpotifyLyrics, parseSpotifyLink, type SpotifyInfo, type SpotifyLink } from './lib/spotify'
 import { tokenize, warmUp } from './lib/tokenizer'
-import { translate, translateLines } from './lib/translate'
+import { translate, translateLines, TranslationError } from './lib/translate'
 
 type Mode = 'auto' | 'japanese' | 'romaji' | 'english'
 const MODES: { id: Mode; labelKey: TranslationKey }[] = [
@@ -81,9 +81,12 @@ export default function ReaderApp({ title }: { title: string }) {
   const [mode, setMode] = useState<Mode>((initial.get('m') as Mode) || 'auto')
   const [meta, setMeta] = useState<Meta>()
   const [tokenizerReady, setTokenizerReady] = useState(false)
-  const [loadError, setLoadError] = useState<string>()
+  const [loadError, setLoadError] = useState<TranslationKey>()
+  const [bootAttempt, setBootAttempt] = useState(0)
   const [dictVersion, setDictVersion] = useState(0)
   const [rawResult, setResult] = useState<Result>()
+  const [analysisError, setAnalysisError] = useState<string>()
+  const [analysisRetry, setAnalysisRetry] = useState(0)
   const [rawBusy, setBusy] = useState(false)
   const [kanji, setKanji] = useState<string>()
   // Song mode can fold the kanji panel away to give the lyrics the full width.
@@ -98,8 +101,12 @@ export default function ReaderApp({ title }: { title: string }) {
   }
   const showingRecent = history.length > 0 && chipTab === 'recent'
   const [spotify, setSpotify] = useState<SpotifyState>()
+  const [spotifyRetry, setSpotifyRetry] = useState(0)
   const [translated, setTranslated] = useState<{ source: string; target: string; value: Translation }>()
-  const [langs, setLangs] = useState<{ languages: Language[]; detected: string }>()
+  const [translationRetry, setTranslationRetry] = useState(0)
+  const [langs, setLangs] = useState<{ languages: Language[]; detected: string; translationConfigured: boolean }>()
+  const [pasteFeedback, setPasteFeedback] = useState<string>()
+  const pasteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const [choice, setChoice] = useState<LanguageChoice>(() => {
     const saved = store.get<LanguageChoice>('reader-translateTo', { mode: 'auto' })
     return saved.mode === 'en' || (saved.mode === 'custom' && typeof saved.lang === 'string') ? saved : { mode: 'auto' }
@@ -129,18 +136,36 @@ export default function ReaderApp({ title }: { title: string }) {
   }
 
   useEffect(() => {
+    let cancelled = false
     loadCore()
       .then((m) => {
+        if (cancelled) return
         setMeta(m)
         setDictVersion((v) => v + 1)
         return loadRest()
       })
-      .then((n) => n && setDictVersion((v) => v + 1))
-      .catch((e) => setLoadError(String(e.message ?? e)))
+      .then((n) => {
+        if (!cancelled && n) setDictVersion((v) => v + 1)
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError('reader.dictionaryFailed')
+      })
     warmUp()
-      .then(() => setTokenizerReady(true))
-      .catch((e) => setLoadError(String(e.message ?? e)))
-  }, [])
+      .then(() => {
+        if (!cancelled) setTokenizerReady(true)
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError('reader.analyzerFailed')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [bootAttempt])
+
+  const retryLoad = () => {
+    setLoadError(undefined)
+    setBootAttempt((n) => n + 1)
+  }
 
   useEffect(() => store.set('reader-display', options), [options])
   useEffect(() => store.set('reader-kanjiOpen', kanjiOpen), [kanjiOpen])
@@ -175,11 +200,13 @@ export default function ReaderApp({ title }: { title: string }) {
         setText(info.title)
       },
       (err) => {
-        if (!controller.signal.aborted) setSpotify({ status: 'error', link: spotifyLink, message: err.message })
+        if (!controller.signal.aborted) {
+          setSpotify({ status: 'error', link: spotifyLink, message: err instanceof Error && err.message ? err.message : 'Could not load Spotify details' })
+        }
       },
     )
     return () => controller.abort()
-  }, [spotifyLink])
+  }, [spotifyLink, spotifyRetry])
 
   const lyricsRequest = useRef<AbortController | undefined>(undefined)
   useEffect(() => () => lyricsRequest.current?.abort(), [])
@@ -205,6 +232,7 @@ export default function ReaderApp({ title }: { title: string }) {
 
   // Empty input or a pending Spotify link shows no analysis; derived here rather than reset from an effect.
   const result = !input || spotifyLink ? undefined : rawResult
+  const visibleAnalysisError = !input || spotifyLink ? undefined : analysisError
   const busy = rawBusy && !!input && !spotifyLink
   const spotifyView: SpotifyState | undefined =
     spotifyLink && spotify?.link.url !== spotifyLink.url ? { status: 'loading', link: spotifyLink } : spotify
@@ -216,6 +244,7 @@ export default function ReaderApp({ title }: { title: string }) {
     if (!dictVersion || (resolved !== 'english' && !tokenizerReady)) return
     const timer = setTimeout(async () => {
       setBusy(true)
+      setAnalysisError(undefined)
       try {
         let next: Result
         if (resolved === 'english') {
@@ -227,31 +256,43 @@ export default function ReaderApp({ title }: { title: string }) {
         }
         if (id === run.current) {
           setResult(next)
+          setAnalysisError(undefined)
           setSelected(undefined)
+        }
+      } catch {
+        if (id === run.current) {
+          setResult(undefined)
+          setAnalysisError('Could not analyze this text. Please try again.')
         }
       } finally {
         if (id === run.current) setBusy(false)
       }
     }, 280)
     return () => clearTimeout(timer)
-  }, [input, spotifyLink, resolved, dictVersion, tokenizerReady])
+  }, [input, spotifyLink, resolved, dictVersion, tokenizerReady, analysisRetry])
 
   // Translate once the text has settled for a moment; the free quota is small.
   const translateText = result?.kind === 'analysis' ? result.text : undefined
   const lines = useMemo(() => result?.kind === 'analysis' ? readingLines(result.segments) : [], [result])
   const lyrics = lines.filter((line) => line.text.trim()).length > 1
-  const translation: Translation | undefined = translated && translated.source === translateText && translated.target === target
-    ? translated.value
-    : translateText && target ? LOADING_TRANSLATION : undefined
+  const translationConfigured = langs?.translationConfigured
+  const translation: Translation | undefined =
+    !translateText || !target
+      ? undefined
+      : translationConfigured === false
+        ? { status: 'unavailable' }
+        : translated && translated.source === translateText && translated.target === target
+          ? translated.value
+          : LOADING_TRANSLATION
   const lastTranslated = useRef<string | undefined>(undefined)
   useEffect(() => {
-    if (!translateText || !target) return
+    if (!translateText || !target || !langs || !langs.translationConfigured) return
     const controller = new AbortController()
     const publish = (value: Translation) => {
       if (controller.signal.aborted) return
       setTranslated({ source: translateText, target, value })
     }
-    // Wait only for new text; a language switch on the same text is a click, not typing.
+    // Wait only for new text; a language switch or retry on the same text is a click, not typing.
     const delay = translateText === lastTranslated.current ? 0 : 900
     lastTranslated.current = translateText
     const timer = setTimeout(() => {
@@ -260,14 +301,27 @@ export default function ReaderApp({ title }: { title: string }) {
         : translate(translateText, target, controller.signal)
       work.then(
         ({ text, provider, lines, groups }) => publish({ status: 'done', value: text, provider, lines, groups }),
-        (err) => publish({ status: 'error', message: err.message }),
+        (err) => {
+          if (err instanceof TranslationError && err.code === 'unconfigured') {
+            publish({ status: 'unavailable' })
+            return
+          }
+          const message = err instanceof Error && err.message ? err.message : 'Could not translate right now. Please try again.'
+          const retryable = err instanceof TranslationError ? err.retryable : true
+          publish({ status: 'error', message, retryable })
+        },
       )
     }, delay)
     return () => {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [translateText, target, lines, lyrics])
+  }, [translateText, target, lines, lyrics, langs, translationRetry])
+
+  const retryTranslation = useCallback(() => {
+    setTranslated(undefined)
+    setTranslationRetry((n) => n + 1)
+  }, [])
 
   // Keep the URL shareable and remember finished queries.
   useEffect(() => {
@@ -334,7 +388,30 @@ export default function ReaderApp({ title }: { title: string }) {
   }, [result, dictVersion])
   const panelKanji = kanji ?? firstKanji
   const folded = lyrics && !kanjiOpen
-  const paste = () => navigator.clipboard?.readText().then((value) => value && setText(value), () => undefined)
+  useEffect(() => () => clearTimeout(pasteTimer.current), [])
+  const showPasteFeedback = (message: string) => {
+    clearTimeout(pasteTimer.current)
+    setPasteFeedback(message)
+    pasteTimer.current = setTimeout(() => setPasteFeedback(undefined), 3000)
+  }
+  const paste = () => {
+    if (!navigator.clipboard?.readText) {
+      showPasteFeedback(t("reader.pasteUnavailable"))
+      return
+    }
+    navigator.clipboard.readText().then(
+      (value) => {
+        if (value) {
+          setText(value)
+          clearTimeout(pasteTimer.current)
+          setPasteFeedback(undefined)
+        } else {
+          showPasteFeedback(t("reader.pasteEmpty"))
+        }
+      },
+      () => showPasteFeedback(t("reader.pasteBlocked")),
+    )
+  }
 
   return (
     <div className="reader">
@@ -393,13 +470,18 @@ export default function ReaderApp({ title }: { title: string }) {
                 className="block min-h-28 w-full resize-y bg-transparent px-6 py-5 pr-12 font-hand text-[22px] leading-relaxed placeholder:text-base placeholder:text-muted-foreground focus:outline-none sm:text-[26px] sm:placeholder:text-lg"
               />
               {(busy || spotifyView?.status === 'loading') && (
-                <LoaderCircle className="absolute top-4 right-4 size-4 animate-spin text-muted-foreground" aria-label={t('reader.working')} />
+                <LoaderCircle aria-hidden="true" className="absolute top-4 right-4 size-4 animate-spin text-muted-foreground" aria-label={t('reader.working')} />
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2 border-t border-border bg-background/50 px-3.5 py-2.5">
               <button type="button" onClick={paste} aria-label={t('reader.paste')} title={t('reader.paste')} className="reader-tool-button">
                 <ClipboardPaste className="size-[18px]" />
               </button>
+              {pasteFeedback && (
+                <span role="status" aria-live="polite" className="text-xs text-primary">
+                  {pasteFeedback}
+                </span>
+              )}
               {text && (
                 <button type="button" onClick={() => setText('')} aria-label={t('reader.clear')} title={t('reader.clear')} className="reader-tool-button">
                   <X className="size-[18px]" />
@@ -486,13 +568,46 @@ export default function ReaderApp({ title }: { title: string }) {
               state={spotifyView}
               activeText={input}
               onSelectText={setText}
+              onRetry={() => {
+                setSpotify(undefined)
+                setSpotifyRetry((n) => n + 1)
+              }}
               onRequestLyrics={() => spotifyView.status === 'done' && requestLyrics(spotifyView.link, spotifyView.title)}
             />
           )}
 
           {loadError && (
             <Card className="border-primary/40 bg-primary/10 p-4 text-sm text-primary">
-              {t('reader.loadError', { message: loadError })}
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-3">
+                <span>{t(loadError)}</span>
+                <button
+                  type="button"
+                  onClick={retryLoad}
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-primary/30 bg-card px-3 text-xs font-medium text-foreground transition hover:bg-secondary"
+                >
+                  <RotateCcw className="size-3.5" aria-hidden="true" />
+                  {t("reader.spotify.retry")}
+                </button>
+              </div>
+            </Card>
+          )}
+
+          {visibleAnalysisError && (
+            <Card className="border-primary/40 bg-primary/10 p-4 text-sm text-primary">
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-3">
+                <span>{t("reader.analysisFailed")}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAnalysisError(undefined)
+                    setAnalysisRetry((n) => n + 1)
+                  }}
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-primary/30 bg-card px-3 text-xs font-medium text-foreground transition hover:bg-secondary"
+                >
+                  <RotateCcw className="size-3.5" aria-hidden="true" />
+                  {t("reader.spotify.retry")}
+                </button>
+              </div>
             </Card>
           )}
 
@@ -511,6 +626,7 @@ export default function ReaderApp({ title }: { title: string }) {
                   text={result.text}
                   translation={translation}
                   language={language}
+                  onRetryTranslation={retryTranslation}
                   hiragana={sentenceTranscriptions.hiragana}
                   romaji={sentenceTranscriptions.romaji}
                 />
@@ -533,6 +649,7 @@ export default function ReaderApp({ title }: { title: string }) {
                   language={language}
                   selected={selected}
                   onSelect={toggleSelected}
+                  onRetryTranslation={retryTranslation}
                   onShowKanji={wide && folded && panelKanji ? showKanjiPanel : undefined}
                   onKanji={openKanji}
                 />
@@ -589,17 +706,17 @@ export default function ReaderApp({ title }: { title: string }) {
         </ActiveKanji.Provider>
       )}
 
-      <p className="mt-10 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+      <p className="mt-10 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         {/* Attribution required by the EDRDG and KanjiVG licences. Dictionary versions are in reader/data/meta.json. */}
         <a
-          className="underline underline-offset-4 hover:text-foreground"
+          className="inline-flex min-h-6 items-center py-1 underline underline-offset-4 hover:text-foreground"
           href="https://www.edrdg.org/edrdg/licence.html"
           title={meta ? t('reader.attribution.dictionaryTitle', { count: wordCount().toLocaleString(), words: meta.words, kanji: meta.kanji }) : undefined}
         >
           JMdict &amp; KANJIDIC2 © EDRDG, CC BY-SA 4.0
         </a>
-        <a className="underline underline-offset-4 hover:text-foreground" href="https://kanjivg.tagaini.net/">KanjiVG, CC BY-SA 3.0</a>
-        <a className="underline underline-offset-4 hover:text-foreground" href="http://www.tanos.co.uk/jlpt/">{t('reader.attribution.jlptLists')}</a>
+        <a className="inline-flex min-h-6 items-center py-1 underline underline-offset-4 hover:text-foreground" href="https://kanjivg.tagaini.net/">KanjiVG, CC BY-SA 3.0</a>
+        <a className="inline-flex min-h-6 items-center py-1 underline underline-offset-4 hover:text-foreground" href="http://www.tanos.co.uk/jlpt/">{t('reader.attribution.jlptLists')}</a>
         <span>{t('reader.attribution.translationsBy', { provider: 'DeepL' })}</span>
       </p>
 
@@ -613,11 +730,13 @@ export function SpotifySource({
   state,
   activeText,
   onSelectText,
+  onRetry,
   onRequestLyrics,
 }: {
   state: SpotifyState
   activeText?: string
   onSelectText?: (value: string) => void
+  onRetry?: () => void
   onRequestLyrics?: () => void
 }) {
   const { t } = useI18n()
@@ -629,7 +748,10 @@ export function SpotifySource({
       ? `${state.title} · ${state.artist}`
       : state.title
   return (
-    <div className="ink-card flex flex-wrap items-center gap-3 px-3 py-2.5 text-sm">
+    <div
+      role={state.status === 'error' ? 'alert' : undefined}
+      className="ink-card flex flex-wrap items-center gap-3 px-3 py-2.5 text-sm"
+    >
       {state.status === 'done' && state.thumbnail ? (
         // The thumbnail is Spotify's CDN image at its own size; next/image would need a remote pattern for it.
         // eslint-disable-next-line @next/next/no-img-element
@@ -647,17 +769,28 @@ export function SpotifySource({
       <p className={`min-w-0 flex-1 truncate ${state.status === 'error' ? 'text-primary' : 'font-hand font-medium'}`}>
         {label}
       </p>
-      {lyrics?.status === 'missing' && <span className="text-muted-foreground">{t('reader.spotify.noLyrics')}</span>}
+      {state.status === 'error' && onRetry && (
+        <button
+          type="button"
+          onClick={onRetry}
+          aria-label={t("reader.retryLink")}
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+        >
+          <RotateCcw className="size-3.5" aria-hidden="true" />
+          {t("reader.spotify.retry")}
+        </button>
+      )}
+      {lyrics?.status === 'missing' && <span className="text-muted-foreground">{t("reader.spotify.noLyrics")}</span>}
       {lyrics?.status === 'error' && <span className="min-w-0 truncate text-primary">{lyrics.message}</span>}
       {lyrics && lyrics.status !== 'done' && lyrics.status !== 'missing' && onRequestLyrics && (
         <button
           type="button"
           onClick={onRequestLyrics}
           disabled={lyrics.status === 'loading'}
-          aria-label={lyrics.status === 'error' ? t('reader.spotify.retryLyricsAria') : t('reader.spotify.loadLyricsAria')}
+          aria-label={lyrics.status === 'loading' ? undefined : lyrics.status === 'error' ? t('reader.spotify.retryLyricsAria') : t('reader.spotify.loadLyricsAria')}
           className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground disabled:opacity-60"
         >
-          {lyrics.status === 'loading' && <LoaderCircle className="size-3.5 animate-spin" />}
+          {lyrics.status === 'loading' && <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />}
           {lyrics.status === 'loading' ? t('reader.spotify.loadingLyrics') : lyrics.status === 'error' ? t('reader.spotify.retry') : t('reader.spotify.lyrics')}
         </button>
       )}

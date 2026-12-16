@@ -60,7 +60,7 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
   }
 
   const usesNumberToggle = mode === "months" || mode === "week_days"
-  const toggleLabel = showNumbers ? t("showName") || "Show Name" : t("showNumber") || "Show Number"
+  const toggleLabel = t("showNumber")
   const displayValue = usesNumberToggle && showNumbers ? question.displayNumber : question.display
   const displayLang = /[\u3040-\u30ff\u3400-\u9fff]/.test(displayValue || "") ? "ja" : undefined
 

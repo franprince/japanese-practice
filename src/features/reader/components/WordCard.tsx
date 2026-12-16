@@ -17,9 +17,9 @@ function More({ count, open, onToggle, label }: { count: number; open: boolean; 
       aria-expanded={open}
       aria-label={label}
       title={label}
-      className="inline-flex items-center gap-0.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+      className="inline-flex min-h-6 min-w-6 items-center justify-center gap-0.5 rounded px-1.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
     >
-      <ChevronDown className={`size-3.5 transition ${open ? 'rotate-180' : ''}`} />
+      <ChevronDown aria-hidden="true" className={`size-3.5 transition ${open ? 'rotate-180' : ''}`} />
       {open ? '' : `+${count}`}
     </button>
   )
@@ -57,7 +57,7 @@ function Senses({ word, max = 5 }: { word: Word; max?: number }) {
             count={word.senses.length - max}
             open={all}
             onToggle={() => setAll(!all)}
-            label={all ? t('reader.word.fewerMeanings') : t('reader.word.moreMeanings', { count: word.senses.length - max })}
+            label={all ? t('reader.word.fewerMeanings') : t('reader.word.moreMeanings', { count: '+' + (word.senses.length - max) })}
           />
         </div>
       )}
@@ -100,7 +100,6 @@ export function KanjiChips({ text, extra = '', onKanji }: { text: string; extra?
             key={c}
             type="button"
             onClick={() => onKanji(c)}
-            aria-label={label}
             title={label}
             aria-pressed={active !== undefined ? open : undefined}
             className={`group inline-flex items-center gap-1.5 rounded-lg border p-1 text-left transition hover:border-primary hover:bg-primary/10 ${
@@ -233,9 +232,9 @@ export const SegmentCard = memo(function SegmentCard({
             count={others.length}
             open={showOthers}
             onToggle={() => setShowOthers(!showOthers)}
-            label={others.length === 1
-              ? t('reader.word.otherMatchOne', { count: others.length })
-              : t('reader.word.otherMatchMany', { count: others.length })}
+            label={showOthers ? t('reader.word.hideMatches') : others.length === 1
+              ? t('reader.word.otherMatchOne', { count: '+' + others.length })
+              : t('reader.word.otherMatchMany', { count: '+' + others.length })}
           />
           {showOthers && (
             <ul className="mt-2 space-y-2">
