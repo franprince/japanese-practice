@@ -74,6 +74,7 @@ export function LanguagePicker({
           aria-activedescendant={results.length ? `${listId}-${active}` : undefined}
           autoComplete="off"
           spellCheck={false}
+          placeholder="Other..."
           value={editing ? query : choice.mode === 'custom' ? nativeName(choice.lang) : ''}
           onFocus={() => {
             setEditing(true)
@@ -96,8 +97,10 @@ export function LanguagePicker({
               e.currentTarget.blur()
             }
           }}
-          className={`${CHIP} w-28 pl-7 focus:w-44 focus:bg-secondary focus:text-foreground focus:outline-none ${
-            choice.mode === 'custom' && !editing ? ON : 'text-muted-foreground'
+          className={`${CHIP} w-28 pl-7 placeholder:text-muted-foreground/80 focus:w-44 focus:border-primary/40 focus:bg-secondary focus:text-foreground focus:outline-none ${
+            choice.mode === 'custom' && !editing
+              ? ON
+              : 'border border-border/70 bg-background/60 text-muted-foreground hover:border-border hover:text-foreground'
           }`}
         />
         {choice.mode === 'custom' && !editing && !isEnglish(choice.lang) && (

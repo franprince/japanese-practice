@@ -87,6 +87,12 @@ export default function ReaderApp({ title }: { title: string }) {
   const [selected, setSelected] = useState<number>()
   const [options, setOptions] = useState<DisplayOptions>(() => store.get('reader-display', { furigana: true, romaji: true }))
   const [history, setHistory] = useState<string[]>(() => store.get('reader-history', []))
+  const [chipTab, setChipTab] = useState<'examples' | 'recent'>('recent')
+  const clearHistory = () => {
+    setHistory([])
+    store.set('reader-history', [])
+  }
+  const showingRecent = history.length > 0 && chipTab === 'recent'
   const [spotify, setSpotify] = useState<SpotifyState>()
   const [translated, setTranslated] = useState<{ source: string; target: string; value: Translation }>()
   const [langs, setLangs] = useState<{ languages: Language[]; detected: string }>()
@@ -323,13 +329,13 @@ export default function ReaderApp({ title }: { title: string }) {
                 ime={ime}
                 value={text}
                 onValueChange={setText}
-                placeholder="日本語"
+                placeholder="Paste Japanese text, romaji, English, or a Spotify song link..."
                 aria-label="Text to read"
                 rows={3}
                 autoFocus
                 spellCheck={false}
                 lang="ja"
-                className="block min-h-28 w-full resize-y bg-transparent px-6 py-5 pr-12 font-hand text-[22px] leading-relaxed placeholder:text-muted-foreground focus:outline-none sm:text-[26px]"
+                className="block min-h-28 w-full resize-y bg-transparent px-6 py-5 pr-12 font-hand text-[22px] leading-relaxed placeholder:text-base placeholder:text-muted-foreground focus:outline-none sm:text-[26px] sm:placeholder:text-lg"
               />
               {(busy || spotifyView?.status === 'loading') && (
                 <LoaderCircle className="absolute top-4 right-4 size-4 animate-spin text-muted-foreground" aria-label="Working" />
@@ -344,29 +350,77 @@ export default function ReaderApp({ title }: { title: string }) {
                   <X className="size-[18px]" />
                 </button>
               )}
-              {!input && (history.length ? history.map((value) => ({ value, label: undefined })) : EXAMPLES).slice(0, 6).map((ex) => (
+              {!input && history.length > 0 && (
+                <div
+                  role="group"
+                  aria-label="Suggestions"
+                  className="inline-flex shrink-0 items-center rounded-full border border-border bg-secondary/70 p-0.5"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={!showingRecent}
+                    onClick={() => setChipTab('examples')}
+                    className={`rounded-full px-3 py-1 text-xs transition-colors ${
+                      !showingRecent ? 'bg-foreground font-semibold text-card' : 'font-medium text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    Examples
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={showingRecent}
+                    onClick={() => setChipTab('recent')}
+                    className={`rounded-full px-3 py-1 text-xs transition-colors ${
+                      showingRecent ? 'bg-foreground font-semibold text-card' : 'font-medium text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    Recent
+                  </button>
+                </div>
+              )}
+              {!input && (showingRecent ? history.map((value) => ({ value, label: undefined })) : EXAMPLES).slice(0, 6).map((ex) => (
                 <button
                   key={ex.value}
                   type="button"
                   onClick={() => setText(ex.value)}
                   className="inline-flex max-w-full items-center gap-1.5 truncate rounded-full border border-border bg-card px-3 py-1 font-hand text-sm text-muted-foreground transition hover:border-primary hover:text-primary"
                 >
-                  {history.length > 0 && <Clock className="size-3 shrink-0 opacity-60" />}
+                  {showingRecent && <Clock className="size-3 shrink-0 opacity-60" />}
                   {parseSpotifyLink(ex.value) && <Music className="size-3 shrink-0 text-[#1db954]" />}
                   <span className="truncate">{ex.label ?? ex.value}</span>
                 </button>
               ))}
+              {!input && showingRecent && (
+                <button
+                  type="button"
+                  onClick={clearHistory}
+                  title="Clear recent history"
+                  className="inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+                >
+                  Clear
+                </button>
+              )}
               <button
                 type="button"
                 onClick={toggleIme}
                 aria-pressed={ime}
-                aria-label={ime ? 'Turn off input method' : 'Turn on input method'}
-                title={ime ? 'Turn off input method' : 'Turn on input method: type romaji for kana, then ↓ or Space for kanji'}
-                className="reader-tool-button reader-ime-button ml-auto"
+                className={`ml-auto inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  ime
+                    ? 'border-primary/40 bg-primary/10 text-primary hover:bg-primary/15'
+                    : 'border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground'
+                }`}
               >
-                <span lang="ja" aria-hidden="true">あ</span>
+                <span lang="ja" aria-hidden="true" className="text-sm leading-none">あ</span>
+                <span>Kana IME</span>
               </button>
             </div>
+            {ime && (
+              <div className="border-t border-border/60 bg-background/40 px-4 py-2">
+                <p className="text-xs text-muted-foreground">
+                  Type romaji for kana, then Space or ↓ for kanji
+                </p>
+              </div>
+            )}
           </Card>
 
           {spotifyView &&

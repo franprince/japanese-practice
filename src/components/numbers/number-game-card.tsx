@@ -28,6 +28,7 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
     showResult,
     isCorrect,
     shuffleNumbers,
+    setShuffleNumbers,
     questionText,
     correctAnswerDisplay,
     correctAnswerRomaji,
@@ -100,6 +101,7 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
               onSubmit={handleSubmit}
               disabled={showResult || disableNext}
               shuffleNumbers={shuffleNumbers}
+              onShuffleChange={mode === "arabicToKanji" ? setShuffleNumbers : undefined}
               keys={mode === "arabicToKanji" ? undefined : numberPadKeysArabic}
               disableShuffle={mode === "kanjiToArabic"}
             />
