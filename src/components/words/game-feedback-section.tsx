@@ -1,8 +1,12 @@
+"use client"
+
+import { useEffect } from "react"
 import { cn } from "@/lib/core"
 import { Check, X } from "lucide-react"
 import type { JapaneseWord } from "@/lib/japanese/words"
 import type { ErrorDetectionResult } from "@/lib/japanese/shared"
 import type { TranslationKey } from "@/lib/i18n"
+import { useAnnounce } from "@/components/ui/live-region"
 
 export interface GameFeedbackSectionProps {
     feedback: "correct" | "incorrect" | null
@@ -20,10 +24,21 @@ export function GameFeedbackSection({
     errorDetails,
     t,
 }: GameFeedbackSectionProps) {
+    const announce = useAnnounce()
+    const answerText = displayRomaji || currentWord.romaji
+    const announcement = feedback
+        ? `${t(feedback === "correct" ? "correct" : "incorrect")} ${t("correctAnswer")}: ${answerText}`
+        : null
+
+    useEffect(() => {
+        if (!announcement) return
+        announce(announcement)
+    }, [announce, announcement])
+
     if (!feedback) return null
 
     return (
-        <div role="status" aria-live="polite" aria-atomic="true" className="space-y-3 rounded-xl border bg-background p-4 text-center">
+        <div className="space-y-3 rounded-xl border bg-background p-4 text-center">
             <div className="flex items-center justify-center gap-4">
                 {feedback === "correct" && <span lang="ja" aria-hidden="true" className="hanko notebook-only size-16 shrink-0 text-3xl">正</span>}
                 <p className={cn("font-hand text-lg font-semibold", feedback === "correct" ? "text-success" : "text-destructive")}>{t(feedback === "correct" ? "correct" : "incorrect")}</p>

@@ -6,6 +6,7 @@ import { cn } from "@/lib/core"
 import { useI18n } from "@/lib/i18n"
 import { Button } from "@/components/ui/button"
 import { Slider } from "@/components/ui/slider"
+import { LiveRegion } from "@/components/ui/live-region"
 import type { CharacterGroup, WordFilter } from "@/types/japanese"
 import type { GameMode, WordsGameType } from "@/types/game"
 
@@ -174,12 +175,14 @@ export function FilterSection({ mode, gameType, filter, characterGroups, onFilte
         </div>
       </div>
 
-      {mode === "custom" && filter.selectedGroups.length === 0 && (
-        <div className="flex items-center gap-2 p-3 rounded-2xl bg-destructive/10 border border-destructive/20 text-destructive text-sm font-medium animate-in slide-in-from-top-2">
-          <AlertCircle className="w-3 h-3" />
-          {t("selectGroupsHint")}
-        </div>
-      )}
+      <LiveRegion role="alert" className="!mt-0">
+        {mode === "custom" && filter.selectedGroups.length === 0 && (
+          <div className="mt-4 flex items-center gap-2 p-3 rounded-2xl bg-destructive/10 border border-destructive/20 text-destructive text-sm font-medium animate-in slide-in-from-top-2">
+            <AlertCircle className="w-3 h-3" aria-hidden="true" />
+            {t("selectGroupsHint")}
+          </div>
+        )}
+      </LiveRegion>
     </section>
   )
 }

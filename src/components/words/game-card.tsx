@@ -5,6 +5,7 @@ import type { WordQuestion } from "@/lib/japanese/words"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
+import { LiveRegion } from "@/components/ui/live-region"
 import { cn } from "@/lib/core"
 import type { GameSessionProps } from "@/lib/core/game-session"
 import type { WordFilter } from "@/lib/japanese/words"
@@ -82,24 +83,19 @@ export function GameCard({
 
 
   
-  if (isLoading) {
-    return (
-      <div className="w-full max-w-none mx-auto">
-        <Card className="border-border/50 bg-card/80 backdrop-blur-sm">
-          <CardContent className="py-12 text-center">
-            <p className="text-muted-foreground animate-pulse">{t("loading")}</p>
-          </CardContent>
-        </Card>
-      </div>
-    )
-  }
+  return (
+    <div className="w-full max-w-none mx-auto">
+      <LiveRegion className={!isLoading ? "sr-only" : undefined}>
+        {isLoading && (
+          <Card className="border-border/50 bg-card/80 backdrop-blur-sm">
+            <CardContent className="py-12 text-center">
+              <p className="text-muted-foreground animate-pulse">{t("loading")}</p>
+            </CardContent>
+          </Card>
+        )}
+      </LiveRegion>
 
-
-
-  
-  if (noWordsAvailable) {
-    return (
-      <div className="w-full max-w-none mx-auto">
+      {!isLoading && noWordsAvailable && (
         <Card className="border-border/50 bg-card/80 backdrop-blur-sm">
           <CardContent className="py-12 text-center space-y-4">
             <div>
@@ -116,49 +112,46 @@ export function GameCard({
             </Button>
           </CardContent>
         </Card>
-      </div>
-    )
-  }
+      )}
 
-  if (!currentWord) return null
+      {!isLoading && !noWordsAvailable && currentWord && (
+        <>
+          <GameCardContainer
+            feedback={feedback}
+            className="backdrop-blur-sm"
+          >
 
-  return (
-    <div className="w-full max-w-none mx-auto">
+            <QuestionDisplay
+              value={currentWord.kana}
+              prompt={t(gameType === "guess" ? "practice.choosePrompt" : "practice.readPrompt")}
+              lang="ja"
+            />
 
-      <GameCardContainer
-        feedback={feedback}
-        className="backdrop-blur-sm"
-      >
-
-        <QuestionDisplay
-          value={currentWord.kana}
-          prompt={t(gameType === "guess" ? "practice.choosePrompt" : "practice.readPrompt")}
-          lang="ja"
-        />
-
-        <AnswerSection>
-          {gameType === "guess" ? (
-            <div className="grid grid-cols-1 gap-2 w-full sm:grid-cols-3">
-              {options ? (
-                options.map((option) => (
-                  <Button
-                    key={option}
-                    data-testid="guess-option"
-                    variant={feedback === null ? "outline" : option === currentWord.romaji ? "success" : "secondary"}
-                    className={cn("guess-option min-h-12 h-auto whitespace-normal break-words p-3 font-hand text-xl", feedback !== null && option === currentWord.romaji && "is-answer border-success bg-success/15 text-foreground")}
-                    onClick={() => feedback === null && checkAnswer(option)}
-                    disabled={feedback !== null || disableNext}
-                  >
-                    {option}
-                  </Button>
-                ))
-              ) : (
-                <div className="col-span-full flex justify-center items-center py-6">
-                  <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+            <AnswerSection>
+              {gameType === "guess" ? (
+                <div className="grid grid-cols-1 gap-2 w-full sm:grid-cols-3">
+                  {options && options.map((option) => (
+                    <Button
+                      key={option}
+                      data-testid="guess-option"
+                      variant={feedback === null ? "outline" : option === currentWord.romaji ? "success" : "secondary"}
+                      className={cn("guess-option min-h-12 h-auto whitespace-normal break-words p-3 font-hand text-xl", feedback !== null && option === currentWord.romaji && "is-answer border-success bg-success/15 text-foreground")}
+                      onClick={() => feedback === null && checkAnswer(option)}
+                      disabled={feedback !== null || disableNext}
+                    >
+                      {option}
+                    </Button>
+                  ))}
+                  <LiveRegion className={options ? "sr-only" : "col-span-full flex justify-center items-center py-6"}>
+                    {!options && (
+                      <>
+                        <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" aria-hidden="true" />
+                        <span className="sr-only">{t("loading")}</span>
+                      </>
+                    )}
+                  </LiveRegion>
                 </div>
-              )}
-            </div>
-          ) : (
+              ) : (
             <div className="relative">
               <label htmlFor="word-answer" className="mb-2 block text-sm font-medium">{t("practice.romajiLabel")}</label>
               <Input
@@ -236,6 +229,8 @@ export function GameCard({
               ))}
           </div>
         </details>
+      )}
+        </>
       )}
     </div>
   )

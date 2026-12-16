@@ -1,4 +1,5 @@
 "use client"
+import { useEffect, useRef } from "react"
 import type { PracticeReviewProps } from "@/hooks/use-mistake-review"
 
 import type { GameSessionProps } from "@/lib/core/game-session"
@@ -13,6 +14,7 @@ import {
 import { useI18n } from "@/lib/i18n"
 import { useNumberGame } from "@/hooks/use-number-game"
 import { GameCardContainer, QuestionDisplay, ResultDisplay } from "@/components/game/primitives"
+import { useAnnounce } from "@/components/ui/live-region"
 
 interface NumberGameCardProps extends GameSessionProps, PracticeReviewProps<number> {
   difficulty: Difficulty
@@ -22,6 +24,7 @@ interface NumberGameCardProps extends GameSessionProps, PracticeReviewProps<numb
 
 export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, disableNext = false, reviewQuestions, onQuestionMissed }: NumberGameCardProps) {
   const { t } = useI18n()
+  const announce = useAnnounce()
   const {
     isReady,
     userAnswer,
@@ -38,6 +41,24 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
     handleNext,
     handleSkip,
   } = useNumberGame({ difficulty, mode, sessionId, onSessionEvent, disableNext, reviewQuestions, onQuestionMissed })
+
+  const previousStateRef = useRef({
+    initialized: false,
+    questionText,
+    showResult,
+    userAnswer,
+  })
+
+  useEffect(() => {
+    const previous = previousStateRef.current
+    previousStateRef.current = { initialized: true, questionText, showResult, userAnswer }
+
+    if (!isReady || !previous.initialized) return
+    if (showResult || previous.showResult || previous.questionText !== questionText) return
+    if (previous.userAnswer === userAnswer) return
+
+    announce(userAnswer || t("clear"))
+  }, [announce, isReady, questionText, showResult, t, userAnswer])
 
   if (!isReady) return null
 

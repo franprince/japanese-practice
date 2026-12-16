@@ -2,6 +2,7 @@
 // Nihongo Rubi's reader, ported from github.com/franprince/nihongo-traductor and restyled for the notebook themes.
 import { ClipboardPaste, Clock, ExternalLink, LoaderCircle, Music, PanelRightClose, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { LiveRegion } from '@/components/ui/live-region'
 import { JapaneseTextarea } from './components/JapaneseTextarea'
 import { KanjiDetails, KanjiSheet } from './components/KanjiSheet'
 import { targetOf, type LanguageChoice } from './components/LanguagePicker'
@@ -331,9 +332,14 @@ export default function ReaderApp({ title }: { title: string }) {
                 lang="ja"
                 className="block min-h-28 w-full resize-y bg-transparent px-6 py-5 pr-12 font-hand text-[22px] leading-relaxed placeholder:text-muted-foreground focus:outline-none sm:text-[26px]"
               />
-              {(busy || spotifyView?.status === 'loading') && (
-                <LoaderCircle className="absolute top-4 right-4 size-4 animate-spin text-muted-foreground" aria-label="Working" />
-              )}
+              <LiveRegion className="pointer-events-none absolute top-4 right-4">
+                {(busy || spotifyView?.status === 'loading') && (
+                  <>
+                    <LoaderCircle className="size-4 animate-spin text-muted-foreground" aria-hidden="true" />
+                    <span className="sr-only">Working</span>
+                  </>
+                )}
+              </LiveRegion>
             </div>
             <div className="flex flex-wrap items-center gap-2 border-t border-border bg-background/50 px-3.5 py-2.5">
               <button type="button" onClick={paste} aria-label="Paste" title="Paste" className="reader-tool-button">
@@ -381,11 +387,13 @@ export default function ReaderApp({ title }: { title: string }) {
             />
           )}
 
-          {loadError && (
-            <Card className="border-primary/40 bg-primary/10 p-4 text-sm text-primary">
-              The dictionary could not be loaded: {loadError}
-            </Card>
-          )}
+          <LiveRegion role="alert" className="!mt-0">
+            {loadError && (
+              <Card className="mt-5 border-primary/40 bg-primary/10 p-4 text-sm text-primary">
+                The dictionary could not be loaded: {loadError}
+              </Card>
+            )}
+          </LiveRegion>
 
           {result?.kind === 'analysis' && !lyrics && (
             <>
@@ -407,78 +415,78 @@ export default function ReaderApp({ title }: { title: string }) {
           )}
       </div>
 
-      {(lyrics || words.length > 0 || result?.kind === 'english') && (
-        <ActiveKanji.Provider value={wide ? panelKanji : undefined}>
-          <div className={`mt-8 grid items-start gap-6 ${folded ? '' : 'lg:grid-cols-[minmax(0,1fr)_340px]'}`}>
-            <div className="min-w-0">
-              {result?.kind === 'analysis' && lyrics && (
-                <LyricsView
-                  text={result.text}
-                  lines={lines}
-                  translation={translation}
-                  options={options}
-                  onOptions={setOptions}
-                  language={language}
-                  selected={selected}
-                  onSelect={(index) => setSelected((current) => current === index ? undefined : index)}
-                  onShowKanji={wide && folded && panelKanji ? () => setKanjiOpen(true) : undefined}
-                  onKanji={(char) => {
-                    setKanji(char)
-                    setKanjiOpen(true)
-                  }}
-                />
-              )}
-
-              {result?.kind === 'analysis' && !lyrics && words.length > 0 && (
-                <section aria-labelledby="reader-words">
-                  <div className="mb-3.5 flex flex-wrap items-baseline gap-x-3.5 gap-y-1 border-b border-border pb-2.5">
-                    <h2 id="reader-words" className="font-hand text-2xl font-semibold">Words</h2>
-                    <span lang="ja" aria-hidden="true" className="font-hand text-[17px] text-primary">単語</span>
-                    <KanjiHint wide={wide} />
-                  </div>
-                  <div className="grid gap-4 md:grid-cols-2">
-                    {words.map((s) => (
-                      <div key={`${s.index}-${s.surface}`} id={`word-${s.index}`} className="scroll-mt-20">
-                        <SegmentCard segment={s} onKanji={setKanji} highlighted={selected === s.index} />
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              {result?.kind === 'english' && (
-                <section className="grid gap-4 md:grid-cols-2">
-                  {result.words.length ? (
-                    result.words.map((w) => <EntryCard key={w.id} word={w} onKanji={setKanji} />)
-                  ) : (
-                    <p className="py-8 text-center text-sm text-muted-foreground md:col-span-2">No matches</p>
-                  )}
-                </section>
-              )}
-            </div>
-
-            {wide && panelKanji && !folded && (
-              <aside aria-label="Kanji" className="ink-card sticky top-6 max-h-[calc(100dvh-3rem)] overflow-y-auto p-5">
-                <div className="mb-4 flex items-center justify-between gap-3">
-                  <div className="flex items-baseline gap-2">
-                    <h2 className="font-hand text-lg font-semibold">Kanji</h2>
-                    <span lang="ja" aria-hidden="true" className="font-hand text-[15px] text-primary">漢字</span>
-                  </div>
-                  {lyrics && (
-                    <IconButton label="Hide kanji panel" onClick={() => setKanjiOpen(false)}>
-                      <PanelRightClose className="size-4" />
-                    </IconButton>
-                  )}
-                </div>
-                {/* Keyed so a newly picked kanji fades in, which ties the click in a word card to this panel. */}
-                <div key={panelKanji} className="animate-in fade-in slide-in-from-right-2 duration-300">
-                  <KanjiDetails char={panelKanji} onKanji={setKanji} actions={<SpeakButton text={panelKanji} />} />
-                </div>
-              </aside>
+      <ActiveKanji.Provider value={wide ? panelKanji : undefined}>
+        <div className={(lyrics || words.length > 0 || result?.kind === 'english') ? `mt-8 grid items-start gap-6 ${folded ? '' : 'lg:grid-cols-[minmax(0,1fr)_340px]'}` : ''}>
+          <div className="min-w-0">
+            {result?.kind === 'analysis' && lyrics && (
+              <LyricsView
+                text={result.text}
+                lines={lines}
+                translation={translation}
+                options={options}
+                onOptions={setOptions}
+                language={language}
+                selected={selected}
+                onSelect={(index) => setSelected((current) => current === index ? undefined : index)}
+                onShowKanji={wide && folded && panelKanji ? () => setKanjiOpen(true) : undefined}
+                onKanji={(char) => {
+                  setKanji(char)
+                  setKanjiOpen(true)
+                }}
+              />
             )}
+
+            {result?.kind === 'analysis' && !lyrics && words.length > 0 && (
+              <section aria-labelledby="reader-words">
+                <div className="mb-3.5 flex flex-wrap items-baseline gap-x-3.5 gap-y-1 border-b border-border pb-2.5">
+                  <h2 id="reader-words" className="font-hand text-2xl font-semibold">Words</h2>
+                  <span lang="ja" aria-hidden="true" className="font-hand text-[17px] text-primary">単語</span>
+                  <KanjiHint wide={wide} />
+                </div>
+                <div className="grid gap-4 md:grid-cols-2">
+                  {words.map((s) => (
+                    <div key={`${s.index}-${s.surface}`} id={`word-${s.index}`} className="scroll-mt-20">
+                      <SegmentCard segment={s} onKanji={setKanji} highlighted={selected === s.index} />
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {result?.kind === 'english' && result.words.length > 0 && (
+              <section className="grid gap-4 md:grid-cols-2">
+                {result.words.map((w) => <EntryCard key={w.id} word={w} onKanji={setKanji} />)}
+              </section>
+            )}
+
+            <LiveRegion className={result?.kind === 'english' && result.words.length === 0 ? '' : 'sr-only'}>
+              {result?.kind === 'english' && result.words.length === 0 && (
+                <p className="py-8 text-center text-sm text-muted-foreground">No matches</p>
+              )}
+            </LiveRegion>
           </div>
-        </ActiveKanji.Provider>
-      )}
+
+          {(lyrics || words.length > 0 || result?.kind === 'english') && wide && panelKanji && !folded && (
+            <aside aria-label="Kanji" className="ink-card sticky top-6 max-h-[calc(100dvh-3rem)] overflow-y-auto p-5">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <div className="flex items-baseline gap-2">
+                  <h2 className="font-hand text-lg font-semibold">Kanji</h2>
+                  <span lang="ja" aria-hidden="true" className="font-hand text-[15px] text-primary">漢字</span>
+                </div>
+                {lyrics && (
+                  <IconButton label="Hide kanji panel" onClick={() => setKanjiOpen(false)}>
+                    <PanelRightClose className="size-4" />
+                  </IconButton>
+                )}
+              </div>
+              {/* Keyed so a newly picked kanji fades in, which ties the click in a word card to this panel. */}
+              <div key={panelKanji} className="animate-in fade-in slide-in-from-right-2 duration-300">
+                <KanjiDetails char={panelKanji} onKanji={setKanji} actions={<SpeakButton text={panelKanji} />} />
+              </div>
+            </aside>
+          )}
+        </div>
+      </ActiveKanji.Provider>
 
       <p className="mt-10 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
         {/* Attribution required by the EDRDG and KanjiVG licences. Dictionary versions are in reader/data/meta.json. */}
@@ -534,11 +542,25 @@ export function SpotifySource({
           <Music className="size-4" />
         </span>
       )}
-      <p className={`min-w-0 flex-1 truncate ${state.status === 'error' ? 'text-primary' : 'font-hand font-medium'}`}>
-        {label}
-      </p>
-      {lyrics?.status === 'missing' && <span className="text-muted-foreground">No lyrics found</span>}
-      {lyrics?.status === 'error' && <span className="min-w-0 truncate text-primary">{lyrics.message}</span>}
+      {state.status === 'error' ? (
+        <LiveRegion as="p" role="alert" className="min-w-0 flex-1 truncate text-primary">
+          {label}
+        </LiveRegion>
+      ) : (
+        <p className="min-w-0 flex-1 truncate font-hand font-medium">
+          {label}
+        </p>
+      )}
+      {lyrics && (
+        <>
+          <LiveRegion as="span" className={lyrics.status === 'missing' ? 'text-muted-foreground' : 'sr-only'}>
+            {lyrics.status === 'missing' ? 'No lyrics found' : null}
+          </LiveRegion>
+          <LiveRegion as="span" role="alert" className={lyrics.status === 'error' ? 'min-w-0 truncate text-primary' : 'sr-only'}>
+            {lyrics.status === 'error' ? lyrics.message : null}
+          </LiveRegion>
+        </>
+      )}
       {lyrics && lyrics.status !== 'done' && lyrics.status !== 'missing' && onRequestLyrics && (
         <button
           type="button"

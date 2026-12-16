@@ -5,6 +5,7 @@ import * as Dialog from "@radix-ui/react-dialog"
 import { Settings2, X } from "lucide-react"
 import { useI18n } from "@/lib/i18n"
 import { Button } from "@/components/ui/button"
+import { LiveRegion } from "@/components/ui/live-region"
 
 export function PracticeSettingsTrigger({ onClick }: { onClick: () => void }) {
   const { t } = useI18n()
@@ -48,8 +49,10 @@ export function PracticeSettingsDialog({ open, onOpenChange, children, onApply, 
           </Dialog.Close>
         </header>
         <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain p-5">{children}</div>
-        <footer className="shrink-0 space-y-3 border-t bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          {changed && <p className="text-sm text-muted-foreground" role="status">{t("practice.restartNotice")}</p>}
+        <footer className="shrink-0 border-t bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <LiveRegion>
+            {changed && <p className="mb-3 text-sm text-muted-foreground">{t("practice.restartNotice")}</p>}
+          </LiveRegion>
           <div className="flex gap-3">
             <Button variant="outline" className="min-h-11 flex-1" onClick={() => onOpenChange(false)}>{t("common.cancel")}</Button>
             <Button className="ink-button min-h-11 flex-[2]" onClick={onApply} disabled={invalid}>{t("settings.saveSettings")}</Button>

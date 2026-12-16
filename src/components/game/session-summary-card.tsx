@@ -1,7 +1,9 @@
 "use client"
+import { useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { IncorrectCharsTable } from "./incorrect-chars-table"
 import { useI18n } from "@/lib/i18n"
+import { useAnnounce } from "@/components/ui/live-region"
 interface SessionSummaryCardProps {
   title: string
   targetLabel: string
@@ -37,9 +39,16 @@ export function SessionSummaryCard({
   tableErrorsLabel,
 }: SessionSummaryCardProps) {
   const { t } = useI18n()
+  const announce = useAnnounce()
+  const summaryAnnouncement = `${title}. ${targetCount} ${targetLabel} · ${accuracy}% ${accuracyLabel}`
+
+  useEffect(() => {
+    announce(summaryAnnouncement)
+  }, [announce, summaryAnnouncement])
+
   return <section className="ink-card relative space-y-4 p-5" aria-label={title}>
     <span lang="ja" aria-hidden="true" className="hanko notebook-only absolute right-5 top-5 size-20 text-4xl">完</span>
-    <div role="status">
+    <div>
       <h2 className="font-hand text-2xl font-semibold">{title}</h2>
       <p className="mt-1 text-sm text-muted-foreground">
         {targetCount} {targetLabel} · <span><span className="font-hand text-xl font-semibold text-primary">{accuracy}%</span> {accuracyLabel}</span>

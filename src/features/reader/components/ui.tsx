@@ -1,5 +1,8 @@
+'use client'
+
 import { Check, Copy, Volume2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { useAnnounce } from '@/components/ui/live-region'
 import type { FuriganaPart } from '../lib/japanese'
 import { canSpeak, speak } from '../lib/speech'
 
@@ -30,12 +33,14 @@ export function IconButton({
 
 export function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
   const [done, setDone] = useState(false)
+  const announce = useAnnounce()
   return (
     <IconButton
       label={done ? 'Copied' : label}
       onClick={() => {
         navigator.clipboard?.writeText(text).then(() => {
           setDone(true)
+          announce('Copied')
           setTimeout(() => setDone(false), 1200)
         })
       }}
