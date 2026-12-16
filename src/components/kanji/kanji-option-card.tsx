@@ -7,7 +7,7 @@ import { cn } from "@/lib/core"
 import { kanaToRomaji } from "@/lib/japanese/words"
 import { getKanaRomajiMap } from "@/lib/japanese/shared"
 import type { KanjiEntry, KanjiDifficulty } from "@/lib/japanese/kanji"
-import type { Language } from "@/lib/i18n"
+import { useI18n, type Language } from "@/lib/i18n"
 
 
 let romajiMapPromise: Promise<void> | null = null
@@ -33,6 +33,7 @@ export function KanjiOptionCard({
   onClick,
   disabled,
 }: KanjiOptionCardProps) {
+  const { t } = useI18n()
   const showMeaning = difficulty === "easy" || difficulty === "medium"
   const showReading = difficulty === "easy"
   const meaning = kanji.meaning_es && language === "es" ? kanji.meaning_es : kanji.meaning_en
@@ -82,7 +83,7 @@ export function KanjiOptionCard({
               {usedEnglishMeaning && (
                 <span
                   className="inline-flex items-center gap-1 text-[10px] text-muted-foreground/80 border border-border/50 rounded-full px-2 py-[1px]"
-                  title="Meaning shown in English (missing Spanish translation)"
+                  title={t("kanji.fallback.englishMeaning")}
                 >
                   <Info className="w-3 h-3" />
                   <span>EN</span>

@@ -17,6 +17,12 @@ export function fetchDeepL(key: string, path: string, init: RequestInit = {}): P
 /** The answer for a `fetchDeepL` that rejected. */
 export function unreachable(error: unknown): Response {
   return error instanceof Error && error.name === 'TimeoutError'
-    ? Response.json({ error: 'DeepL took too long to answer' }, { status: 504 })
-    : Response.json({ error: "DeepL couldn't be reached" }, { status: 502 })
+    ? Response.json(
+        { error: 'Translation timed out. Please try again.', code: 'timeout', retryable: true },
+        { status: 504 },
+      )
+    : Response.json(
+        { error: 'Could not reach the translation service. Please try again.', code: 'unreachable', retryable: true },
+        { status: 502 },
+      )
 }

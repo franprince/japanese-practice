@@ -4,25 +4,86 @@ import type { Phrase } from './convert'
 // kuromoji runs in a worker: building its dictionary takes a moment and
 // would otherwise block typing. The worker also converts kana to kanji for the input method.
 type Reply = { id: number; tokens?: IpadicFeatures[]; phrases?: Phrase[]; error?: string }
+type PendingRequest = {
+  resolve: (reply: Reply) => void
+  reject: (e: Error) => void
+  timer: ReturnType<typeof setTimeout>
+}
+
+const DEFAULT_TIMEOUT_MS = 30_000
+let requestTimeoutMs = DEFAULT_TIMEOUT_MS
 let worker: Worker | undefined
 let nextId = 0
-const pending = new Map<number, { resolve: (reply: Reply) => void; reject: (e: Error) => void }>()
+const pending = new Map<number, PendingRequest>()
 
-function send(message: { text?: string; convert?: string; commonUrl?: string }): Promise<Reply> {
+function failWorker(reason: Error) {
+  const broken = worker
+  worker = undefined
+  try {
+    broken?.terminate()
+  } catch {
+    /* worker already terminated */
+  }
+  const entries = [...pending.values()]
+  pending.clear()
+  for (const entry of entries) {
+    clearTimeout(entry.timer)
+    entry.reject(reason)
+  }
+}
+
+/** Overrides the worker request timeout (for tests). Pass undefined to restore default. */
+export function setTokenizerTimeoutForTests(ms?: number) {
+  requestTimeoutMs = ms ?? DEFAULT_TIMEOUT_MS
+}
+
+/** Terminates and clears the cached worker (for tests). */
+export function resetTokenizerForTests() {
+  failWorker(new Error('Text analyzer worker reset'))
+}
+
+function getWorker(): Worker {
   if (!worker) {
     worker = new Worker(new URL('./tokenizer.worker.ts', import.meta.url), { type: 'module' })
     worker.onmessage = (e: MessageEvent<Reply>) => {
       const p = pending.get(e.data.id)
+      if (!p) return
       pending.delete(e.data.id)
-      if (e.data.error) p?.reject(new Error(e.data.error))
-      else p?.resolve(e.data)
+      clearTimeout(p.timer)
+      if (e.data.error) p.reject(new Error(e.data.error))
+      else p.resolve(e.data)
+    }
+    worker.onerror = (e: ErrorEvent) => {
+      e.preventDefault?.()
+      failWorker(new Error(e.message || 'Text analyzer worker failed'))
+    }
+    worker.onmessageerror = () => {
+      failWorker(new Error('Text analyzer worker returned an unreadable response'))
     }
   }
+  return worker
+}
+
+function send(message: { text?: string; convert?: string; commonUrl?: string }): Promise<Reply> {
   const id = nextId++
   const dicPath = new URL('/reader/dict/', location.href).href
   return new Promise((resolve, reject) => {
-    pending.set(id, { resolve, reject })
-    worker!.postMessage({ id, dicPath, ...message })
+    let instance: Worker
+    try {
+      instance = getWorker()
+    } catch (err) {
+      reject(err instanceof Error ? err : new Error(String(err)))
+      return
+    }
+    const timer = setTimeout(() => {
+      failWorker(new Error('Text analyzer timed out'))
+    }, requestTimeoutMs)
+    pending.set(id, { resolve, reject, timer })
+    try {
+      instance.postMessage({ id, dicPath, ...message })
+    } catch (err) {
+      failWorker(err instanceof Error ? err : new Error(String(err)))
+    }
   })
 }
 
