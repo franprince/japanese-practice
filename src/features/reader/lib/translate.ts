@@ -2,13 +2,26 @@
 // (app/api/reader/translate, which holds the DeepL key). Long text is sent in
 // sentence-sized chunks and results are cached.
 
+import { hasEnoughJapanese } from './translationInput'
 import { ENGLISH } from './languages'
 import { alignTranslation } from './translationAlignment'
-import type { TranslationGroup } from './translationTypes'
+import type { TranslationErrorCode, TranslationGroup } from './translationTypes'
 
 export type Provider = 'DeepL'
 export type Translated = { text: string; provider: Provider; lines?: string[]; groups?: TranslationGroup[] }
 type Passage = Omit<Translated, 'provider'>
+
+export class TranslationError extends Error {
+  readonly code?: TranslationErrorCode
+  readonly retryable: boolean
+
+  constructor(message: string, code?: TranslationErrorCode, retryable = true) {
+    super(message)
+    this.name = 'TranslationError'
+    this.code = code
+    this.retryable = retryable
+  }
+}
 
 // The DeepL function takes 1,000 characters (at most 2,400 bytes) per request.
 const MAX_BYTES = 2400
@@ -41,11 +54,30 @@ async function viaDeepL(q: string, to: string, signal?: AbortSignal, paired = fa
   // Older paired responses contain XML-induced word/line shifts or groups merged by lyric punctuation.
   const query = new URLSearchParams({ text: q, to, v: paired ? '5' : '2' })
   if (paired) query.set('format', 'lines')
-  const res = await fetch(`/api/reader/translate?${query}`, { signal })
+  let res: Response
+  try {
+    res = await fetch(`/api/reader/translate?${query}`, { signal })
+  } catch (err) {
+    if (signal?.aborted || (err instanceof Error && err.name === 'AbortError')) throw err
+    throw new TranslationError('Could not reach the translation service. Please try again.', 'unreachable', true)
+  }
   // No function here (GitHub Pages, vite dev) comes back as an HTML page.
-  if (!res.headers.get('content-type')?.includes('json')) throw new Error("the translation service isn't available")
-  const data = await res.json()
-  if (!res.ok || typeof data?.text !== 'string') throw new Error(data?.error ?? `answered ${res.status}`)
+  if (!res.headers.get('content-type')?.includes('json')) {
+    throw new TranslationError("The translation service isn't available.", 'unconfigured', false)
+  }
+  const data = await res.json().catch(() => undefined)
+  if (!res.ok || typeof data?.text !== 'string') {
+    const code = typeof data?.code === 'string' ? (data.code as TranslationErrorCode) : undefined
+    const retryable =
+      typeof data?.retryable === 'boolean'
+        ? data.retryable
+        : res.status === 429 || res.status >= 500
+    const message =
+      typeof data?.error === 'string' && data.error.trim()
+        ? data.error
+        : 'The translation service returned an error. Please try again.'
+    throw new TranslationError(message, code, retryable)
+  }
   const groups = data.groups
   if (groups !== undefined && (!Array.isArray(groups) || !groups.length || groups.some((group, i) =>
     !Number.isInteger(group.start) || !Number.isInteger(group.end) || group.start < 0 ||
@@ -66,7 +98,7 @@ async function translateChunks(text: string, to: string, signal?: AbortSignal): 
   const out: string[] = []
   for (const piece of chunk(text, MAX_BYTES, MAX_CHARS)) {
     signal?.throwIfAborted()
-    out.push((await viaDeepL(piece, to, signal)).text)
+    out.push(hasEnoughJapanese(piece) ? (await viaDeepL(piece, to, signal)).text : piece)
   }
   return { text: out.join(text.includes('\n') ? '\n' : ' ') }
 }
@@ -87,7 +119,9 @@ async function pairedDeepL(text: string, to: string, signal?: AbortSignal): Prom
     // An oversized source line still owns one row, even when it needs several requests.
     const result = bytes(passage) > MAX_BYTES || [...passage].length > MAX_CHARS
       ? await translateChunks(passage, to, signal)
-      : passage.trim() ? await viaDeepL(passage, to, signal, true) : { text: '' }
+      : hasEnoughJapanese(passage)
+        ? await viaDeepL(passage, to, signal, true)
+        : { text: passage, groups: passage.split('\n').map((text, i) => ({ start: i, end: i, text })) }
     output.push(result.text)
     const matched = result.groups ?? alignTranslation(source.slice(start, end), result.text).groups
     groups.push(...matched.map((group) => ({

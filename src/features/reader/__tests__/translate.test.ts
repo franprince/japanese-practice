@@ -222,3 +222,12 @@ describe('line translations', () => {
     expect(fetch).toHaveBeenCalledTimes(2)
   })
 })
+
+it('keeps an English-only final chunk aligned without submitting it for translation', async () => {
+  const fetch = vi.fn(async () => Response.json({ text: 'Cat' }))
+  vi.stubGlobal('fetch', fetch)
+  const { translateLines } = await service()
+  const result = await translateLines(['猫'.repeat(800), 'Hello'], 'ES')
+  expect(result.lines).toEqual(['Cat', 'Hello'])
+  expect(fetch).toHaveBeenCalledTimes(1)
+})
