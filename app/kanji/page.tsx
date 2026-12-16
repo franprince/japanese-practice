@@ -29,7 +29,7 @@ function Practice() {
       onApply={next => { saveSettings(next); session.resetSession(next.playMode, next.targetCount) }}
     >
       {(draft, update) => <div className="space-y-3">
-        <h2 className="font-semibold">{t("practice.subject")}</h2>
+        <h3 className="text-sm font-medium">{t("practice.subject")}</h3>
         <KanjiDifficultySelector difficulty={draft.difficulty} onDifficultyChange={difficulty => update({ difficulty })} />
       </div>}
     </PracticeSettings>}
