@@ -254,8 +254,9 @@ describe('Reader memoization and prop stability', () => {
     expect(wordsWithKanjiSpy).toHaveBeenCalledTimes(1)
 
     // Simulate loadRest adding a new uncommon word containing 本, followed by dictVersion increment
-    const uniqueReading = 'ほんばこテスト'
-    dictionary.addWords([[['本箱'], [uniqueReading], [[['noun'], ['bookcase test'], []]], 1, 'N5']])
+    // A one-character headword ranks inside the 12-example limit even with the full common dictionary loaded.
+    const uniqueReading = 'ほんテスト'
+    dictionary.addWords([[['本'], [uniqueReading], [[['noun'], ['book test'], []]], 1, 'N5']])
 
     await act(async () => {
       rerender(<KanjiDetails char="本" dictVersion={2} onKanji={onKanji} />)

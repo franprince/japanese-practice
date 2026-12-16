@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
-import { FILTERED_WORD_CACHE_MAX, getRandomWord } from "../selection"
+import { FILTERED_WORD_CACHE_MAX, getRandomWord, handleWordsetUpdate } from "../selection"
 import { wordsetAcquisition } from "../../wordsets"
+import * as kanaDictionaryLoader from "../../shared/kana-dictionary-loader"
 import type { JapaneseWord } from "@/types/japanese"
 import type { WordSets } from "@/types/api"
 
@@ -14,61 +15,6 @@ function supply(data: WordSets) {
     const random = spyOn(Math, "random").mockReturnValue(0)
     restores.push(() => load.mockRestore(), () => device.mockRestore(), () => random.mockRestore())
     return { load, random }
-}
-
-async function emitWordsetUpdated(lang: "en" | "es", data: WordSets) {
-    const payload = JSON.stringify(data)
-    const bytes = new TextEncoder().encode(payload)
-    const digest = await crypto.subtle.digest("SHA-256", bytes)
-    const checksum = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("")
-    const meta = { language: lang, version: data.version, bytes: bytes.byteLength, checksum, url: `/wordsets/${lang}-${checksum}.json` }
-    const otherLang = lang === "en" ? "es" : "en"
-    const manifest = {
-        schemaVersion: 1,
-        datasets: {
-            [lang]: meta,
-            [otherLang]: { ...meta, language: otherLang, url: `/wordsets/${otherLang}-${checksum}.json` },
-        },
-    }
-    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (input: RequestInfo | URL) => {
-        const url = String(input)
-        if (url.includes("manifest")) {
-            return new Response(JSON.stringify(manifest), { status: 200 })
-        }
-        return new Response(bytes, { status: 200 })
-    }) as typeof fetch)
-    const prevIndexedDB = globalThis.indexedDB
-    const fakeDb = {
-        close: () => {},
-        transaction: () => {
-            const tx = {
-                oncomplete: null as (() => void) | null,
-                onerror: null as (() => void) | null,
-                onabort: null as (() => void) | null,
-                abort: () => {},
-                objectStore: () => ({
-                    put: () => {
-                        queueMicrotask(() => tx.oncomplete?.())
-                        return { result: undefined, onerror: null }
-                    },
-                }),
-            }
-            return tx
-        },
-    }
-    ;(globalThis as unknown as { indexedDB: unknown }).indexedDB = {
-        open: () => {
-            const req = { result: fakeDb, onsuccess: null as (() => void) | null }
-            queueMicrotask(() => req.onsuccess?.())
-            return req
-        },
-    }
-    try {
-        await wordsetAcquisition.update(lang)
-    } finally {
-        fetchSpy.mockRestore()
-        ;(globalThis as unknown as { indexedDB: unknown }).indexedDB = prevIndexedDB
-    }
 }
 
 describe("vocabulary selection contract", () => {
@@ -226,7 +172,7 @@ describe("vocabulary selection contract", () => {
                 : { version: 2, hiraganaWords: [enV2], katakanaWords: [] }
         ))
 
-        await emitWordsetUpdated("en", { version: 2, hiraganaWords: [enV2], katakanaWords: [] })
+        handleWordsetUpdate({ type: "updated", lang: "en" })
 
         expect(await getRandomWord("hiragana", filter, "en")).toBe(enV2)
         expect(await getRandomWord("hiragana", filter, "ja")).toBe(enV2)
@@ -241,5 +187,13 @@ describe("vocabulary selection contract", () => {
         load.mockRejectedValue(consent)
         await expect(getRandomWord("both")).rejects.toBe(consent)
         expect(consent).toHaveProperty("code", "MOBILE_AUTH_REQUIRED")
+    })
+    test("does not invoke getCharacterGroups when selecting a word", async () => {
+        const candidate = word("あ", ["no-char-groups"])
+        supply({ version: 1, hiraganaWords: [candidate], katakanaWords: [] })
+        const getGroups = spyOn(kanaDictionaryLoader, "getCharacterGroups")
+        restores.push(() => getGroups.mockRestore())
+        expect(await getRandomWord("hiragana", { selectedGroups: ["no-char-groups"], minLength: 1, maxLength: 1 }, "en")).toBe(candidate)
+        expect(getGroups).not.toHaveBeenCalled()
     })
 })

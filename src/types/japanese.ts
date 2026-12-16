@@ -26,19 +26,6 @@ export interface CharacterGroup {
 }
 
 
-export interface DateQuestion {
-    display: string
-    displayName: string
-    displayNumber?: string
-    answer: string
-    romaji: string
-    kanji?: string
-}
-
-
-export type DateMode = "months" | "full" | "week_days"
-
-
 export type NumberDifficulty = "easy" | "medium" | "hard" | "expert"
 
 
