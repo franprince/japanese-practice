@@ -246,5 +246,13 @@
     "tools.reader.title": "Analizador de textos",
     "tools.reader.description": "Pega cualquier texto en japonés, rōmaji o el enlace de una canción: furigana, rōmaji, una traducción, cada palabra y cada kanji.",
     "tools.reader.open": "Abrir analizador",
-    "seo.reader.description": "Pega texto en japonés, rōmaji o el enlace de una canción de Spotify y obtén furigana, rōmaji, una traducción, el desglose de cada palabra y los kanji con su orden de trazos."
+    "seo.reader.description": "Pega texto en japonés, rōmaji o el enlace de una canción de Spotify y obtén furigana, rōmaji, una traducción, el desglose de cada palabra y los kanji con su orden de trazos.",
+    "error.kicker": "Algo salió mal",
+    "error.title": "Algo interrumpió tu práctica.",
+    "error.description": "Tu progreso guardado está seguro. Intenta recargar esta pantalla o vuelve al inicio para elegir otro ejercicio.",
+    "error.retry": "Intentar de nuevo",
+    "error.backHome": "Volver al inicio",
+    "notFound.kicker": "Página no encontrada",
+    "notFound.title": "Esta página no está en tu cuaderno.",
+    "notFound.description": "El enlace puede estar desactualizado o la dirección puede tener un error. Vuelve al inicio para elegir una práctica."
 }
