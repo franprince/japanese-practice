@@ -1,3 +1,20 @@
+# [3.9.0](https://github.com/franprince/japanese-practice/compare/v3.8.9...v3.9.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **wordsets:** verify mobile bytes and retain tier selection during cache updates ([833d9f9](https://github.com/franprince/japanese-practice/commit/833d9f905a0f99084531e870f49349e33e174e11))
+
+
+### Features
+
+* add themed error boundaries and custom 404 route ([5bbd147](https://github.com/franprince/japanese-practice/commit/5bbd147f650929312360d5bb14b87a8c98810300))
+
+
+### Performance Improvements
+
+* **wordsets:** store compact binary wordset envelopes in IndexedDB ([c9b3204](https://github.com/franprince/japanese-practice/commit/c9b320448180437551c2d977509297a5f3db9452))
+
 ## [3.8.9](https://github.com/franprince/japanese-practice/compare/v3.8.8...v3.8.9) (2026-12-16)
 
 
