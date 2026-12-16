@@ -246,5 +246,20 @@
     "tools.reader.title": "Text Analyzer",
     "tools.reader.description": "Paste any Japanese text, romaji or a song link: furigana, romaji, a translation, every word and every kanji.",
     "tools.reader.open": "Open analyzer",
-    "seo.reader.description": "Paste Japanese text, romaji or a Spotify song link and get furigana, romaji, a translation, a word-by-word breakdown and kanji details with stroke order."
+    "seo.reader.description": "Paste Japanese text, romaji or a Spotify song link and get furigana, romaji, a translation, a word-by-word breakdown and kanji details with stroke order.",
+    "error.kicker": "Something went wrong",
+    "error.title": "Something interrupted your practice.",
+    "error.description": "Your saved progress is safe. Try reloading this screen or return home to pick another exercise.",
+    "error.retry": "Try again",
+    "error.backHome": "Back to home",
+    "notFound.kicker": "Page not found",
+    "notFound.title": "This page isn't in your notebook.",
+    "notFound.description": "The link may be outdated or the address might have a typo. Return home to pick a practice exercise.",
+    "nav.modules": "Practice modules",
+    "nav.romaji": "Romaji",
+    "nav.numbers": "Numbers",
+    "nav.kanji": "Kanji",
+    "nav.dates": "Dates",
+    "nav.analyzer": "Analyzer",
+    "themes.prefix": "Theme"
 }

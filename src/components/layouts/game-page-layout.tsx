@@ -1,17 +1,13 @@
 "use client"
 
-import Link from "next/link"
-import { ArrowLeft } from "lucide-react"
-import { Button } from "@/components/ui/button"
 import { SiteHeader } from "@/components/layouts/site-header"
-import { useI18n, useLanguage } from "@/lib/i18n"
+import { useLanguage } from "@/lib/i18n"
 import type { GamePageLayoutProps } from "@/types/ui"
 
 export function GamePageLayout({ title, kicker, subtitle, children, controls, topbarContent, stats, footer, settingsTrigger, progress, configuration }: GamePageLayoutProps) {
-  const { t } = useI18n()
   const { language } = useLanguage()
   return <>
-  <SiteHeader label={t("home")} start={<Button asChild variant="ghost" className="min-h-11 shrink-0 gap-1.5 px-1.5 text-sm font-bold sm:gap-2 sm:px-2"><Link href="/"><ArrowLeft className="size-4 sm:size-[18px]" aria-hidden="true" />{t("home")}</Link></Button>} />
+  <SiteHeader showModules />
   <main className="flex-1 px-4 pb-8 pt-2.5 sm:pb-12 sm:pt-4">
     <div className="mx-auto w-full max-w-[60rem]">
       <header className="mb-2.5 space-y-2.5 sm:mb-4 sm:space-y-3">
@@ -23,7 +19,8 @@ export function GamePageLayout({ title, kicker, subtitle, children, controls, to
             </div>
             {settingsTrigger}
           </div>
-          {(configuration || subtitle) && <p className={configuration ? "config-tag text-xs leading-snug text-muted-foreground sm:text-sm" : "text-xs leading-snug text-muted-foreground sm:text-sm"}>{configuration || subtitle}</p>}
+          {configuration && <p className="config-tag text-xs leading-snug text-muted-foreground sm:text-sm">{configuration}</p>}
+          {subtitle && <p className="text-xs leading-snug text-muted-foreground sm:text-sm">{subtitle}</p>}
         </div>
         {(controls || topbarContent) && <div className="flex flex-wrap gap-2.5">{topbarContent || controls}</div>}
         {(progress || stats) && <div className="notebook-panel flex flex-col gap-1.5 md:flex-row md:items-center md:justify-between md:gap-5">

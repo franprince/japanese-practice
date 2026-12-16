@@ -1,3 +1,126 @@
+# [3.11.0](https://github.com/franprince/japanese-practice/compare/v3.10.0...v3.11.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **theme:** keep the localized loading shell with the shared practice card ([a7ccce4](https://github.com/franprince/japanese-practice/commit/a7ccce487a3cb5d769e4a0cb6080eaa692d48aea))
+
+
+### Features
+
+* add pre-paint theme script, sync toast theme, and stabilize loading shells ([eeccfcd](https://github.com/franprince/japanese-practice/commit/eeccfcd2381f07d56823243c79dfd027a5b86f3f))
+
+# [3.10.0](https://github.com/franprince/japanese-practice/compare/v3.9.0...v3.10.0) (2026-12-16)
+
+
+### Features
+
+* standardize practice cards and settings on shared primitives ([b99a742](https://github.com/franprince/japanese-practice/commit/b99a742b09a7bb7025fae6110468bbebb42c858e))
+
+# [3.9.0](https://github.com/franprince/japanese-practice/compare/v3.8.9...v3.9.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **wordsets:** verify mobile bytes and retain tier selection during cache updates ([833d9f9](https://github.com/franprince/japanese-practice/commit/833d9f905a0f99084531e870f49349e33e174e11))
+
+
+### Features
+
+* add themed error boundaries and custom 404 route ([5bbd147](https://github.com/franprince/japanese-practice/commit/5bbd147f650929312360d5bb14b87a8c98810300))
+
+
+### Performance Improvements
+
+* **wordsets:** store compact binary wordset envelopes in IndexedDB ([c9b3204](https://github.com/franprince/japanese-practice/commit/c9b320448180437551c2d977509297a5f3db9452))
+
+## [3.8.9](https://github.com/franprince/japanese-practice/compare/v3.8.8...v3.8.9) (2026-12-16)
+
+
+### Bug Fixes
+
+* **wordsets:** preserve explicit lengths and integrate mobile assets with security headers ([d6654b4](https://github.com/franprince/japanese-practice/commit/d6654b4192648a39f244f6ca72fea4dbfc475fb5))
+
+
+### Performance Improvements
+
+* **wordsets:** use compact-v2 wire format and tiered mobile/full bundles ([6ece2f0](https://github.com/franprince/japanese-practice/commit/6ece2f08a5c9209f699db95899bba72c6cc33d4c))
+
+## [3.8.8](https://github.com/franprince/japanese-practice/compare/v3.8.7...v3.8.8) (2026-12-16)
+
+
+### Bug Fixes
+
+* retain cache invalidation and isolate dictionary fixtures across test suites ([c569a32](https://github.com/franprince/japanese-practice/commit/c569a32db22a570c3e9d8c8e80e33b75a04086ee))
+
+## [3.8.7](https://github.com/franprince/japanese-practice/compare/v3.8.6...v3.8.7) (2026-12-16)
+
+
+### Bug Fixes
+
+* **security:** add baseline HTTP security headers in Next.js config ([73f6308](https://github.com/franprince/japanese-practice/commit/73f6308208c26556bc85436810cd45db41dfd62f))
+
+## [3.8.6](https://github.com/franprince/japanese-practice/compare/v3.8.5...v3.8.6) (2026-12-16)
+
+
+### Performance Improvements
+
+* **reader:** memoize reader child views and derived data ([7c629fb](https://github.com/franprince/japanese-practice/commit/7c629fb0560b780709d00f37ec7ade90bc347dae))
+
+## [3.8.5](https://github.com/franprince/japanese-practice/compare/v3.8.4...v3.8.5) (2026-12-16)
+
+
+### Bug Fixes
+
+* **reader:** preserve indexed search and shared data caching for stroke shards ([89db1d2](https://github.com/franprince/japanese-practice/commit/89db1d293910bc14a229cc59b3b302865dd4287a))
+* **reader:** replace backtracking romaji regex with linear-time scanner ([154645d](https://github.com/franprince/japanese-practice/commit/154645d4afe5e39afa5b3574b4af80b0e1f03e89))
+
+
+### Performance Improvements
+
+* **reader:** shard stroke data into 64 deterministic code-point buckets ([22b333b](https://github.com/franprince/japanese-practice/commit/22b333b00702b5a8b457b0c9dd9d063d137354bd))
+
+## [3.8.4](https://github.com/franprince/japanese-practice/compare/v3.8.3...v3.8.4) (2026-12-16)
+
+
+### Bug Fixes
+
+* **words:** omit unanswerable entries from practice pools ([a08645f](https://github.com/franprince/japanese-practice/commit/a08645fb646bca6780b438b4b187482ba07cbf40))
+
+
+### Performance Improvements
+
+* **words:** sanitize wordsets once on load and remove full-array copies ([08d84c6](https://github.com/franprince/japanese-practice/commit/08d84c658d003031995da7b13d60d39bd19c56d3))
+
+## [3.8.3](https://github.com/franprince/japanese-practice/compare/v3.8.2...v3.8.3) (2026-12-16)
+
+
+### Bug Fixes
+
+* **reader:** enforce both sliding quotas atomically and trust configured proxies only ([b49d88f](https://github.com/franprince/japanese-practice/commit/b49d88f52bee4f4951c8f668cd7f09fde35e9f2f))
+* **reader:** rate limit and canonicalize reader API routes ([d9101af](https://github.com/franprince/japanese-practice/commit/d9101aff5756d8edac4cccb94c9560374206ff13))
+
+
+### Performance Improvements
+
+* **reader:** add bounded Cache-Control headers for static reader assets ([4eadd49](https://github.com/franprince/japanese-practice/commit/4eadd494924f8db1b11f9161e44030fb9a8a5446))
+
+## [3.8.2](https://github.com/franprince/japanese-practice/compare/v3.8.1...v3.8.2) (2026-12-16)
+
+
+### Performance Improvements
+
+* **reader:** parallelize Spotify metadata and NetEase lyric fetches ([2524885](https://github.com/franprince/japanese-practice/commit/25248856b626aec8cfd0dd90bce9f4b4a167f130))
+* **reader:** stop lexicon indexing at zero-padded tail and avoid redundant allocations ([2669d2c](https://github.com/franprince/japanese-practice/commit/2669d2c4e4f2164497aa24eb90f5e54229fe3a50))
+* **wordsets:** single-pass compact validation and trusted persistence ([2a42e3b](https://github.com/franprince/japanese-practice/commit/2a42e3bd6100338658638454d2a8a222e3dd7ac5))
+
+## [3.8.1](https://github.com/franprince/japanese-practice/compare/v3.8.0...v3.8.1) (2026-12-16)
+
+
+### Performance Improvements
+
+* **reader:** add lazy inverted token index for English gloss search ([9003ad5](https://github.com/franprince/japanese-practice/commit/9003ad527122408374f7d9c513e361c619e5706b))
+
 # [3.8.0](https://github.com/franprince/japanese-practice/compare/v3.7.0...v3.8.0) (2026-12-09)
 
 
