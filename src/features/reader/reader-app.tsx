@@ -1,5 +1,7 @@
 'use client'
 // Nihongo Rubi's reader, ported from github.com/franprince/nihongo-traductor and restyled for the notebook themes.
+import { LiveRegion, useAnnounce } from "@/components/ui/live-region"
+import { RadioOptionGroup } from "@/components/ui/radio-option-group"
 import { ClipboardPaste, Clock, ExternalLink, LoaderCircle, Music, PanelRightClose, RotateCcw, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n, type TranslationKey } from '@/lib/i18n'
@@ -265,7 +267,7 @@ export default function ReaderApp({ title }: { title: string }) {
         ? { status: 'unavailable' }
         : translated && translated.source === translateText && translated.target === target
           ? translated.value
-          : { status: 'loading' }
+          : LOADING_TRANSLATION
   const lastTranslated = useRef<string | undefined>(undefined)
   useEffect(() => {
     if (!translateText || !target || !langs || !langs.translationConfigured) return
@@ -346,6 +348,12 @@ export default function ReaderApp({ title }: { title: string }) {
     [result, lyrics],
   )
   const loading = !loadError && (!meta || !tokenizerReady)
+  const announce = useAnnounce()
+  const noMatches = result?.kind === 'english' && result.words.length === 0
+  useEffect(() => {
+    if (noMatches) announce(t('reader.noMatches'))
+  }, [announce, noMatches, t])
+
   const language = useMemo(
     () => ({ languages: langs?.languages ?? [], detected: langs?.detected, choice, onChoice: setChoice, target }),
     [langs, choice, target],
@@ -396,26 +404,29 @@ export default function ReaderApp({ title }: { title: string }) {
   }
 
   return (
-    <div className="reader">
+    <div className="reader" lang={lang}>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           {lang !== 'ja' && <p lang="ja" className="font-hand text-lg text-primary">ルビ · 読む</p>}
           <h1 className="font-hand text-3xl font-semibold leading-tight tracking-[-0.02em] sm:text-[40px]">{title}</h1>
         </div>
-        <div className="seg-switch" role="radiogroup" aria-label={t('reader.inputType')}>
-          {MODES.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              role="radio"
-              aria-checked={mode === m.id}
-              data-detected={detected === m.id || undefined}
-              onClick={() => setMode(m.id)}
-            >
+        <RadioOptionGroup<Mode>
+          className="seg-switch"
+          ariaLabel={t('reader.inputType')}
+          value={mode}
+          onValueChange={setMode}
+          options={MODES.map(m => ({
+            value: m.id,
+            detected: detected === m.id,
+            content: <>
               {t(m.labelKey)}
-            </button>
-          ))}
-        </div>
+              {detected === m.id && <>
+                <span aria-hidden="true" className="seg-detected-dot" />
+                <span className="sr-only"> ({t('reader.detected')})</span>
+              </>}
+            </>,
+          }))}
+        />
       </div>
 
       <div className="space-y-5">
@@ -439,8 +450,9 @@ export default function ReaderApp({ title }: { title: string }) {
                 lang="ja"
                 className="block min-h-28 w-full resize-y bg-transparent px-6 py-5 pr-12 font-hand text-[22px] leading-relaxed placeholder:text-base placeholder:text-muted-foreground focus:outline-none sm:text-[26px] sm:placeholder:text-lg"
               />
+              <LiveRegion className="sr-only">{busy || spotifyView?.status === 'loading' ? t('reader.working') : null}</LiveRegion>
               {(busy || spotifyView?.status === 'loading') && (
-                <LoaderCircle className="absolute top-4 right-4 size-4 animate-spin text-muted-foreground" aria-label={t('reader.working')} />
+                <LoaderCircle aria-hidden="true" className="absolute top-4 right-4 size-4 animate-spin text-muted-foreground" />
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2 border-t border-border bg-background/50 px-3.5 py-2.5">
@@ -494,7 +506,7 @@ export default function ReaderApp({ title }: { title: string }) {
                 >
                   {showingRecent && <Clock className="size-3 shrink-0 opacity-60" />}
                   {parseSpotifyLink(ex.value) && <Music className="size-3 shrink-0 text-[#1db954]" />}
-                  <span className="truncate">{ex.labelKey ? t(ex.labelKey) : (ex.label ?? ex.value)}</span>
+                  <span lang={!ex.labelKey && hasJapanese(ex.label ?? ex.value) ? "ja" : undefined} className="truncate">{ex.labelKey ? t(ex.labelKey) : (ex.label ?? ex.value)}</span>
                 </button>
               ))}
               {!input && showingRecent && (
@@ -676,21 +688,21 @@ export default function ReaderApp({ title }: { title: string }) {
         </ActiveKanji.Provider>
       )}
 
-      <p className="mt-10 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+      <p className="mt-10 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         {/* Attribution required by the EDRDG and KanjiVG licences. Dictionary versions are in reader/data/meta.json. */}
         <a
-          className="hover:text-foreground"
+          className="inline-flex min-h-6 items-center py-1 underline underline-offset-4 hover:text-foreground"
           href="https://www.edrdg.org/edrdg/licence.html"
           title={meta ? t('reader.attribution.dictionaryTitle', { count: wordCount().toLocaleString(), words: meta.words, kanji: meta.kanji }) : undefined}
         >
           JMdict &amp; KANJIDIC2 © EDRDG, CC BY-SA 4.0
         </a>
-        <a className="hover:text-foreground" href="https://kanjivg.tagaini.net/">KanjiVG, CC BY-SA 3.0</a>
-        <a className="hover:text-foreground" href="http://www.tanos.co.uk/jlpt/">{t('reader.attribution.jlptLists')}</a>
+        <a className="inline-flex min-h-6 items-center py-1 underline underline-offset-4 hover:text-foreground" href="https://kanjivg.tagaini.net/">KanjiVG, CC BY-SA 3.0</a>
+        <a className="inline-flex min-h-6 items-center py-1 underline underline-offset-4 hover:text-foreground" href="http://www.tanos.co.uk/jlpt/">{t('reader.attribution.jlptLists')}</a>
         <span>{t('reader.attribution.translationsBy', { provider: 'DeepL' })}</span>
       </p>
 
-      {kanji && !wide && <KanjiSheet char={kanji} dictVersion={dictVersion} onClose={closeKanji} onKanji={setKanji} />}
+      <KanjiSheet open={Boolean(kanji && !wide)} char={kanji} dictVersion={dictVersion} onClose={closeKanji} onKanji={setKanji} />
     </div>
   )
 
@@ -750,17 +762,23 @@ export function SpotifySource({
           {t("reader.spotify.retry")}
         </button>
       )}
-      {lyrics?.status === 'missing' && <span className="text-muted-foreground">{t("reader.spotify.noLyrics")}</span>}
-      {lyrics?.status === 'error' && <span className="min-w-0 truncate text-primary">{lyrics.message}</span>}
+      {lyrics && <>
+        <LiveRegion as="span" className={lyrics.status === 'missing' ? 'text-muted-foreground' : 'sr-only'}>
+          {lyrics.status === 'missing' ? t("reader.spotify.noLyrics") : null}
+        </LiveRegion>
+        <LiveRegion as="span" role="alert" className={lyrics.status === 'error' ? 'min-w-0 truncate text-primary' : 'sr-only'}>
+          {lyrics.status === 'error' ? lyrics.message : null}
+        </LiveRegion>
+      </>}
       {lyrics && lyrics.status !== 'done' && lyrics.status !== 'missing' && onRequestLyrics && (
         <button
           type="button"
           onClick={onRequestLyrics}
           disabled={lyrics.status === 'loading'}
-          aria-label={lyrics.status === 'error' ? t('reader.spotify.retryLyricsAria') : t('reader.spotify.loadLyricsAria')}
+          aria-label={lyrics.status === 'loading' ? undefined : lyrics.status === 'error' ? t('reader.spotify.retryLyricsAria') : t('reader.spotify.loadLyricsAria')}
           className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground disabled:opacity-60"
         >
-          {lyrics.status === 'loading' && <LoaderCircle className="size-3.5 animate-spin" />}
+          {lyrics.status === 'loading' && <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />}
           {lyrics.status === 'loading' ? t('reader.spotify.loadingLyrics') : lyrics.status === 'error' ? t('reader.spotify.retry') : t('reader.spotify.lyrics')}
         </button>
       )}

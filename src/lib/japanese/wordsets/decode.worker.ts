@@ -151,7 +151,8 @@ function handleDecodeEnvelope(request: WorkerDecodeEnvelopeRequest): void {
     if (decoded.assetChecksum !== undefined && decoded.assetChecksum !== request.assetChecksum) {
       throw new WordsetError("validation")
     }
-    postDecodedWordset(request.id, { ...decoded, assetChecksum: request.assetChecksum })
+    decoded.assetChecksum = request.assetChecksum
+    postDecodedWordset(request.id, decoded)
     return
   }
   postDecodedWordset(request.id, decoded)
@@ -176,17 +177,17 @@ function handleDecodeDownload(request: WorkerDecodeDownloadRequest): void {
   if (data.version !== request.expectedVersion) {
     throw new WordsetError("validation")
   }
-  const wordset: WordSets = { ...data, assetChecksum: request.checksum }
+  data.assetChecksum = request.checksum
   const envelopeBytes = isCompactWordset(parsed)
     ? request.bytes
-    : textEncoder.encode(JSON.stringify(encodeCompactWordset(wordset)))
+    : textEncoder.encode(JSON.stringify(encodeCompactWordset(data)))
   const envelope: StoredWordsetEnvelope = {
     format: STORED_WORDSET_FORMAT,
-    version: wordset.version,
+    version: data.version,
     assetChecksum: request.checksum,
     bytes: envelopeBytes,
   }
-  postDecodedWordset(request.id, wordset, envelope)
+  postDecodedWordset(request.id, data, envelope)
 }
 
 workerScope.onmessage = (event: MessageEvent<WorkerRequest>) => {

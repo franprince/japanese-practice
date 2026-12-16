@@ -58,7 +58,7 @@ export function decodeWordsetEnvelope(value: unknown): WordSets {
     if (decoded.assetChecksum !== undefined && decoded.assetChecksum !== value.assetChecksum) {
       throw new WordsetError("validation")
     }
-    return { ...decoded, assetChecksum: value.assetChecksum }
+    decoded.assetChecksum = value.assetChecksum
   }
   return decoded
 }

@@ -34,11 +34,11 @@ export function decodeDownloadedBytesSync(
   if (data.version !== metadata.version) {
     throw new WordsetError("validation")
   }
-  const wordset: WordSets = { ...data, assetChecksum: metadata.checksum }
+  data.assetChecksum = metadata.checksum
   const envelope = isCompactWordset(parsed)
-    ? createWordsetEnvelope(wordset, bytes)
-    : createWordsetEnvelope(wordset)
-  return { data: wordset, envelope }
+    ? createWordsetEnvelope(data, bytes)
+    : createWordsetEnvelope(data)
+  return { data, envelope }
 }
 
 const canTransferBuffer = (bytes: Uint8Array): boolean =>

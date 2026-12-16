@@ -8,6 +8,8 @@ import { validateWordset } from "./validation"
 import { defaultWordsetDecoder, type WordsetDecoder } from "./worker-client"
 
 const checkAbort = (signal?: AbortSignal) => { signal?.throwIfAborted() }
+const downloadingPercent = (received: number, total: number | null) =>
+  total && total > 0 ? Math.max(0, Math.min(99, Math.floor((received / total) * 100))) : 0
 
 type Options = { consent?: boolean; signal?: AbortSignal; verifyCache?: boolean }
 type Operation = { controller: AbortController; promise: Promise<WordSets>; users: number }
@@ -49,6 +51,14 @@ export class WordsetAcquisition {
     }
   }
   private publish(state: AcquisitionState) {
+    const previous = this.states.get(state.lang)
+    if (
+      state.status === "downloading" &&
+      previous?.status === "downloading" &&
+      downloadingPercent(state.received, state.total) === downloadingPercent(previous.received, previous.total)
+    ) {
+      return
+    }
     this.states.set(state.lang, state)
     this.notify(this.stateListeners, state)
   }

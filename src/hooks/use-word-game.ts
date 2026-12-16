@@ -35,6 +35,7 @@ export interface UseWordGameReturn {
     incorrectChars: Map<string, { count: number; romaji: string }>
     inputRef: React.RefObject<HTMLInputElement | null>
     options: string[] | null
+    selectedOption: string | null
 
     
 
@@ -63,6 +64,7 @@ export function useWordGame({
     const [currentWord, setCurrentWord] = useState<JapaneseWord | null>(null)
     const [userInput, setUserInput] = useState("")
     const [options, setOptions] = useState<string[] | null>(null)
+    const [selectedOption, setSelectedOption] = useState<string | null>(null)
     const [noWordsAvailable, setNoWordsAvailable] = useState(false)
     const [loadError, setLoadError] = useState(false)
     const [pending, setPending] = useState(false)
@@ -123,6 +125,7 @@ export function useWordGame({
             setIncorrectChars(new Map())
         }
         setUserInput("")
+        setSelectedOption(null)
         setErrorDetails(null)
 
         const hasLoadError = "error" in question || (gameType === "guess" && word !== null && nextOptions === null)
@@ -169,6 +172,7 @@ export function useWordGame({
 
         // A skip, new question, restart or unmount invalidates this result.
         if (requestId !== requestIdRef.current || !submitAnswer(isCorrect)) return
+        if (gameType === "guess") setSelectedOption(answerToTest)
         if (!isCorrect) onQuestionMissed?.({ word: currentWord, options })
         setDisplayRomaji(currentWord.romaji.toLowerCase().trim())
         if (isCorrect) {
@@ -203,6 +207,7 @@ export function useWordGame({
     
     const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
         if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+            e.preventDefault()
             if (feedback) {
                 if (!disableNext && !isLoading) loadNewWord()
             } else if (gameType !== "guess") {
@@ -244,6 +249,7 @@ export function useWordGame({
         incorrectChars: visibleIncorrectChars,
         inputRef,
         options,
+        selectedOption: loaded?.sessionId === sessionId ? selectedOption : null,
 
         
 
