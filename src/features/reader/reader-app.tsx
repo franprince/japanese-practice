@@ -1,5 +1,6 @@
 'use client'
 // Nihongo Rubi's reader, ported from github.com/franprince/nihongo-traductor and restyled for the notebook themes.
+import { RadioOptionGroup } from "@/components/ui/radio-option-group"
 import { ClipboardPaste, Clock, ExternalLink, LoaderCircle, Music, PanelRightClose, RotateCcw, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n, type TranslationKey } from '@/lib/i18n'
@@ -263,7 +264,7 @@ export default function ReaderApp({ title }: { title: string }) {
         ? { status: 'unavailable' }
         : translated && translated.source === translateText && translated.target === target
           ? translated.value
-          : { status: 'loading' }
+          : LOADING_TRANSLATION
   const lastTranslated = useRef<string | undefined>(undefined)
   useEffect(() => {
     if (!translateText || !target || !langs || !langs.translationConfigured) return
@@ -394,26 +395,29 @@ export default function ReaderApp({ title }: { title: string }) {
   }
 
   return (
-    <div className="reader">
+    <div className="reader" lang={lang}>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           {lang !== 'ja' && <p lang="ja" className="font-hand text-lg text-primary">ルビ · 読む</p>}
           <h1 className="font-hand text-3xl font-semibold leading-tight tracking-[-0.02em] sm:text-[40px]">{title}</h1>
         </div>
-        <div className="seg-switch" role="radiogroup" aria-label={t('reader.inputType')}>
-          {MODES.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              role="radio"
-              aria-checked={mode === m.id}
-              data-detected={detected === m.id || undefined}
-              onClick={() => setMode(m.id)}
-            >
+        <RadioOptionGroup<Mode>
+          className="seg-switch"
+          ariaLabel={t('reader.inputType')}
+          value={mode}
+          onValueChange={setMode}
+          options={MODES.map(m => ({
+            value: m.id,
+            detected: detected === m.id,
+            content: <>
               {t(m.labelKey)}
-            </button>
-          ))}
-        </div>
+              {detected === m.id && <>
+                <span aria-hidden="true" className="seg-detected-dot" />
+                <span className="sr-only"> ({t('reader.detected')})</span>
+              </>}
+            </>,
+          }))}
+        />
       </div>
 
       <div className="space-y-5">
@@ -492,7 +496,7 @@ export default function ReaderApp({ title }: { title: string }) {
                 >
                   {showingRecent && <Clock className="size-3 shrink-0 opacity-60" />}
                   {parseSpotifyLink(ex.value) && <Music className="size-3 shrink-0 text-[#1db954]" />}
-                  <span className="truncate">{ex.labelKey ? t(ex.labelKey) : (ex.label ?? ex.value)}</span>
+                  <span lang={!ex.labelKey && hasJapanese(ex.label ?? ex.value) ? "ja" : undefined} className="truncate">{ex.labelKey ? t(ex.labelKey) : (ex.label ?? ex.value)}</span>
                 </button>
               ))}
               {!input && showingRecent && (
@@ -674,21 +678,21 @@ export default function ReaderApp({ title }: { title: string }) {
         </ActiveKanji.Provider>
       )}
 
-      <p className="mt-10 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+      <p className="mt-10 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         {/* Attribution required by the EDRDG and KanjiVG licences. Dictionary versions are in reader/data/meta.json. */}
         <a
-          className="hover:text-foreground"
+          className="inline-flex min-h-6 items-center py-1 underline underline-offset-4 hover:text-foreground"
           href="https://www.edrdg.org/edrdg/licence.html"
           title={meta ? t('reader.attribution.dictionaryTitle', { count: wordCount().toLocaleString(), words: meta.words, kanji: meta.kanji }) : undefined}
         >
           JMdict &amp; KANJIDIC2 © EDRDG, CC BY-SA 4.0
         </a>
-        <a className="hover:text-foreground" href="https://kanjivg.tagaini.net/">KanjiVG, CC BY-SA 3.0</a>
-        <a className="hover:text-foreground" href="http://www.tanos.co.uk/jlpt/">{t('reader.attribution.jlptLists')}</a>
+        <a className="inline-flex min-h-6 items-center py-1 underline underline-offset-4 hover:text-foreground" href="https://kanjivg.tagaini.net/">KanjiVG, CC BY-SA 3.0</a>
+        <a className="inline-flex min-h-6 items-center py-1 underline underline-offset-4 hover:text-foreground" href="http://www.tanos.co.uk/jlpt/">{t('reader.attribution.jlptLists')}</a>
         <span>{t('reader.attribution.translationsBy', { provider: 'DeepL' })}</span>
       </p>
 
-      {kanji && !wide && <KanjiSheet char={kanji} dictVersion={dictVersion} onClose={closeKanji} onKanji={setKanji} />}
+      <KanjiSheet open={Boolean(kanji && !wide)} char={kanji} dictVersion={dictVersion} onClose={closeKanji} onKanji={setKanji} />
     </div>
   )
 

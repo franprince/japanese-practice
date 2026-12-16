@@ -193,7 +193,7 @@ export function ErrorStateCard({
   return (
     <>
       <SiteHeader start={<BrandMark useNativeLink={useNativeHomeLink} />} />
-      <main className="flex flex-1 items-center justify-center px-4 py-12 sm:px-6">
+      <main id="main-content" tabIndex={-1} className="flex flex-1 items-center justify-center px-4 py-12 sm:px-6">
         {card}
       </main>
     </>

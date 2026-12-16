@@ -12,8 +12,8 @@ import { useI18n } from "@/lib/i18n"
 import type { GameMode, WordsGameType } from "@/types/game"
 import { Check, X } from "lucide-react"
 import { useWordGame } from "@/hooks/use-word-game"
-import { GameCardContainer, QuestionDisplay, AnswerSection, ResultDisplay, ActionBar } from "@/components/game/primitives"
-import { useEffect } from "react"
+import { GameCardContainer, QuestionDisplay, AnswerSection, ResultDisplay, ActionBar, OptionStateIndicator } from "@/components/game/primitives"
+import { useEffect, useRef } from "react"
 import { preloadKanaDictionary } from "@/lib/japanese/shared"
 
 function FeedbackIcon({ feedback }: { feedback: "correct" | "incorrect" | null }) {
@@ -55,6 +55,9 @@ export function GameCard({
 }: GameCardProps) {
   const { t, lang } = useI18n()
 
+  const firstGuessOptionRef = useRef<HTMLButtonElement>(null)
+  const hadLoadedWordRef = useRef(false)
+
   useEffect(() => {
     preloadKanaDictionary()
   }, [])
@@ -72,6 +75,7 @@ export function GameCard({
     incorrectChars,
     inputRef,
     options,
+    selectedOption,
     checkAnswer,
     skipWord,
     handleKeyDown,
@@ -91,6 +95,20 @@ export function GameCard({
   })
 
 
+
+  useEffect(() => {
+    if (isLoading || !currentWord) return
+    const wasLoadedBefore = hadLoadedWordRef.current
+    hadLoadedWordRef.current = true
+    if (!wasLoadedBefore || gameType !== "guess" || suppressFocus || disableNext || feedback !== null) return
+    const target = firstGuessOptionRef.current
+    if (!target || target.disabled) return
+    const active = document.activeElement
+    const card = target.closest("[data-game-card]")
+    if (!active || active === document.body || active === document.documentElement || card?.contains(active)) {
+      target.focus()
+    }
+  }, [isLoading, currentWord, gameType, suppressFocus, disableNext, feedback])
 
   
   if (isLoading) {
@@ -166,23 +184,45 @@ export function GameCard({
           {gameType === "guess" ? (
             <div className="grid grid-cols-1 gap-2 w-full sm:grid-cols-3">
               {options ? (
-                options.map((option) => (
-                  <Button
-                    key={option}
-                    data-testid="guess-option"
-                    variant={feedback === null ? "outline" : option === currentWord.romaji ? "success" : "secondary"}
-                    className={cn("guess-option min-h-12 h-auto whitespace-normal break-words p-3 font-hand text-xl", feedback !== null && option === currentWord.romaji && "is-answer border-success bg-success/15 text-foreground")}
-                    onClick={() => {
-                      if (feedback === null) {
-                        setUserInput(option)
-                        checkAnswer(option)
-                      }
-                    }}
-                    disabled={feedback !== null || disableNext}
-                  >
-                    {option}
-                  </Button>
-                ))
+                options.map((option, index) => {
+                  const isSelected = selectedOption === option
+                  const isCorrectOption = option === currentWord.romaji
+                  const resultState = feedback !== null
+                    ? isCorrectOption
+                      ? "correct"
+                      : isSelected
+                        ? "wrong"
+                        : "other"
+                    : undefined
+
+                  return (
+                    <Button
+                      key={option}
+                      ref={index === 0 ? firstGuessOptionRef : undefined}
+                      data-testid="guess-option"
+                      aria-pressed={isSelected}
+                      data-result={resultState}
+                      variant={feedback === null ? "outline" : isCorrectOption ? "success" : "secondary"}
+                      className={cn(
+                        "guess-option min-h-12 h-auto whitespace-normal break-words p-3 font-hand text-xl",
+                        feedback !== null && isCorrectOption && "is-answer border-success bg-success/15 text-foreground disabled:opacity-100",
+                        resultState === "wrong" && "border-destructive bg-destructive/10 text-foreground disabled:opacity-100"
+                      )}
+                      onClick={() => {
+                        if (feedback === null) {
+                          setUserInput(option)
+                          checkAnswer(option)
+                        }
+                      }}
+                      disabled={feedback !== null || disableNext}
+                    >
+                      <span className="min-w-0 break-words">{option}</span>
+                      {(resultState === "correct" || resultState === "wrong") && (
+                        <OptionStateIndicator state={resultState} t={t} />
+                      )}
+                    </Button>
+                  )
+                })
               ) : (
                 <div role="alert" className="col-span-full space-y-3 rounded-xl border bg-card p-5 text-center">
                   <p className="text-muted-foreground">{t("practice.loadingError")}</p>
@@ -240,25 +280,25 @@ export function GameCard({
                             <div
                               key={idx}
                               className={cn(
-                                "flex flex-col items-center px-2 py-1 rounded-md text-sm font-mono",
+                                "flex flex-col items-center px-2 py-1 rounded-md text-sm font-mono bg-card border",
                                 char.isCorrect
-                                  ? "bg-success/20 text-success border border-success/30"
-                                  : "bg-destructive/20 text-destructive border border-destructive/30"
+                                  ? "text-success border-success"
+                                  : "text-destructive border-destructive"
                               )}
                             >
                               <span lang="ja" className="text-lg">{char.kana}</span>
-                              <span className="break-all text-xs opacity-80">
+                              <span className="break-all text-xs">
                                 {char.userInput || "—"}
                                 {!char.isCorrect && char.expectedRomaji[0] && (
-                                  <span className="text-muted-foreground"> → {char.expectedRomaji[0]}</span>
+                                  <span className="text-foreground"> → {char.expectedRomaji[0]}</span>
                                 )}
                               </span>
                             </div>
                           ))}
                           {errorDetails.extraInput && (
-                            <div className="flex flex-col items-center px-2 py-1 rounded-md text-sm font-mono bg-destructive/20 text-destructive border border-destructive/30">
+                            <div className="flex flex-col items-center px-2 py-1 rounded-md text-sm font-mono bg-card text-destructive border border-destructive">
                               <span className="text-lg">?</span>
-                              <span className="break-all text-xs opacity-80">{errorDetails.extraInput}</span>
+                              <span className="break-all text-xs">{errorDetails.extraInput}</span>
                             </div>
                           )}
                         </div>
@@ -268,7 +308,7 @@ export function GameCard({
                     {currentWord.meaning && (
                       <div className={cn(feedback === "incorrect" && errorDetails && errorDetails.characters.length > 0 && "pt-2 border-t border-border/30")}>
                         <p className="text-xs text-muted-foreground mb-1">{t("meaning")}</p>
-                        <p className="text-base text-foreground/90">{currentWord.meaning}</p>
+                        <p className="text-base text-foreground">{currentWord.meaning}</p>
                       </div>
                     )}
 
@@ -300,6 +340,8 @@ export function GameCard({
             submitDisabled={disableNext || gameType === "guess" || !userInput.trim()}
             skipDisabled={disableNext}
             nextDisabled={disableNext}
+            suppressFocus={suppressFocus}
+            returnFocusTarget={gameType === "guess" ? firstGuessOptionRef : inputRef}
             nextLabel={t("nextWord")}
             t={t}
           />
