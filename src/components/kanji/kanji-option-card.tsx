@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, type Ref } from "react"
 import { Info } from "lucide-react"
 
 import { cn } from "@/lib/core"
@@ -21,6 +21,7 @@ interface KanjiOptionCardProps {
   isRevealed: boolean
   onClick: () => void
   disabled: boolean
+  ref?: Ref<HTMLButtonElement>
 }
 
 export function KanjiOptionCard({
@@ -32,6 +33,7 @@ export function KanjiOptionCard({
   isRevealed,
   onClick,
   disabled,
+  ref,
 }: KanjiOptionCardProps) {
   const showMeaning = difficulty === "easy" || difficulty === "medium"
   const showReading = difficulty === "easy"
@@ -55,6 +57,7 @@ export function KanjiOptionCard({
 
   return (
     <button
+      ref={ref}
       onClick={onClick}
       disabled={disabled}
       data-result={isRevealed ? (isCorrect === true ? "correct" : isSelected ? "wrong" : "other") : undefined}

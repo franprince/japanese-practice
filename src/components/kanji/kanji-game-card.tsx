@@ -1,4 +1,5 @@
 "use client"
+import { useRef } from "react"
 import type { PracticeReviewProps } from "@/hooks/use-mistake-review"
 import type { KanjiEntry } from "@/lib/japanese/kanji"
 
@@ -10,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { ArrowRight, Info } from "lucide-react"
 import { useI18n } from "@/lib/i18n"
 import { useKanjiGame } from "@/hooks/use-kanji-game"
+import { useGameFocusHandoff } from "@/hooks/use-game-focus-handoff"
 import { ResultDisplay } from "@/components/game/primitives"
 
 interface KanjiGameCardProps extends GameSessionProps, PracticeReviewProps<KanjiEntry> {
@@ -19,6 +21,8 @@ interface KanjiGameCardProps extends GameSessionProps, PracticeReviewProps<Kanji
 
 export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNext = false, reviewQuestions, onQuestionMissed }: KanjiGameCardProps) {
   const { t, lang } = useI18n()
+  const nextButtonRef = useRef<HTMLButtonElement>(null)
+  const firstOptionRef = useRef<HTMLButtonElement>(null)
   const {
     currentKanji, error, retry,
     options,
@@ -29,6 +33,14 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
     handleNext,
   } = useKanjiGame({ difficulty, sessionId, onSessionEvent, disableNext, reviewQuestions, onQuestionMissed })
 
+  useGameFocusHandoff({
+    showResult: isRevealed,
+    nextDisabled: disableNext,
+    nextButtonRef,
+    returnFocusTarget: firstOptionRef,
+    isReady: Boolean(currentKanji && options.length > 0),
+  })
+
   if (error) return <div role="alert" className="space-y-3 rounded-xl border bg-card p-5"><p>{t("practice.loadingError")}</p><Button onClick={retry} className="min-h-11">{t("practice.retry")}</Button></div>
   if (!currentKanji) return <p role="status" className="rounded-xl border bg-card p-8 text-center">{t("loading")}</p>
 
@@ -38,7 +50,7 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
   const promptLabel = t("practice.choosePrompt")
 
   return (
-    <div className="space-y-3">
+    <div data-game-card="" className="space-y-3">
       <div className="ink-card relative overflow-hidden p-4 text-center sm:p-5">
         <div className="theme-wash absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-accent/5 pointer-events-none" />
 
@@ -79,7 +91,7 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
 
       <div className="flex justify-center">
         {isRevealed && (
-          <Button onClick={handleNext} size="lg" className="ink-button min-h-11 w-full gap-2" disabled={disableNext}>
+          <Button ref={nextButtonRef} onClick={handleNext} size="lg" className="ink-button min-h-11 w-full gap-2" disabled={disableNext}>
             {t("nextKanji")}
             <ArrowRight className="w-4 h-4" />
           </Button>
@@ -87,9 +99,10 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
       </div>
 
       <div id="kanji-options" className="grid grid-cols-1 gap-3">
-        {options.map((option) => (
+        {options.map((option, index) => (
           <KanjiOptionCard
             key={option.char}
+            ref={index === 0 ? firstOptionRef : undefined}
             kanji={option}
             difficulty={difficulty}
             language={lang}

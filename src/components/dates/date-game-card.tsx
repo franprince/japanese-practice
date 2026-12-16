@@ -130,6 +130,7 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
         submitDisabled={disableNext || !userInput.trim()}
         skipDisabled={disableNext}
         nextDisabled={disableNext}
+        returnFocusTarget={inputRef}
         nextLabel={t("nextDate")}
         t={t}
       />
