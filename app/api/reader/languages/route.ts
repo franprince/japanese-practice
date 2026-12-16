@@ -2,10 +2,26 @@
 // DEEPL_API_KEY. Cached by the CDN for a day.
 
 import { fetchDeepL, unreachable } from '../deepl'
+import { checkRateLimit, hasUnexpectedParams, type RateLimitRule } from '../rateLimit'
 
-export async function GET(): Promise<Response> {
+const ALLOWED_PARAMS = new Set<string>()
+const LANGUAGES_LIMIT: RateLimitRule = {
+  name: 'languages',
+  windowMs: 60_000,
+  maxRequests: 10,
+  globalMaxRequests: 40,
+}
+
+export async function GET(request?: Request): Promise<Response> {
   const key = process.env.DEEPL_API_KEY
   if (!key) return Response.json({ error: 'DeepL is not configured' }, { status: 501 })
+
+  if (request && hasUnexpectedParams(new URL(request.url).searchParams, ALLOWED_PARAMS)) {
+    return Response.json({ error: 'Unexpected query parameters' }, { status: 400 })
+  }
+
+  const limited = await checkRateLimit(request, LANGUAGES_LIMIT)
+  if (limited) return limited
 
   let res: Response
   try {

@@ -1,4 +1,5 @@
 import { ChevronDown, PanelRightOpen, X } from 'lucide-react'
+import { memo, useMemo } from 'react'
 import { transcriptions, type ReadingLine } from '../lib/analyze'
 import { toTag } from '../lib/languages'
 import { LanguagePicker } from './LanguagePicker'
@@ -17,7 +18,7 @@ import {
 import { SegmentCard } from './WordCard'
 import { Card, CopyButton, IconButton, Skeleton, SpeakButton } from './ui'
 
-export function LyricsView({ text, lines, translation, options, onOptions, language, selected, onSelect, onKanji, onShowKanji }: {
+export const LyricsView = memo(function LyricsView({ text, lines, translation, options, onOptions, language, selected, onSelect, onKanji, onShowKanji }: {
   text: string
   lines: ReadingLine[]
   translation?: Translation
@@ -30,7 +31,8 @@ export function LyricsView({ text, lines, translation, options, onOptions, langu
   /** Set while the kanji panel is folded away; the toolbar then offers a way to bring it back. */
   onShowKanji?: () => void
 }) {
-  const readings = lines.map((line) => transcriptions(line.segments))
+  const readings = useMemo(() => lines.map((line) => transcriptions(line.segments)), [lines])
+  const readingOptions = useMemo(() => ({ ...options, romaji: false }), [options])
   const groups = translation?.status === 'done'
     ? translation.groups ?? (translation.lines
       ? translation.lines.map((text, i) => ({ start: i, end: i, text }))
@@ -81,7 +83,7 @@ export function LyricsView({ text, lines, translation, options, onOptions, langu
                         <div key={i}>
                           <Reading
                             segments={line.segments}
-                            options={{ ...options, romaji: false }}
+                            options={readingOptions}
                             selected={selected}
                             onSelect={onSelect}
                             className="text-xl sm:text-2xl"
@@ -147,4 +149,4 @@ export function LyricsView({ text, lines, translation, options, onOptions, langu
       <DictionaryFootnote target={language.target} />
     </Card>
   )
-}
+})
