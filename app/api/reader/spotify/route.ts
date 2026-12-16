@@ -152,6 +152,15 @@ async function fetchFromLrcLib(song: Song): Promise<string | undefined> {
   return results.map((r) => (r.status === 'fulfilled' ? r.value : undefined)).find(Boolean)
 }
 
+async function fetchNetEaseLyric(id: number): Promise<string | undefined> {
+  // lv=-1 asks for the latest lyrics version; lv=1 comes back empty for songs that have newer ones.
+  const lyricRes = await get(`https://music.163.com/api/song/lyric?id=${id}&lv=-1&kv=-1&tv=-1`)
+  if (!lyricRes.ok) return undefined
+  const raw = ((await lyricRes.json()) as { lrc?: { lyric?: string } }).lrc?.lyric
+  const text = typeof raw === 'string' ? parseLrc(raw) : ''
+  return text || undefined
+}
+
 // NetEase's web API is unofficial and may be unreachable from some regions; it is only a fallback.
 async function fetchFromNetEase(song: Song): Promise<string | undefined> {
   const { title, artist } = song.names[0]!
@@ -165,25 +174,22 @@ async function fetchFromNetEase(song: Song): Promise<string | undefined> {
     const searchData = (await searchRes.json()) as { result?: { songs?: NetEaseSong[] } }
     const matches = (searchData.result?.songs ?? []).filter((s) => s.id && sameSong(song, s.name, s.artists?.map((a) => a.name ?? '')))
     // The same song is often listed more than once (single, album) and only some copies have lyrics.
-    for (const match of matches.slice(0, 3)) {
-      // lv=-1 asks for the latest lyrics version; lv=1 comes back empty for songs that have newer ones.
-      const lyricRes = await get(`https://music.163.com/api/song/lyric?id=${match.id}&lv=-1&kv=-1&tv=-1`)
-      if (!lyricRes.ok) continue
-      const raw = ((await lyricRes.json()) as { lrc?: { lyric?: string } }).lrc?.lyric
-      const text = typeof raw === 'string' ? parseLrc(raw) : ''
-      if (text) return text
-    }
-    return undefined
+    const results = await Promise.allSettled(matches.slice(0, 3).map((match) => fetchNetEaseLyric(match.id!)))
+    return results.map((r) => (r.status === 'fulfilled' ? r.value : undefined)).find(Boolean)
   } catch {
     return undefined
   }
 }
 
-async function fetchOEmbed(url: string): Promise<Response> {
+type OEmbedResult = { ok: true; data: { title?: string; thumbnail_url?: string } } | { ok: false; status: number }
+
+async function fetchOEmbed(url: string): Promise<OEmbedResult> {
   try {
-    return await get(`https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`)
+    const res = await get(`https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`)
+    if (!res.ok) return { ok: false, status: res.status }
+    return { ok: true, data: (await res.json()) as { title?: string; thumbnail_url?: string } }
   } catch {
-    return new Response(null, { status: 504 })
+    return { ok: false, status: 504 }
   }
 }
 
@@ -192,9 +198,9 @@ async function lyricsResponse(url: string, kind: string, id: string): Promise<Re
   const metas = (await Promise.all([fetchTrackMeta(id, 'ja'), fetchTrackMeta(id)])).filter((m) => m?.title)
   const names = metas.map((m) => ({ title: m!.title!, artist: m!.artists[0] }))
   if (names.length === 0) {
-    const res = await fetchOEmbed(url)
-    if (!res.ok) return Response.json({ error: `Spotify answered ${res.status}` }, { status: res.status === 404 ? 404 : 502 })
-    const { title } = (await res.json()) as { title?: string }
+    const oembed = await fetchOEmbed(url)
+    if (!oembed.ok) return Response.json({ error: `Spotify answered ${oembed.status}` }, { status: oembed.status === 404 ? 404 : 502 })
+    const { title } = oembed.data
     if (!title) return Response.json({}, { headers: { 'Cache-Control': MISS } })
     names.push({ title, artist: undefined })
   }
@@ -227,18 +233,20 @@ export async function GET(request: Request): Promise<Response> {
 
   if (lyricsParam === '1') return lyricsResponse(url, kind, id)
 
-  const res = await fetchOEmbed(url)
-  if (!res.ok) {
-    return Response.json({ error: `Spotify answered ${res.status}` }, { status: res.status === 404 ? 404 : 502 })
+  const [oembed, meta] = await Promise.all([
+    fetchOEmbed(url),
+    kind === 'track' ? fetchTrackMeta(id, 'ja') : Promise.resolve(undefined),
+  ])
+  if (!oembed.ok) {
+    return Response.json({ error: `Spotify answered ${oembed.status}` }, { status: oembed.status === 404 ? 404 : 502 })
   }
-  const { title, thumbnail_url } = (await res.json()) as { title: string; thumbnail_url?: string }
-  const body: { title: string; thumbnail?: string; artist?: string } = { title, thumbnail: thumbnail_url }
+  const { title, thumbnail_url } = oembed.data
+  const body: { title?: string; thumbnail?: string; artist?: string } = { title, thumbnail: thumbnail_url }
 
-  if (kind === 'track') {
-    const meta = await fetchTrackMeta(id, 'ja')
-    if (meta?.title) body.title = meta.title
-    if (!body.thumbnail && meta?.thumbnail) body.thumbnail = meta.thumbnail
-    if (meta?.artists.length) body.artist = meta.artists.join(', ')
+  if (meta) {
+    if (meta.title) body.title = meta.title
+    if (!body.thumbnail && meta.thumbnail) body.thumbnail = meta.thumbnail
+    if (meta.artists.length) body.artist = meta.artists.join(', ')
   }
 
   return Response.json(body, { headers: { 'Cache-Control': CACHED } })

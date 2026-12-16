@@ -52,13 +52,10 @@ export function hasUnexpectedParams(params: URLSearchParams, allowed: ReadonlySe
  */
 export function getClientIp(request?: Request): string {
   if (!request) return 'unknown'
-  for (const header of ['x-vercel-forwarded-for', 'cf-connecting-ip', 'x-real-ip'] as const) {
-    const raw = request.headers.get(header)
-    if (!raw) continue
-    const first = raw.split(',')[0]?.trim().toLowerCase()
-    if (first && first.length <= MAX_IP_LENGTH) return first
-  }
-  return 'unknown'
+  const header = process.env.VERCEL === '1' ? 'x-vercel-forwarded-for' : process.env.READER_TRUSTED_IP_HEADER
+  if (!header) return 'unknown'
+  const first = request.headers.get(header)?.split(',')[0]?.trim().toLowerCase()
+  return first && first.length <= MAX_IP_LENGTH ? first : 'unknown'
 }
 
 function pruneExpired(entries: WindowEntry[], cutoff: number): void {
@@ -179,33 +176,46 @@ async function checkRedisLimit(
   cost: number,
   now: number,
 ): Promise<LimitResult | null> {
-  const windowId = Math.floor(now / rule.windowMs)
-  const windowEnd = (windowId + 1) * rule.windowMs
-  const ttlMs = Math.max(1000, windowEnd - now + 1000)
-
-  const ipReqKey = `rl:${rule.name}:ip:${ip}:req:${windowId}`
-  const globalReqKey = `rl:${rule.name}:global:req:${windowId}`
-  const commands: (string | number)[][] = [
-    ['INCRBY', ipReqKey, 1],
-    ['PEXPIRE', ipReqKey, ttlMs, 'NX'],
-    ['INCRBY', globalReqKey, 1],
-    ['PEXPIRE', globalReqKey, ttlMs, 'NX'],
+  // Check both bounded windows before charging either. Use a common Redis hash slot.
+  const script = `
+    local now, window, cost = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3])
+    local windows = {}
+    for i, key in ipairs(KEYS) do
+      local rows = cjson.decode(redis.call('GET', key) or '[]')
+      local active, total = {}, cost
+      for _, entry in ipairs(rows) do
+        if entry[1] > now - window then
+          table.insert(active, entry)
+          total = total + entry[2]
+        end
+      end
+      local countLimit, costLimit = tonumber(ARGV[2*i+2]), tonumber(ARGV[2*i+3])
+      if cost > costLimit then return window end
+      if #active >= countLimit or total > costLimit then
+        for j, entry in ipairs(active) do
+          total = total - entry[2]
+          if #active - j < countLimit and total <= costLimit then
+            return entry[1] + window - now
+          end
+        end
+      end
+      table.insert(active, {now, cost})
+      windows[i] = active
+    end
+    for i, key in ipairs(KEYS) do
+      redis.call('SET', key, cjson.encode(windows[i]), 'PX', window)
+    end
+    return 0
+  `
+  const prefix = `rl:{${rule.name}}`
+  const commands = [
+    'EVAL', script, 2, `${prefix}:ip:${ip}`, `${prefix}:global`, now, rule.windowMs, cost,
+    rule.maxRequests, rule.maxCost ?? Number.MAX_SAFE_INTEGER,
+    rule.globalMaxRequests, rule.globalMaxCost ?? Number.MAX_SAFE_INTEGER,
   ]
 
-  const trackCost = rule.maxCost !== undefined || rule.globalMaxCost !== undefined
-  if (trackCost && cost > 0) {
-    const ipCostKey = `rl:${rule.name}:ip:${ip}:cost:${windowId}`
-    const globalCostKey = `rl:${rule.name}:global:cost:${windowId}`
-    commands.push(
-      ['INCRBY', ipCostKey, cost],
-      ['PEXPIRE', ipCostKey, ttlMs, 'NX'],
-      ['INCRBY', globalCostKey, cost],
-      ['PEXPIRE', globalCostKey, ttlMs, 'NX'],
-    )
-  }
-
   try {
-    const res = await fetch(`${config.url}/pipeline`, {
+    const res = await fetch(config.url, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${config.token}`,
@@ -215,31 +225,9 @@ async function checkRedisLimit(
       signal: AbortSignal.timeout(REDIS_TIMEOUT_MS),
     })
     if (!res.ok) return null
-    const data = (await res.json()) as { result?: unknown }[]
-    if (!Array.isArray(data) || data.length < 4) return null
-
-    const ipReqCount = Number(data[0]?.result)
-    const globalReqCount = Number(data[2]?.result)
-    if (!Number.isFinite(ipReqCount) || !Number.isFinite(globalReqCount)) return null
-
-    const retryAfterSec = Math.max(1, Math.ceil((windowEnd - now) / 1000))
-    if (ipReqCount > rule.maxRequests || globalReqCount > rule.globalMaxRequests) {
-      return { allowed: false, retryAfterSec }
-    }
-
-    if (trackCost && cost > 0 && data.length >= 8) {
-      const ipCostCount = Number(data[4]?.result)
-      const globalCostCount = Number(data[6]?.result)
-      if (!Number.isFinite(ipCostCount) || !Number.isFinite(globalCostCount)) return null
-      if (
-        (rule.maxCost !== undefined && ipCostCount > rule.maxCost) ||
-        (rule.globalMaxCost !== undefined && globalCostCount > rule.globalMaxCost)
-      ) {
-        return { allowed: false, retryAfterSec }
-      }
-    }
-
-    return { allowed: true, retryAfterSec: 0 }
+    const { result } = await res.json()
+    if (typeof result !== 'number' || result < 0) return null
+    return { allowed: result === 0, retryAfterSec: Math.ceil(result / 1000) }
   } catch {
     return null
   }

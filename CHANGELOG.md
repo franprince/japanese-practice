@@ -1,3 +1,10 @@
+## [3.8.1](https://github.com/franprince/japanese-practice/compare/v3.8.0...v3.8.1) (2026-12-16)
+
+
+### Performance Improvements
+
+* **reader:** add lazy inverted token index for English gloss search ([9003ad5](https://github.com/franprince/japanese-practice/commit/9003ad527122408374f7d9c513e361c619e5706b))
+
 # [3.8.0](https://github.com/franprince/japanese-practice/compare/v3.7.0...v3.8.0) (2026-12-09)
 
 
