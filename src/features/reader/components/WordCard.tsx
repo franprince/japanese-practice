@@ -18,7 +18,7 @@ function More({ count, open, onToggle, label }: { count: number; open: boolean; 
       title={label}
       className="inline-flex items-center gap-0.5 text-xs font-medium text-muted-foreground hover:text-foreground"
     >
-      <ChevronDown className={`size-3.5 transition ${open ? 'rotate-180' : ''}`} />
+      <ChevronDown aria-hidden="true" className={`size-3.5 transition ${open ? 'rotate-180' : ''}`} />
       {open ? '' : `+${count}`}
     </button>
   )
@@ -55,7 +55,7 @@ function Senses({ word, max = 5 }: { word: Word; max?: number }) {
             count={word.senses.length - max}
             open={all}
             onToggle={() => setAll(!all)}
-            label={all ? 'Fewer meanings' : `${word.senses.length - max} more meanings`}
+            label={all ? 'Fewer meanings' : `+${word.senses.length - max} more meanings`}
           />
         </div>
       )}
@@ -93,7 +93,6 @@ export function KanjiChips({ text, extra = '', onKanji }: { text: string; extra?
             key={c}
             type="button"
             onClick={() => onKanji(c)}
-            aria-label={label}
             title={label}
             aria-pressed={active !== undefined ? open : undefined}
             className={`group inline-flex items-center gap-1.5 rounded-lg border p-1 text-left transition hover:border-primary hover:bg-primary/10 ${
@@ -222,7 +221,11 @@ export function SegmentCard({
             count={others.length}
             open={showOthers}
             onToggle={() => setShowOthers(!showOthers)}
-            label={`${others.length} other dictionary ${others.length === 1 ? 'match' : 'matches'}`}
+            label={
+              showOthers
+                ? `Hide other dictionary ${others.length === 1 ? 'match' : 'matches'}`
+                : `+${others.length} other dictionary ${others.length === 1 ? 'match' : 'matches'}`
+            }
           />
           {showOthers && (
             <ul className="mt-2 space-y-2">

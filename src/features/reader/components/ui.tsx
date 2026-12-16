@@ -113,18 +113,20 @@ export function ToggleChip({
   onChange,
   children,
   label,
+  title,
 }: {
   pressed: boolean
   onChange: (v: boolean) => void
   children: ReactNode
-  label: string
+  label?: string
+  title?: string
 }) {
   return (
     <button
       type="button"
       aria-pressed={pressed}
       aria-label={label}
-      title={label}
+      title={title ?? label}
       onClick={() => onChange(!pressed)}
       className={`inline-flex h-8 items-center rounded-lg px-2.5 text-sm font-medium transition ${
         pressed

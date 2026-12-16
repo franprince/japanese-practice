@@ -61,10 +61,10 @@ export function DisplayControls({ text, options, onOptions }: {
 }) {
   return (
     <div className="flex flex-wrap items-center gap-1">
-      <ToggleChip label="Furigana" pressed={options.furigana} onChange={(furigana) => onOptions({ ...options, furigana })}>
+      <ToggleChip label="ふりがな (Furigana)" title="Furigana" pressed={options.furigana} onChange={(furigana) => onOptions({ ...options, furigana })}>
         <span className="font-hand">ふりがな</span>
       </ToggleChip>
-      <ToggleChip label="Romaji" pressed={options.romaji} onChange={(romaji) => onOptions({ ...options, romaji })}>
+      <ToggleChip pressed={options.romaji} onChange={(romaji) => onOptions({ ...options, romaji })}>
         romaji
       </ToggleChip>
       <SpeakButton text={text} label="Listen to the text" />

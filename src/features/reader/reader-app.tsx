@@ -544,10 +544,16 @@ export function SpotifySource({
           type="button"
           onClick={onRequestLyrics}
           disabled={lyrics.status === 'loading'}
-          aria-label={lyrics.status === 'error' ? 'Try loading the lyrics again' : 'Load song lyrics'}
+          aria-label={
+            lyrics.status === 'loading'
+              ? undefined
+              : lyrics.status === 'error'
+                ? 'Retry loading song lyrics'
+                : 'Load song lyrics'
+          }
           className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground disabled:opacity-60"
         >
-          {lyrics.status === 'loading' && <LoaderCircle className="size-3.5 animate-spin" />}
+          {lyrics.status === 'loading' && <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />}
           {lyrics.status === 'loading' ? 'Loading lyrics…' : lyrics.status === 'error' ? 'Retry' : 'Lyrics'}
         </button>
       )}
