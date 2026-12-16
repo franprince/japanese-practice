@@ -1,5 +1,5 @@
 import { ArrowRight, ChevronDown } from 'lucide-react'
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, memo, useContext, useMemo, useState, type ReactNode } from 'react'
 import type { Segment } from '../lib/analyze'
 import { getKanji, type Word } from '../lib/dictionary'
 import { furigana, hepburn, isKanji, type FuriganaPart } from '../lib/japanese'
@@ -80,7 +80,10 @@ export function KanjiHint({ wide }: { wide: boolean }) {
 export function KanjiChips({ text, extra = '', onKanji }: { text: string; extra?: string; onKanji: (c: string) => void }) {
   const active = useContext(ActiveKanji)
   // Kanji from `extra` (another spelling of the word) only appear when KANJIDIC has them.
-  const chars = [...new Set([...text].filter(isKanji).concat([...extra].filter((c) => isKanji(c) && getKanji(c))))]
+  const chars = useMemo(
+    () => [...new Set([...text].filter(isKanji).concat([...extra].filter((c) => isKanji(c) && getKanji(c))))],
+    [text, extra],
+  )
   if (!chars.length) return null
   return (
     <div className="flex flex-wrap gap-1.5">
@@ -158,6 +161,7 @@ function Head({
 
 /** Dictionary form ← the pieces of the inflected word, each with what it adds: 読む ← 読ん + で (te-form) + … */
 function Inflection({ segment, headword, reading }: { segment: Segment; headword: string; reading: string }) {
+  const headwordParts = useMemo(() => furigana(headword, reading), [headword, reading])
   const pieces: ReactNode[] = segment.parts.map((p, i) => (
     <span key={i} className="inline-flex items-center gap-1">
       {i > 0 && <span className="text-muted-foreground/70">+</span>}
@@ -168,7 +172,7 @@ function Inflection({ segment, headword, reading }: { segment: Segment; headword
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-xl bg-background px-3 py-2 text-sm">
       <span lang="ja" className="font-hand text-base font-medium" title="Dictionary form">
-        <Ruby parts={furigana(headword, reading)} />
+        <Ruby parts={headwordParts} />
       </span>
       {pieces.length > 1 && (
         <>
@@ -183,7 +187,7 @@ function Inflection({ segment, headword, reading }: { segment: Segment; headword
 }
 
 /** One word of the analyzed text, with its inflection breakdown and dictionary entry. */
-export function SegmentCard({
+export const SegmentCard = memo(function SegmentCard({
   segment,
   onKanji,
   highlighted,
@@ -244,13 +248,13 @@ export function SegmentCard({
       )}
     </Card>
   )
-}
+})
 
 /** Godan verbs in -u (思う, 言う) end in a う that is not a long vowel; suru nouns like 勉強 do not. */
 const endsInVerbU = (w: Word) => w.senses.some((s) => s.pos.some((p) => p.startsWith('godan verb')))
 
 /** A dictionary entry on its own (English search results). */
-export function EntryCard({ word, onKanji }: { word: Word; onKanji: (c: string) => void }) {
+export const EntryCard = memo(function EntryCard({ word, onKanji }: { word: Word; onKanji: (c: string) => void }) {
   // Every JMdict entry has at least one kana form.
   const reading = word.kana[0]!
   const written = word.kanji[0] ?? reading
@@ -261,4 +265,4 @@ export function EntryCard({ word, onKanji }: { word: Word; onKanji: (c: string) 
       <KanjiChips text={written} onKanji={onKanji} />
     </Card>
   )
-}
+})

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it, spyOn } from 'bun:test'
 import { cleanup, render, screen } from '@testing-library/react'
 import { DisplayControls, TranscriptionRows } from '../components/SentenceView'
 import { KanjiChips, SegmentCard } from '../components/WordCard'
@@ -6,6 +6,9 @@ import { KanjiDetails } from '../components/KanjiSheet'
 import { LyricsView } from '../components/LyricsView'
 import ReaderApp from '../reader-app'
 import type { Segment } from '../lib/analyze'
+import * as dictionary from '../lib/dictionary'
+import * as languages from '../lib/languages'
+import * as tokenizer from '../lib/tokenizer'
 
 afterEach(() => {
   cleanup()
@@ -68,8 +71,16 @@ describe('reader language attributes', () => {
   })
 
   it('tags fallback kanji glyph with lang="ja" in KanjiDetails', () => {
-    render(<KanjiDetails char="水" onKanji={() => {}} />)
-    expect(screen.getByText('水')).toHaveAttribute('lang', 'ja')
+    const strokesSpy = spyOn(dictionary, 'getStrokes').mockResolvedValue(undefined)
+    try {
+      const { container } = render(<KanjiDetails char="水" onKanji={() => {}} />)
+      const glyph = container.querySelector('.font-hand.text-8xl')
+      expect(glyph).not.toBeNull()
+      expect(glyph?.textContent).toBe('水')
+      expect(glyph).toHaveAttribute('lang', 'ja')
+    } finally {
+      strokesSpy.mockRestore()
+    }
   })
 
   it('tags かな inside かな / romaji with lang="ja" in LyricsView', () => {
@@ -106,16 +117,11 @@ describe('reader language attributes', () => {
   })
 
   it('sets lang="en" on .reader root, titleLang on h1, and lang="ja" only on Japanese example chips', () => {
-    const originalFetch = globalThis.fetch
-    const originalWorker = globalThis.Worker
     const happyDom = (window as unknown as { happyDOM?: { setURL: (url: string) => void } }).happyDOM
     happyDom?.setURL('http://localhost:3000/analyzer')
-    globalThis.fetch = (() => new Promise(() => {})) as unknown as typeof fetch
-    globalThis.Worker = class {
-      onmessage: ((e: MessageEvent) => void) | null = null
-      postMessage() {}
-      terminate() {}
-    } as unknown as typeof Worker
+    const loadCoreSpy = spyOn(dictionary, 'loadCore').mockImplementation(() => new Promise(() => {}))
+    const warmUpSpy = spyOn(tokenizer, 'warmUp').mockImplementation(() => new Promise(() => {}))
+    const detectLanguagesSpy = spyOn(languages, 'detectLanguages').mockImplementation(() => new Promise(() => {}))
     try {
       const { container } = render(<ReaderApp title="Analizador de textos" titleLang="es" />)
       expect(container.querySelector('.reader')).toHaveAttribute('lang', 'en')
@@ -125,8 +131,9 @@ describe('reader language attributes', () => {
       expect(screen.getByText('watashi wa sushi ga tabetai desu')).not.toHaveAttribute('lang')
       expect(screen.getByText('to remember')).not.toHaveAttribute('lang')
     } finally {
-      globalThis.fetch = originalFetch
-      globalThis.Worker = originalWorker
+      loadCoreSpy.mockRestore()
+      warmUpSpy.mockRestore()
+      detectLanguagesSpy.mockRestore()
       happyDom?.setURL('about:blank')
     }
   })
