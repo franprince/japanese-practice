@@ -47,7 +47,7 @@ describe("next.config.mjs security headers", () => {
             expect(csp).toContain("style-src 'self' 'unsafe-inline'")
 
             const sources = rules.map(rule => rule.source)
-            expect(sources).toContain("/wordsets/:asset((?:en|es)-[a-f0-9]{64}\\.json)")
+            expect(sources).toContain("/wordsets/:asset((?:en|es)(?:-mobile)?-[a-f0-9]{64}\\.json)")
             expect(sources).toContain("/wordsets/manifest.json")
             expect(sources).toContain("/kanji-n:level([1-5]).json")
         } finally {
