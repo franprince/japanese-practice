@@ -1,11 +1,10 @@
 /** Dedicated module Web Worker for off-thread wordset UTF-8 decoding, JSON parsing, and validation. */
 import type { JapaneseWord } from "@/types/japanese"
-import { encodeCompactWordset, isCompactWordset } from "./compact"
+import { prepareTransferWord, type TransferWord } from "./compact"
 import type { StoredWordsetEnvelope, WordSets } from "./contracts"
 import { WordsetError, type FailureKind } from "./errors"
-import { validateWordset } from "./validation"
+import { decodeDownloadedBytesSync, decodeWordsetEnvelope, STORED_WORDSET_FORMAT } from "./storage"
 
-const STORED_WORDSET_FORMAT = "compact-v1-bytes" as const
 const STREAM_CHUNK_SIZE = 1500
 
 export type WordListKey = "hiraganaWords" | "katakanaWords" | "bothForms"
@@ -40,6 +39,7 @@ export type WorkerStreamStartMessage = {
   hiraganaCount: number
   katakanaCount: number
   bothFormsCount: number | null
+  deriveBothForms?: boolean
 }
 
 export type WorkerStreamChunkMessage = {
@@ -47,7 +47,7 @@ export type WorkerStreamChunkMessage = {
   id: number
   list: WordListKey
   offset: number
-  words: JapaneseWord[]
+  words: TransferWord[]
 }
 
 export type WorkerResultMessage =
@@ -67,18 +67,10 @@ type WorkerScope = {
 }
 
 const workerScope = self as unknown as WorkerScope
-const textDecoder = new TextDecoder()
-const textEncoder = new TextEncoder()
-
 const canTransferBuffer = (bytes: Uint8Array): boolean =>
   bytes.buffer instanceof ArrayBuffer &&
   bytes.byteOffset === 0 &&
   bytes.byteLength === bytes.buffer.byteLength
-
-const totalWordCount = (wordset: WordSets): number =>
-  wordset.hiraganaWords.length +
-  wordset.katakanaWords.length +
-  (wordset.bothForms?.length ?? 0)
 
 function postWordListChunks(id: number, list: WordListKey, words: JapaneseWord[]): void {
   for (let offset = 0; offset < words.length; offset += STREAM_CHUNK_SIZE) {
@@ -87,7 +79,7 @@ function postWordListChunks(id: number, list: WordListKey, words: JapaneseWord[]
       id,
       list,
       offset,
-      words: words.slice(offset, offset + STREAM_CHUNK_SIZE),
+      words: words.slice(offset, offset + STREAM_CHUNK_SIZE).map(prepareTransferWord),
     })
   }
 }
@@ -96,16 +88,8 @@ function postDecodedWordset(id: number, wordset: WordSets, envelope?: StoredWord
   const transfer: Transferable[] =
     envelope && canTransferBuffer(envelope.bytes) ? [envelope.bytes.buffer] : []
 
-  if (totalWordCount(wordset) <= STREAM_CHUNK_SIZE) {
-    workerScope.postMessage(
-      envelope
-        ? { type: "result", id, ok: true, data: wordset, envelope }
-        : { type: "result", id, ok: true, data: wordset },
-      transfer,
-    )
-    return
-  }
-
+  const deriveBothForms = Boolean(Object.getOwnPropertyDescriptor(wordset, "bothForms")?.get)
+  const bothForms = deriveBothForms ? undefined : wordset.bothForms
   workerScope.postMessage({
     type: "start",
     id,
@@ -113,12 +97,13 @@ function postDecodedWordset(id: number, wordset: WordSets, envelope?: StoredWord
     assetChecksum: wordset.assetChecksum,
     hiraganaCount: wordset.hiraganaWords.length,
     katakanaCount: wordset.katakanaWords.length,
-    bothFormsCount: wordset.bothForms ? wordset.bothForms.length : null,
+    bothFormsCount: bothForms?.length ?? null,
+    deriveBothForms,
   })
   postWordListChunks(id, "hiraganaWords", wordset.hiraganaWords)
   postWordListChunks(id, "katakanaWords", wordset.katakanaWords)
-  if (wordset.bothForms) {
-    postWordListChunks(id, "bothForms", wordset.bothForms)
+  if (bothForms) {
+    postWordListChunks(id, "bothForms", bothForms)
   }
   workerScope.postMessage(
     envelope
@@ -129,64 +114,16 @@ function postDecodedWordset(id: number, wordset: WordSets, envelope?: StoredWord
 }
 
 function handleDecodeEnvelope(request: WorkerDecodeEnvelopeRequest): void {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(textDecoder.decode(request.bytes))
-  } catch {
-    workerScope.postMessage({
-      type: "result",
-      id: request.id,
-      ok: false,
-      errorKind: "validation",
-      message: "Wordset validation failure",
-    })
-    return
-  }
-
-  const decoded = validateWordset(parsed)
-  if (decoded.version !== request.version) {
-    throw new WordsetError("validation")
-  }
-  if (request.assetChecksum !== undefined) {
-    if (decoded.assetChecksum !== undefined && decoded.assetChecksum !== request.assetChecksum) {
-      throw new WordsetError("validation")
-    }
-    postDecodedWordset(request.id, { ...decoded, assetChecksum: request.assetChecksum })
-    return
-  }
-  postDecodedWordset(request.id, decoded)
+  const data = decodeWordsetEnvelope({ ...request, format: STORED_WORDSET_FORMAT })
+  postDecodedWordset(request.id, data)
 }
 
 function handleDecodeDownload(request: WorkerDecodeDownloadRequest): void {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(textDecoder.decode(request.bytes))
-  } catch {
-    workerScope.postMessage({
-      type: "result",
-      id: request.id,
-      ok: false,
-      errorKind: "parse",
-      message: "Wordset parse failure",
-    })
-    return
-  }
-
-  const data = validateWordset(parsed)
-  if (data.version !== request.expectedVersion) {
-    throw new WordsetError("validation")
-  }
-  const wordset: WordSets = { ...data, assetChecksum: request.checksum }
-  const envelopeBytes = isCompactWordset(parsed)
-    ? request.bytes
-    : textEncoder.encode(JSON.stringify(encodeCompactWordset(wordset)))
-  const envelope: StoredWordsetEnvelope = {
-    format: STORED_WORDSET_FORMAT,
-    version: wordset.version,
-    assetChecksum: request.checksum,
-    bytes: envelopeBytes,
-  }
-  postDecodedWordset(request.id, wordset, envelope)
+  const { data, envelope } = decodeDownloadedBytesSync(request.bytes, {
+    version: request.expectedVersion,
+    checksum: request.checksum,
+  })
+  postDecodedWordset(request.id, data, envelope)
 }
 
 workerScope.onmessage = (event: MessageEvent<WorkerRequest>) => {
@@ -198,12 +135,7 @@ workerScope.onmessage = (event: MessageEvent<WorkerRequest>) => {
       handleDecodeDownload(request)
     }
   } catch (error) {
-    const errorKind: FailureKind =
-      error instanceof WordsetError
-        ? error.kind
-        : request.type === "decode-envelope"
-          ? "validation"
-          : "parse"
+    const errorKind: FailureKind = error instanceof WordsetError ? error.kind : "storage"
     const message = error instanceof Error ? error.message : String(error)
     workerScope.postMessage({ type: "result", id: request.id, ok: false, errorKind, message })
   }

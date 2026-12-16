@@ -325,6 +325,12 @@ describe("compact wordset codec", () => {
     ["v2 empty romaji for normal kana", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [["あ", null, null, ""]], katakanaWords: [] }],
     ["v2 empty romaji for special kana with non-empty groups", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [["ー", null, null, "", null, ["h1"]]], katakanaWords: [] }],
     ["v2 whitespace romaji for special kana", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [["ー", null, null, " "]], katakanaWords: [] }],
+    ["v2 blank derived romaji for non-kana ASCII", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [["???"]], katakanaWords: [] }],
+    ["v2 blank derived romaji for digits", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [["123"]], katakanaWords: [] }],
+    ["v2 blank derived romaji for standalone sokuon", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [["っ"]], katakanaWords: [] }],
+    ["v2 blank derived romaji for katakana sokuon", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [["ッ"]], katakanaWords: [] }],
+    ["v2 blank derived romaji for repeated chouonpu", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [["ーー"]], katakanaWords: [] }],
+    ["v2 blank derived romaji for sokuon followed by chouonpu", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [["っー"]], katakanaWords: [] }],
     ["v2 non-string meaning", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [["あ", 123]], katakanaWords: [] }],
     ["v2 non-string kanji", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [["あ", null, 123]], katakanaWords: [] }],
     ["v2 invalid version zero", { format: COMPACT_WORDSET_V2_FORMAT, version: 0, hiraganaWords: [], katakanaWords: [] }],
@@ -378,10 +384,69 @@ describe("compact wordset codec", () => {
     try {
       expect(validateWordset(encoded)).toEqual(sample)
       expect(kanaTrims).toBe(1)
-      expect(romajiTrims).toBe(1)
+      expect(romajiTrims).toBe(0)
     } finally {
       trimSpy.mockRestore()
     }
+  })
+
+  test("regression: compact-v2 lazily derives and memoizes romaji, groups, and bothForms as enumerable properties", () => {
+    const payload = {
+      format: COMPACT_WORDSET_V2_FORMAT,
+      version: 2,
+      deriveBothForms: true as const,
+      hiraganaWords: [
+        ["あ", "a"] as [string, string],
+        ["い", "i", null, "custom-i"] as [string, string, null, string],
+        ["う", "u", null, null, null, ["custom-g"]] as [string, string, null, null, null, string[]],
+      ],
+      katakanaWords: [
+        ["ア", "a"] as [string, string],
+      ],
+    }
+
+    const decoded = decodeCompactWordset(payload)
+    // Lazy getters are installed before first read
+    expect(Object.getOwnPropertyDescriptor(decoded, "bothForms")?.get).toBeTypeOf("function")
+    expect(Object.getOwnPropertyDescriptor(decoded, "bothForms")?.enumerable).toBe(true)
+
+    const w0 = decoded.hiraganaWords[0]!
+    expect(Object.getOwnPropertyDescriptor(w0, "romaji")?.get).toBeTypeOf("function")
+    expect(Object.getOwnPropertyDescriptor(w0, "groups")?.get).toBeTypeOf("function")
+    expect(Object.getOwnPropertyDescriptor(w0, "romaji")?.enumerable).toBe(true)
+    expect(Object.getOwnPropertyDescriptor(w0, "groups")?.enumerable).toBe(true)
+
+    // Explicit overrides are stored directly without getters
+    const w1 = decoded.hiraganaWords[1]!
+    expect(Object.getOwnPropertyDescriptor(w1, "romaji")?.get).toBeUndefined()
+    expect(w1.romaji).toBe("custom-i")
+    expect(Object.getOwnPropertyDescriptor(w1, "groups")?.get).toBeTypeOf("function")
+
+    const w2 = decoded.hiraganaWords[2]!
+    expect(Object.getOwnPropertyDescriptor(w2, "romaji")?.get).toBeTypeOf("function")
+    expect(Object.getOwnPropertyDescriptor(w2, "groups")?.get).toBeUndefined()
+    expect(w2.groups).toEqual(["custom-g"])
+
+    // First read computes and memoizes as own data properties
+    expect(w0.romaji).toBe("a")
+    expect(Object.getOwnPropertyDescriptor(w0, "romaji")?.get).toBeUndefined()
+    expect(Object.getOwnPropertyDescriptor(w0, "romaji")?.value).toBe("a")
+
+    const firstGroups = w0.groups
+    expect(firstGroups).toEqual(["h1"])
+    expect(w0.groups).toBe(firstGroups)
+    expect(Object.getOwnPropertyDescriptor(w0, "groups")?.get).toBeUndefined()
+
+    const firstBoth = decoded.bothForms
+    expect(firstBoth).toHaveLength(1)
+    expect(firstBoth![0]!.kana).toBe("ア")
+    expect(decoded.bothForms).toBe(firstBoth)
+    expect(Object.getOwnPropertyDescriptor(decoded, "bothForms")?.get).toBeUndefined()
+
+    // Spread and JSON.stringify produce plain equivalent objects
+    const spread = { ...w0 }
+    expect(spread).toEqual({ kana: "あ", romaji: "a", type: "hiragana", groups: ["h1"], meaning: "a" })
+    expect(JSON.parse(JSON.stringify(w0))).toEqual(spread)
   })
 })
 

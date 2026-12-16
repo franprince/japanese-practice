@@ -210,7 +210,7 @@ describe("createWorkerWordsetDecoder", () => {
     await new Promise(resolve => setTimeout(resolve, 0))
     const w1 = FakeWorker.instances[0]!
     w1.emitError("OOM crash")
-    await expect(first).rejects.toMatchObject({ kind: "validation" })
+    await expect(first).rejects.toMatchObject({ kind: "storage" })
     expect(w1.terminated).toBe(true)
 
     const second = decoder.decodeEnvelope(createWordsetEnvelope(sample))
@@ -381,4 +381,44 @@ describe("WordsetAcquisition worker decoder delegation", () => {
     }))
     expect(storage.write).not.toHaveBeenCalled()
   })
+})
+
+test("the real worker preserves lazy compact fields across download and cache transfer", async () => {
+  const decoder = createWorkerWordsetDecoder({
+    createWorker: () => new Worker(new URL("../decode.worker.ts", import.meta.url), { type: "module" }),
+  })
+  try {
+    const sample = sampleWordset()
+    const bytes = new TextEncoder().encode(JSON.stringify(encodeCompactWordset(sample)))
+    const { data, envelope } = await decoder.decodeDownloadedBytes(bytes, {
+      version: sample.version, checksum: fixtureChecksum(sample),
+    })
+    expect(bytes.byteLength).toBe(0)
+    const cached = await decoder.decodeEnvelope(envelope)
+    for (const result of [data, cached]) {
+      expect(Object.getOwnPropertyDescriptor(result.hiraganaWords[0]!, "romaji")?.get).toBeDefined()
+      expect(Object.getOwnPropertyDescriptor(result.hiraganaWords[0]!, "groups")?.get).toBeDefined()
+      expect(Object.getOwnPropertyDescriptor(result, "bothForms")?.get).toBeDefined()
+      expect(result.hiraganaWords).toEqual(sample.hiraganaWords)
+      expect(result.bothForms).toEqual(sample.bothForms)
+    }
+  } finally {
+    decoder.terminate()
+  }
+}, 15000)
+
+test("worker termination rejects pending cache reads without deleting data or revoking consent", async () => {
+  const decoder = createWorkerWordsetDecoder({ createWorker: () => new FakeWorker() as unknown as Worker })
+  const remove = mock(async () => {})
+  const confirmation = mock(() => {})
+  const service = new WordsetAcquisition({
+    storage: { read: async () => createWordsetEnvelope(sampleWordset()), write: async () => {}, remove },
+    fetch, mobile: () => true, confirmation, decoder,
+  })
+  const pending = service.readCache("en")
+  await new Promise(resolve => setTimeout(resolve, 0))
+  decoder.terminate()
+  await expect(pending).rejects.toMatchObject({ kind: "storage" })
+  expect(remove).not.toHaveBeenCalled()
+  expect(confirmation).not.toHaveBeenCalled()
 })

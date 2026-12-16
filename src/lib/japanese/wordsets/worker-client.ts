@@ -1,10 +1,10 @@
 /** Worker client for off-thread wordset decoding with transferable buffers and synchronous fallback. */
-import { isCompactWordset } from "./compact"
+import { installLazyBothForms, restoreTransferWord } from "./compact"
 import type { StoredWordsetEnvelope, WordSets } from "./contracts"
 import type { WorkerRequest, WorkerResponse } from "./decode.worker"
 import { WordsetError } from "./errors"
-import { createWordsetEnvelope, decodeWordsetEnvelope, hasValidEnvelopeShape } from "./storage"
-import { validateWordset } from "./validation"
+import { decodeDownloadedBytesSync, decodeWordsetEnvelope, hasValidEnvelopeShape } from "./storage"
+
 
 export type DecodedDownloadedWordset = {
   data: WordSets
@@ -20,26 +20,7 @@ export interface WordsetDecoder {
   ): Promise<DecodedDownloadedWordset>
 }
 
-export function decodeDownloadedBytesSync(
-  bytes: Uint8Array,
-  metadata: { version: number; checksum: string },
-): DecodedDownloadedWordset {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(new TextDecoder().decode(bytes))
-  } catch (error) {
-    throw new WordsetError("parse", error)
-  }
-  const data = validateWordset(parsed)
-  if (data.version !== metadata.version) {
-    throw new WordsetError("validation")
-  }
-  const wordset: WordSets = { ...data, assetChecksum: metadata.checksum }
-  const envelope = isCompactWordset(parsed)
-    ? createWordsetEnvelope(wordset, bytes)
-    : createWordsetEnvelope(wordset)
-  return { data: wordset, envelope }
-}
+export { decodeDownloadedBytesSync } from "./storage"
 
 const canTransferBuffer = (bytes: Uint8Array): boolean =>
   bytes.buffer instanceof ArrayBuffer &&
@@ -55,7 +36,6 @@ type PendingRequest = {
   resolve: (value: WordSets | DecodedDownloadedWordset) => void
   reject: (reason: unknown) => void
   cleanup: () => void
-  fallbackKind: "validation" | "parse"
   streamed?: WordSets
 }
 
@@ -75,7 +55,9 @@ export function createWorkerWordsetDecoder(options: WorkerWordsetDecoderOptions 
   let nextId = 1
   const pending = new Map<number, PendingRequest>()
 
-  const terminateWorker = (crashError?: Error) => {
+  let startupTimer: ReturnType<typeof setTimeout> | undefined
+  const terminateWorker = (crashError = new Error("Wordset worker terminated")) => {
+    clearTimeout(startupTimer)
     const current = worker
     worker = undefined
     ready = false
@@ -88,14 +70,11 @@ export function createWorkerWordsetDecoder(options: WorkerWordsetDecoderOptions 
     } catch {
       /* worker already terminated */
     }
-    if (crashError) {
-      const entries = [...pending.values()]
-      pending.clear()
-      for (const entry of entries) {
-        entry.cleanup()
-        entry.reject(new WordsetError(entry.fallbackKind, crashError))
-      }
+    for (const entry of pending.values()) {
+      entry.cleanup()
+      entry.reject(new WordsetError("storage", crashError))
     }
+    pending.clear()
   }
 
   const ensureWorkerReady = (signal?: AbortSignal): Promise<boolean> => {
@@ -118,9 +97,17 @@ export function createWorkerWordsetDecoder(options: WorkerWordsetDecoderOptions 
         resolveReady = resolve
       })
 
+      const current = worker
+      startupTimer = setTimeout(() => {
+        if (current !== worker || ready) return
+        disabled = true
+        terminateWorker()
+      }, 10000)
       worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
+        if (current !== worker) return
         const message = event.data
         if (message.type === "ready") {
+          clearTimeout(startupTimer)
           ready = true
           const done = resolveReady
           resolveReady = undefined
@@ -141,6 +128,7 @@ export function createWorkerWordsetDecoder(options: WorkerWordsetDecoderOptions 
           if (message.bothFormsCount !== null) {
             assembled.bothForms = new Array(message.bothFormsCount)
           }
+          if (message.deriveBothForms) installLazyBothForms(assembled)
           entry.streamed = assembled
           return
         }
@@ -149,7 +137,7 @@ export function createWorkerWordsetDecoder(options: WorkerWordsetDecoderOptions 
           if (!target) return
           const { words, offset } = message
           for (let i = 0; i < words.length; i += 1) {
-            target[offset + i] = words[i]!
+            target[offset + i] = restoreTransferWord(words[i]!)
           }
           return
         }
@@ -161,7 +149,7 @@ export function createWorkerWordsetDecoder(options: WorkerWordsetDecoderOptions 
         }
         const data = "streamed" in message ? entry.streamed : message.data
         if (!data) {
-          entry.reject(new WordsetError(entry.fallbackKind, new Error("Wordset decode worker returned empty result")))
+          entry.reject(new WordsetError("storage", new Error("Wordset decode worker returned empty result")))
           return
         }
         if (message.envelope) {
@@ -173,6 +161,7 @@ export function createWorkerWordsetDecoder(options: WorkerWordsetDecoderOptions 
 
       worker.onerror = (event: ErrorEvent) => {
         event.preventDefault?.()
+        if (current !== worker) return
         if (!ready) {
           disabled = true
           terminateWorker()
@@ -182,6 +171,7 @@ export function createWorkerWordsetDecoder(options: WorkerWordsetDecoderOptions 
       }
 
       worker.onmessageerror = () => {
+        if (current !== worker) return
         if (!ready) {
           disabled = true
           terminateWorker()
@@ -213,13 +203,12 @@ export function createWorkerWordsetDecoder(options: WorkerWordsetDecoderOptions 
   const sendRequest = <T extends WordSets | DecodedDownloadedWordset>(
     request: WorkerRequest,
     transfer: Transferable[],
-    fallbackKind: "validation" | "parse",
     signal?: AbortSignal,
   ): Promise<T> => {
     signal?.throwIfAborted()
     const instance = worker
     if (!instance) {
-      return Promise.reject(new WordsetError(fallbackKind, new Error("Wordset decode worker unavailable")))
+      return Promise.reject(new WordsetError("storage", new Error("Wordset decode worker unavailable")))
     }
     return new Promise<T>((resolve, reject) => {
       const onAbort = () => {
@@ -234,7 +223,6 @@ export function createWorkerWordsetDecoder(options: WorkerWordsetDecoderOptions 
         resolve: value => resolve(value as T),
         reject,
         cleanup,
-        fallbackKind,
       })
       try {
         instance.postMessage(request, transfer)
@@ -243,7 +231,7 @@ export function createWorkerWordsetDecoder(options: WorkerWordsetDecoderOptions 
           cleanup()
         }
         terminateWorker(error instanceof Error ? error : new Error(String(error)))
-        reject(new WordsetError(fallbackKind, error))
+        reject(new WordsetError("storage", error))
       }
     })
   }
@@ -270,7 +258,6 @@ export function createWorkerWordsetDecoder(options: WorkerWordsetDecoderOptions 
           bytes: envelope.bytes,
         },
         transfer,
-        "validation",
         signal,
       )
     },
@@ -297,7 +284,6 @@ export function createWorkerWordsetDecoder(options: WorkerWordsetDecoderOptions 
           bytes,
         },
         transfer,
-        "parse",
         signal,
       )
     },

@@ -23,10 +23,10 @@ export function Footer() {
       <div className="mx-auto flex max-w-[75rem] flex-wrap justify-between gap-6 py-9 text-sm text-muted-foreground">
         <div className="flex flex-col gap-1">
           <span className="flex items-center gap-2 font-bold text-foreground">{t("footer.developedBy")} Fran <ArgentinaFlag /></span>
-          <a href="mailto:hey@franprince.dev" className="text-foreground underline-offset-4 hover:text-primary hover:underline">hey@franprince.dev</a>
+          <a href="mailto:hey@franprince.dev" className="text-foreground underline underline-offset-4 hover:text-primary">hey@franprince.dev</a>
         </div>
         <div className="flex max-w-[560px] flex-col gap-1">
-          <span>{t("footer.inspiredBy")} <a href="https://kana.pro" className="text-foreground underline-offset-4 hover:text-primary hover:underline">kana.pro</a></span>
+          <span>{t("footer.inspiredBy")} <a href="https://kana.pro" className="text-foreground underline underline-offset-4 hover:text-primary">kana.pro</a></span>
           <span>{t("footer.license")}</span>
         </div>
       </div>

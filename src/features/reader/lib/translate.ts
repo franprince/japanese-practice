@@ -26,7 +26,10 @@ export class TranslationError extends Error {
 // The DeepL function takes 1,000 characters (at most 2,400 bytes) per request.
 const MAX_BYTES = 2400
 const MAX_CHARS = 1000
-const bytes = (s: string) => new TextEncoder().encode(s).length
+const MAX_CONCURRENCY = 3
+const encoder = new TextEncoder()
+const bytes = (s: string) => encoder.encode(s).length
+const chars = (s: string) => [...s].length
 
 /** Prefer complete lyric lines, then sentence ends, commas and finally anywhere under `maxBytes`. */
 export function chunk(text: string, maxBytes = 500, maxChars = Infinity): string[] {
@@ -94,40 +97,142 @@ async function viaDeepL(q: string, to: string, signal?: AbortSignal, paired = fa
 
 const cache = new Map<string, Translated>()
 
-async function translateChunks(text: string, to: string, signal?: AbortSignal): Promise<Passage> {
-  const out: string[] = []
-  for (const piece of chunk(text, MAX_BYTES, MAX_CHARS)) {
-    signal?.throwIfAborted()
-    out.push(hasEnoughJapanese(piece) ? (await viaDeepL(piece, to, signal)).text : piece)
+interface LineChunk {
+  start: number
+  end: number
+  lines: string[]
+  passage: string
+  oversized: boolean
+}
+
+function partitionLines(source: string[]): LineChunk[] {
+  const lineBytes = source.map(bytes)
+  const lineChars = source.map(chars)
+  const chunks: LineChunk[] = []
+  for (let start = 0; start < source.length;) {
+    let end = start + 1
+    let chunkBytes = lineBytes[start]!
+    let chunkChars = lineChars[start]!
+    while (end < source.length) {
+      const nextBytes = chunkBytes + 1 + lineBytes[end]!
+      const nextChars = chunkChars + 1 + lineChars[end]!
+      if (nextBytes > MAX_BYTES || nextChars > MAX_CHARS) break
+      chunkBytes = nextBytes
+      chunkChars = nextChars
+      end += 1
+    }
+    const lines = source.slice(start, end)
+    chunks.push({
+      start,
+      end,
+      lines,
+      passage: lines.join('\n'),
+      oversized: chunkBytes > MAX_BYTES || chunkChars > MAX_CHARS,
+    })
+    start = end
   }
+  return chunks
+}
+
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  signal: AbortSignal | undefined,
+  worker: (item: T, index: number, signal: AbortSignal) => Promise<R>,
+): Promise<R[]> {
+  signal?.throwIfAborted()
+  if (!items.length) return []
+
+  const controller = new AbortController()
+  const results = new Array<R>(items.length)
+  let nextIndex = 0
+  let remaining = items.length
+  let settled = false
+  let onAbort: (() => void) | undefined
+
+  try {
+    return await new Promise<R[]>((resolve, reject) => {
+      const fail = (err: unknown) => {
+        if (settled) return
+        settled = true
+        if (!controller.signal.aborted) controller.abort(err)
+        reject(err)
+      }
+
+      onAbort = () => {
+        if (!controller.signal.aborted) controller.abort(signal?.reason)
+        fail(controller.signal.reason)
+      }
+      signal?.addEventListener('abort', onAbort, { once: true })
+      if (signal?.aborted) {
+        onAbort()
+        return
+      }
+
+      const runWorker = async () => {
+        while (!settled && !controller.signal.aborted) {
+          const index = nextIndex++
+          if (index >= items.length) return
+          try {
+            const value = await worker(items[index]!, index, controller.signal)
+            if (settled) return
+            if (controller.signal.aborted) {
+              fail(controller.signal.reason)
+              return
+            }
+            results[index] = value
+            remaining -= 1
+            if (remaining === 0) {
+              settled = true
+              resolve(results)
+            }
+          } catch (err) {
+            fail(err)
+            return
+          }
+        }
+      }
+
+      const workerCount = Math.min(limit, items.length)
+      for (let i = 0; i < workerCount; i += 1) {
+        void runWorker()
+      }
+    })
+  } finally {
+    if (onAbort) signal?.removeEventListener('abort', onAbort)
+  }
+}
+
+async function translateChunks(text: string, to: string, signal?: AbortSignal, concurrency = MAX_CONCURRENCY): Promise<Passage> {
+  const pieces = chunk(text, MAX_BYTES, MAX_CHARS)
+  const out = await mapWithConcurrency(pieces, concurrency, signal, async (piece, _index, chunkSignal) => {
+    chunkSignal.throwIfAborted()
+    return hasEnoughJapanese(piece) ? (await viaDeepL(piece, to, chunkSignal)).text : piece
+  })
   return { text: out.join(text.includes('\n') ? '\n' : ' ') }
 }
 
 async function pairedDeepL(text: string, to: string, signal?: AbortSignal): Promise<Passage> {
-  const source = text.split('\n')
+  const chunks = partitionLines(text.split('\n'))
+  const results = await mapWithConcurrency(chunks, MAX_CONCURRENCY, signal, async (item, _index, chunkSignal) => {
+    chunkSignal.throwIfAborted()
+    // An oversized source line still owns one row, even when it needs several requests.
+    if (item.oversized) return translateChunks(item.passage, to, chunkSignal, 1)
+    if (!hasEnoughJapanese(item.passage)) {
+      return { text: item.passage, groups: item.lines.map((line, i) => ({ start: i, end: i, text: line })) }
+    }
+    return viaDeepL(item.passage, to, chunkSignal, true)
+  })
   const groups: TranslationGroup[] = []
   const output: string[] = []
-  for (let start = 0; start < source.length;) {
-    let end = start + 1
-    while (end < source.length) {
-      const next = source.slice(start, end + 1).join('\n')
-      if (bytes(next) > MAX_BYTES || [...next].length > MAX_CHARS) break
-      end++
-    }
-    const passage = source.slice(start, end).join('\n')
-    signal?.throwIfAborted()
-    // An oversized source line still owns one row, even when it needs several requests.
-    const result = bytes(passage) > MAX_BYTES || [...passage].length > MAX_CHARS
-      ? await translateChunks(passage, to, signal)
-      : hasEnoughJapanese(passage)
-        ? await viaDeepL(passage, to, signal, true)
-        : { text: passage, groups: passage.split('\n').map((text, i) => ({ start: i, end: i, text })) }
+  for (let i = 0; i < chunks.length; i += 1) {
+    const item = chunks[i]!
+    const result = results[i]!
     output.push(result.text)
-    const matched = result.groups ?? alignTranslation(source.slice(start, end), result.text).groups
+    const matched = result.groups ?? alignTranslation(item.lines, result.text).groups
     groups.push(...matched.map((group) => ({
-      ...group, start: group.start + start, end: group.end + start,
+      ...group, start: group.start + item.start, end: group.end + item.start,
     })))
-    start = end
   }
   return { text: output.join('\n'), groups }
 }
