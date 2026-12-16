@@ -21,7 +21,7 @@ export function SiteHeader({ start, showModules = false, label, className }: { s
   const { t } = useI18n()
 
   if (!showModules) {
-    return <header className={cn("site-header border-b border-border bg-card px-4 sm:px-6", className)}>
+    return <header className={cn("site-header border-b border-border bg-card px-3 sm:px-6", className)}>
       <nav aria-label={label} className="mx-auto flex max-w-[75rem] flex-wrap items-center justify-between gap-3 py-3 sm:py-4">
         {start}
         <div className="flex flex-wrap items-center gap-2.5"><ThemeSwitcher /><LanguageSwitcher /></div>
@@ -29,7 +29,7 @@ export function SiteHeader({ start, showModules = false, label, className }: { s
     </header>
   }
 
-  return <header className={cn("site-header border-b border-border bg-card px-4 sm:px-6", className)}>
+  return <header className={cn("site-header border-b border-border bg-card px-3 sm:px-6", className)}>
     <div className="mx-auto flex max-w-[75rem] flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2 lg:flex-nowrap lg:py-0">
       <div className="order-1 flex shrink-0 items-center">
         {start ?? <Button asChild variant="ghost" className="min-h-11 gap-2 px-2 font-bold">

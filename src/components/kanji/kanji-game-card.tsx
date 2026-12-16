@@ -79,7 +79,7 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
         </div>
       )}
 
-      <div id="kanji-options" className="grid grid-cols-1 gap-3">
+      <div id="kanji-options" className="grid grid-cols-1 gap-2 sm:gap-3">
         {options.map((option) => (
           <KanjiOptionCard
             key={option.char}
