@@ -1,12 +1,4 @@
-import type { JapaneseWord, CharacterGroup } from "./japanese"
-
-
-export type LoaderDeps = {
-    characterGroups: CharacterGroup[]
-    kanaToRomaji: (text: string) => string
-    hasHiragana: (text: string) => boolean
-    hasKatakana: (text: string) => boolean
-}
+import type { JapaneseWord } from "./japanese"
 
 
 export type WordSets = {

@@ -7,10 +7,10 @@ import type { GameSessionProps } from "@/lib/core/game-session"
 import { KanjiOptionCard } from "./kanji-option-card"
 import type { KanjiDifficulty } from "@/lib/japanese/kanji"
 import { Button } from "@/components/ui/button"
-import { ArrowRight, Info } from "lucide-react"
+import { Info } from "lucide-react"
 import { useI18n } from "@/lib/i18n"
 import { useKanjiGame } from "@/hooks/use-kanji-game"
-import { ResultDisplay } from "@/components/game/primitives"
+import { ActionBar, GameCardContainer, QuestionDisplay, ResultDisplay } from "@/components/game/primitives"
 
 interface KanjiGameCardProps extends GameSessionProps, PracticeReviewProps<KanjiEntry> {
   difficulty: KanjiDifficulty
@@ -27,6 +27,7 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
     isCorrect,
     handleOptionClick,
     handleNext,
+    handleSkip,
   } = useKanjiGame({ difficulty, sessionId, onSessionEvent, disableNext, reviewQuestions, onQuestionMissed })
 
   if (error) return <div role="alert" className="space-y-3 rounded-xl border bg-card p-5"><p>{t("practice.loadingError")}</p><Button onClick={retry} className="min-h-11">{t("practice.retry")}</Button></div>
@@ -36,25 +37,26 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
   const usedEnglishMeaning = lang === "es" && !currentKanji.meaning_es && !!currentKanji.meaning_en
   const levelLabel = currentKanji.jlpt ? currentKanji.jlpt.toUpperCase().replace("JLPT-", "JLPT ") : null
   const promptLabel = t("practice.choosePrompt")
+  const feedback = isRevealed ? (isCorrect ? "correct" : "incorrect") : null
 
   return (
-    <div className="space-y-2.5 sm:space-y-3">
-      <div className="ink-card relative overflow-hidden p-3 text-center sm:p-5">
-        <div className="theme-wash absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-accent/5 pointer-events-none" />
+    <GameCardContainer feedback={feedback}>
+      <QuestionDisplay
+        value={currentKanji.char}
+        prompt={promptLabel}
+        lang="ja"
+      />
 
-        <p className="text-xs uppercase tracking-widest text-muted-foreground mb-2 sm:mb-3">{promptLabel}</p>
-
-        <div data-testid="question-display" lang="ja" className="question-cells relative mb-1 flex justify-center font-hand text-5xl font-semibold sm:mb-3 sm:text-7xl"><span className="genko-cell flex size-20 items-center justify-center sm:size-28">{currentKanji.char}</span></div>
-
-        {isRevealed && (
-          <div className="mt-3 sm:mt-4">
-            <ResultDisplay
-              isCorrect={isCorrect}
-              expectedAnswer={meaning ?? t("meaning")}
-              userAnswer={selectedOption ? (lang === "es" ? selectedOption.meaning_es ?? selectedOption.meaning_en : selectedOption.meaning_en ?? selectedOption.meaning_es) ?? "" : ""}
-              romaji={currentKanji.reading ?? t("reading")}
-              t={t}
-              additionalInfo={
+      {isRevealed && (
+        <div className="mb-3 sm:mb-4">
+          <ResultDisplay
+            isCorrect={isCorrect}
+            expectedAnswer={meaning ?? t("meaning")}
+            userAnswer={selectedOption ? (lang === "es" ? selectedOption.meaning_es ?? selectedOption.meaning_en : selectedOption.meaning_en ?? selectedOption.meaning_es) ?? "" : ""}
+            romaji={currentKanji.reading ?? t("reading")}
+            t={t}
+            additionalInfo={
+              (usedEnglishMeaning || levelLabel) ? (
                 <div className="flex items-center justify-between">
                   {usedEnglishMeaning && (
                     <span
@@ -71,18 +73,9 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
                     </span>
                   )}
                 </div>
-              }
-            />
-          </div>
-        )}
-      </div>
-
-      {isRevealed && (
-        <div className="flex justify-center">
-          <Button onClick={handleNext} size="lg" className="ink-button min-h-11 w-full gap-2" disabled={disableNext}>
-            {t("nextKanji")}
-            <ArrowRight className="w-4 h-4" />
-          </Button>
+              ) : undefined
+            }
+          />
         </div>
       )}
 
@@ -102,6 +95,17 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
         ))}
       </div>
 
-    </div>
+      <div className="mt-3 border-t border-border/50 pt-2 sm:mt-4">
+        <ActionBar
+          showResult={isRevealed}
+          onNext={handleNext}
+          onSkip={handleSkip}
+          skipDisabled={disableNext}
+          nextDisabled={disableNext}
+          nextLabel={t("nextKanji")}
+          t={t}
+        />
+      </div>
+    </GameCardContainer>
   )
 }
