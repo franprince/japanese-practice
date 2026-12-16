@@ -31,7 +31,7 @@ export type CompactV2WordTuple =
   | [string, string | null, string | null]
   | [string, string | null, string | null, string | null]
   | [string, string | null, string | null, string | null, 0 | 1 | null]
-  | [string, string | null, string | null, string | null, 0 | 1 | null, string[]]
+  | [string, string | null, string | null, string | null, 0 | 1 | null, string[], number?]
 
 export interface CompactV2WordsetPayload {
   format: typeof COMPACT_WORDSET_V2_FORMAT
@@ -292,6 +292,9 @@ export function encodeCompactWordset(data: WordSets): CompactV2WordsetPayload {
     const hasKanji = word.kanji !== undefined
     const hasMeaning = word.meaning !== undefined
 
+    if (word.length !== undefined) {
+      return [word.kana, word.meaning ?? null, word.kanji ?? null, word.romaji, word.type === "katakana" ? 1 : 0, word.groups, word.length]
+    }
     if (hasGroupsOverride) {
       return [
         word.kana,
@@ -407,7 +410,7 @@ function decodeV2WordList(
   const words: JapaneseWord[] = new Array(rawList.length)
   for (let i = 0; i < rawList.length; i += 1) {
     const tuple = rawList[i]
-    if (!Array.isArray(tuple) || tuple.length < 1 || tuple.length > 6) {
+    if (!Array.isArray(tuple) || tuple.length < 1 || tuple.length > 7) {
       throw new WordsetError("validation")
     }
 
@@ -454,6 +457,10 @@ function decodeV2WordList(
       throw new WordsetError("validation")
     }
     const word: JapaneseWord = { kana, romaji, type, groups }
+    if (tuple.length === 7) {
+      if (!Number.isSafeInteger(tuple[6]) || tuple[6] < 0) throw new WordsetError("validation")
+      word.length = tuple[6]
+    }
     if (typeof meaning === "string") word.meaning = meaning
     if (typeof kanji === "string") word.kanji = kanji
     words[i] = word

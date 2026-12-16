@@ -181,7 +181,7 @@ describe("compact wordset codec", () => {
       version: 3,
       hiraganaWords: [
         { kana: "あ", romaji: "a", type: "hiragana" as const, groups: ["h1"] },
-        { kana: "みず", romaji: "mizu", type: "hiragana" as const, groups: ["h1", "h2"], meaning: "water", kanji: "水" },
+        { kana: "みず", romaji: "mizu", type: "hiragana" as const, groups: ["h1", "h2"], meaning: "water", kanji: "水", length: 2 },
         { kana: "ねこ", romaji: "neko", type: "hiragana" as const, groups: ["h2"], meaning: "cat" },
         { kana: "いぬ", romaji: "inu", type: "hiragana" as const, groups: ["h1"], kanji: "犬" },
       ],

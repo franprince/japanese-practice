@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'bun:test'
-import { addWords, searchEnglish, type RawWord, type Word } from '../lib/dictionary'
+import type { RawWord, Word } from '../lib/dictionary'
+
+// Give this suite its own dictionary so other reader fixtures cannot change rankings.
+const modulePath = '../lib/dictionary.ts?search-parity'
+const { addWords, searchEnglish }: typeof import('../lib/dictionary') = await import(modulePath)
 
 const normalizeGloss = (g: string) =>
   ` ${g.toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/^\s*to\s+/, '').replace(/[^\p{L}\p{N}'-]+/gu, ' ').trim()} `
