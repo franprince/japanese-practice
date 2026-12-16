@@ -253,5 +253,13 @@
     "nav.kanji": "Kanji",
     "nav.dates": "Fechas",
     "nav.analyzer": "Analizador",
-    "themes.prefix": "Tema"
+    "themes.prefix": "Tema",
+    "error.kicker": "Algo salió mal",
+    "error.title": "Algo interrumpió tu práctica.",
+    "error.description": "Tu progreso guardado está seguro. Intenta recargar esta pantalla o vuelve al inicio para elegir otro ejercicio.",
+    "error.retry": "Intentar de nuevo",
+    "error.backHome": "Volver al inicio",
+    "notFound.kicker": "Página no encontrada",
+    "notFound.title": "Esta página no está en tu cuaderno.",
+    "notFound.description": "El enlace puede estar desactualizado o la dirección puede tener un error. Vuelve al inicio para elegir una práctica."
 }

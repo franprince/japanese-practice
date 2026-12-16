@@ -253,5 +253,13 @@
     "nav.kanji": "漢字",
     "nav.dates": "日付",
     "nav.analyzer": "解析",
-    "themes.prefix": "テーマ"
+    "themes.prefix": "テーマ",
+    "error.kicker": "エラー",
+    "error.title": "練習が中断されました。",
+    "error.description": "保存された進捗は安全です。この画面を再読み込みするか、ホームに戻って別の練習を選んでください。",
+    "error.retry": "もう一度試す",
+    "error.backHome": "ホームに戻る",
+    "notFound.kicker": "ページが見つかりません",
+    "notFound.title": "このページはノートにありません。",
+    "notFound.description": "リンクが古いか、アドレスに誤りがあるかもしれません。ホームに戻って練習を選んでください。"
 }

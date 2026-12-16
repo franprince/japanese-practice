@@ -253,5 +253,13 @@
     "nav.kanji": "Kanji",
     "nav.dates": "Dates",
     "nav.analyzer": "Analyzer",
-    "themes.prefix": "Theme"
+    "themes.prefix": "Theme",
+    "error.kicker": "Something went wrong",
+    "error.title": "Something interrupted your practice.",
+    "error.description": "Your saved progress is safe. Try reloading this screen or return home to pick another exercise.",
+    "error.retry": "Try again",
+    "error.backHome": "Back to home",
+    "notFound.kicker": "Page not found",
+    "notFound.title": "This page isn't in your notebook.",
+    "notFound.description": "The link may be outdated or the address might have a typo. Return home to pick a practice exercise."
 }
