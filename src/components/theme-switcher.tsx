@@ -12,8 +12,9 @@ export function ThemeSwitcher() {
   const { theme, setTheme } = useTheme()
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
+  const themeLabel = t(`themes.${theme}.label`)
   return <Popover.Root open={open} onOpenChange={setOpen}>
-    <Popover.Trigger asChild><Button variant="ghost" className="theme-trigger min-h-11 gap-1 px-2 text-sm">{t(`themes.${theme}.label`)}<ChevronDown className="size-4" /></Button></Popover.Trigger>
+    <Popover.Trigger asChild><Button variant="ghost" aria-label={t("a11y.themeTrigger").replace("{theme}", themeLabel)} className="theme-trigger min-h-11 gap-1 px-2 text-sm">{themeLabel}<ChevronDown className="size-4" aria-hidden="true" /></Button></Popover.Trigger>
     <Popover.Portal><Popover.Content align="end" sideOffset={6} className="z-[110] max-h-[70dvh] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border bg-popover p-2 text-popover-foreground shadow-lg" onKeyDown={event => event.stopPropagation()}>
       {themes.map((option, index) => <div key={option}>
         {(index === 0 || index === firstDarkIndex) && <p className="px-3 py-2 text-sm font-semibold text-muted-foreground">{t(index === 0 ? "themes.light.title" : "themes.dark.title")}</p>}

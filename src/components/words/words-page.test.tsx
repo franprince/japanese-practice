@@ -35,7 +35,7 @@ describe("Words filter initialization", () => {
                 await act(async () => pending[1]!(groups))
                 await act(async () => pending[0]!([{ ...groups[0]!, id: "obsolete", label: "Obsolete" }]))
                 fireEvent.click(screen.getByTestId("settings-trigger"))
-                fireEvent.click(screen.getByRole("button", { name: /Custom/ }))
+                fireEvent.click(screen.getByRole("radio", { name: /Custom/ }))
                 expect(screen.queryByText("Obsolete")).toBeNull()
                 const save = screen.getByRole("button", { name: "Save Settings" })
                 if (applyBeforeLoad) expect(save).toBeDisabled()

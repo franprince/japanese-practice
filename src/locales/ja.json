@@ -246,5 +246,13 @@
     "tools.reader.title": "テキスト解析",
     "tools.reader.description": "日本語の文章、ローマ字、曲のリンクを貼り付けると、ふりがな・ローマ字・翻訳・単語と漢字の解説を表示します。",
     "tools.reader.open": "テキスト解析を開く",
-    "seo.reader.description": "日本語の文章、ローマ字、Spotifyの曲のリンクを貼り付けて、ふりがな、ローマ字、翻訳、単語ごとの解説、書き順付きの漢字情報を表示します。"
+    "seo.reader.description": "日本語の文章、ローマ字、Spotifyの曲のリンクを貼り付けて、ふりがな、ローマ字、翻訳、単語ごとの解説、書き順付きの漢字情報を表示します。",
+    "a11y.skipToMain": "メインコンテンツへスキップ",
+    "a11y.language": "言語",
+    "a11y.themeTrigger": "テーマ：{theme}",
+    "languages.en": "英語",
+    "languages.ja": "日本語",
+    "languages.es": "スペイン語",
+    "practice.progressSummary": "{progress}：正解{correct}問、不正解{incorrect}問、スキップ{skipped}問",
+    "practice.showNumbers": "数字で表示"
 }

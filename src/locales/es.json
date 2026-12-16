@@ -246,5 +246,13 @@
     "tools.reader.title": "Analizador de textos",
     "tools.reader.description": "Pega cualquier texto en japonés, rōmaji o el enlace de una canción: furigana, rōmaji, una traducción, cada palabra y cada kanji.",
     "tools.reader.open": "Abrir analizador",
-    "seo.reader.description": "Pega texto en japonés, rōmaji o el enlace de una canción de Spotify y obtén furigana, rōmaji, una traducción, el desglose de cada palabra y los kanji con su orden de trazos."
+    "seo.reader.description": "Pega texto en japonés, rōmaji o el enlace de una canción de Spotify y obtén furigana, rōmaji, una traducción, el desglose de cada palabra y los kanji con su orden de trazos.",
+    "a11y.skipToMain": "Saltar al contenido principal",
+    "a11y.language": "Idioma",
+    "a11y.themeTrigger": "Tema: {theme}",
+    "languages.en": "Inglés",
+    "languages.ja": "Japonés",
+    "languages.es": "Español",
+    "practice.progressSummary": "{progress}: {correct} correctas, {incorrect} incorrectas, {skipped} saltadas",
+    "practice.showNumbers": "Mostrar números"
 }

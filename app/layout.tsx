@@ -92,6 +92,7 @@ export const viewport: Viewport = {
 };
 
 import { Footer } from "@/components/layouts/footer"
+import { SkipLink } from "@/components/layouts/skip-link"
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
@@ -99,6 +100,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body className="min-h-screen bg-background text-foreground antialiased flex flex-col">
         <ThemeProvider>
           <I18nProvider>
+            <SkipLink />
             <JsonLd />
             <Analytics />
             <SpeedInsights />

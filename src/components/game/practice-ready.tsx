@@ -6,5 +6,5 @@ import { useI18n } from "@/lib/i18n"
 export function PracticeReady({ children }: { children: ReactNode }) {
   const ready = useHydrated()
   const { t } = useI18n()
-  return ready ? children : <main className="flex-1 p-8 text-center" role="status">{t("loading")}</main>
+  return ready ? children : <main id="main-content" tabIndex={-1} className="flex-1 p-8 text-center" role="status">{t("loading")}</main>
 }

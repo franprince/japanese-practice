@@ -11,7 +11,7 @@ test.describe('Dates game', () => {
         for (const [label, prompt] of [['Months', 'Write the month'], ['Full Dates', 'Write the full date'], ['Days', 'Write the day']] as const) {
             await page.getByTestId('settings-trigger').click()
             const settings = page.getByRole('dialog', { name: 'Practice Settings', exact: true })
-            const button = settings.getByRole('button', { name: label, exact: true })
+            const button = settings.getByRole('radio', { name: label, exact: true })
             await button.click()
             await settings.getByRole('button', { name: 'Save Settings', exact: true }).click()
             await expect(page.locator("main header")).toContainText(label)
@@ -35,11 +35,11 @@ test.describe('Dates game', () => {
     test('month answer is correct and toggling its display preserves typed input', async ({ page }, testInfo) => {
         await page.getByTestId('settings-trigger').click()
         const settings = page.getByRole('dialog', { name: 'Practice Settings', exact: true })
-        await settings.getByRole('button', { name: 'Months', exact: true }).click()
+        await settings.getByRole('radio', { name: 'Months', exact: true }).click()
         await settings.getByRole('button', { name: 'Save Settings', exact: true }).click()
         const input = page.getByRole('textbox')
         await input.fill('partial')
-        await page.getByRole('button', { name: 'Show Number', exact: true }).click()
+        await page.getByRole('button', { name: 'Show numbers', exact: true }).click()
         await expect(input).toHaveValue('partial')
         const month = Number((await page.getByTestId('question-display').textContent())?.trim())
         expect(month).toBeGreaterThanOrEqual(1)
@@ -61,7 +61,7 @@ test.describe('Dates game', () => {
     test('accepts the spaced romaji form of a full date', async ({ page }) => {
         await page.getByTestId('settings-trigger').click()
         const settings = page.getByRole('dialog', { name: 'Practice Settings', exact: true })
-        await settings.getByRole('button', { name: 'Full Dates', exact: true }).click()
+        await settings.getByRole('radio', { name: 'Full Dates', exact: true }).click()
         await settings.getByRole('button', { name: 'Save Settings', exact: true }).click()
         await expect(page.getByTestId('question-display')).toHaveText(/^\d+\/\d+$/)
         const [month, day] = (await page.getByTestId('question-display').textContent())!.trim().split('/').map(Number)

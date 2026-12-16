@@ -12,7 +12,7 @@ export function GamePageLayout({ title, kicker, subtitle, children, controls, to
   const { language } = useLanguage()
   return <>
   <SiteHeader label={t("home")} start={<Button asChild variant="ghost" className="min-h-11 gap-2 px-2 font-bold"><Link href="/"><ArrowLeft className="size-[18px]" aria-hidden="true" />{t("home")}</Link></Button>} />
-  <main className="flex-1 px-4 pb-16 pt-8 sm:pt-10">
+  <main id="main-content" tabIndex={-1} className="flex-1 px-4 pb-16 pt-8 sm:pt-10">
     <div className="mx-auto w-full max-w-[60rem]">
       <header className="mb-5 space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-4">

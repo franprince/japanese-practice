@@ -10,9 +10,9 @@ test.describe('Numbers game', () => {
         for (const [label, maximum] of [['Easy', 10], ['Medium', 99], ['Hard', 999], ['Expert', 99999]] as const) {
             await page.getByTestId('settings-trigger').click()
             const settings = page.getByRole('dialog', { name: 'Practice Settings', exact: true })
-            const button = settings.getByRole('button', { name: new RegExp(`^${label}`) })
+            const button = settings.getByRole('radio', { name: new RegExp(`^${label}`) })
             await button.click()
-            await expect(button).toHaveAttribute('aria-pressed', 'true')
+            await expect(button).toHaveAttribute('aria-checked', 'true')
             await settings.getByRole('button', { name: 'Save Settings', exact: true }).click()
             await expect(settings).toBeHidden()
             await expect(page.locator("main header")).toContainText(label)

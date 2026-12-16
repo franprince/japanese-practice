@@ -71,12 +71,14 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
       {(mode === "months" || mode === "week_days") && (
         <div className="mb-2 flex justify-end">
           <button
+            type="button"
             onClick={() => setShowNumbers(!showNumbers)}
+            aria-label={t("practice.showNumbers")}
             aria-pressed={showNumbers}
             className="min-h-11 min-w-11 p-2 rounded-full hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
-            title={showNumbers ? t("showName") || "Show Name" : t("showNumber") || "Show Number"}
+            title={t("practice.showNumbers")}
           >
-            {showNumbers ? <Type className="w-5 h-5" /> : <Hash className="w-5 h-5" />}
+            {showNumbers ? <Type className="w-5 h-5" aria-hidden="true" /> : <Hash className="w-5 h-5" aria-hidden="true" />}
           </button>
         </div>
       )}

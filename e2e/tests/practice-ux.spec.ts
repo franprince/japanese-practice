@@ -71,14 +71,14 @@ test('mobile settings cancel preserves input, apply restarts and persists the co
     await input.fill('unfinished')
     const initial = (await question(page).textContent())!
     await page.getByTestId('settings-trigger').click()
-    await settings(page).getByRole('button', { name: 'Months', exact: true }).click()
+    await settings(page).getByRole('radio', { name: 'Months', exact: true }).click()
     await expect(settings(page).getByText(/Changing settings starts/)).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(settings(page)).toBeHidden()
     await expect(input).toHaveValue('unfinished')
     await expect(question(page)).toHaveText(initial)
     await page.getByTestId('settings-trigger').click()
-    await settings(page).getByRole('button', { name: 'Months', exact: true }).click()
+    await settings(page).getByRole('radio', { name: 'Months', exact: true }).click()
     await settings(page).getByRole('button', { name: '20', exact: true }).click()
     await settings(page).getByRole('button', { name: 'Save Settings', exact: true }).click()
     await expect(input).toHaveValue('')
@@ -140,7 +140,7 @@ test('long word content and translated settings fit a narrow viewport and return
     await expect(question(page)).toHaveText('あ'.repeat(24))
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     for (const lang of ['ES', 'JA', 'EN']) {
-        await page.getByRole('button', { name: lang, exact: true }).click()
+        await page.locator('.lang-switch').getByRole('radio').filter({ hasText: lang }).click()
         if (lang === 'ES') {
             await page.getByRole('button', { name: 'Descargar', exact: true }).click()
             await expect(page.getByRole('button', { name: 'Descargar', exact: true })).toBeHidden()
