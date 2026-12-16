@@ -1,3 +1,15 @@
+## [3.21.8](https://github.com/franprince/japanese-practice/compare/v3.21.7...v3.21.8) (2026-12-16)
+
+
+### Bug Fixes
+
+* **wordsets:** preserve lazy fields across worker transfer and retain valid cache on crashes ([9bdf0af](https://github.com/franprince/japanese-practice/commit/9bdf0af7a3fe6cb1ee3f7c511b5d1645a887359f))
+
+
+### Performance Improvements
+
+* **wordsets:** offload decoding and revalidation to a Web Worker ([0e3cec3](https://github.com/franprince/japanese-practice/commit/0e3cec343854af7ab59f61310c4f5e5b77e2f9b7))
+
 ## [3.21.7](https://github.com/franprince/japanese-practice/compare/v3.21.6...v3.21.7) (2026-12-16)
 
 
