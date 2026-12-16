@@ -1,3 +1,11 @@
+## [3.16.2](https://github.com/franprince/japanese-practice/compare/v3.16.1...v3.16.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* **a11y:** unify theme contrast tokens and base UI controls ([b0f81b3](https://github.com/franprince/japanese-practice/commit/b0f81b3be5af6cb857f21042cc37cf4991e9adbf))
+* **theme:** keep responsive control sizes with contrasting borders and stable reader state ([7792017](https://github.com/franprince/japanese-practice/commit/779201729e2e2f914c7b2edda41829f59861fc53))
+
 ## [3.16.1](https://github.com/franprince/japanese-practice/compare/v3.16.0...v3.16.1) (2026-12-16)
 
 
