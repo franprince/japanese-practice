@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
 import { FILTERED_WORD_CACHE_MAX, getRandomWord, handleWordsetUpdate } from "../selection"
 import { wordsetAcquisition } from "../../wordsets"
+import { COMPACT_WORDSET_V2_FORMAT, decodeCompactWordset } from "../../wordsets/build"
 import * as kanaDictionaryLoader from "../../shared/kana-dictionary-loader"
 import type { JapaneseWord } from "@/types/japanese"
 import type { WordSets } from "@/types/api"
@@ -196,6 +197,42 @@ describe("vocabulary selection contract", () => {
         expect(await getRandomWord("hiragana", { selectedGroups: ["no-char-groups"], minLength: 1, maxLength: 1 }, "en")).toBe(candidate)
         expect(getGroups).not.toHaveBeenCalled()
     })
+    test("regression: hiragana selection on compact-v2 with deriveBothForms does not compute bothForms or romaji for unselected words", async () => {
+        const decoded = decodeCompactWordset({
+            format: COMPACT_WORDSET_V2_FORMAT,
+            version: 1,
+            deriveBothForms: true,
+            hiraganaWords: [
+                ["ー", "mark"],
+                ["あ", "first"],
+                ["い", "second"],
+                ["う", "third"],
+            ],
+            katakanaWords: [
+                ["ア", "first"],
+                ["イ", "second"],
+            ],
+        })
+        const { random } = supply(decoded)
+        const filter = { selectedGroups: ["h1"], minLength: 1, maxLength: 1 }
+
+        // Draw the first playable word and fail if selection reads the others.
+        random.mockReturnValue(0.25)
+        const undrawn = decoded.hiraganaWords[2]!
+        Object.defineProperty(undrawn, "romaji", {
+            get() { throw new Error("Undrawn romaji should remain lazy") },
+        })
+        const picked = await getRandomWord("hiragana", filter, "en")
+        expect(picked?.kana).toBe("あ")
+        expect(picked?.romaji).toBe("a")
+
+        // Switching to mixed ("both") mode evaluates and memoizes bothForms once
+        random.mockReturnValue(0.99)
+        const mixed = await getRandomWord("both", { selectedGroups: ["h1", "k1"], minLength: 1, maxLength: 1 }, "en")
+        expect(mixed).not.toBeNull()
+        expect(decoded.bothForms).toHaveLength(2)
+  })
+
     test("validates drawn words lazily without inspecting undrawn words or touching inactive script pools", async () => {
         let drawnMeaningReads = 0
         let rejectedMeaningReads = 0

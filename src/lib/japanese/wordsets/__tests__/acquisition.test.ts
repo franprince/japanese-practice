@@ -251,7 +251,7 @@ describe("acquisition lifecycle", () => {
       const result = await h.service.acquire("en", { consent: true })
       expect(result).toMatchObject(sample)
       expect(kanaTrims).toBe(1)
-      expect(romajiTrims).toBe(1)
+      expect(romajiTrims).toBe(0)
     } finally {
       trimSpy.mockRestore()
     }
@@ -275,13 +275,13 @@ describe("acquisition lifecycle", () => {
     try {
       await h.service.revalidate("en", { ...v1, assetChecksum: fixtureChecksum(v1) })
       expect(kanaTrims).toBe(1)
-      expect(romajiTrims).toBe(1)
+      expect(romajiTrims).toBe(0)
 
       kanaTrims = 0
       romajiTrims = 0
       await h.service.update("en")
       expect(kanaTrims).toBe(1)
-      expect(romajiTrims).toBe(1)
+      expect(romajiTrims).toBe(0)
     } finally {
       trimSpy.mockRestore()
     }
@@ -593,6 +593,33 @@ describe("compact binary envelope storage and verification", () => {
     }
   })
 
+  test("regression: downloadWordsetWithEnvelope and readCache preserve lazy bothForms getter on compact-v2", async () => {
+    const sample = {
+      version: 6,
+      hiraganaWords: [{ kana: "あ", romaji: "a", type: "hiragana" as const, groups: ["h1"] }],
+      katakanaWords: [{ kana: "ア", romaji: "a", type: "katakana" as const, groups: ["k1"] }],
+      bothForms: [{ kana: "ア", romaji: "a", type: "katakana" as const, groups: ["k1"] }],
+    }
+    const compact = encodeCompactWordset(sample)
+    expect(compact.deriveBothForms).toBe(true)
+    const manifest = fixtureManifest(compact)
+
+    const downloaded = await downloadWordsetWithEnvelope(async input =>
+      String(input).endsWith("manifest.json") ? response(manifest) : response(compact), "en",
+    )
+    expect(typeof downloaded).not.toBe("string")
+    if (typeof downloaded === "string") throw new Error("unexpected string result")
+    expect(Object.getOwnPropertyDescriptor(downloaded.data, "bothForms")?.get).toBeTypeOf("function")
+    expect(downloaded.data.assetChecksum).toBe(manifest.datasets.en.checksum)
+
+    const h = harness(false, downloaded.envelope)
+    const cached = await h.service.readCache("en")
+    expect(cached).not.toBeNull()
+    expect(Object.getOwnPropertyDescriptor(cached!, "bothForms")?.get).toBeTypeOf("function")
+    expect(cached!.assetChecksum).toBe(manifest.datasets.en.checksum)
+    expect(cached!.bothForms).toEqual(sample.bothForms)
+    expect(Object.getOwnPropertyDescriptor(cached!, "bothForms")?.get).toBeUndefined()
+  })
   test.each([16 * 1024, 32 * 1024, 64 * 1024])(
     "streaming a 13,316,472-byte wordset with %i-byte chunks emits at most 100 downloading notifications while transport reports every chunk",
     async chunkSize => {
