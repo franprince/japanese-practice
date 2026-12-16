@@ -1,3 +1,10 @@
+## [3.21.7](https://github.com/franprince/japanese-practice/compare/v3.21.6...v3.21.7) (2026-12-16)
+
+
+### Performance Improvements
+
+* **reader:** byte-level lexicon indexing with cooperative worker chunking ([36bf6f7](https://github.com/franprince/japanese-practice/commit/36bf6f7df17f90891b162590c65d11dbbddd0615))
+
 ## [3.21.6](https://github.com/franprince/japanese-practice/compare/v3.21.5...v3.21.6) (2026-12-16)
 
 
