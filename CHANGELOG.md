@@ -1,3 +1,11 @@
+## [3.18.1](https://github.com/franprince/japanese-practice/compare/v3.18.0...v3.18.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **a11y:** align SSR default lang and add shared language primitives ([7924c82](https://github.com/franprince/japanese-practice/commit/7924c82cdbd004c22e46fde7a3fe765adb8bbf3f))
+* **i18n:** tag mixed-language content while preserving localized screens ([154a11d](https://github.com/franprince/japanese-practice/commit/154a11d9266cc71b95df48eabd680e5222383833))
+
 # [3.18.0](https://github.com/franprince/japanese-practice/compare/v3.17.1...v3.18.0) (2026-12-16)
 
 
