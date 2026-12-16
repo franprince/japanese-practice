@@ -1,3 +1,16 @@
+# [3.18.0](https://github.com/franprince/japanese-practice/compare/v3.17.1...v3.18.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **a11y:** format OptionStateIndicator sr-only text parenthetically ([a949080](https://github.com/franprince/japanese-practice/commit/a9490808b13d920395c35f3f36e0bcf078c05ef2))
+* **a11y:** share localized keyboard controls and preserve link targets ([e019717](https://github.com/franprince/japanese-practice/commit/e01971758e4d3b1fddab34b48ebb2429707ef465))
+
+
+### Features
+
+* **a11y:** add link underlines, shared option state cues, and Arrow-key radiogroup ([54bf901](https://github.com/franprince/japanese-practice/commit/54bf901c7bb72398e66f63240d6680145afa3222))
+
 ## [3.17.1](https://github.com/franprince/japanese-practice/compare/v3.17.0...v3.17.1) (2026-12-16)
 
 
