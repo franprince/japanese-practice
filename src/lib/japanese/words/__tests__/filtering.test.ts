@@ -1,5 +1,15 @@
 import { describe, expect, test } from "bun:test"
-import { buildFilterKey, clampWordsetForMobile, filterWordPool, selectWordPool } from "../filtering"
+import {
+    buildFilterKey,
+    clampWordsetForMobile,
+    filterWordPool,
+    filterWordPools,
+    isMeaningBlacklisted,
+    sanitizeWordSets,
+    selectWordPool,
+    selectWordPools,
+} from "../filtering"
+import { blacklist } from "../../shared/blacklist"
 import { createSeededRandom } from "@/lib/core/random"
 import type { JapaneseWord } from "@/types/japanese"
 
@@ -15,6 +25,36 @@ describe("candidate filtering boundaries", () => {
         expect(source).toEqual(original)
         expect(clampWordsetForMobile(source, false)).toBe(source)
         expect(clampWordsetForMobile(sample, true)).toBe(sample)
+    })
+    test("mobile sampling matches Fisher-Yates deterministically without copying the full source array", () => {
+        const source = Array.from({ length: 5000 }, (_, i) => word(`い${i}`))
+        const reference = [...source]
+        const refRandom = createSeededRandom(42)
+        for (let i = 0; i < 1500; i += 1) {
+            const j = i + Math.floor(refRandom() * (reference.length - i))
+            const current = reference[i]!
+            reference[i] = reference[j]!
+            reference[j] = current
+        }
+        const expected = reference.slice(0, 1500)
+
+        let indexedReads = 0
+        let iteratorCalls = 0
+        const trackedSource = new Proxy(source, {
+            get(target, prop, receiver) {
+                if (prop === Symbol.iterator) {
+                    iteratorCalls += 1
+                } else if (typeof prop === "string" && /^\d+$/.test(prop)) {
+                    indexedReads += 1
+                }
+                return Reflect.get(target, prop, receiver)
+            },
+        })
+
+        const sample = clampWordsetForMobile(trackedSource, true, createSeededRandom(42))
+        expect(sample).toEqual(expected)
+        expect(iteratorCalls).toBe(0)
+        expect(indexedReads).toBe(1500)
     })
     test("cache keys preserve policy distinctions and normalize group order without mutating it", () => {
         const filter = { selectedGroups: ["b", "a"], minLength: 1, maxLength: 4 }
@@ -39,6 +79,16 @@ describe("candidate filtering boundaries", () => {
         expect(filterWordPool(words, { selectedGroups: [], minLength: 1, maxLength: 2 })).toEqual([])
         expect(words).toEqual(original)
     })
+    test("compiled blacklist regex matches all terms case-insensitively including accented terms", () => {
+        for (const term of blacklist) {
+            expect(isMeaningBlacklisted(`prefix ${term} suffix`)).toBe(true)
+            expect(isMeaningBlacklisted(`prefix ${term.toUpperCase()} suffix`)).toBe(true)
+        }
+        expect(isMeaningBlacklisted("disfunción ERÉCTIL")).toBe(true)
+        expect(isMeaningBlacklisted("normal vocabulary meaning")).toBe(false)
+        expect(isMeaningBlacklisted("")).toBe(false)
+        expect(isMeaningBlacklisted(undefined)).toBe(false)
+    })
     test("combines optional dual-form words only for mixed/custom pools", () => {
         const h = word("あ"), k = word("ア"), both = word("あア")
         const data = { version: 1, hiraganaWords: [h], katakanaWords: [k], bothForms: [both] }
@@ -46,5 +96,29 @@ describe("candidate filtering boundaries", () => {
         expect(selectWordPool(data, "katakana")).toEqual([k])
         expect(selectWordPool(data, "both")).toEqual([h, k, both])
         expect(selectWordPool({ ...data, bothForms: undefined }, "custom")).toEqual([h, k])
+    })
+    test("sanitizes wordsets without copying clean arrays and filters across source pools directly", () => {
+        const cleanH = [word("あ")]
+        const cleanK = [word("ア")]
+        const cleanBoth = [word("あア")]
+        const cleanData = { version: 1, hiraganaWords: cleanH, katakanaWords: cleanK, bothForms: cleanBoth }
+        const sanitizedClean = sanitizeWordSets(cleanData)
+        expect(sanitizedClean.hiraganaWords).toBe(cleanH)
+        expect(sanitizedClean.katakanaWords).toBe(cleanK)
+        expect(sanitizedClean.bothForms).toBe(cleanBoth)
+
+        const dirtyH = [word("あ"), { ...word("い"), meaning: "contains SEMEN" }]
+        const dirtyOriginal = structuredClone(dirtyH)
+        const sanitizedDirty = sanitizeWordSets({ version: 1, hiraganaWords: dirtyH, katakanaWords: cleanK })
+        expect(sanitizedDirty.hiraganaWords).toEqual([dirtyH[0]!])
+        expect(dirtyH).toEqual(dirtyOriginal)
+
+        const pools = selectWordPools(sanitizedClean, "both")
+        expect(pools).toEqual([cleanH, cleanK, cleanBoth])
+        expect(pools[0]).toBe(cleanH)
+        expect(pools[1]).toBe(cleanK)
+        expect(pools[2]).toBe(cleanBoth)
+        expect(filterWordPools(pools, { selectedGroups: ["a"], minLength: 1, maxLength: 2 }, { skipBlacklist: true }))
+            .toEqual([cleanH[0]!, cleanK[0]!, cleanBoth[0]!])
     })
 })
