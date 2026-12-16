@@ -30,7 +30,7 @@ export function DifficultySelector({ difficulty, onDifficultyChange }: Difficult
               : "bg-secondary border-border hover:border-primary/30 text-muted-foreground hover:text-foreground"
           }`}
         >
-          {t(d)} <span className="opacity-70">({difficultyRanges[d].label})</span>
+          {t(d)} <span className={difficulty === d ? undefined : "text-muted-foreground"}>({difficultyRanges[d].label})</span>
         </button>
       ))}
     </div>

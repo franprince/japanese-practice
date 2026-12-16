@@ -265,7 +265,7 @@ export default function ReaderApp({ title }: { title: string }) {
         ? { status: 'unavailable' }
         : translated && translated.source === translateText && translated.target === target
           ? translated.value
-          : { status: 'loading' }
+          : LOADING_TRANSLATION
   const lastTranslated = useRef<string | undefined>(undefined)
   useEffect(() => {
     if (!translateText || !target || !langs || !langs.translationConfigured) return

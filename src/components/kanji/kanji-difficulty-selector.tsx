@@ -36,7 +36,7 @@ export function KanjiDifficultySelector({ difficulty, onDifficultyChange }: Kanj
           }`}
         >
           {t(d.value)}
-          <span className="ml-1 opacity-70">({d.level})</span>
+          <span className={difficulty === d.value ? "ml-1" : "ml-1 text-muted-foreground"}>({d.level})</span>
         </button>
       ))}
     </div>

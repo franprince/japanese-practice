@@ -60,7 +60,7 @@ export function ModeSection({ mode, gameType, onModeChange, onGameTypeChange }: 
             </div>
             <div>
               <p className="text-sm font-medium mb-0.5">{gt.label}</p>
-              <p className="text-sm opacity-60 font-medium leading-tight">{gt.description}</p>
+              <p className={cn("text-sm font-medium leading-tight", gameType !== gt.value && "text-muted-foreground")}>{gt.description}</p>
             </div>
           </button>
         ))}
