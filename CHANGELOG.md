@@ -1,3 +1,15 @@
+## [3.8.4](https://github.com/franprince/japanese-practice/compare/v3.8.3...v3.8.4) (2026-12-16)
+
+
+### Bug Fixes
+
+* **words:** omit unanswerable entries from practice pools ([a08645f](https://github.com/franprince/japanese-practice/commit/a08645fb646bca6780b438b4b187482ba07cbf40))
+
+
+### Performance Improvements
+
+* **words:** sanitize wordsets once on load and remove full-array copies ([08d84c6](https://github.com/franprince/japanese-practice/commit/08d84c658d003031995da7b13d60d39bd19c56d3))
+
 ## [3.8.3](https://github.com/franprince/japanese-practice/compare/v3.8.2...v3.8.3) (2026-12-16)
 
 
