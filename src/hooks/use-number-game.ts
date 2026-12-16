@@ -30,6 +30,7 @@ export interface UseNumberGameReturn {
     showResult: boolean
     isCorrect: boolean
     shuffleNumbers: boolean
+    setShuffleNumbers: (checked: boolean) => void
     correctAnswerKanji: string
     correctAnswerRomaji: string
     questionText: string
@@ -117,12 +118,13 @@ export function useNumberGame({
             onEnter: showResult ? handleNext : (userAnswer ? handleSubmit : undefined),
             onBackspace: !showResult ? handleDelete : undefined,
             onEscape: !showResult ? handleClear : undefined,
+            onDigit: mode === "kanjiToArabic" && !showResult ? handleKeyPress : undefined,
         },
         !disableNext
     )
 
-    
-    const shuffleNumbers = mode !== "kanjiToArabic"
+    const [shufflePreference, setShufflePreference] = useState(true)
+    const shuffleNumbers = mode === "arabicToKanji" ? shufflePreference : false
 
     const correctAnswerKanji = arabicToJapanese(currentNumber)
     const questionText = mode === "arabicToKanji" ? currentNumber.toLocaleString() : correctAnswerKanji
@@ -145,6 +147,7 @@ export function useNumberGame({
         showResult,
         isCorrect,
         shuffleNumbers,
+        setShuffleNumbers: setShufflePreference,
         correctAnswerKanji,
         correctAnswerRomaji,
         questionText,

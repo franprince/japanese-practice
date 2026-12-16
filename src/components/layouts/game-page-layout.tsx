@@ -8,7 +8,7 @@ export function GamePageLayout({ title, kicker, subtitle, children, controls, to
   const { language } = useLanguage()
   return <>
   <SiteHeader showModules />
-  <main className="flex-1 px-4 pb-8 pt-2.5 sm:pb-12 sm:pt-4">
+  <main id="main-content" tabIndex={-1} className="flex-1 px-4 pb-8 pt-2.5 sm:pb-12 sm:pt-4">
     <div className="mx-auto w-full max-w-[60rem]">
       <header className="mb-2.5 space-y-2.5 sm:mb-4 sm:space-y-3">
         <div className="space-y-1">

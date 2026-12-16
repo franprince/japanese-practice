@@ -31,9 +31,9 @@ export default function HomePage() {
   return <>
     <SiteHeader start={<Link href="/" className="flex items-stretch border border-border bg-card no-underline">
       <span lang="ja" className="flex items-center border-r border-border px-3.5 py-1.5 font-hand text-[22px] font-semibold tracking-[0.06em]">日本語 練習</span>
-      <span className="hidden flex-col justify-center px-3 py-1 text-[11px] leading-[1.3] text-muted-foreground sm:flex"><span>Nihongo Renshū</span><span>practice notebook</span></span>
+      <span className="hidden flex-col justify-center px-3 py-1 text-[11px] leading-[1.3] text-muted-foreground sm:flex"><span>Nihongo Renshū</span><span>{t("brand.subtitle")}</span></span>
     </Link>} />
-    <main className="flex-1 px-4 sm:px-6">
+    <main id="main-content" tabIndex={-1} className="flex-1 px-4 sm:px-6">
       <div className="mx-auto max-w-[75rem]">
         <section className="flex flex-wrap items-center justify-between gap-4 pb-4 pt-4 sm:gap-6 sm:pb-5 sm:pt-6">
           <div className="min-w-0 flex-[1_1_28rem]">
