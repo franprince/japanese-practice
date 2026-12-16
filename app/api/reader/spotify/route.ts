@@ -181,16 +181,30 @@ async function fetchFromNetEase(song: Song): Promise<string | undefined> {
   }
 }
 
-type OEmbedResult = { ok: true; data: { title?: string; thumbnail_url?: string } } | { ok: false; status: number }
+type OEmbedResult =
+  | { ok: true; data: { title?: unknown; thumbnail_url?: unknown } }
+  | { ok: false; status: number; invalidJson?: boolean }
 
 async function fetchOEmbed(url: string): Promise<OEmbedResult> {
   try {
     const res = await get(`https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`)
     if (!res.ok) return { ok: false, status: res.status }
-    return { ok: true, data: (await res.json()) as { title?: string; thumbnail_url?: string } }
+    const data = (await res.json().catch(() => undefined)) as { title?: unknown; thumbnail_url?: unknown } | undefined
+    if (!data || typeof data !== 'object') return { ok: false, status: 502, invalidJson: true }
+    return { ok: true, data }
   } catch {
     return { ok: false, status: 504 }
   }
+}
+
+function oembedErrorResponse(oembed: Extract<OEmbedResult, { ok: false }>): Response {
+  if (oembed.invalidJson) {
+    return Response.json({ error: 'Could not read Spotify details' }, { status: 502 })
+  }
+  return Response.json(
+    { error: oembed.status === 404 ? 'Spotify has nothing at this link' : 'Could not load Spotify details' },
+    { status: oembed.status === 404 ? 404 : 502 },
+  )
 }
 
 async function lyricsResponse(url: string, kind: string, id: string): Promise<Response> {
@@ -199,8 +213,8 @@ async function lyricsResponse(url: string, kind: string, id: string): Promise<Re
   const names = metas.map((m) => ({ title: m!.title!, artist: m!.artists[0] }))
   if (names.length === 0) {
     const oembed = await fetchOEmbed(url)
-    if (!oembed.ok) return Response.json({ error: `Spotify answered ${oembed.status}` }, { status: oembed.status === 404 ? 404 : 502 })
-    const { title } = oembed.data
+    if (!oembed.ok) return oembedErrorResponse(oembed)
+    const title = typeof oembed.data.title === 'string' ? oembed.data.title : undefined
     if (!title) return Response.json({}, { headers: { 'Cache-Control': MISS } })
     names.push({ title, artist: undefined })
   }
@@ -237,11 +251,15 @@ export async function GET(request: Request): Promise<Response> {
     fetchOEmbed(url),
     kind === 'track' ? fetchTrackMeta(id, 'ja') : Promise.resolve(undefined),
   ])
-  if (!oembed.ok) {
-    return Response.json({ error: `Spotify answered ${oembed.status}` }, { status: oembed.status === 404 ? 404 : 502 })
-  }
+  if (!oembed.ok) return oembedErrorResponse(oembed)
   const { title, thumbnail_url } = oembed.data
-  const body: { title?: string; thumbnail?: string; artist?: string } = { title, thumbnail: thumbnail_url }
+  if (typeof title !== 'string' || !title) {
+    return Response.json({ error: 'Could not read Spotify details' }, { status: 502 })
+  }
+  const body: { title: string; thumbnail?: string; artist?: string } = {
+    title,
+    thumbnail: typeof thumbnail_url === 'string' ? thumbnail_url : undefined,
+  }
 
   if (meta) {
     if (meta.title) body.title = meta.title

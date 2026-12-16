@@ -4,8 +4,6 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
-  useRef,
   useState,
   type HTMLAttributes,
   type ReactNode,
@@ -15,75 +13,34 @@ export type LivePoliteness = "polite" | "assertive"
 export type AnnounceFn = (message: string, politeness?: LivePoliteness) => void
 
 interface ChannelState {
-  slots: [string, string]
+  slots: [ReactNode, ReactNode]
+  sequence: number
+  last: string
   turn: 0 | 1
 }
 
-const initialChannel = (): ChannelState => ({ slots: ["", ""], turn: 1 })
+const initialChannel = (): ChannelState => ({ slots: [null, null], turn: 1, sequence: 0, last: "" })
 
 const LiveAnnouncerContext = createContext<AnnounceFn>(() => {})
 
 export function LiveAnnouncerProvider({ children }: { children: ReactNode }) {
   const [polite, setPolite] = useState<ChannelState>(initialChannel)
   const [assertive, setAssertive] = useState<ChannelState>(initialChannel)
-  const framesRef = useRef<{ polite: number | null; assertive: number | null }>({
-    polite: null,
-    assertive: null,
-  })
-
-  useEffect(() => {
-    const frames = framesRef.current
-    return () => {
-      if (typeof cancelAnimationFrame === "function") {
-        if (frames.polite !== null) cancelAnimationFrame(frames.polite)
-        if (frames.assertive !== null) cancelAnimationFrame(frames.assertive)
-      }
-    }
-  }, [])
-
   const announce = useCallback<AnnounceFn>((rawMessage, politeness = "polite") => {
     const message = rawMessage.trim()
     if (!message) return
 
     const setChannel = politeness === "assertive" ? setAssertive : setPolite
 
-    if (framesRef.current[politeness] !== null && typeof cancelAnimationFrame === "function") {
-      cancelAnimationFrame(framesRef.current[politeness]!)
-      framesRef.current[politeness] = null
-    }
-
-    setChannel((previous) => {
-      const nextTurn: 0 | 1 = previous.turn === 0 ? 1 : 0
-      const otherTurn: 0 | 1 = previous.turn
-      const nextSlots: [string, string] = [...previous.slots]
-
-      // Clear the inactive slot if it holds the identical message so repeated
-      // announcements always mutate a different slot cleanly.
-      if (nextSlots[otherTurn] === message) {
-        nextSlots[otherTurn] = ""
-      }
-
-      if (nextSlots[nextTurn] === message) {
-        // Target slot already holds the same message (e.g., A -> B -> A):
-        // clear now and re-insert on the next animation frame so ATs re-announce.
-        nextSlots[nextTurn] = ""
-        if (typeof requestAnimationFrame === "function") {
-          framesRef.current[politeness] = requestAnimationFrame(() => {
-            framesRef.current[politeness] = null
-            setChannel((current) => {
-              const updated: [string, string] = [...current.slots]
-              updated[nextTurn] = message
-              return { slots: updated, turn: nextTurn }
-            })
-          })
-        } else {
-          nextSlots[nextTurn] = message
-        }
-        return { slots: nextSlots, turn: nextTurn }
-      }
-
-      nextSlots[nextTurn] = message
-      return { slots: nextSlots, turn: nextTurn }
+    setChannel(previous => {
+      const turn = previous.turn === 0 ? 1 : 0
+      const slots: ChannelState["slots"] = [...previous.slots]
+      // Preserve simultaneous distinct messages. A new child also makes A → B → A
+      // a DOM mutation without scheduling work during a React state update.
+      const sequence = previous.sequence + 1
+      if (previous.last === message) slots[previous.turn] = null
+      slots[turn] = <span key={sequence}>{message}</span>
+      return { slots, turn, sequence, last: message }
     })
   }, [])
 

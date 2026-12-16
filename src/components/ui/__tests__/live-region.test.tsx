@@ -95,6 +95,12 @@ describe("LiveAnnouncerProvider and LiveRegion", () => {
     fireEvent.click(screen.getByRole("button", { name: "Second" }))
     expect(politeSlots(container).map(slot => slot.textContent)).toEqual(["First status", "Second status"])
 
+    // Reusing a slot with identical text must still change the live DOM.
+    const firstChild = politeSlots(container)[0]!.firstChild
+    fireEvent.click(screen.getByRole("button", { name: "First" }))
+    expect(politeSlots(container)[0]!.firstChild).not.toBe(firstChild)
+    expect(politeSlots(container)[0]!.textContent).toBe("First status")
+
     fireEvent.click(screen.getByRole("button", { name: "Alert" }))
     expect(assertiveSlots(container).map(slot => slot.textContent)).toEqual(["Error occurred", ""])
   })
@@ -193,33 +199,39 @@ describe("Accessible live announcements across components", () => {
 
   it("announces CopyButton confirmations on repeated clicks", async () => {
     const writeText = mock(() => Promise.resolve())
-    Object.defineProperty(navigator, "clipboard", {
-      value: { writeText },
-      configurable: true,
-    })
+    const original = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+    try {
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText },
+        configurable: true,
+      })
 
-    const { container } = render(
-      <I18nProvider initialLang="en">
-        <LiveAnnouncerProvider>
-          <CopyButton text="日本語" />
-        </LiveAnnouncerProvider>
-      </I18nProvider>,
-    )
+      const { container } = render(
+        <I18nProvider initialLang="en">
+          <LiveAnnouncerProvider>
+            <CopyButton text="日本語" />
+          </LiveAnnouncerProvider>
+        </I18nProvider>,
+      )
 
-    const button = screen.getByRole("button", { name: "Copy" })
-    await act(async () => {
-      fireEvent.click(button)
-    })
-    await waitFor(() => {
-      expect(politeSlots(container).map(slot => slot.textContent)).toEqual(["Copied", ""])
-    })
+      const button = screen.getByRole("button", { name: "Copy" })
+      await act(async () => {
+        fireEvent.click(button)
+      })
+      await waitFor(() => {
+        expect(politeSlots(container).map(slot => slot.textContent)).toEqual(["Copied", ""])
+      })
 
-    await act(async () => {
-      fireEvent.click(button)
-    })
-    await waitFor(() => {
-      expect(politeSlots(container).map(slot => slot.textContent)).toEqual(["", "Copied"])
-    })
+      await act(async () => {
+        fireEvent.click(button)
+      })
+      await waitFor(() => {
+        expect(politeSlots(container).map(slot => slot.textContent)).toEqual(["", "Copied"])
+      })
+    } finally {
+      if (original) Object.defineProperty(navigator, "clipboard", original)
+      else Reflect.deleteProperty(navigator, "clipboard")
+    }
   })
 
   it("announces NumberGameCard keypad updates politely", async () => {

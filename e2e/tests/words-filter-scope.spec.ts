@@ -20,13 +20,13 @@ for (const gameType of ['words', 'characters', 'guess'] as const) {
         await page.goto('/words')
         await page.getByTestId('settings-trigger').click()
         const dialog = page.getByRole('dialog', { name: 'Practice Settings', exact: true })
-        await dialog.getByRole('button', { name: 'Katakana', exact: true }).click()
+        await dialog.getByRole('radio', { name: 'Katakana', exact: true }).click()
         await dialog.getByRole('button', { name: 'Save Settings', exact: true }).click()
         await expect(page.getByTestId('question-display')).toHaveText(
             gameType === 'words' ? 'アイウ' : gameType === 'guess' ? /^[\u30A0-\u30FF]+$/ : /^[\u30A0-\u30FF]{3,12}$/,
         )
         await page.getByTestId('settings-trigger').click()
-        await dialog.getByRole('button', { name: /Custom/ }).click()
+        await dialog.getByRole('radio', { name: /Custom/ }).click()
         await expect(dialog.getByRole('button', { name: 'あ', exact: true })).toHaveAttribute('aria-pressed', 'true')
         await expect(dialog.getByRole('button', { name: 'ア', exact: true })).toHaveAttribute('aria-pressed', 'false')
         if (gameType !== 'guess') await expect(dialog).toContainText('10 — 10')

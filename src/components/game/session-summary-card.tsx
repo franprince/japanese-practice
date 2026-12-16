@@ -1,5 +1,5 @@
 "use client"
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { IncorrectCharsTable } from "./incorrect-chars-table"
 import { useI18n } from "@/lib/i18n"
@@ -41,22 +41,22 @@ export function SessionSummaryCard({
   const { t } = useI18n()
   const announce = useAnnounce()
   const summaryAnnouncement = `${title}. ${targetCount} ${targetLabel} · ${accuracy}% ${accuracyLabel}`
-
+  useEffect(() => { announce(summaryAnnouncement) }, [announce, summaryAnnouncement])
+  const headingRef = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
-    announce(summaryAnnouncement)
-  }, [announce, summaryAnnouncement])
-
+    headingRef.current?.focus()
+  }, [])
   return <section className="ink-card relative space-y-4 p-5" aria-label={title}>
     <span lang="ja" aria-hidden="true" className="hanko notebook-only absolute right-5 top-5 size-20 text-4xl">完</span>
     <div>
-      <h2 className="font-hand text-2xl font-semibold">{title}</h2>
+      <h2 ref={headingRef} tabIndex={-1} className="font-hand text-2xl font-semibold rounded-sm">{title}</h2>
       <p className="mt-1 text-sm text-muted-foreground">
         {targetCount} {targetLabel} · <span><span className="font-hand text-xl font-semibold text-primary">{accuracy}%</span> {accuracyLabel}</span>
       </p>
     </div>
     {missedCount > 0 && <p className="text-sm">{t("practice.missedCount").replace("{count}", String(missedCount))}</p>}
     {incorrectChars && incorrectChars.size > 0 && <details className="text-sm"><summary className="min-h-11 py-3">{incorrectCharsLabel || t("practice.reviewDetails")}</summary>
-      <IncorrectCharsTable incorrectChars={incorrectChars} tableCharacterLabel={tableCharacterLabel || t("tableCharacter")} tableErrorsLabel={tableErrorsLabel || t("tableErrors")} maxItems={10} />
+      <IncorrectCharsTable incorrectChars={incorrectChars} tableCharacterLabel={tableCharacterLabel || t("tableCharacter")} tableErrorsLabel={tableErrorsLabel || t("tableErrors")} regionLabel={incorrectCharsLabel || t("incorrectChars")} maxItems={10} />
     </details>}
     <div className="flex flex-wrap gap-3">
       {missedCount > 0 && onReview && <Button className="min-h-11" onClick={onReview}>{t("practice.review")}</Button>}

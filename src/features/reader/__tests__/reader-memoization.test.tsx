@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { IpadicFeatures } from 'kuromoji'
 import type { ReactNode } from 'react'
@@ -120,6 +120,7 @@ function stubReaderFetch(restPromise?: Promise<dictionary.RawWord[]>) {
 
 describe('Reader memoization and prop stability', () => {
   beforeEach(() => {
+    dictionary.resetDictionary()
     ;(window as unknown as { happyDOM?: { setURL: (url: string) => void } }).happyDOM?.setURL('http://localhost:3000/')
     localStorage.clear()
     stubWideScreen()
@@ -129,6 +130,10 @@ describe('Reader memoization and prop stability', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+  })
+
+  afterAll(() => {
+    dictionary.resetDictionary()
   })
 
   it('skips wordsWithKanji, transcriptions while typing in sentence mode', async () => {

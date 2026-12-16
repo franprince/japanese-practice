@@ -5,6 +5,7 @@ import { AlertCircle, CheckCircle2, Infinity as LucideInfinity } from "lucide-re
 import { cn } from "@/lib/core"
 import { useI18n } from "@/lib/i18n"
 import { Button } from "@/components/ui/button"
+import { LangText } from "@/components/ui/lang-text"
 import { Slider } from "@/components/ui/slider"
 import { LiveRegion } from "@/components/ui/live-region"
 import type { CharacterGroup, WordFilter } from "@/types/japanese"
@@ -130,7 +131,7 @@ export function FilterSection({ mode, gameType, filter, characterGroups, onFilte
                       : "bg-secondary border-border text-muted-foreground hover:bg-muted"
                   )}
                 >
-                  <span className="text-xl font-medium leading-none">{char}</span>
+                  <LangText lang="ja" className="text-xl font-medium leading-none">{char}</LangText>
                   {isSelected && (
                     <div className="absolute top-1 right-1">
                       <CheckCircle2 className="w-2.5 h-2.5" />
@@ -162,7 +163,7 @@ export function FilterSection({ mode, gameType, filter, characterGroups, onFilte
                       : "bg-secondary border-border text-muted-foreground hover:bg-muted"
                   )}
                 >
-                  <span className="text-xl font-medium leading-none">{char}</span>
+                  <LangText lang="ja" className="text-xl font-medium leading-none">{char}</LangText>
                   {isSelected && (
                     <div className="absolute top-1 right-1">
                       <CheckCircle2 className="w-2.5 h-2.5" />

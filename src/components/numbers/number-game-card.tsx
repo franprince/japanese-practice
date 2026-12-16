@@ -13,6 +13,7 @@ import {
 } from "@/lib/japanese/numbers"
 import { useI18n } from "@/lib/i18n"
 import { useNumberGame } from "@/hooks/use-number-game"
+import { useGameFocusHandoff } from "@/hooks/use-game-focus-handoff"
 import { GameCardContainer, QuestionDisplay, ResultDisplay } from "@/components/game/primitives"
 import { useAnnounce } from "@/components/ui/live-region"
 
@@ -25,12 +26,15 @@ interface NumberGameCardProps extends GameSessionProps, PracticeReviewProps<numb
 export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, disableNext = false, reviewQuestions, onQuestionMissed }: NumberGameCardProps) {
   const { t } = useI18n()
   const announce = useAnnounce()
+  const nextButtonRef = useRef<HTMLButtonElement>(null)
+  const firstPadKeyRef = useRef<HTMLButtonElement>(null)
   const {
     isReady,
     userAnswer,
     showResult,
     isCorrect,
     shuffleNumbers,
+    setShuffleNumbers,
     questionText,
     correctAnswerDisplay,
     correctAnswerRomaji,
@@ -59,6 +63,14 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
 
     announce(userAnswer || t("clear"))
   }, [announce, isReady, questionText, showResult, t, userAnswer])
+
+  useGameFocusHandoff({
+    showResult,
+    nextDisabled: disableNext,
+    nextButtonRef,
+    returnFocusTarget: firstPadKeyRef,
+    isReady,
+  })
 
   if (!isReady) return null
 
@@ -94,7 +106,9 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
           <ResultDisplay
             isCorrect={isCorrect}
             expectedAnswer={correctAnswerDisplay}
+            expectedAnswerLang={mode === "arabicToKanji" ? "ja" : undefined}
             userAnswer={userAnswer || "—"}
+            userAnswerLang={mode === "arabicToKanji" ? "ja" : undefined}
             romaji={correctAnswerRomaji}
             t={t}
           />
@@ -103,6 +117,7 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
         {showResult ? (
           <div className="flex justify-center">
             <Button
+              ref={nextButtonRef}
               onClick={handleNext}
               className="ink-button w-full min-h-11 h-12 text-base font-medium bg-primary text-primary-foreground hover:bg-primary/90 sm:h-14 sm:text-lg"
               disabled={disableNext}
@@ -114,6 +129,7 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
         ) : (
           <>
             <NumberPad
+              firstKeyRef={firstPadKeyRef}
               submitDisabled={!userAnswer.trim()}
               onKeyPress={handleKeyPress}
               onDelete={handleDelete}
@@ -121,7 +137,9 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
               onSubmit={handleSubmit}
               disabled={showResult || disableNext}
               shuffleNumbers={shuffleNumbers}
+              onShuffleChange={mode === "arabicToKanji" ? setShuffleNumbers : undefined}
               keys={mode === "arabicToKanji" ? undefined : numberPadKeysArabic}
+              keyLang={mode === "arabicToKanji" ? "ja" : undefined}
               disableShuffle={mode === "kanjiToArabic"}
             />
             <div className="flex justify-center">

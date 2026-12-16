@@ -55,7 +55,7 @@ export function LanguagePicker({
   const pick = (l: Language) => {
     onChoice({ mode: 'custom', lang: l.code })
     setEditing(false)
-    ;(document.activeElement as HTMLElement | null)?.blur()
+    setQuery('')
   }
 
   return (
@@ -79,11 +79,13 @@ export function LanguagePicker({
         <input
           role="combobox"
           aria-label={t('reader.language.other')}
+          aria-autocomplete="list"
           aria-expanded={results.length > 0}
-          aria-controls={listId}
+          aria-controls={results.length > 0 ? listId : undefined}
           aria-activedescendant={results.length ? `${listId}-${active}` : undefined}
           autoComplete="off"
           spellCheck={false}
+          placeholder={t("reader.otherPlaceholder")}
           value={editing ? query : choice.mode === 'custom' ? nativeName(choice.lang) : ''}
           onFocus={() => {
             setEditing(true)
@@ -92,6 +94,7 @@ export function LanguagePicker({
           }}
           onBlur={() => setEditing(false)}
           onChange={(e) => {
+            setEditing(true)
             setQuery(e.target.value)
             setActive(0)
           }}
@@ -103,11 +106,14 @@ export function LanguagePicker({
               e.preventDefault()
               pick(results[active])
             } else if (e.key === 'Escape') {
-              e.currentTarget.blur()
+              setEditing(false)
+              setQuery('')
             }
           }}
-          className={`${CHIP} w-28 pl-7 focus:w-44 focus:bg-secondary focus:text-foreground focus:outline-none ${
-            choice.mode === 'custom' && !editing ? ON : 'text-muted-foreground'
+          className={`${CHIP} w-28 pl-7 placeholder:text-muted-foreground/80 focus:w-44 focus:border-primary/40 focus:bg-secondary focus:text-foreground focus:outline-none ${
+            choice.mode === 'custom' && !editing
+              ? ON
+              : 'border border-border/70 bg-background/60 text-muted-foreground hover:border-border hover:text-foreground'
           }`}
         />
         {choice.mode === 'custom' && !editing && !isEnglish(choice.lang) && (
@@ -119,6 +125,7 @@ export function LanguagePicker({
           <ul
             id={listId}
             role="listbox"
+            aria-label={t('reader.language.options')}
             className="absolute top-full left-0 z-20 mt-1 max-h-72 w-60 overflow-y-auto rounded-xl border border-border bg-card p-1 shadow-lg"
           >
             {results.map((l, i) => {

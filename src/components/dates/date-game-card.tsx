@@ -60,11 +60,11 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
   }
 
   const usesNumberToggle = mode === "months" || mode === "week_days"
+  const toggleLabel = t("showNumber")
   const displayValue = usesNumberToggle && showNumbers ? question.displayNumber : question.display
   const displayLang = /[\u3040-\u30ff\u3400-\u9fff]/.test(displayValue || "") ? "ja" : undefined
-  const toggleLabel = showNumbers ? t("showName") || "Show Name" : t("showNumber") || "Show Number"
+  const userAnswerLang = /[ぁ-ヿ一-龯]/.test(userInput) ? "ja" : undefined
 
-  
   const feedback = showResult ? (isCorrect ? "correct" : "incorrect") : null
 
   return (
@@ -75,6 +75,7 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
             type="button"
             onClick={() => setShowNumbers(!showNumbers)}
             aria-pressed={showNumbers}
+            aria-label={toggleLabel}
             className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border/60 bg-secondary/50 px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             title={toggleLabel}
           >
@@ -117,7 +118,9 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
           <ResultDisplay
             isCorrect={isCorrect}
             expectedAnswer={question.answer}
+            expectedAnswerLang="ja"
             userAnswer={userInput}
+            userAnswerLang={userAnswerLang}
             romaji={question.romaji}
             additionalInfo={question.kanji && <p lang="ja" className="text-lg text-primary">{question.kanji}</p>}
             t={t}
@@ -133,6 +136,7 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
         submitDisabled={disableNext || !userInput.trim()}
         skipDisabled={disableNext}
         nextDisabled={disableNext}
+        returnFocusTarget={inputRef}
         nextLabel={t("nextDate")}
         t={t}
       />

@@ -1,31 +1,34 @@
-'use client'
-
+import { useAnnounce } from "@/components/ui/live-region"
 import { Check, Copy, Volume2 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
-import { useAnnounce } from '@/components/ui/live-region'
 import { useI18n } from '@/lib/i18n'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { FuriganaPart } from '../lib/japanese'
-import { canSpeak, speak } from '../lib/speech'
+import { isSpeechAvailable, speak } from '../lib/speech'
 
 export function IconButton({
   label,
   onClick,
   children,
   disabled,
+  pressed,
+  className = '',
 }: {
   label: string
   onClick: () => void
   children: ReactNode
   disabled?: boolean
+  pressed?: boolean
+  className?: string
 }) {
   return (
     <button
       type="button"
       title={label}
       aria-label={label}
+      aria-pressed={pressed}
       onClick={onClick}
       disabled={disabled}
-      className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-secondary hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+      className={`inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-secondary hover:text-foreground disabled:pointer-events-none disabled:opacity-40 ${className}`}
     >
       {children}
     </button>
@@ -33,33 +36,102 @@ export function IconButton({
 }
 
 export function CopyButton({ text, label }: { text: string; label?: string }) {
-  const { t } = useI18n()
-  const [done, setDone] = useState(false)
   const announce = useAnnounce()
-  const resolvedLabel = label ?? t('reader.copy')
+  const { t } = useI18n()
+  const [status, setStatus] = useState<'idle' | 'copied' | 'error'>('idle')
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
+  useEffect(() => () => clearTimeout(timer.current), [])
+
+  const scheduleReset = (ms: number) => {
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setStatus('idle'), ms)
+  }
+
+  const handleCopy = () => {
+    if (!navigator.clipboard?.writeText) {
+      setStatus('error')
+      scheduleReset(2500)
+      return
+    }
+    navigator.clipboard.writeText(text).then(
+      () => {
+        setStatus('copied')
+        announce(t("reader.copied"))
+        scheduleReset(1200)
+      },
+      () => {
+        setStatus('error')
+        scheduleReset(2500)
+      },
+    )
+  }
+
   return (
-    <IconButton
-      label={done ? t('reader.copied') : resolvedLabel}
-      onClick={() => {
-        navigator.clipboard?.writeText(text).then(() => {
-          setDone(true)
-          announce(t('reader.copied'))
-          setTimeout(() => setDone(false), 1200)
-        })
-      }}
-    >
-      {done ? <Check className="size-4 text-success" /> : <Copy className="size-4" />}
-    </IconButton>
+    <span className="inline-flex items-center gap-1">
+      <IconButton
+        label={status === 'copied' ? t('reader.copied') : status === 'error' ? t('reader.copyFailed') : label ?? t('reader.copy')}
+        onClick={handleCopy}
+      >
+        {status === 'copied' ? <Check className="size-4 text-success" /> : <Copy className="size-4" />}
+      </IconButton>
+      {status === 'error' && (
+        <span role="status" aria-live="polite" className="text-xs text-primary">
+          {t('reader.copyBlocked')}
+        </span>
+      )}
+    </span>
   )
 }
 
 export function SpeakButton({ text, label }: { text: string; label?: string }) {
   const { t } = useI18n()
-  const resolvedLabel = label ?? t('reader.listen')
+  const [status, setStatus] = useState<'idle' | 'speaking' | 'error'>('idle')
+  const [feedback, setFeedback] = useState<string>()
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const available = isSpeechAvailable()
+
+  useEffect(() => () => clearTimeout(timer.current), [])
+
+  const handleSpeak = () => {
+    clearTimeout(timer.current)
+    setFeedback(undefined)
+    speak(text, 0.9, {
+      onStart: () => {
+        setStatus('speaking')
+        setFeedback(undefined)
+      },
+      onEnd: () => {
+        setStatus('idle')
+      },
+      onError: (message) => {
+        setStatus('error')
+        setFeedback(message)
+        timer.current = setTimeout(() => {
+          setStatus('idle')
+          setFeedback(undefined)
+        }, 2500)
+      },
+    })
+  }
+
   return (
-    <IconButton label={canSpeak ? resolvedLabel : t('reader.speechUnavailable')} onClick={() => speak(text)} disabled={!canSpeak}>
-      <Volume2 className="size-4" />
-    </IconButton>
+    <span className="inline-flex items-center gap-1">
+      <IconButton
+        label={status === 'speaking' ? t('reader.speaking') : available ? label ?? t('reader.listen') : t('reader.noSpeech')}
+        pressed={status === 'speaking'}
+        onClick={handleSpeak}
+        disabled={!available}
+        className={status === 'speaking' ? 'bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary' : ''}
+      >
+        <Volume2 className={`size-4 ${status === 'speaking' ? 'animate-pulse' : ''}`} />
+      </IconButton>
+      {feedback && (
+        <span role="status" aria-live="polite" className="text-xs text-primary">
+          {feedback}
+        </span>
+      )}
+    </span>
   )
 }
 
@@ -123,18 +195,20 @@ export function ToggleChip({
   onChange,
   children,
   label,
+  title,
 }: {
   pressed: boolean
   onChange: (v: boolean) => void
   children: ReactNode
-  label: string
+  label?: string
+  title?: string
 }) {
   return (
     <button
       type="button"
       aria-pressed={pressed}
       aria-label={label}
-      title={label}
+      title={title ?? label}
       onClick={() => onChange(!pressed)}
       className={`inline-flex h-8 items-center rounded-lg px-2.5 text-sm font-medium transition ${
         pressed

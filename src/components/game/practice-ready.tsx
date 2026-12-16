@@ -14,7 +14,7 @@ export function PracticeReady({ children }: { children: ReactNode }) {
   return (
     <>
       <SiteHeader showModules />
-      <main className="flex-1 px-4 pb-16 pt-8 sm:pt-10" aria-busy="true">
+      <main id="main-content" tabIndex={-1} className="flex-1 px-4 pb-16 pt-8 sm:pt-10" aria-busy="true">
         <p className="sr-only" role="status" aria-live="polite">{t("loading")}</p>
         <div className="mx-auto w-full max-w-[60rem]" aria-hidden="true">
           <div className="mb-5 space-y-5">
