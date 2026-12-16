@@ -150,7 +150,7 @@ for (const game of games) {
     })
 }
 
-test('Words keeps answer accuracy separate from session accuracy when rounds are skipped', async ({ page, wordsPage }, testInfo) => {
+test('Words records skips in session accuracy without a standalone Accuracy footer', async ({ page, wordsPage }, testInfo) => {
     await mockWordset(page)
     await wordsPage.goto()
     await page.getByTestId('settings-trigger').click()
@@ -163,7 +163,7 @@ test('Words keeps answer accuracy separate from session accuracy when rounds are
     await page.getByRole('textbox').fill('aiu')
     await page.getByRole('button', { name: 'Check', exact: true }).click()
     await expectStats(page, 1, 1, 1)
-    await expect(page.getByText('Accuracy: 100%', { exact: true })).toBeVisible()
+    await expect(page.getByText(/^Accuracy:/)).toBeHidden()
     const next = page.getByRole('button', { name: 'Next Word', exact: true })
     for (let remaining = 3; remaining >= 0; remaining--) {
         await next.click()
@@ -172,7 +172,7 @@ test('Words keeps answer accuracy separate from session accuracy when rounds are
         await expect(page.getByTestId('stats-display')).toContainText(`${remaining} rounds left`)
         await expect(page.getByRole('textbox')).toHaveAttribute('readonly', '')
         await expect(page.getByText('aiu', { exact: true })).toBeVisible()
-        await expect(page.getByText('Accuracy: 100%', { exact: true })).toBeVisible()
+        await expect(page.getByText(/^Accuracy:/)).toBeHidden()
     }
     await expectStats(page, 1, 0, 1)
     await expect(page.getByRole('heading', { name: 'Session complete', exact: true })).toBeVisible()
