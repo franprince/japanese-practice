@@ -181,14 +181,18 @@
   counter-increment: worksheet; content: counter(worksheet, cjk-decimal); margin-right: 0.6em;
   font-family: var(--font-display); color: var(--primary); font-size: 1.15em;
 }
-[data-theme^="notebook"] .practice-settings [role="group"] { background: transparent; border: 0; padding: 0; }
-[data-theme^="notebook"] .practice-settings button[aria-pressed] {
+[data-theme^="notebook"] .practice-settings [role="group"],
+[data-theme^="notebook"] .practice-settings [role="radiogroup"] { background: transparent; border: 0; padding: 0; }
+[data-theme^="notebook"] .practice-settings button[aria-pressed],
+[data-theme^="notebook"] .practice-settings button[aria-checked] {
   background: var(--card); color: var(--foreground); border: 2px solid var(--foreground); border-radius: 4px; opacity: 1; filter: none;
 }
-[data-theme^="notebook"] .practice-settings button[aria-pressed="true"] {
+[data-theme^="notebook"] .practice-settings button[aria-pressed="true"],
+[data-theme^="notebook"] .practice-settings button[aria-checked="true"] {
   background: color-mix(in srgb, var(--primary) 7%, var(--card)); border-color: var(--primary); box-shadow: 3px 3px 0 var(--primary);
 }
-[data-theme^="notebook"] .practice-settings button[aria-pressed]:disabled { opacity: 0.4; }
+[data-theme^="notebook"] .practice-settings button[aria-pressed]:disabled,
+[data-theme^="notebook"] .practice-settings button[aria-checked]:disabled { opacity: 0.4; }
 
 /* Numbers / dates / kanji in the notebook */
 [data-theme^="notebook"] .notebook-answer-line { border-width: 0 0 3px; border-color: var(--foreground); border-radius: 0; background: transparent; }
@@ -259,8 +263,10 @@
 [data-theme^="notebook"] .practice-settings > header,
 [data-theme^="notebook"] .practice-settings > footer { border-color: var(--nb-hair); border-width: 0 0 1px; }
 [data-theme^="notebook"] .practice-settings > footer { border-width: 1px 0 0; }
-[data-theme^="notebook"] .practice-settings button[aria-pressed] { border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--nb-shadow-sm); }
-[data-theme^="notebook"] .practice-settings button[aria-pressed="true"] { border: 1.5px solid var(--primary); background: color-mix(in srgb, var(--primary) 6%, var(--card)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 12%, transparent); }
+[data-theme^="notebook"] .practice-settings button[aria-pressed],
+[data-theme^="notebook"] .practice-settings button[aria-checked] { border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--nb-shadow-sm); }
+[data-theme^="notebook"] .practice-settings button[aria-pressed="true"],
+[data-theme^="notebook"] .practice-settings button[aria-checked="true"] { border: 1.5px solid var(--primary); background: color-mix(in srgb, var(--primary) 6%, var(--card)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 12%, transparent); }
 
 /* Header controls: bordered theme menu + segmented language switch (canvas design) */
 [data-theme^="notebook"] .theme-trigger { border: 1px solid var(--border); border-radius: 9999px; background: var(--card); padding: 0 10px; font-weight: 700; }
@@ -271,8 +277,8 @@
   [data-theme^="notebook"] .theme-trigger { padding: 0 12px; }
   [data-theme^="notebook"] .lang-switch > * { min-width: 44px; font-size: 13px; }
 }
-[data-theme^="notebook"] .lang-switch > [aria-pressed="true"] { background: var(--foreground); color: var(--card); }
-[data-theme^="notebook"] .lang-switch > [aria-pressed="false"] { color: var(--foreground); }
+[data-theme^="notebook"] .lang-switch > [aria-checked="true"] { background: var(--foreground); color: var(--card); }
+[data-theme^="notebook"] .lang-switch > [aria-checked="false"] { color: var(--foreground); }
 [data-theme^="notebook"] .stats-display .stat-box { box-shadow: none; }
 
 /* ── Notebook dark variants ──────────────────────────────────────────────

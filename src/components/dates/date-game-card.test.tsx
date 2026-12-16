@@ -36,8 +36,8 @@ describe("DateGameCard", () => {
       expect(toggle.getAttribute("aria-pressed")).toBe("false")
 
       fireEvent.click(toggle)
-      expect(toggle.textContent).toContain("Show Name")
-      expect(toggle.getAttribute("aria-label")).toBe("Show Name")
+      expect(toggle.textContent).toContain("Show Number")
+      expect(toggle.getAttribute("aria-label")).toBe("Show Number")
       expect(toggle.getAttribute("aria-pressed")).toBe("true")
     })
   }
@@ -64,7 +64,7 @@ describe("DateGameCard", () => {
 
     fireEvent.click(toggle)
     expect(screen.getByTestId("question-display").textContent).toBe("2")
-    expect(screen.getByRole("button", { name: "Mostrar Nombre" }).textContent).toContain("Mostrar Nombre")
+    expect(screen.getByRole("button", { name: "Mostrar Número" }).textContent).toContain("Mostrar Número")
   })
 
   it("preserves lang=ja and genko-cell boxes when the displayed prompt is Japanese", () => {
