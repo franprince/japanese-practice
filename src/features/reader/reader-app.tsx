@@ -7,7 +7,7 @@ import { KanjiDetails, KanjiSheet } from './components/KanjiSheet'
 import { targetOf, type LanguageChoice } from './components/LanguagePicker'
 import { LyricsView } from './components/LyricsView'
 import { SentenceView, Transcriptions, type DisplayOptions, type Translation } from './components/SentenceView'
-import { Card, IconButton, SpeakButton, ToggleChip } from './components/ui'
+import { Card, IconButton, ToggleChip } from './components/ui'
 import { ActiveKanji, EntryCard, KanjiHint, SegmentCard } from './components/WordCard'
 import { analyze, readingLines, transcriptions, type Segment } from './lib/analyze'
 import { getKanji, loadCore, loadRest, searchEnglish, wordCount, type Meta, type Word } from './lib/dictionary'
@@ -65,6 +65,8 @@ const store = {
     }
   },
 }
+
+const LOADING_TRANSLATION: Translation = { status: 'loading' }
 
 function detect(text: string): Exclude<Mode, 'auto'> {
   if (hasJapanese(text)) return 'japanese'
@@ -214,7 +216,7 @@ export default function ReaderApp({ title }: { title: string }) {
   const lyrics = lines.filter((line) => line.text.trim()).length > 1
   const translation: Translation | undefined = translated && translated.source === translateText && translated.target === target
     ? translated.value
-    : translateText && target ? { status: 'loading' } : undefined
+    : translateText && target ? LOADING_TRANSLATION : undefined
   const lastTranslated = useRef<string | undefined>(undefined)
   useEffect(() => {
     if (!translateText || !target) return
@@ -263,13 +265,29 @@ export default function ReaderApp({ title }: { title: string }) {
     setSelected(index)
     document.getElementById(`word-${index}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }, [])
+  const toggleSelected = useCallback((index: number) => {
+    setSelected((current) => (current === index ? undefined : index))
+  }, [])
+  const openKanji = useCallback((char: string) => {
+    setKanji(char)
+    setKanjiOpen(true)
+  }, [])
+  const showKanjiPanel = useCallback(() => setKanjiOpen(true), [])
+  const closeKanji = useCallback(() => setKanji(undefined), [])
 
   const words = useMemo(
     () => (result?.kind === 'analysis' ? result.segments.filter((s) => s.type === 'word') : []),
     [result],
   )
+  const sentenceTranscriptions = useMemo(
+    () => (result?.kind === 'analysis' && !lyrics ? transcriptions(result.segments) : undefined),
+    [result, lyrics],
+  )
   const loading = !loadError && (!meta || !tokenizerReady)
-  const language = { languages: langs?.languages ?? [], detected: langs?.detected, choice, onChoice: setChoice, target }
+  const language = useMemo(
+    () => ({ languages: langs?.languages ?? [], detected: langs?.detected, choice, onChoice: setChoice, target }),
+    [langs, choice, target],
+  )
 
   // Wide screens keep the kanji in a side panel; narrow ones open it as a sheet.
   const [wide, setWide] = useState(() => matchMedia('(min-width: 1024px)').matches)
@@ -279,10 +297,15 @@ export default function ReaderApp({ title }: { title: string }) {
     mq.addEventListener('change', on)
     return () => mq.removeEventListener('change', on)
   }, [])
-  // Recomputed every render: getKanji only answers once the dictionary (dictVersion) has loaded.
-  const firstKanji = result?.kind === 'analysis'
-    ? [...result.text].find((c) => getKanji(c))
-    : result?.kind === 'english' ? [...(result.words[0]?.kanji[0] ?? '')].find((c) => getKanji(c)) : undefined
+  // Recomputed when result or dictionary version changes: getKanji only answers once the dictionary has loaded.
+  const firstKanji = useMemo(() => {
+    void dictVersion
+    return result?.kind === 'analysis'
+      ? [...result.text].find((c) => getKanji(c))
+      : result?.kind === 'english'
+        ? [...(result.words[0]?.kanji[0] ?? '')].find((c) => getKanji(c))
+        : undefined
+  }, [result, dictVersion])
   const panelKanji = kanji ?? firstKanji
   const folded = lyrics && !kanjiOpen
   const paste = () => navigator.clipboard?.readText().then((value) => value && setText(value), () => undefined)
@@ -397,12 +420,15 @@ export default function ReaderApp({ title }: { title: string }) {
                 selected={selected}
                 onSelect={selectWord}
               />
-              <Transcriptions
-                text={result.text}
-                translation={translation}
-                language={language}
-                {...transcriptions(result.segments)}
-              />
+              {sentenceTranscriptions && (
+                <Transcriptions
+                  text={result.text}
+                  translation={translation}
+                  language={language}
+                  hiragana={sentenceTranscriptions.hiragana}
+                  romaji={sentenceTranscriptions.romaji}
+                />
+              )}
             </>
           )}
       </div>
@@ -420,12 +446,9 @@ export default function ReaderApp({ title }: { title: string }) {
                   onOptions={setOptions}
                   language={language}
                   selected={selected}
-                  onSelect={(index) => setSelected((current) => current === index ? undefined : index)}
-                  onShowKanji={wide && folded && panelKanji ? () => setKanjiOpen(true) : undefined}
-                  onKanji={(char) => {
-                    setKanji(char)
-                    setKanjiOpen(true)
-                  }}
+                  onSelect={toggleSelected}
+                  onShowKanji={wide && folded && panelKanji ? showKanjiPanel : undefined}
+                  onKanji={openKanji}
                 />
               )}
 
@@ -472,7 +495,7 @@ export default function ReaderApp({ title }: { title: string }) {
                 </div>
                 {/* Keyed so a newly picked kanji fades in, which ties the click in a word card to this panel. */}
                 <div key={panelKanji} className="animate-in fade-in slide-in-from-right-2 duration-300">
-                  <KanjiDetails char={panelKanji} onKanji={setKanji} actions={<SpeakButton text={panelKanji} />} />
+                  <KanjiDetails char={panelKanji} dictVersion={dictVersion} onKanji={setKanji} />
                 </div>
               </aside>
             )}
@@ -494,7 +517,7 @@ export default function ReaderApp({ title }: { title: string }) {
         <span>Translations by DeepL</span>
       </p>
 
-      <KanjiSheet open={Boolean(kanji && !wide)} char={kanji} onClose={() => setKanji(undefined)} onKanji={setKanji} />
+      <KanjiSheet open={Boolean(kanji && !wide)} char={kanji} dictVersion={dictVersion} onClose={closeKanji} onKanji={setKanji} />
     </div>
   )
 

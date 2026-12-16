@@ -1,6 +1,5 @@
 import { RotateCcw, X } from 'lucide-react'
-import type React from 'react'
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import { Dialog, DialogContent, DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog'
 import { getKanji, getStrokes, wordsWithKanji } from '../lib/dictionary'
 import { hepburn, toRomaji } from '../lib/japanese'
@@ -78,15 +77,38 @@ function Readings({ label, items }: { label: string; items: string[] }) {
 }
 
 /** The kanji's details: stroke order, meanings, readings and words that use it. */
-export function KanjiDetails({ char, onKanji, actions }: { char: string; onKanji: (c: string) => void; actions?: React.ReactNode }) {
-  const k = getKanji(char)
-  const examples = wordsWithKanji(char)
+export const KanjiDetails = memo(function KanjiDetails({
+  char,
+  dictVersion = 0,
+  onKanji,
+  onClose,
+}: {
+  char: string
+  dictVersion?: number
+  onKanji: (c: string) => void
+  onClose?: () => void
+}) {
+  const k = useMemo(() => {
+    void dictVersion
+    return getKanji(char)
+  }, [char, dictVersion])
+  const examples = useMemo(() => {
+    void dictVersion
+    return wordsWithKanji(char)
+  }, [char, dictVersion])
   return (
     <div className="space-y-5">
       <div className="flex items-start gap-5">
         <StrokeOrder key={char} char={char} />
         <div className="min-w-0 flex-1 space-y-2 pt-1">
-          {actions && <div className="flex justify-end gap-1">{actions}</div>}
+          <div className="flex justify-end gap-1">
+            <SpeakButton text={char} />
+            {onClose && (
+              <IconButton label="Close" onClick={onClose}>
+                <X className="size-4" />
+              </IconButton>
+            )}
+          </div>
           {k && (
             <>
               <p className="font-hand text-lg font-medium leading-snug">{k.meanings.join(', ')}</p>
@@ -131,17 +153,19 @@ export function KanjiDetails({ char, onKanji, actions }: { char: string; onKanji
       )}
     </div>
   )
-}
+})
 
 /** Bottom sheet for narrow screens; wide screens show KanjiDetails in the page's side panel. */
-export function KanjiSheet({
+export const KanjiSheet = memo(function KanjiSheet({
   open,
   char,
+  dictVersion = 0,
   onClose,
   onKanji,
 }: {
   open?: boolean
   char?: string
+  dictVersion?: number
   onClose: () => void
   onKanji: (c: string) => void
 }) {
@@ -163,20 +187,11 @@ export function KanjiSheet({
           <DialogTitle className="sr-only">{char ? `Kanji ${char}` : 'Kanji'}</DialogTitle>
           {char && (
             <div className="overflow-y-auto px-5 py-5">
-              <KanjiDetails
-                char={char}
-                onKanji={onKanji}
-                actions={<>
-                  <SpeakButton text={char} />
-                  <IconButton label="Close" onClick={onClose}>
-                    <X className="size-4" />
-                  </IconButton>
-                </>}
-              />
+              <KanjiDetails char={char} dictVersion={dictVersion} onKanji={onKanji} onClose={onClose} />
             </div>
           )}
         </DialogContent>
       </DialogPortal>
     </Dialog>
   )
-}
+})

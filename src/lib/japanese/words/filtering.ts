@@ -8,6 +8,12 @@ const MOBILE_WORDSET_MAX = 1500
 const NORMALIZED_BLACKLIST = blacklist
   .map(term => term.trim().toLowerCase())
   .filter(Boolean)
+const escapeRegExp = (term: string) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+const BLACKLIST_PATTERN = NORMALIZED_BLACKLIST.length > 0
+  ? new RegExp(NORMALIZED_BLACKLIST.map(escapeRegExp).join("|"), "i")
+  : null
+
+export type SanitizedWordSets = Pick<WordSets, "hiraganaWords" | "katakanaWords" | "bothForms">
 
 /** Advanced groups and length apply only while the Custom subject is active. */
 export function resolvePracticeFilter(mode: GameMode, customFilter: WordFilter, groups: CharacterGroup[]): WordFilter {
@@ -27,20 +33,52 @@ export const buildFilterKey = (type: GameMode, filter: WordFilter | undefined, l
 
 export const clampWordsetForMobile = (words: JapaneseWord[], mobile: boolean, random: () => number = Math.random) => {
   if (!mobile || words.length <= MOBILE_WORDSET_MAX) return words
-  const pool = [...words]
+  const sample: JapaneseWord[] = new Array(MOBILE_WORDSET_MAX)
+  const swaps = new Map<number, number>()
+  const length = words.length
   for (let i = 0; i < MOBILE_WORDSET_MAX; i += 1) {
-    const j = i + Math.floor(random() * (pool.length - i))
-    const current = pool[i]!
-    pool[i] = pool[j]!
-    pool[j] = current
+    const j = i + Math.floor(random() * (length - i))
+    const valueAtI = swaps.get(i) ?? i
+    const valueAtJ = swaps.get(j) ?? j
+    sample[i] = words[valueAtJ]!
+    if (j !== i) {
+      swaps.set(j, valueAtI)
+    }
   }
-  return pool.slice(0, MOBILE_WORDSET_MAX)
+  return sample
 }
 
-const isMeaningBlacklisted = (meaning?: string) => {
-  if (!meaning) return false
-  const lowerMeaning = meaning.toLowerCase()
-  return NORMALIZED_BLACKLIST.some(term => lowerMeaning.includes(term))
+export const isMeaningBlacklisted = (meaning?: string) => {
+  if (!meaning || !BLACKLIST_PATTERN) return false
+  return BLACKLIST_PATTERN.test(meaning)
+}
+
+function sanitizeWordArray(words: JapaneseWord[]): JapaneseWord[] {
+  let clean: JapaneseWord[] | null = null
+  for (let i = 0; i < words.length; i += 1) {
+    const word = words[i]!
+    if (!word.romaji.trim() || isMeaningBlacklisted(word.meaning)) {
+      if (!clean) clean = words.slice(0, i)
+    } else if (clean) {
+      clean.push(word)
+    }
+  }
+  return clean ?? words
+}
+
+export function sanitizeWordSets(wordSets: WordSets): SanitizedWordSets {
+  return {
+    hiraganaWords: sanitizeWordArray(wordSets.hiraganaWords),
+    katakanaWords: sanitizeWordArray(wordSets.katakanaWords),
+    bothForms: wordSets.bothForms ? sanitizeWordArray(wordSets.bothForms) : undefined,
+  }
+}
+
+export function selectWordPools(wordSets: SanitizedWordSets, type: GameMode): JapaneseWord[][] {
+  const { hiraganaWords, katakanaWords, bothForms } = wordSets
+  if (type === "hiragana") return [hiraganaWords]
+  if (type === "katakana") return [katakanaWords]
+  return bothForms ? [hiraganaWords, katakanaWords, bothForms] : [hiraganaWords, katakanaWords]
 }
 
 export function selectWordPool(wordSets: WordSets, type: GameMode): JapaneseWord[] {
@@ -50,17 +88,46 @@ export function selectWordPool(wordSets: WordSets, type: GameMode): JapaneseWord
   return [...hiraganaWords, ...katakanaWords, ...(bothForms ?? [])]
 }
 
-export function filterWordPool(words: JapaneseWord[], filter?: WordFilter): JapaneseWord[] {
+export function filterWordPools(
+  pools: readonly (readonly JapaneseWord[])[],
+  filter?: WordFilter,
+  options?: { skipBlacklist?: boolean },
+): JapaneseWord[] {
   if (filter && filter.selectedGroups.length === 0) return []
   const selectedGroupSet = filter ? new Set(filter.selectedGroups) : null
+  const skipBlacklist = options?.skipBlacklist ?? false
+  const minLength = filter?.minLength
+  const maxLength = filter?.maxLength
+  const filtered: JapaneseWord[] = []
 
-  return words.filter(word => {
-    if (filter && (word.kana.length < filter.minLength || word.kana.length > filter.maxLength)) {
-      return false
+  for (let p = 0; p < pools.length; p += 1) {
+    const pool = pools[p]!
+    for (let i = 0; i < pool.length; i += 1) {
+      const word = pool[i]!
+      if (filter && (word.kana.length < minLength! || word.kana.length > maxLength!)) {
+        continue
+      }
+      if (selectedGroupSet) {
+        let allGroupsMatch = true
+        const groups = word.groups
+        for (let g = 0; g < groups.length; g += 1) {
+          if (!selectedGroupSet.has(groups[g]!)) {
+            allGroupsMatch = false
+            break
+          }
+        }
+        if (!allGroupsMatch) continue
+      }
+      if (!skipBlacklist && isMeaningBlacklisted(word.meaning)) {
+        continue
+      }
+      filtered.push(word)
     }
-    if (selectedGroupSet && !word.groups.every(group => selectedGroupSet.has(group))) {
-      return false
-    }
-    return !isMeaningBlacklisted(word.meaning)
-  })
+  }
+
+  return filtered
+}
+
+export function filterWordPool(words: JapaneseWord[], filter?: WordFilter): JapaneseWord[] {
+  return filterWordPools([words], filter)
 }
