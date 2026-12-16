@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs'
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { addWords, resetDictionary, searchEnglish, type RawWord, type Word } from '../lib/dictionary'
+import { describe, expect, it } from 'bun:test'
+import type { RawWord, Word } from '../lib/dictionary'
+
+// Give this suite its own dictionary so other reader fixtures cannot change rankings.
+const modulePath = '../lib/dictionary.ts?search-parity'
+const { addWords, searchEnglish }: typeof import('../lib/dictionary') = await import(modulePath)
 
 const normalizeGloss = (g: string) =>
   ` ${g.toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/^\s*to\s+/, '').replace(/[^\p{L}\p{N}'-]+/gu, ' ').trim()} `
@@ -40,13 +44,6 @@ const makeWord = (
 ): RawWord => [[kanji], [kana], senses.map((glosses) => [['noun'], glosses, []]), common ? 1 : 0, jlpt]
 
 describe('searchEnglish', () => {
-  beforeAll(() => {
-    resetDictionary()
-  })
-
-  afterAll(() => {
-    resetDictionary()
-  })
   it('ranks exact, prefix, and substring matches according to original scoring rules', () => {
     addWords([
       makeWord('部分一致', 'ぶぶんいっち', [['large zqexactalpha widget']]),

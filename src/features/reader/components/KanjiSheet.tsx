@@ -1,11 +1,13 @@
 import { RotateCcw, X } from 'lucide-react'
 import { memo, useEffect, useMemo, useState } from 'react'
 import { Dialog, DialogContent, DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog'
+import { useI18n } from '@/lib/i18n'
 import { getKanji, getStrokes, wordsWithKanji } from '../lib/dictionary'
 import { hepburn, toRomaji } from '../lib/japanese'
 import { Badge, IconButton, SpeakButton } from './ui'
 
 function StrokeOrder({ char }: { char: string }) {
+  const { t } = useI18n()
   const [paths, setPaths] = useState<string[] | null | undefined>()
   const [run, setRun] = useState(0)
   // Keyed by char by its parent, so each kanji starts from an empty state.
@@ -17,7 +19,7 @@ function StrokeOrder({ char }: { char: string }) {
     <div className="relative">
       <div className="genko-cell relative size-36 overflow-hidden bg-card">
         {paths ? (
-          <svg viewBox="0 0 109 109" className="absolute inset-0 size-full" aria-label={`Stroke order of ${char}`}>
+          <svg viewBox="0 0 109 109" className="absolute inset-0 size-full" aria-label={t('reader.kanji.strokeOrderOf', { char })}>
             <g fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3.2">
               <g className="stroke-border">
                 {paths.map((d, i) => (
@@ -37,7 +39,7 @@ function StrokeOrder({ char }: { char: string }) {
       </div>
       {paths && (
         <div className="absolute -right-2 -bottom-2 rounded-xl bg-card shadow-md">
-          <IconButton label="Replay stroke order" onClick={() => setRun(run + 1)}>
+          <IconButton label={t('reader.kanji.replayStrokeOrder')} onClick={() => setRun(run + 1)}>
             <RotateCcw className="size-4" />
           </IconButton>
         </div>
@@ -88,6 +90,7 @@ export const KanjiDetails = memo(function KanjiDetails({
   onKanji: (c: string) => void
   onClose?: () => void
 }) {
+  const { t } = useI18n()
   const k = useMemo(() => {
     void dictVersion
     return getKanji(char)
@@ -104,7 +107,7 @@ export const KanjiDetails = memo(function KanjiDetails({
           <div className="flex justify-end gap-1">
             <SpeakButton text={char} />
             {onClose && (
-              <IconButton label="Close" onClick={onClose}>
+              <IconButton label={t('reader.close')} onClick={onClose}>
                 <X className="size-4" />
               </IconButton>
             )}
@@ -113,7 +116,11 @@ export const KanjiDetails = memo(function KanjiDetails({
             <>
               <p className="font-hand text-lg font-medium leading-snug">{k.meanings.join(', ')}</p>
               <div className="flex flex-wrap gap-1.5">
-                <Badge>{k.strokeCount} strokes</Badge>
+                <Badge>
+                  {k.strokeCount === 1
+                    ? t('reader.kanji.strokeOne', { count: k.strokeCount })
+                    : t('reader.kanji.strokes', { count: k.strokeCount })}
+                </Badge>
                 {k.jlpt && <Badge tone="accent">JLPT {k.jlpt}</Badge>}
               </div>
             </>
@@ -122,13 +129,13 @@ export const KanjiDetails = memo(function KanjiDetails({
       </div>
       {k && (
         <div className="space-y-2">
-          <Readings label="On'yomi" items={k.onyomi} />
-          <Readings label="Kun'yomi" items={k.kunyomi} />
+          <Readings label={t('reader.kanji.onyomi')} items={k.onyomi} />
+          <Readings label={t('reader.kanji.kunyomi')} items={k.kunyomi} />
         </div>
       )}
       {examples.length > 0 && (
         <div className="border-t border-dashed border-border pt-2">
-          <ul className="divide-y divide-border" aria-label={`Words with ${char}`}>
+          <ul className="divide-y divide-border" aria-label={t('reader.kanji.wordsWith', { char })}>
             {examples.map((w) => (
               <li key={w.id} className="flex items-baseline gap-3 py-2">
                 <span className="shrink-0 font-hand text-lg">
@@ -169,6 +176,7 @@ export const KanjiSheet = memo(function KanjiSheet({
   onClose: () => void
   onKanji: (c: string) => void
 }) {
+  const { t } = useI18n()
   const isOpen = open ?? Boolean(char)
 
   return (
@@ -184,7 +192,7 @@ export const KanjiSheet = memo(function KanjiSheet({
           aria-describedby={undefined}
           className="inset-x-0 bottom-0 flex max-h-[88vh] w-full flex-col overflow-hidden rounded-t-[20px] shadow-2xl"
         >
-          <DialogTitle className="sr-only">{char ? `Kanji ${char}` : 'Kanji'}</DialogTitle>
+          <DialogTitle className="sr-only">{char ? t('reader.kanji.label', { char }) : t('reader.kanji')}</DialogTitle>
           {char && (
             <div className="overflow-y-auto px-5 py-5">
               <KanjiDetails char={char} dictVersion={dictVersion} onKanji={onKanji} onClose={onClose} />

@@ -1,6 +1,8 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { IpadicFeatures } from 'kuromoji'
+import type { ReactNode } from 'react'
+import { I18nProvider } from '@/lib/i18n'
 import { KanjiDetails } from '../components/KanjiSheet'
 import * as analyzeLib from '../lib/analyze'
 import * as dictionary from '../lib/dictionary'
@@ -9,6 +11,10 @@ import { vi } from './vi'
 
 const SENTENCE_TEXT = '本を読む'
 const LYRICS_TEXT = '本を読む\n猫を見る'
+
+function I18nWrapper({ children }: { children: ReactNode }) {
+  return <I18nProvider initialLang="en">{children}</I18nProvider>
+}
 
 function makeToken(
   surface: string,
@@ -136,7 +142,7 @@ describe('Reader memoization and prop stability', () => {
     const transcriptionsSpy = vi.spyOn(analyzeLib, 'transcriptions')
 
     window.history.replaceState(null, '', `/?q=${encodeURIComponent(SENTENCE_TEXT)}`)
-    render(<ReaderApp title="Reader" />)
+    render(<ReaderApp title="Reader" />, { wrapper: I18nWrapper })
 
     await screen.findByRole('heading', { name: 'Words' })
     await screen.findByRole('complementary', { name: 'Kanji' })
@@ -165,7 +171,7 @@ describe('Reader memoization and prop stability', () => {
     const transcriptionsSpy = vi.spyOn(analyzeLib, 'transcriptions')
 
     window.history.replaceState(null, '', `/?q=${encodeURIComponent(LYRICS_TEXT)}`)
-    render(<ReaderApp title="Reader" />)
+    render(<ReaderApp title="Reader" />, { wrapper: I18nWrapper })
 
     await screen.findByRole('list', { name: 'Lyrics' })
     await screen.findByRole('complementary', { name: 'Kanji' })
@@ -189,7 +195,7 @@ describe('Reader memoization and prop stability', () => {
     const wordsWithKanjiSpy = vi.spyOn(dictionary, 'wordsWithKanji')
 
     window.history.replaceState(null, '', `/?q=${encodeURIComponent(SENTENCE_TEXT)}`)
-    render(<ReaderApp title="Reader" />)
+    render(<ReaderApp title="Reader" />, { wrapper: I18nWrapper })
 
     await screen.findByRole('heading', { name: 'Words' })
     await screen.findByRole('complementary', { name: 'Kanji' })
@@ -212,7 +218,7 @@ describe('Reader memoization and prop stability', () => {
     const wordsWithKanjiSpy = vi.spyOn(dictionary, 'wordsWithKanji')
 
     window.history.replaceState(null, '', `/?q=${encodeURIComponent(LYRICS_TEXT)}`)
-    render(<ReaderApp title="Reader" />)
+    render(<ReaderApp title="Reader" />, { wrapper: I18nWrapper })
 
     await screen.findByRole('list', { name: 'Lyrics' })
     await screen.findByRole('complementary', { name: 'Kanji' })
@@ -240,7 +246,7 @@ describe('Reader memoization and prop stability', () => {
 
     let rerender!: ReturnType<typeof render>['rerender']
     await act(async () => {
-      const rendered = render(<KanjiDetails char="本" dictVersion={1} onKanji={onKanji} />)
+      const rendered = render(<KanjiDetails char="本" dictVersion={1} onKanji={onKanji} />, { wrapper: I18nWrapper })
       rerender = rendered.rerender
     })
 
@@ -253,8 +259,9 @@ describe('Reader memoization and prop stability', () => {
     expect(wordsWithKanjiSpy).toHaveBeenCalledTimes(1)
 
     // Simulate loadRest adding a new uncommon word containing 本, followed by dictVersion increment
-    const uniqueReading = 'ほんばこテスト'
-    dictionary.addWords([[['本箱'], [uniqueReading], [[['noun'], ['bookcase test'], []]], 1, 'N5']])
+    // A one-character headword ranks inside the 12-example limit even with the full common dictionary loaded.
+    const uniqueReading = 'ほんテスト'
+    dictionary.addWords([[['本'], [uniqueReading], [[['noun'], ['book test'], []]], 1, 'N5']])
 
     await act(async () => {
       rerender(<KanjiDetails char="本" dictVersion={2} onKanji={onKanji} />)

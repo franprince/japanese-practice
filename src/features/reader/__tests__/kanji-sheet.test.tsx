@@ -1,13 +1,18 @@
 import { describe, expect, it, mock, spyOn } from 'bun:test'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
+import { I18nProvider } from '@/lib/i18n'
 import { KanjiSheet } from '../components/KanjiSheet'
 
 describe('KanjiSheet', () => {
   it('renders an accessible Radix dialog with a single Close button', () => {
     const fetcher = spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 404 }))
     try {
-      render(<KanjiSheet open={true} char="本" onClose={mock()} onKanji={mock()} />)
+      render(
+        <I18nProvider initialLang="en">
+          <KanjiSheet open={true} char="本" onClose={mock()} onKanji={mock()} />
+        </I18nProvider>,
+      )
 
       const dialog = screen.getByRole('dialog', { name: 'Kanji 本' })
       expect(dialog).toHaveAttribute('aria-modal', 'true')
@@ -26,10 +31,12 @@ describe('KanjiSheet', () => {
     function Harness() {
       const [char, setChar] = useState<string | undefined>()
       return (
-        <div>
-          <button type="button" onClick={() => setChar('本')}>本</button>
-          <KanjiSheet open={Boolean(char)} char={char} onClose={() => setChar(undefined)} onKanji={setChar} />
-        </div>
+        <I18nProvider initialLang="en">
+          <div>
+            <button type="button" onClick={() => setChar('本')}>本</button>
+            <KanjiSheet open={Boolean(char)} char={char} onClose={() => setChar(undefined)} onKanji={setChar} />
+          </div>
+        </I18nProvider>
       )
     }
 
