@@ -1,3 +1,16 @@
+# [3.13.0](https://github.com/franprince/japanese-practice/compare/v3.12.0...v3.13.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **layout:** retain shared cards, navigation and subtitles in compact layout ([9cbb7d9](https://github.com/franprince/japanese-practice/commit/9cbb7d91be9e59ec95e26ba32d87b48132e722ab))
+
+
+### Features
+
+* compact adaptive home launcher and ephemeral beginner preset ([b5a5bb4](https://github.com/franprince/japanese-practice/commit/b5a5bb4d2cf448d275cd00f88355dd72a032210f))
+* compact responsive practice shell and adaptive exercise controls ([afee13a](https://github.com/franprince/japanese-practice/commit/afee13ad11cc93b649fb80d59e993f86cb4b6d08))
+
 # [3.12.0](https://github.com/franprince/japanese-practice/compare/v3.11.0...v3.12.0) (2026-12-16)
 
 
