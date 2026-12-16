@@ -1,4 +1,4 @@
-export type KanaEntryMap = Record<string, string[]>
+type KanaEntryMap = Record<string, string[]>
 
 export interface KanaGroup {
     characters: KanaEntryMap

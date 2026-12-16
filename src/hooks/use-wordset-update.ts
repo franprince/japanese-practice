@@ -1,34 +1,52 @@
 "use client"
 
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import { toast } from "sonner"
+import { useI18n } from "@/lib/i18n"
 import { subscribeWordsetUpdates, updateWordset } from "@/lib/japanese/wordsets"
 
-export function useWordsetUpdate() {
-    useEffect(() => subscribeWordsetUpdates(event => {
+interface WordsetUpdateDeps {
+    subscribe?: typeof subscribeWordsetUpdates
+    update?: typeof updateWordset
+    notify?: typeof toast
+}
+
+export function useWordsetUpdate(deps: WordsetUpdateDeps = {}) {
+    const subscribe = deps.subscribe ?? subscribeWordsetUpdates
+    const update = deps.update ?? updateWordset
+    const notify = deps.notify ?? toast
+    const { t } = useI18n()
+    const tRef = useRef(t)
+    useEffect(() => {
+        tRef.current = t
+    }, [t])
+
+    useEffect(() => subscribe(event => {
+        const translate = tRef.current
         if (event.type === "diagnostic" || event.type === "revalidation-failed") {
             console.warn("Wordset diagnostic", event)
         } else if (event.type === "update-available") {
-            toast("Update Available", {
-                description: "A new version of the dictionary is available.",
+            notify(translate("wordsetUpdate.availableTitle"), {
+                description: translate("wordsetUpdate.availableDescription"),
                 action: {
-                    label: "Download",
+                    label: translate("wordsetUpdate.downloadAction"),
                     onClick: () => {
-                        toast.promise(updateWordset(event.lang), {
-                            loading: "Downloading update...",
-                            success: "Download complete! Refreshing...",
-                            error: "Failed to download update",
+                        const currentTranslate = tRef.current
+                        notify.promise(update(event.lang), {
+                            loading: currentTranslate("wordsetUpdate.downloading"),
+                            success: currentTranslate("wordsetUpdate.downloadComplete"),
+                            error: currentTranslate("wordsetUpdate.downloadError"),
                         })
                     },
                 },
                 duration: 10000,
             })
         } else if (event.type === "updated") {
-            toast("New content ready", {
-                description: "Refresh to apply changes.",
-                action: { label: "Refresh", onClick: () => window.location.reload() },
+            notify(translate("wordsetUpdate.readyTitle"), {
+                description: translate("wordsetUpdate.readyDescription"),
+                action: { label: translate("wordsetUpdate.refreshAction"), onClick: () => window.location.reload() },
                 duration: Infinity,
             })
         }
-    }), [])
+    }), [subscribe, update, notify])
 }
