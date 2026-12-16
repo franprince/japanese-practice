@@ -1,3 +1,15 @@
+# [3.19.0](https://github.com/franprince/japanese-practice/compare/v3.18.1...v3.19.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **dialog:** keep localized actions reachable on short screens ([0bfba42](https://github.com/franprince/japanese-practice/commit/0bfba42dfe356e2ea9a00478bcfb7f497c94c552))
+
+
+### Features
+
+* **a11y:** migrate MobileWordsetModal and KanjiSheet to shared Radix Dialog ([a4812c1](https://github.com/franprince/japanese-practice/commit/a4812c1dcab995dc20d0d8a0e0a96da045887a71))
+
 ## [3.18.1](https://github.com/franprince/japanese-practice/compare/v3.18.0...v3.18.1) (2026-12-16)
 
 
