@@ -101,7 +101,10 @@ export const getKanji = (char: string): Kanji | undefined => kanjiByChar.get(cha
 export const wordCount = () => words.length
 
 export function getStrokes(char: string): Promise<string[] | undefined> {
-  strokes ??= getJSON<Record<string, string[]>>('strokes.json')
+  strokes ??= getJSON<Record<string, string[]>>('strokes.json').catch((e) => {
+    strokes = undefined
+    throw e
+  })
   return strokes.then((s) => s[char])
 }
 

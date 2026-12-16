@@ -44,4 +44,27 @@ test.describe('Text Analyzer', () => {
             }
         })
     }
+
+    test('shows calm neutral unavailability notice with zero HTTP 501s when DeepL is unconfigured', async ({ page }) => {
+        const statuses501: string[] = []
+        const translateRequests: string[] = []
+        page.on('response', (res) => {
+            if (res.status() === 501) statuses501.push(res.url())
+        })
+        page.on('request', (req) => {
+            if (req.url().includes('/api/reader/translate')) translateRequests.push(req.url())
+        })
+
+        await page.setViewportSize({ width: 1280, height: 800 })
+        await page.goto(`/analyzer?q=${encodeURIComponent(SENTENCE)}`)
+
+        const notice = page.getByText('Automatic translation is unavailable here.')
+        await expect(notice).toBeVisible({ timeout: 30_000 })
+        await expect(page.getByRole('link', { name: 'Open in Google Translate' })).toBeVisible()
+        await expect(page.getByRole('link', { name: 'Open in DeepL' })).toBeVisible()
+        await expect(page.locator('.reader [role="alert"]')).toHaveCount(0)
+
+        expect(statuses501).toEqual([])
+        expect(translateRequests).toEqual([])
+    })
 })

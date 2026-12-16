@@ -184,8 +184,17 @@ async function lyricsResponse(url: string, kind: string, id: string): Promise<Re
   const names = metas.map((m) => ({ title: m!.title!, artist: m!.artists[0] }))
   if (names.length === 0) {
     const res = await fetchOEmbed(url)
-    if (!res.ok) return Response.json({ error: `Spotify answered ${res.status}` }, { status: res.status === 404 ? 404 : 502 })
-    const { title } = (await res.json()) as { title?: string }
+    if (!res.ok) {
+      return Response.json(
+        { error: res.status === 404 ? 'Spotify has nothing at this link' : 'Could not load Spotify details' },
+        { status: res.status === 404 ? 404 : 502 },
+      )
+    }
+    const data = (await res.json().catch(() => undefined)) as { title?: unknown } | undefined
+    if (!data || typeof data !== 'object') {
+      return Response.json({ error: 'Could not read Spotify details' }, { status: 502 })
+    }
+    const title = typeof data.title === 'string' ? data.title : undefined
     if (!title) return Response.json({}, { headers: { 'Cache-Control': MISS } })
     names.push({ title, artist: undefined })
   }
@@ -209,10 +218,19 @@ export async function GET(request: Request): Promise<Response> {
 
   const res = await fetchOEmbed(url)
   if (!res.ok) {
-    return Response.json({ error: `Spotify answered ${res.status}` }, { status: res.status === 404 ? 404 : 502 })
+    return Response.json(
+      { error: res.status === 404 ? 'Spotify has nothing at this link' : 'Could not load Spotify details' },
+      { status: res.status === 404 ? 404 : 502 },
+    )
   }
-  const { title, thumbnail_url } = (await res.json()) as { title: string; thumbnail_url?: string }
-  const body: { title: string; thumbnail?: string; artist?: string } = { title, thumbnail: thumbnail_url }
+  const data = (await res.json().catch(() => undefined)) as { title?: unknown; thumbnail_url?: unknown } | undefined
+  if (!data || typeof data !== 'object' || typeof data.title !== 'string' || !data.title) {
+    return Response.json({ error: 'Could not read Spotify details' }, { status: 502 })
+  }
+  const body: { title: string; thumbnail?: string; artist?: string } = {
+    title: data.title,
+    thumbnail: typeof data.thumbnail_url === 'string' ? data.thumbnail_url : undefined,
+  }
 
   if (kind === 'track') {
     const meta = await fetchTrackMeta(id, 'ja')

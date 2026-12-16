@@ -1,0 +1,266 @@
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useRef, useState } from 'react'
+import { JapaneseTextarea } from '../components/JapaneseTextarea'
+import { LyricsView } from '../components/LyricsView'
+import { Transcriptions, TranslationContent } from '../components/SentenceView'
+import { CopyButton, SpeakButton } from '../components/ui'
+import { FALLBACK_LANGUAGES } from '../lib/languages'
+import { resetTokenizerForTests, setTokenizerTimeoutForTests, tokenize, warmUp } from '../lib/tokenizer'
+import { vi } from './vi'
+
+beforeEach(() => {
+  const win = window as unknown as { happyDOM?: { setURL: (url: string) => void } }
+  win.happyDOM?.setURL('http://localhost/analyzer')
+})
+
+afterEach(() => {
+  cleanup()
+  setTokenizerTimeoutForTests(undefined)
+  resetTokenizerForTests()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+class FakeWorker {
+  static instances: FakeWorker[] = []
+  onmessage: ((e: MessageEvent) => void) | null = null
+  onerror: ((e: ErrorEvent) => void) | null = null
+  onmessageerror: ((e: MessageEvent) => void) | null = null
+  terminated = false
+  messages: unknown[] = []
+
+  constructor() {
+    FakeWorker.instances.push(this)
+  }
+
+  postMessage(data: unknown) {
+    this.messages.push(data)
+  }
+
+  terminate() {
+    this.terminated = true
+  }
+}
+
+describe('tokenizer worker recovery', () => {
+  it('rejects pending promises on worker.onerror, terminates the broken worker, and spawns a fresh one on retry', async () => {
+    FakeWorker.instances = []
+    vi.stubGlobal('Worker', FakeWorker as unknown as typeof Worker)
+
+    const err1 = warmUp().then(() => undefined, (e: Error) => e)
+    const err2 = tokenize('猫').then(() => undefined, (e: Error) => e)
+    expect(FakeWorker.instances).toHaveLength(1)
+    const first = FakeWorker.instances[0]!
+
+    first.onerror?.({ message: 'worker crashed', preventDefault() {} } as unknown as ErrorEvent)
+
+    expect((await err1)?.message).toBe('worker crashed')
+    expect((await err2)?.message).toBe('worker crashed')
+    expect(first.terminated).toBe(true)
+
+    const p3 = tokenize('犬')
+    expect(FakeWorker.instances).toHaveLength(2)
+    const second = FakeWorker.instances[1]!
+    const sent = second.messages[0] as { id: number }
+    second.onmessage?.({ data: { id: sent.id, tokens: [{ surface_form: '犬' }] } } as MessageEvent)
+
+    await expect(p3).resolves.toEqual([{ surface_form: '犬' } as never])
+  })
+
+  it('recovers from worker.onmessageerror and request timeouts', async () => {
+    FakeWorker.instances = []
+    vi.stubGlobal('Worker', FakeWorker as unknown as typeof Worker)
+
+    const err1 = tokenize('猫').then(() => undefined, (e: Error) => e)
+    const first = FakeWorker.instances[0]!
+    first.onmessageerror?.({} as MessageEvent)
+    expect((await err1)?.message).toMatch(/unreadable response/i)
+    expect(first.terminated).toBe(true)
+
+    setTokenizerTimeoutForTests(25)
+    const err2 = tokenize('鳥').then(() => undefined, (e: Error) => e)
+    const second = FakeWorker.instances[1]!
+    expect((await err2)?.message).toMatch(/timed out/i)
+    expect(second.terminated).toBe(true)
+  })
+})
+
+describe('dictionary getStrokes recovery', () => {
+  it('clears the cached strokes promise on rejection so the next call succeeds', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response('oops', { status: 500 }))
+      .mockResolvedValueOnce(Response.json({ 本: ['M10 10 L90 90'] }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const dict = await import(`../lib/dictionary.ts?strokes=${Date.now()}`)
+    await expect(dict.getStrokes('本')).rejects.toThrow(/strokes\.json/)
+    await expect(dict.getStrokes('本')).resolves.toEqual(['M10 10 L90 90'])
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('translation unavailable and retryable error views', () => {
+  const language = {
+    languages: FALLBACK_LANGUAGES,
+    detected: 'EN-US',
+    choice: { mode: 'en' as const },
+    onChoice: () => {},
+    target: 'EN-US',
+  }
+
+  it('renders a calm neutral unavailability bar with Google Translate and DeepL links in SentenceView', () => {
+    render(
+      <Transcriptions
+        text="私は本を読む。"
+        hiragana="わたしはほんをよむ。"
+        romaji="watashi wa hon o yomu."
+        translation={{ status: 'unavailable' }}
+        language={language}
+      />,
+    )
+
+    expect(screen.getByText('Automatic translation is unavailable here.')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+    const google = screen.getByRole('link', { name: 'Open in Google Translate' })
+    const deepl = screen.getByRole('link', { name: 'Open in DeepL' })
+    expect(google).toHaveAttribute('href', expect.stringContaining('translate.google.com'))
+    expect(deepl).toHaveAttribute('href', expect.stringContaining('deepl.com/translator'))
+  })
+
+  it('renders a role=alert error with a Retry button for retryable failures', async () => {
+    const user = userEvent.setup()
+    const onRetry = vi.fn()
+    render(
+      <TranslationContent
+        translation={{ status: 'error', message: 'Translation timed out. Please try again.', retryable: true }}
+        onRetry={onRetry}
+      />,
+    )
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Translation timed out. Please try again.')
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(onRetry).toHaveBeenCalledTimes(1)
+  })
+
+  it('renders the neutral unavailability bar in LyricsView', () => {
+    render(
+      <LyricsView
+        text={'猫を見た\n犬も見た'}
+        lines={[
+          { text: '猫を見た', segments: [] },
+          { text: '犬も見た', segments: [] },
+        ]}
+        translation={{ status: 'unavailable' }}
+        options={{ furigana: true, romaji: true }}
+        onOptions={() => {}}
+        language={language}
+        onSelect={() => {}}
+        onKanji={() => {}}
+      />,
+    )
+
+    expect(screen.getByText('Automatic translation is unavailable here.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open in Google Translate' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open in DeepL' })).toBeInTheDocument()
+  })
+})
+
+describe('CopyButton and SpeakButton feedback', () => {
+  it('catches clipboard rejection in CopyButton and shows inline feedback', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.fn(() => Promise.reject(new Error('Permission denied')))
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    })
+
+    render(<CopyButton text="日本語" label="Copy text" />)
+    await user.click(screen.getByRole('button', { name: 'Copy text' }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('Copy blocked')
+    })
+  })
+
+  it('shows speaking state and error feedback in SpeakButton', async () => {
+    const user = userEvent.setup()
+    let lastUtterance: {
+      onstart?: () => void
+      onend?: () => void
+      onerror?: (e: { error: string }) => void
+    } | undefined
+
+    class FakeUtterance {
+      lang = ''
+      rate = 1
+      voice: unknown
+      onstart?: () => void
+      onend?: () => void
+      onerror?: (e: { error: string }) => void
+      constructor(public text: string) {}
+    }
+
+    vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance)
+    vi.stubGlobal('speechSynthesis', {
+      cancel: vi.fn(),
+      getVoices: vi.fn(() => []),
+      speak: vi.fn((u: FakeUtterance) => {
+        lastUtterance = u
+      }),
+      addEventListener: vi.fn(),
+    })
+
+    render(<SpeakButton text="こんにちは" label="Listen" />)
+    await user.click(screen.getByRole('button', { name: 'Listen' }))
+    expect(lastUtterance).toBeDefined()
+
+    act(() => {
+      lastUtterance!.onstart?.()
+    })
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Speaking…' })).toHaveAttribute('aria-pressed', 'true')
+    })
+
+    act(() => {
+      lastUtterance!.onerror?.({ error: 'synthesis-failed' })
+    })
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('Could not play audio.')
+    })
+  })
+})
+
+describe('JapaneseTextarea IME recovery', () => {
+  function ImeHarness() {
+    const [value, setValue] = useState('')
+    const ref = useRef<HTMLTextAreaElement>(null)
+    return <JapaneseTextarea value={value} onValueChange={setValue} ime textareaRef={ref} aria-label="IME input" />
+  }
+
+  it('clears converting state when the worker fails during conversion', async () => {
+    FakeWorker.instances = []
+    vi.stubGlobal('Worker', FakeWorker as unknown as typeof Worker)
+    const user = userEvent.setup({ delay: null })
+
+    render(<ImeHarness />)
+    const area = screen.getByLabelText('IME input') as HTMLTextAreaElement
+    await user.click(area)
+    await user.type(area, 'neko')
+    await user.keyboard(' ')
+
+    await waitFor(() => {
+      expect(screen.getByText('Converting…')).toBeInTheDocument()
+    })
+
+    // Crash the worker while conversion is in flight.
+    act(() => {
+      FakeWorker.instances[0]?.onerror?.({ message: 'worker failed', preventDefault() {} } as unknown as ErrorEvent)
+    })
+
+    await waitFor(() => {
+      expect(screen.queryByText('Converting…')).toBeNull()
+    })
+  })
+})

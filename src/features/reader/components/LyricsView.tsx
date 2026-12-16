@@ -17,7 +17,7 @@ import {
 import { SegmentCard } from './WordCard'
 import { Card, CopyButton, IconButton, Skeleton, SpeakButton } from './ui'
 
-export function LyricsView({ text, lines, translation, options, onOptions, language, selected, onSelect, onKanji, onShowKanji }: {
+export function LyricsView({ text, lines, translation, options, onOptions, language, selected, onSelect, onKanji, onShowKanji, onRetryTranslation }: {
   text: string
   lines: ReadingLine[]
   translation?: Translation
@@ -29,6 +29,7 @@ export function LyricsView({ text, lines, translation, options, onOptions, langu
   onKanji: (char: string) => void
   /** Set while the kanji panel is folded away; the toolbar then offers a way to bring it back. */
   onShowKanji?: () => void
+  onRetryTranslation?: () => void
 }) {
   const readings = lines.map((line) => transcriptions(line.segments))
   const groups = translation?.status === 'done'
@@ -55,9 +56,14 @@ export function LyricsView({ text, lines, translation, options, onOptions, langu
           )}
         </div>
       </div>
-      {translation?.status === 'error' && (
+      {(translation?.status === 'error' || translation?.status === 'unavailable') && (
         <div className="border-b border-border px-5 py-4">
-          <TranslationContent translation={translation} />
+          <TranslationContent
+            translation={translation}
+            text={text}
+            target={language.target}
+            onRetry={onRetryTranslation}
+          />
         </div>
       )}
       <div role="list" aria-label="Lyrics">
@@ -126,12 +132,14 @@ export function LyricsView({ text, lines, translation, options, onOptions, langu
           )
         })}
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-2 sm:px-4">
-        <TranslationLinks text={text} target={language.target} />
-        <div className="flex items-center gap-2">
-          {translation?.status === 'done' && <ProviderBadge provider={translation.provider} />}
+      {translation?.status !== 'unavailable' && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-2 sm:px-4">
+          <TranslationLinks text={text} target={language.target} />
+          <div className="flex items-center gap-2">
+            {translation?.status === 'done' && <ProviderBadge provider={translation.provider} />}
+          </div>
         </div>
-      </div>
+      )}
       <details className="group border-t border-border">
         <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-3 text-sm font-medium text-muted-foreground hover:text-foreground">
           <span>かな / romaji</span>

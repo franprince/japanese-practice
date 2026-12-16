@@ -121,7 +121,10 @@ describe('api/translate', () => {
     vi.stubEnv('DEEPL_API_KEY', 'key:fx')
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ translations: [{ text: '  \n' }] })))
     expect(await call(translate, '/api/translate?text=猫&format=lines'))
-      .toEqual({ status: 502, body: { error: 'DeepL sent no translation' } })
+      .toEqual({
+        status: 502,
+        body: { error: 'No translation was returned. Please try again.', code: 'empty_response', retryable: true },
+      })
   })
 
   it('rejects unknown or Japanese targets', async () => {
@@ -152,12 +155,33 @@ describe('api/translate', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('explains DeepL errors', async () => {
+  it('maps DeepL status codes to plain-language messages and typed error codes', async () => {
     vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 456 })))
     expect(await call(translate, '/api/translate?text=花鬘')).toEqual({
       status: 502,
-      body: { error: 'the DeepL monthly quota is used up' },
+      body: { error: 'The monthly translation limit has been reached.', code: 'quota_exceeded', retryable: false },
+    })
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 429 })))
+    expect(await call(translate, '/api/translate?text=花鬘')).toEqual({
+      status: 429,
+      body: { error: 'Too many translation requests right now. Please try again in a moment.', code: 'rate_limited', retryable: true },
+    })
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 403 })))
+    const authRes = await call(translate, '/api/translate?text=花鬘')
+    expect(authRes).toEqual({
+      status: 502,
+      body: { error: 'Automatic translation is temporarily unavailable.', code: 'auth_failed', retryable: false },
+    })
+    expect(authRes.body.error).not.toMatch(/API key|403/i)
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 503 })))
+    expect(await call(translate, '/api/translate?text=花鬘')).toEqual({
+      status: 502,
+      body: { error: 'The translation service returned an error. Please try again.', code: 'upstream_error', retryable: true },
     })
   })
 
@@ -167,7 +191,7 @@ describe('api/translate', () => {
     vi.stubGlobal('fetch', fetch)
     expect(await call(translate, '/api/translate?text=花鬘')).toEqual({
       status: 504,
-      body: { error: 'DeepL took too long to answer' },
+      body: { error: 'Translation timed out. Please try again.', code: 'timeout', retryable: true },
     })
     expect(fetch.mock.calls[0]![1].signal).toBeInstanceOf(AbortSignal)
   })
@@ -177,7 +201,7 @@ describe('api/translate', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')))
     expect(await call(translate, '/api/translate?text=花鬘')).toEqual({
       status: 502,
-      body: { error: "DeepL couldn't be reached" },
+      body: { error: 'Could not reach the translation service. Please try again.', code: 'unreachable', retryable: true },
     })
   })
 
@@ -186,7 +210,7 @@ describe('api/translate', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html>busy</html>')))
     expect(await call(translate, '/api/translate?text=花鬘')).toEqual({
       status: 502,
-      body: { error: 'DeepL sent no translation' },
+      body: { error: 'No translation was returned. Please try again.', code: 'empty_response', retryable: true },
     })
   })
 })
@@ -343,6 +367,20 @@ describe('api/spotify', () => {
     expect(await call(spotify, `/api/spotify?url=${yoasobiUrl}&lyrics=1`)).toEqual({ status: 200, body: { lyrics: '沈むように' } })
   })
 
+  it('returns HTTP 502 when Spotify oEmbed returns invalid JSON', async () => {
+    vi.stubGlobal('fetch', upstream({
+      'https://open.spotify.com/oembed': () => new Response('<html>oops</html>', { status: 200 }),
+    }))
+    expect(await call(spotify, `/api/spotify?url=${yoasobiUrl}`)).toEqual({
+      status: 502,
+      body: { error: 'Could not read Spotify details' },
+    })
+    expect(await call(spotify, `/api/spotify?url=${yoasobiUrl}&lyrics=1`)).toEqual({
+      status: 502,
+      body: { error: 'Could not read Spotify details' },
+    })
+  })
+
   it('only looks up lyrics for songs', async () => {
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)
@@ -375,7 +413,7 @@ describe('api/locale', () => {
 })
 
 describe('api/languages', () => {
-  it("returns DeepL's target languages", async () => {
+  it("returns DeepL's target languages with configured: true", async () => {
     vi.stubEnv('DEEPL_API_KEY', 'key:fx')
     const fetch = vi.fn().mockResolvedValue(
       Response.json([
@@ -385,7 +423,9 @@ describe('api/languages', () => {
     )
     vi.stubGlobal('fetch', fetch)
     const res = await languages()
+    expect(res.status).toBe(200)
     expect(await res.json()).toEqual({
+      configured: true,
       languages: [
         { code: 'ES', name: 'Spanish' },
         { code: 'ES-419', name: 'Spanish (Latin American)' },
@@ -394,9 +434,14 @@ describe('api/languages', () => {
     expect(fetch.mock.calls[0]![0]).toBe('https://api-free.deepl.com/v2/languages?type=target')
   })
 
-  it('needs the DEEPL_API_KEY variable', async () => {
+  it('returns HTTP 200 with configured: false and fallback languages when DEEPL_API_KEY is unset', async () => {
     vi.stubEnv('DEEPL_API_KEY', '')
-    expect((await languages()).status).toBe(501)
+    const res = await languages()
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.configured).toBe(false)
+    expect(Array.isArray(body.languages)).toBe(true)
+    expect(body.languages.length).toBeGreaterThan(0)
   })
 
   it('gives up on DeepL after a few seconds', async () => {
@@ -406,7 +451,7 @@ describe('api/languages', () => {
     const res = await languages()
     expect({ status: res.status, body: await res.json() }).toEqual({
       status: 504,
-      body: { error: 'DeepL took too long to answer' },
+      body: { error: 'Translation timed out. Please try again.', code: 'timeout', retryable: true },
     })
     expect(fetch.mock.calls[0]![1].signal).toBeInstanceOf(AbortSignal)
   })
@@ -417,7 +462,7 @@ describe('api/languages', () => {
     const res = await languages()
     expect({ status: res.status, body: await res.json() }).toEqual({
       status: 502,
-      body: { error: 'DeepL sent no languages' },
+      body: { error: 'Could not load translation languages.', code: 'empty_response', retryable: true },
     })
   })
 })

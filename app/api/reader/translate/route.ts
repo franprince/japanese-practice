@@ -4,7 +4,7 @@
 // to keep strangers from spending the monthly quota.
 
 import { alignTranslation } from '@/features/reader/lib/translationAlignment'
-import type { TranslationGroup } from '@/features/reader/lib/translationTypes'
+import type { TranslationErrorCode, TranslationGroup } from '@/features/reader/lib/translationTypes'
 
 import { fetchDeepL, unreachable } from '../deepl'
 
@@ -12,6 +12,26 @@ const MAX_CHARS = 1000
 const JAPANESE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u
 // DeepL target codes: ES, PT-BR, ZH-HANS, ES-419…
 const TARGET = /^(?!JA)[A-Z]{2}(-[A-Z0-9]{2,4})?$/
+
+function errorResponse(error: string, code: TranslationErrorCode, status: number, retryable: boolean): Response {
+  return Response.json({ error, code, retryable }, { status })
+}
+
+function mapDeepLError(status: number): Response {
+  if (status === 456) {
+    return errorResponse('The monthly translation limit has been reached.', 'quota_exceeded', 502, false)
+  }
+  if (status === 429) {
+    return errorResponse('Too many translation requests right now. Please try again in a moment.', 'rate_limited', 429, true)
+  }
+  if (status === 403) {
+    return errorResponse('Automatic translation is temporarily unavailable.', 'auth_failed', 502, false)
+  }
+  if (status === 400) {
+    return errorResponse('That target language is not supported.', 'unsupported_language', 502, false)
+  }
+  return errorResponse('The translation service returned an error. Please try again.', 'upstream_error', 502, true)
+}
 
 interface StanzaBlock {
   start: number
@@ -79,7 +99,7 @@ function alignStanzaTranslations(lines: string[], stanzas: StanzaBlock[], transl
 
 export async function GET(request: Request): Promise<Response> {
   const key = process.env.DEEPL_API_KEY
-  if (!key) return Response.json({ error: 'DeepL is not configured' }, { status: 501 })
+  if (!key) return errorResponse('Automatic translation is unavailable here.', 'unconfigured', 501, false)
 
   const params = new URL(request.url).searchParams
   const paired = params.get('format') === 'lines'
@@ -88,9 +108,9 @@ export async function GET(request: Request): Promise<Response> {
   const to = params.get('to')?.toUpperCase() || 'EN-US'
   const lines = text.replace(/\r\n?/g, '\n').split('\n')
   if (!text.trim() || [...text].length > MAX_CHARS || !JAPANESE.test(text)) {
-    return Response.json({ error: `Send up to ${MAX_CHARS} characters of Japanese text` }, { status: 400 })
+    return errorResponse(`Send up to ${MAX_CHARS} characters of Japanese text.`, 'invalid_input', 400, false)
   }
-  if (!TARGET.test(to)) return Response.json({ error: `Unknown target language ${to}` }, { status: 400 })
+  if (!TARGET.test(to)) return errorResponse('That target language is not supported.', 'unsupported_language', 400, false)
 
   const stanzas = paired ? splitStanzas(lines) : []
   const splitByStanza = paired && stanzas.length > 1
@@ -113,26 +133,18 @@ export async function GET(request: Request): Promise<Response> {
   } catch (error) {
     return unreachable(error)
   }
-  if (!res.ok) {
-    const error =
-      res.status === 456 ? 'the DeepL monthly quota is used up'
-      : res.status === 429 ? 'too many requests to DeepL'
-      : res.status === 403 ? 'DeepL rejected the API key'
-      : res.status === 400 ? `DeepL can't translate into ${to}`
-      : `DeepL answered ${res.status}`
-    return Response.json({ error }, { status: res.status === 429 ? 429 : 502 })
-  }
+  if (!res.ok) return mapDeepLError(res.status)
 
   const data = await res.json().catch(() => undefined)
   const rawTranslations: unknown = data?.translations
 
   if (splitByStanza) {
     if (!Array.isArray(rawTranslations) || rawTranslations.length !== stanzas.length) {
-      return Response.json({ error: 'DeepL sent no translation' }, { status: 502 })
+      return errorResponse('No translation was returned. Please try again.', 'empty_response', 502, true)
     }
     const translatedStanzas = rawTranslations.map((entry: { text?: unknown }) => entry?.text)
     if (translatedStanzas.some((entry): entry is undefined => typeof entry !== 'string' || !entry.trim())) {
-      return Response.json({ error: 'DeepL sent no translation' }, { status: 502 })
+      return errorResponse('No translation was returned. Please try again.', 'empty_response', 502, true)
     }
     const result = alignStanzaTranslations(lines, stanzas, translatedStanzas as string[])
     return Response.json(
@@ -143,7 +155,7 @@ export async function GET(request: Request): Promise<Response> {
 
   const translated = Array.isArray(rawTranslations) ? rawTranslations[0]?.text : undefined
   if (typeof translated !== 'string' || !translated.trim()) {
-    return Response.json({ error: 'DeepL sent no translation' }, { status: 502 })
+    return errorResponse('No translation was returned. Please try again.', 'empty_response', 502, true)
   }
   const result = paired ? alignTranslation(lines, translated) : { text: translated }
   return Response.json(

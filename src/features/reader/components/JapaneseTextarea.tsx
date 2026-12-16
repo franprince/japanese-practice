@@ -133,7 +133,11 @@ export function JapaneseTextarea({
     setConverting(true)
     convertKana(kana).then(
       (phrases) => {
-        if (id !== request.current || !on.current || !phrases.length) return
+        if (id !== request.current) return
+        if (!on.current || !phrases.length) {
+          setConverting(false)
+          return
+        }
         const picks = loadPicks()
         const c: Conversion = {
           start: range.start,
@@ -146,7 +150,11 @@ export function JapaneseTextarea({
         caret.current = range.start + text.length
         onValueChange(base.slice(0, range.start) + text + base.slice(range.end))
       },
-      () => id === request.current && setConverting(false),
+      () => {
+        if (id !== request.current) return
+        setConverting(false)
+        setConversion(undefined)
+      },
     )
   }
 

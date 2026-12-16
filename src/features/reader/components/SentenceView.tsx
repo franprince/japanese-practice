@@ -1,4 +1,4 @@
-import { ExternalLink } from 'lucide-react'
+import { ExternalLink, Info, RotateCcw } from 'lucide-react'
 import type { Segment } from '../lib/analyze'
 import type { Provider } from '../lib/translate'
 import type { TranslationGroup } from '../lib/translationTypes'
@@ -98,7 +98,8 @@ const PROVIDER_URL: Record<Provider, string> = {
 export type Translation =
   | { status: 'loading' }
   | { status: 'done'; value: string; provider: Provider; lines?: string[]; groups?: TranslationGroup[] }
-  | { status: 'error'; message: string }
+  | { status: 'unavailable' }
+  | { status: 'error'; message: string; retryable?: boolean }
 
 export type LanguageControls = {
   languages: Language[]
@@ -109,15 +110,27 @@ export type LanguageControls = {
   target?: string
 }
 
-export function TranslationLinks({ text, target }: { text: string; target?: string }) {
+function externalTranslationUrls(text: string, target?: string) {
   const q = encodeURIComponent(text)
   const to = target ?? 'EN-US'
+  return [
+    {
+      name: 'Google Translate',
+      short: 'Google',
+      href: `https://translate.google.com/?sl=ja&tl=${googleCode(to)}&op=translate&text=${q}`,
+    },
+    {
+      name: 'DeepL',
+      short: 'DeepL',
+      href: `https://www.deepl.com/translator#ja/${toTag(to).toLowerCase()}/${q}`,
+    },
+  ]
+}
+
+export function TranslationLinks({ text, target }: { text: string; target?: string }) {
   return (
     <div className="flex items-center">
-      {[
-        ['Google Translate', 'Google', `https://translate.google.com/?sl=ja&tl=${googleCode(to)}&op=translate&text=${q}`],
-        ['DeepL', 'DeepL', `https://www.deepl.com/translator#ja/${toTag(to).toLowerCase()}/${q}`],
-      ].map(([name, short, href]) => (
+      {externalTranslationUrls(text, target).map(({ name, short, href }) => (
         <a
           key={name}
           href={href}
@@ -150,11 +163,21 @@ export function ProviderBadge({ provider }: { provider: Provider }) {
   )
 }
 
-export function TranslationContent({ translation, attribution = true, skeleton = ['95%', '70%'] }: {
+export function TranslationContent({
+  translation,
+  attribution = true,
+  skeleton = ['95%', '70%'],
+  text,
+  target,
+  onRetry,
+}: {
   translation?: Translation
   attribution?: boolean
   /** Bar widths shown while the translation is loading. */
   skeleton?: string[]
+  text?: string
+  target?: string
+  onRetry?: () => void
 }) {
   return (
     <div className="min-h-7" aria-live="polite">
@@ -168,8 +191,49 @@ export function TranslationContent({ translation, attribution = true, skeleton =
           {translation.value}{attribution && <> <ProviderBadge provider={translation.provider} /></>}
         </p>
       )}
+      {translation?.status === 'unavailable' && (
+        <div className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-secondary/60 px-4 py-3 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-2.5 text-sm text-muted-foreground">
+            <Info className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span>Automatic translation is unavailable here.</span>
+          </div>
+          {text && (
+            <div className="flex flex-wrap items-center gap-2">
+              {externalTranslationUrls(text, target).map(({ name, href }) => (
+                <a
+                  key={name}
+                  href={href}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`Open in ${name}`}
+                  title={`Open in ${name}`}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-medium text-foreground transition hover:bg-secondary"
+                >
+                  <span>{name}</span>
+                  <ExternalLink className="size-3 text-muted-foreground" aria-hidden="true" />
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       {translation?.status === 'error' && (
-        <p className="text-sm text-primary">Couldn’t translate: {translation.message}.</p>
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary/5 px-3.5 py-2.5 text-sm text-primary"
+        >
+          <span>{translation.message}</span>
+          {translation.retryable !== false && onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border border-primary/30 bg-card px-2.5 text-xs font-medium text-foreground transition hover:bg-secondary"
+            >
+              <RotateCcw className="size-3" aria-hidden="true" />
+              Retry
+            </button>
+          )}
+        </div>
       )}
     </div>
   )
@@ -203,24 +267,30 @@ export function DictionaryFootnote({ target }: { target?: string }) {
   ) : null
 }
 
-export function Transcriptions({ text, hiragana, romaji, translation, language }: {
+export function Transcriptions({ text, hiragana, romaji, translation, language, onRetryTranslation }: {
   text: string
   hiragana: string
   romaji: string
   translation?: Translation
   language: LanguageControls
+  onRetryTranslation?: () => void
 }) {
   return (
     <Card className="divide-y divide-border">
-      <div className="space-y-1.5 px-5 py-3.5">
+      <div className="space-y-2.5 px-5 py-3.5">
         <div className="-mx-2.5 flex flex-wrap items-center justify-between gap-1">
           <LanguagePicker {...language} />
           <div className="flex items-center">
-            <TranslationLinks text={text} target={language.target} />
+            {translation?.status !== 'unavailable' && <TranslationLinks text={text} target={language.target} />}
             {translation?.status === 'done' && <CopyButton text={translation.value} label="Copy translation" />}
           </div>
         </div>
-        <TranslationContent translation={translation} />
+        <TranslationContent
+          translation={translation}
+          text={text}
+          target={language.target}
+          onRetry={onRetryTranslation}
+        />
       </div>
       <TranscriptionRows hiragana={hiragana} romaji={romaji} />
       <DictionaryFootnote target={language.target} />
