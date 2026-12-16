@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'bun:test'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
+import { I18nProvider } from '@/lib/i18n'
 import { SpotifySource, type LyricsState, type SpotifyState } from '../reader-app'
 import { vi } from './vi'
+
+const withI18n = (ui: ReactNode) => <I18nProvider initialLang="en">{ui}</I18nProvider>
 
 const link = { kind: 'track', url: 'https://open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v' }
 const song = (lyrics?: LyricsState): SpotifyState => ({
@@ -30,7 +33,7 @@ describe('SpotifySource', () => {
   it('offers a button that requests the lyrics instead of loading them up front', async () => {
     const user = userEvent.setup()
     const onRequestLyrics = vi.fn()
-    render(<SpotifySource state={song()} activeText="花鬘" onRequestLyrics={onRequestLyrics} />)
+    render(withI18n(<SpotifySource state={song()} activeText="花鬘" onRequestLyrics={onRequestLyrics} />))
 
     expect(screen.getByText('花鬘 · 植田真梨恵')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Show song lyrics' })).toBeNull()
@@ -39,18 +42,18 @@ describe('SpotifySource', () => {
   })
 
   it('disables the button while the lyrics load', () => {
-    render(<SpotifySource state={song({ status: 'loading' })} onRequestLyrics={() => {}} />)
+    render(withI18n(<SpotifySource state={song({ status: 'loading' })} onRequestLyrics={() => {}} />))
     expect(screen.getByRole('button', { name: 'Load song lyrics' })).toBeDisabled()
     expect(screen.getByText('Loading lyrics…')).toBeInTheDocument()
   })
 
   it('says when no lyrics were found and lets the user retry after an error', async () => {
-    const { rerender } = render(<SpotifySource state={song({ status: 'missing' })} onRequestLyrics={() => {}} />)
+    const { rerender } = render(withI18n(<SpotifySource state={song({ status: 'missing' })} onRequestLyrics={() => {}} />))
     expect(screen.getByText('No lyrics found')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Load song lyrics' })).toBeNull()
 
     const onRequestLyrics = vi.fn()
-    rerender(<SpotifySource state={song({ status: 'error', message: 'Spotify answered 502' })} onRequestLyrics={onRequestLyrics} />)
+    rerender(withI18n(<SpotifySource state={song({ status: 'error', message: 'Spotify answered 502' })} onRequestLyrics={onRequestLyrics} />))
     expect(screen.getByText('Spotify answered 502')).toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole('button', { name: 'Try loading the lyrics again' }))
     expect(onRequestLyrics).toHaveBeenCalledTimes(1)
@@ -58,13 +61,13 @@ describe('SpotifySource', () => {
 
   it('only offers lyrics for songs', () => {
     const album: SpotifyState = { status: 'done', link: { kind: 'album', url: 'https://open.spotify.com/album/2hoKhipu6bG2FpYDXLUk7v' }, title: 'Album' }
-    render(<SpotifySource state={album} onRequestLyrics={() => {}} />)
+    render(withI18n(<SpotifySource state={album} onRequestLyrics={() => {}} />))
     expect(screen.queryByRole('button', { name: 'Load song lyrics' })).toBeNull()
   })
 
   it('lets the user toggle between loaded lyrics and the title', async () => {
     const user = userEvent.setup()
-    render(<SpotifySourceHarness state={song({ status: 'done', text: '手放した 花びらが\n音も無く 流れてく' })} />)
+    render(withI18n(<SpotifySourceHarness state={song({ status: 'done', text: '手放した 花びらが\n音も無く 流れてく' })} />))
 
     expect(screen.getByRole('button', { name: 'Show song lyrics' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'Show song title' })).toHaveAttribute('aria-pressed', 'false')
@@ -81,12 +84,12 @@ describe('SpotifySource', () => {
   it('shows a role=alert banner and Retry button for Spotify metadata errors', async () => {
     const user = userEvent.setup()
     const onRetry = vi.fn()
-    render(
+    render(withI18n(
       <SpotifySource
         state={{ status: 'error', link, message: 'Could not read Spotify details' }}
         onRetry={onRetry}
-      />,
-    )
+      />
+    ))
 
     expect(screen.getByRole('alert')).toHaveTextContent('Spotify: Could not read Spotify details')
     await user.click(screen.getByRole('button', { name: 'Try loading the Spotify link again' }))

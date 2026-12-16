@@ -1,3 +1,4 @@
+import { hasEnoughJapanese } from '@/features/reader/lib/translationInput'
 // Reader API (ported from Nihongo Rubi's Vercel function): Japanese → another language (?to=ES, default EN-US) with DeepL, using the DEEPL_API_KEY
 // environment variable so the key never reaches the browser. It only takes
 // short Japanese text, and identical requests are served from Vercel's cache,
@@ -10,10 +11,6 @@ import { fetchDeepL, unreachable } from '../deepl'
 import { checkRateLimit, hasUnexpectedParams, type RateLimitRule } from '../rateLimit'
 
 const MAX_CHARS = 1000
-const JAPANESE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u
-const JAPANESE_CHAR = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}々〆ヶー]/gu
-const NON_WHITESPACE = /\S/gu
-const MIN_JAPANESE_RATIO = 0.15
 // DeepL target codes: ES, PT-BR, ZH-HANS, ES-419…
 const TARGET = /^(?!JA)[A-Z]{2}(-[A-Z0-9]{2,4})?$/
 const ALLOWED_PARAMS = new Set(['text', 'to', 'format', 'v'])
@@ -25,14 +22,6 @@ const TRANSLATE_LIMIT: RateLimitRule = {
   globalMaxRequests: 60,
   maxCost: 8_000,
   globalMaxCost: 30_000,
-}
-
-function hasEnoughJapanese(text: string): boolean {
-  if (!JAPANESE.test(text)) return false
-  const nonWhitespace = text.match(NON_WHITESPACE)?.length ?? 0
-  if (nonWhitespace === 0) return false
-  const japanese = text.match(JAPANESE_CHAR)?.length ?? 0
-  return japanese / nonWhitespace >= MIN_JAPANESE_RATIO
 }
 
 function errorResponse(error: string, code: TranslationErrorCode, status: number, retryable: boolean): Response {

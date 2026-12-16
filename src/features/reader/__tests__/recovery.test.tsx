@@ -1,5 +1,7 @@
+import { I18nProvider } from '@/lib/i18n'
+import type { ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render as renderView, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useRef, useState } from 'react'
 import { JapaneseTextarea } from '../components/JapaneseTextarea'
@@ -9,6 +11,8 @@ import { CopyButton, SpeakButton } from '../components/ui'
 import { FALLBACK_LANGUAGES } from '../lib/languages'
 import { resetTokenizerForTests, setTokenizerTimeoutForTests, tokenize, warmUp } from '../lib/tokenizer'
 import { vi } from './vi'
+
+const render = (view: ReactElement) => renderView(<I18nProvider initialLang="en">{view}</I18nProvider>)
 
 beforeEach(() => {
   const win = window as unknown as { happyDOM?: { setURL: (url: string) => void } }

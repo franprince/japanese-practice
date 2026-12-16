@@ -2,6 +2,7 @@
 // (app/api/reader/translate, which holds the DeepL key). Long text is sent in
 // sentence-sized chunks and results are cached.
 
+import { hasEnoughJapanese } from './translationInput'
 import { ENGLISH } from './languages'
 import { alignTranslation } from './translationAlignment'
 import type { TranslationErrorCode, TranslationGroup } from './translationTypes'
@@ -97,7 +98,7 @@ async function translateChunks(text: string, to: string, signal?: AbortSignal): 
   const out: string[] = []
   for (const piece of chunk(text, MAX_BYTES, MAX_CHARS)) {
     signal?.throwIfAborted()
-    out.push((await viaDeepL(piece, to, signal)).text)
+    out.push(hasEnoughJapanese(piece) ? (await viaDeepL(piece, to, signal)).text : piece)
   }
   return { text: out.join(text.includes('\n') ? '\n' : ' ') }
 }
@@ -118,7 +119,9 @@ async function pairedDeepL(text: string, to: string, signal?: AbortSignal): Prom
     // An oversized source line still owns one row, even when it needs several requests.
     const result = bytes(passage) > MAX_BYTES || [...passage].length > MAX_CHARS
       ? await translateChunks(passage, to, signal)
-      : passage.trim() ? await viaDeepL(passage, to, signal, true) : { text: '' }
+      : hasEnoughJapanese(passage)
+        ? await viaDeepL(passage, to, signal, true)
+        : { text: passage, groups: passage.split('\n').map((text, i) => ({ start: i, end: i, text })) }
     output.push(result.text)
     const matched = result.groups ?? alignTranslation(source.slice(start, end), result.text).groups
     groups.push(...matched.map((group) => ({
