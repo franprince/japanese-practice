@@ -1,3 +1,11 @@
+## [3.15.1](https://github.com/franprince/japanese-practice/compare/v3.15.0...v3.15.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **reader:** secure JMdict download with HTTPS, SHA-256 verification, and bounded gunzip ([1a5566c](https://github.com/franprince/japanese-practice/commit/1a5566c050d25d48351bd970fbde4a80af9ceeb0))
+* **words:** surface retryable load errors instead of empty state or spinner ([82c0862](https://github.com/franprince/japanese-practice/commit/82c0862bfeb1471fb3df3e9cf7b7469d43c87cb0))
+
 # [3.15.0](https://github.com/franprince/japanese-practice/compare/v3.14.0...v3.15.0) (2026-12-16)
 
 
