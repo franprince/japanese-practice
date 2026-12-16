@@ -21,21 +21,22 @@ export function KanjiDifficultySelector({ difficulty, onDifficultyChange }: Kanj
     <div
       role="group"
       aria-label={t("selectDifficulty")}
-      className="flex flex-wrap items-center gap-0.5 p-1 rounded-full bg-card/70 border border-border/60"
+      className="grid grid-cols-1 gap-2 sm:grid-cols-3"
     >
       {difficulties.map((d) => (
         <button
           key={d.value}
+          type="button"
           onClick={() => onDifficultyChange(d.value)}
           aria-pressed={difficulty === d.value}
-          className={`min-h-11 rounded-full px-2 md:px-3 py-1 md:py-1.5 text-sm font-medium transition-colors whitespace-nowrap ${
+          className={`min-h-11 rounded-xl border px-3 py-2 text-sm font-medium transition-colors ${
             difficulty === d.value
-              ? "bg-primary text-primary-foreground"
-              : "text-muted-foreground hover:text-foreground"
+              ? "bg-primary text-primary-foreground border-primary"
+              : "bg-secondary border-border hover:border-primary/30 text-muted-foreground hover:text-foreground"
           }`}
         >
           {t(d.value)}
-          <span className="ml-1 opacity-60">({d.level})</span>
+          <span className="ml-1 opacity-70">({d.level})</span>
         </button>
       ))}
     </div>

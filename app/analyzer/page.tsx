@@ -3,14 +3,17 @@ import dynamic from "next/dynamic"
 import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 import { SiteHeader } from "@/components/layouts/site-header"
+import { ErrorBoundary } from "@/components/error-boundary"
+import { ErrorStateCard } from "@/components/error-state-card"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { useI18n } from "@/lib/i18n"
 
 function ReaderSkeleton() {
+  const { t } = useI18n()
   return (
     <div role="status" aria-busy="true" className="reader mx-auto max-w-[75rem]">
-      <span className="sr-only">Loading</span>
+      <span className="sr-only">{t("loading")}</span>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4" aria-hidden="true">
         <div className="space-y-2.5">
           <div className="h-6 w-24 rounded bg-muted motion-safe:animate-pulse" />
@@ -48,7 +51,25 @@ export default function ReaderPage() {
     <SiteHeader label={t("home")} start={<Button asChild variant="ghost" className="min-h-11 gap-2 px-2 font-bold"><Link href="/"><ArrowLeft className="size-[18px]" aria-hidden="true" />{t("home")}</Link></Button>} />
     <main className="flex-1 px-4 pb-16 pt-8 sm:px-6 sm:pt-10">
       <div className="mx-auto max-w-[75rem]">
-        <ReaderApp title={t("reader.title")} />
+        <ErrorBoundary
+          fallback={({ reset }) => (
+            <ErrorStateCard
+              isError
+              showHeader={false}
+              kickerJa="エラー"
+              kicker={t("error.kicker")}
+              title={t("error.title")}
+              description={t("error.description")}
+              retryLabel={t("error.retry")}
+              onRetry={reset}
+              homeLabel={t("error.backHome")}
+              homeHref="/"
+              kanjiGrid={["一", "時", "停", "止"]}
+            />
+          )}
+        >
+          <ReaderApp title={t("reader.title")} />
+        </ErrorBoundary>
       </div>
     </main>
   </>
