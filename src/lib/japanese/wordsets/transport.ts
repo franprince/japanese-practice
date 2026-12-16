@@ -92,11 +92,11 @@ export async function downloadWordsetWithEnvelope(
   catch (error) { throw new WordsetError("parse", error) }
   const data = validateWordset(parsed)
   if (data.version !== metadata.version) throw new WordsetError("validation")
-  const wordset: WordSets = { ...data, assetChecksum: metadata.checksum }
+  data.assetChecksum = metadata.checksum
   const envelope = isCompactWordset(parsed)
-    ? createWordsetEnvelope(wordset, bytes)
-    : createWordsetEnvelope(wordset)
-  return { data: wordset, envelope }
+    ? createWordsetEnvelope(data, bytes)
+    : createWordsetEnvelope(data)
+  return { data, envelope }
 }
 
 export async function downloadWordset(

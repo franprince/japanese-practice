@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
 import { FILTERED_WORD_CACHE_MAX, getRandomWord, handleWordsetUpdate } from "../selection"
 import { wordsetAcquisition } from "../../wordsets"
+import { COMPACT_WORDSET_V2_FORMAT, decodeCompactWordset } from "../../wordsets/build"
 import * as kanaDictionaryLoader from "../../shared/kana-dictionary-loader"
 import type { JapaneseWord } from "@/types/japanese"
 import type { WordSets } from "@/types/api"
@@ -195,5 +196,54 @@ describe("vocabulary selection contract", () => {
         restores.push(() => getGroups.mockRestore())
         expect(await getRandomWord("hiragana", { selectedGroups: ["no-char-groups"], minLength: 1, maxLength: 1 }, "en")).toBe(candidate)
         expect(getGroups).not.toHaveBeenCalled()
+    })
+    test("regression: hiragana selection on compact-v2 with deriveBothForms does not compute bothForms or romaji for unselected words", async () => {
+        const decoded = decodeCompactWordset({
+            format: COMPACT_WORDSET_V2_FORMAT,
+            version: 1,
+            deriveBothForms: true,
+            hiraganaWords: [
+                ["ー", "mark"],
+                ["あ", "first"],
+                ["い", "second"],
+                ["う", "third"],
+            ],
+            katakanaWords: [
+                ["ア", "first"],
+                ["イ", "second"],
+            ],
+        })
+        const { random } = supply(decoded)
+        const filter = { selectedGroups: ["h1"], minLength: 1, maxLength: 1 }
+
+        // Select first playable hiragana word ("あ"); "ー" must still be excluded by sanitization.
+        const picked = await getRandomWord("hiragana", filter, "en")
+        expect(picked).not.toBeNull()
+        expect(picked!.kana).toBe("あ")
+
+        // bothForms must remain an unevaluated lazy getter in hiragana mode
+        expect(Object.getOwnPropertyDescriptor(decoded, "bothForms")?.get).toBeTypeOf("function")
+
+        // Romaji must remain unevaluated for all unselected words (and even the selected word until read)
+        for (const w of decoded.hiraganaWords) {
+            if (w.kana === "ー") continue
+            expect(Object.getOwnPropertyDescriptor(w, "romaji")?.get).toBeTypeOf("function")
+        }
+        for (const w of decoded.katakanaWords) {
+            expect(Object.getOwnPropertyDescriptor(w, "romaji")?.get).toBeTypeOf("function")
+        }
+
+        // Reading romaji on the selected word derives only that word
+        expect(picked!.romaji).toBe("a")
+        expect(Object.getOwnPropertyDescriptor(picked!, "romaji")?.get).toBeUndefined()
+        expect(Object.getOwnPropertyDescriptor(decoded.hiraganaWords[2]!, "romaji")?.get).toBeTypeOf("function")
+        expect(Object.getOwnPropertyDescriptor(decoded.hiraganaWords[3]!, "romaji")?.get).toBeTypeOf("function")
+
+        // Switching to mixed ("both") mode evaluates and memoizes bothForms once
+        random.mockReturnValue(0.99)
+        const mixed = await getRandomWord("both", { selectedGroups: ["h1", "k1"], minLength: 1, maxLength: 1 }, "en")
+        expect(mixed).not.toBeNull()
+        expect(Object.getOwnPropertyDescriptor(decoded, "bothForms")?.get).toBeUndefined()
+        expect(decoded.bothForms).toHaveLength(2)
     })
 })
