@@ -5,7 +5,16 @@ import { japaneseGlyphs } from '@/features/reader/lib/japanese'
 import { parseLrc } from '@/features/reader/lib/spotify'
 import { SITE_URL } from '@/lib/seo'
 
+import { checkRateLimit, hasUnexpectedParams, type RateLimitRule } from '../rateLimit'
+
 const ALLOWED = /^https:\/\/open\.spotify\.com\/(track|album|playlist|episode|show|artist)\/([A-Za-z0-9]{22})$/
+const ALLOWED_PARAMS = new Set(['url', 'lyrics'])
+const SPOTIFY_LIMIT: RateLimitRule = {
+  name: 'spotify',
+  windowMs: 60_000,
+  maxRequests: 15,
+  globalMaxRequests: 60,
+}
 const NEXT_DATA = /<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/
 // Each upstream call gets its own budget, so one slow provider cannot hold the whole request.
 const TIMEOUT_MS = 5000
@@ -200,12 +209,23 @@ async function lyricsResponse(url: string, kind: string, id: string): Promise<Re
 
 export async function GET(request: Request): Promise<Response> {
   const params = new URL(request.url).searchParams
+  if (hasUnexpectedParams(params, ALLOWED_PARAMS)) {
+    return Response.json({ error: 'Unexpected query parameters' }, { status: 400 })
+  }
+  const lyricsParam = params.get('lyrics')
+  if (lyricsParam !== null && lyricsParam !== '1') {
+    return Response.json({ error: 'Invalid lyrics parameter' }, { status: 400 })
+  }
+
   const url = params.get('url') ?? ''
   const match = ALLOWED.exec(url)
   if (!match) return Response.json({ error: 'Not a Spotify link' }, { status: 400 })
   const [, kind = '', id = ''] = match
 
-  if (params.get('lyrics') === '1') return lyricsResponse(url, kind, id)
+  const limited = await checkRateLimit(request, SPOTIFY_LIMIT)
+  if (limited) return limited
+
+  if (lyricsParam === '1') return lyricsResponse(url, kind, id)
 
   const res = await fetchOEmbed(url)
   if (!res.ok) {
