@@ -95,7 +95,7 @@ describe('dictionary getStrokes recovery', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     const dict = await import(`../lib/dictionary.ts?strokes=${Date.now()}`)
-    await expect(dict.getStrokes('本')).rejects.toThrow(/strokes\.json/)
+    await expect(dict.getStrokes('本')).rejects.toThrow(/strokes\/\d+\.json/)
     await expect(dict.getStrokes('本')).resolves.toEqual(['M10 10 L90 90'])
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })

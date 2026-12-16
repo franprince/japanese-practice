@@ -92,9 +92,20 @@ describe('kana and romaji', () => {
   it('tells romaji from English', () => {
     expect(looksLikeRomaji('watashi wa gakusei desu')).toBe(true)
     expect(looksLikeRomaji('konnichiwa!')).toBe(true)
+    expect(looksLikeRomaji("kon'ya")).toBe(true)
+    expect(looksLikeRomaji('Tōkyō')).toBe(true)
+    expect(looksLikeRomaji('gakkou chotto maccha')).toBe(true)
     expect(looksLikeRomaji('I love you')).toBe(false)
     expect(looksLikeRomaji('hello')).toBe(false)
     expect(looksLikeRomaji('')).toBe(false)
+  })
+  it('rejects pathological repeated syllables in linear time without backtracking', () => {
+    for (const prefix of ['na', 'nya', 'no']) {
+      const input = prefix.repeat(50) + 'x'
+      const t0 = performance.now()
+      expect(looksLikeRomaji(input)).toBe(false)
+      expect(performance.now() - t0).toBeLessThan(10)
+    }
   })
   it('romanizes Japanese punctuation', () => {
     expect(romanizePunctuation('はい、そうです。')).toBe('はい,そうです.')

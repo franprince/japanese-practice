@@ -4,14 +4,14 @@
 //                              where senses = [[pos labels], [glosses], [notes]]
 //                              and flags bit 1 = common word
 //  public/reader/data/kanji.json      KANJIDIC2 joyo kanji [char, meanings, onyomi, kunyomi, strokes, grade, jlpt]
-//  public/reader/data/strokes.json    KanjiVG stroke paths { char: [path, ...] }
+//  public/reader/data/strokes/*.json  KanjiVG stroke paths sharded by codePointAt(0) % 64 { char: [path, ...] }
 //
 // Words come from the official JMdict_e (English) file of the EDRDG when it is
 // at data-src/reader/JMdict_e.gz (or $JMDICT_PATH). With JMDICT_DOWNLOAD=1 the
 // latest release is downloaded there first, as the Vercel and GitHub Pages
 // builds do. Otherwise the JMdict common-word subset bundled in the
 // kotobako-data npm package is used.
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -135,7 +135,21 @@ writeFileSync(
   join(out, 'kanji.json'),
   JSON.stringify(kanji.map((k) => [k.char, k.meanings, k.onyomi, k.kunyomi, k.strokeCount, k.grade, k.jlpt ?? ''])),
 )
-writeFileSync(join(out, 'strokes.json'), JSON.stringify(Object.fromEntries(kanji.map((k) => [k.char, k.strokes]))))
+const STROKE_BUCKET_COUNT = 64
+const strokesDir = join(out, 'strokes')
+rmSync(join(out, 'strokes.json'), { force: true })
+rmSync(strokesDir, { recursive: true, force: true })
+mkdirSync(strokesDir, { recursive: true })
+
+const strokeBuckets = Array.from({ length: STROKE_BUCKET_COUNT }, () => ({}))
+for (const k of kanji) {
+  const codePoint = k.char.codePointAt(0)
+  if (codePoint === undefined) continue
+  strokeBuckets[codePoint % STROKE_BUCKET_COUNT][k.char] = k.strokes
+}
+for (let bucket = 0; bucket < STROKE_BUCKET_COUNT; bucket++) {
+  writeFileSync(join(strokesDir, `${bucket}.json`), JSON.stringify(strokeBuckets[bucket]))
+}
 writeFileSync(
   join(out, 'meta.json'),
   JSON.stringify({ words: source, kanji: `KANJIDIC2 / KanjiVG (${bundled.version.split(' / ')[1]})` }),

@@ -3,15 +3,17 @@ import { afterEach, describe, expect, it} from 'bun:test'
 import { vi } from './vi'
 import { GET as languages } from '../../../../app/api/reader/languages/route'
 import { GET as locale } from '../../../../app/api/reader/locale/route'
+import { resetRateLimiters } from '../../../../app/api/reader/rateLimit'
 import { GET as spotify } from '../../../../app/api/reader/spotify/route'
 import { GET as translate } from '../../../../app/api/reader/translate/route'
 
-const call = (handler: (r: Request) => Promise<Response>, path: string) =>
-  handler(new Request(`https://site.example${path}`)).then(async (r) => ({ status: r.status, body: await r.json() }))
+const call = (handler: (r: Request) => Promise<Response>, path: string, headers?: HeadersInit) =>
+  handler(new Request(`https://site.example${path}`, { headers })).then(async (r) => ({ status: r.status, body: await r.json() }))
 
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
+  resetRateLimiters()
 })
 
 describe('api/translate', () => {
@@ -213,6 +215,97 @@ describe('api/translate', () => {
       body: { error: 'No translation was returned. Please try again.', code: 'empty_response', retryable: true },
     })
   })
+
+  it('rejects unknown, duplicate, or invalid query parameters before calling DeepL', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    for (const path of [
+      '/api/translate?text=花鬘&to=EN-US&cb=1',
+      '/api/translate?text=花鬘&v=2&v=2',
+      '/api/translate?text=花鬘&v=3',
+      '/api/translate?text=花鬘&v=',
+      '/api/translate?text=花鬘&format=plain',
+      '/api/translate?text=花鬘&format=',
+      '/api/translate?text=花鬘&to=',
+    ]) {
+      expect((await call(translate, path)).status).toBe(400)
+    }
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('accepts known client version parameters (v=2 and v=5 with format=lines)', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    const fetch = vi.fn().mockImplementation(() => Promise.resolve(Response.json({ translations: [{ text: 'Flower garland' }] })))
+    vi.stubGlobal('fetch', fetch)
+    expect((await call(translate, '/api/translate?text=花鬘&to=EN-US&v=2')).status).toBe(200)
+    expect((await call(translate, '/api/translate?text=花鬘&to=EN-US&v=5&format=lines')).status).toBe(200)
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('rejects ASCII-padded payloads while allowing mixed-language Japanese lyrics', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    const fetch = vi.fn().mockResolvedValue(Response.json({ translations: [{ text: 'Baby I love you I like you' }] }))
+    vi.stubGlobal('fetch', fetch)
+
+    const padded = 'あm0001' + 'x'.repeat(994)
+    expect((await call(translate, `/api/translate?text=${encodeURIComponent(padded)}&to=EN-US`)).status).toBe(400)
+    expect((await call(translate, `/api/translate?text=${encodeURIComponent('あ' + 'a'.repeat(99))}&to=EN-US`)).status).toBe(400)
+    expect(fetch).not.toHaveBeenCalled()
+
+    const mixedLyrics = "Baby I love you 君が好きだよ\nDon't stop the music 今夜踊ろう"
+    expect((await call(translate, `/api/translate?text=${encodeURIComponent(mixedLyrics)}&to=EN-US&v=5&format=lines`)).status).toBe(200)
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('throttles burst requests with HTTP 429 and Retry-After, ignoring spoofed X-Forwarded-For', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    const fetch = vi.fn().mockImplementation(() => Promise.resolve(Response.json({ translations: [{ text: 'Cat' }] })))
+    vi.stubGlobal('fetch', fetch)
+
+    for (let i = 0; i < 15; i += 1) {
+      const res = await translate(new Request(`https://site.example/api/translate?text=猫&to=EN-US&v=2`, {
+        headers: { 'x-forwarded-for': `203.0.113.${i + 1}` },
+      }))
+      expect(res.status).toBe(200)
+    }
+
+    const blocked = await translate(new Request('https://site.example/api/translate?text=猫&to=EN-US&v=2', {
+      headers: { 'x-forwarded-for': '198.51.100.99' },
+    }))
+    expect(blocked.status).toBe(429)
+    expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThanOrEqual(1)
+    expect(blocked.headers.get('cache-control')).toBe('no-store')
+    expect(fetch).toHaveBeenCalledTimes(15)
+
+    // A distinct client identified by Vercel's trusted IP header is not blocked by another client's bucket.
+    vi.stubEnv('VERCEL', '1')
+    const otherClient = await translate(new Request('https://site.example/api/translate?text=猫&to=EN-US&v=2', {
+      headers: { 'x-vercel-forwarded-for': '198.51.100.42' },
+    }))
+    expect(otherClient.status).toBe(200)
+  })
+
+  it('enforces the per-IP character budget across large valid Japanese requests', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    const fetch = vi.fn().mockImplementation(() => Promise.resolve(Response.json({ translations: [{ text: 'ok' }] })))
+    vi.stubGlobal('fetch', fetch)
+    const chunk = 'あ'.repeat(1000)
+
+    for (let i = 0; i < 8; i += 1) {
+      const res = await translate(new Request(`https://site.example/api/translate?text=${encodeURIComponent(chunk)}&to=EN-US&v=2`, {
+        headers: { 'x-vercel-forwarded-for': '203.0.113.10' },
+      }))
+      expect(res.status).toBe(200)
+    }
+
+    const overBudget = await translate(new Request(`https://site.example/api/translate?text=${encodeURIComponent(chunk)}&to=EN-US&v=2`, {
+      headers: { 'x-vercel-forwarded-for': '203.0.113.10' },
+    }))
+    expect(overBudget.status).toBe(429)
+    expect(Number(overBudget.headers.get('retry-after'))).toBeGreaterThanOrEqual(1)
+    expect(fetch).toHaveBeenCalledTimes(8)
+  })
 })
 
 describe('api/spotify', () => {
@@ -402,6 +495,39 @@ describe('api/spotify', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
+  it('rejects unknown query parameters and invalid lyrics values', async () => {
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    for (const path of [
+      `/api/spotify?url=${yoasobiUrl}&cb=1`,
+      `/api/spotify?url=${yoasobiUrl}&lyrics=1&cb=1`,
+      `/api/spotify?url=${yoasobiUrl}&lyrics=2`,
+      `/api/spotify?url=${yoasobiUrl}&lyrics=`,
+      `/api/spotify?url=${yoasobiUrl}&url=${yoasobiUrl}`,
+    ]) {
+      expect((await call(spotify, path)).status).toBe(400)
+    }
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('throttles burst Spotify requests with HTTP 429 and Retry-After', async () => {
+    const fetch = vi.fn().mockImplementation(() =>
+      Promise.resolve(Response.json({ title: '夜に駆ける', thumbnail_url: 'https://i.scdn.co/y' })),
+    )
+    vi.stubGlobal('fetch', fetch)
+    for (let i = 0; i < 15; i += 1) {
+      const res = await spotify(new Request(`https://site.example/api/spotify?url=${yoasobiUrl}`, {
+        headers: { 'x-vercel-forwarded-for': '203.0.113.55' },
+      }))
+      expect(res.status).toBe(200)
+    }
+    const blocked = await spotify(new Request(`https://site.example/api/spotify?url=${yoasobiUrl}`, {
+      headers: { 'x-vercel-forwarded-for': '203.0.113.55' },
+    }))
+    expect(blocked.status).toBe(429)
+    expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThanOrEqual(1)
+  })
+
   it('fetches oEmbed and Japanese track metadata concurrently within one RTT', async () => {
     const delay = (ms: number, res: Response) => new Promise<Response>((resolve) => setTimeout(() => resolve(res), ms))
     let inFlight = 0
@@ -573,5 +699,34 @@ describe('api/languages', () => {
       status: 502,
       body: { error: 'Could not load translation languages.', code: 'empty_response', retryable: true },
     })
+  })
+
+  it('rejects unexpected query parameters on /api/reader/languages', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    const res = await languages(new Request('https://site.example/api/reader/languages?cb=1'))
+    expect(res.status).toBe(400)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('throttles burst /api/reader/languages requests with HTTP 429 and Retry-After', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    const fetch = vi.fn().mockImplementation(() =>
+      Promise.resolve(Response.json([{ language: 'ES', name: 'Spanish' }])),
+    )
+    vi.stubGlobal('fetch', fetch)
+    for (let i = 0; i < 10; i += 1) {
+      const res = await languages(new Request('https://site.example/api/reader/languages', {
+        headers: { 'x-vercel-forwarded-for': '203.0.113.77' },
+      }))
+      expect(res.status).toBe(200)
+    }
+    const blocked = await languages(new Request('https://site.example/api/reader/languages', {
+      headers: { 'x-vercel-forwarded-for': '203.0.113.77' },
+    }))
+    expect(blocked.status).toBe(429)
+    expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThanOrEqual(1)
+    expect(fetch).toHaveBeenCalledTimes(10)
   })
 })
