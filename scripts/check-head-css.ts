@@ -1,0 +1,122 @@
+import { readFile } from "node:fs/promises"
+import path from "node:path"
+import { gzipSync } from "node:zlib"
+
+export const PRERENDERED_ROUTES = [
+  { route: "/", htmlFile: "index.html" },
+  { route: "/kanji", htmlFile: "kanji.html" },
+  { route: "/words", htmlFile: "words.html" },
+  { route: "/numbers", htmlFile: "numbers.html" },
+  { route: "/dates", htmlFile: "dates.html" },
+  { route: "/analyzer", htmlFile: "analyzer.html" },
+  { route: "/_not-found", htmlFile: "_not-found.html" },
+] as const
+
+const FORBIDDEN_CJK_FAMILIES = [
+  "Klee One",
+  "Zen Kaku Gothic New",
+  "Shippori Mincho",
+] as const
+
+// Guard against regressions returning large CJK font stylesheets to <head>.
+export const MAX_HEAD_CSS_GZIP_BYTES = 25 * 1024
+
+const HEAD_RE = /<head\b[^>]*>([\s\S]*?)<\/head>/i
+const LINK_TAG_RE = /<link\b[^>]*>/gi
+const ATTR_RE = /([a-zA-Z0-9_-]+)="([^"]*)"/g
+
+export function extractHeadStylesheetHrefs(html: string): string[] {
+  const headMatch = html.match(HEAD_RE)
+  const head = headMatch?.[1]
+  if (!head) return []
+  const hrefs: string[] = []
+
+  for (const tag of head.match(LINK_TAG_RE) ?? []) {
+    const attrs: Record<string, string> = {}
+    for (const match of tag.matchAll(ATTR_RE)) {
+      const key = match[1]
+      const value = match[2]
+      if (key !== undefined && value !== undefined) {
+        attrs[key.toLowerCase()] = value
+      }
+    }
+    if (attrs.rel?.split(/\s+/).includes("stylesheet") && attrs.href) {
+      hrefs.push(attrs.href)
+    }
+  }
+  return hrefs
+}
+
+export interface RouteCssAudit {
+  route: string
+  stylesheets: string[]
+  rawBytes: number
+  gzipBytes: number
+  violations: string[]
+}
+
+export async function auditPrerenderedHeadCss(rootDir = process.cwd()): Promise<RouteCssAudit[]> {
+  const appServerDir = path.join(rootDir, ".next", "server", "app")
+  const results: RouteCssAudit[] = []
+
+  for (const { route, htmlFile } of PRERENDERED_ROUTES) {
+    const htmlPath = path.join(appServerDir, htmlFile)
+    const html = await readFile(htmlPath, "utf8")
+    const hrefs = extractHeadStylesheetHrefs(html)
+    const violations: string[] = []
+    let rawBytes = 0
+    let gzipBytes = 0
+
+    for (const href of hrefs) {
+      if (href.includes("/fonts/") || href.includes("notebook-cjk")) {
+        violations.push(`Render-blocking CJK font stylesheet link found in <head>: ${href}`)
+        continue
+      }
+      const cleanHref = href.split("?")[0]
+      if (!cleanHref || !cleanHref.startsWith("/_next/")) continue
+      const assetPath = path.join(rootDir, ".next", cleanHref.slice("/_next/".length))
+      const css = await readFile(assetPath)
+      rawBytes += css.byteLength
+      gzipBytes += gzipSync(css).byteLength
+
+      const cssText = css.toString("utf8")
+      for (const family of FORBIDDEN_CJK_FAMILIES) {
+        const fontFacePattern = new RegExp(`@font-face\\s*\\{[^}]*font-family\\s*:\\s*['"]?${family}`, "i")
+        if (fontFacePattern.test(cssText)) {
+          violations.push(`Render-blocking <head> stylesheet ${cleanHref} contains @font-face for "${family}"`)
+        }
+      }
+    }
+
+    if (gzipBytes > MAX_HEAD_CSS_GZIP_BYTES) {
+      violations.push(
+        `Render-blocking <head> CSS gzipped size ${(gzipBytes / 1024).toFixed(1)} KB exceeds ${(MAX_HEAD_CSS_GZIP_BYTES / 1024).toFixed(1)} KB budget`,
+      )
+    }
+
+    results.push({ route, stylesheets: hrefs, rawBytes, gzipBytes, violations })
+  }
+
+  return results
+}
+
+if (import.meta.main) {
+  const audits = await auditPrerenderedHeadCss()
+  let hasViolations = false
+
+  for (const audit of audits) {
+    const rawKb = (audit.rawBytes / 1024).toFixed(1)
+    const gzipKb = (audit.gzipBytes / 1024).toFixed(1)
+    console.log(`${audit.route.padEnd(12)} ${audit.stylesheets.length} stylesheet(s)  ${rawKb} KB raw / ${gzipKb} KB gzip`)
+    for (const violation of audit.violations) {
+      hasViolations = true
+      console.error(`  FAIL: ${violation}`)
+    }
+  }
+
+  if (hasViolations) {
+    process.exitCode = 1
+  } else {
+    console.log("Head CSS audit passed: zero CJK @font-face stylesheets in render-blocking <head>.")
+  }
+}

@@ -4,6 +4,9 @@
 
 :root {
   color-scheme: dark;
+  --font-klee: "Klee One";
+  --font-zen: "Zen Kaku Gothic New";
+  --font-mincho: "Shippori Mincho";
   --background: #10191e;
   --foreground: #f0f5f5;
   --card: #19252c;

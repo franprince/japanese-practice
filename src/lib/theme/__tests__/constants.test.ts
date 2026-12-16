@@ -7,6 +7,7 @@ import {
   THEME_STORAGE_KEY,
   VALID_THEMES,
   isDarkTheme,
+  isNotebookTheme,
   isTheme,
 } from "../constants"
 
@@ -46,6 +47,12 @@ describe("theme constants and validation", () => {
     }
     for (const theme of DARK_THEMES) {
       expect(isDarkTheme(theme)).toBe(true)
+    }
+  })
+
+  it("identifies notebook theme variants by prefix", () => {
+    for (const theme of VALID_THEMES) {
+      expect(isNotebookTheme(theme)).toBe(theme.startsWith("notebook"))
     }
   })
 })

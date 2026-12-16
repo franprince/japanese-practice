@@ -2,6 +2,8 @@ import type { Theme } from "@/types/ui"
 
 export const THEME_STORAGE_KEY = "theme"
 export const DEFAULT_THEME: Theme = "notebook"
+export const NOTEBOOK_CJK_FONTS_HREF = "/fonts/notebook-cjk.css"
+export const NOTEBOOK_CJK_FONTS_LINK_ID = "notebook-cjk-fonts"
 
 export const LIGHT_THEMES = [
   "notebook",
@@ -32,5 +34,7 @@ export const isTheme = (value: string | null): value is Theme =>
   value !== null && VALID_THEME_SET.has(value)
 
 export const isDarkTheme = (theme: Theme): boolean => DARK_THEME_SET.has(theme)
+
+export const isNotebookTheme = (theme: Theme): boolean => theme.startsWith("notebook")
 
 export const THEME_BOOTSTRAP_SCRIPT = `(function(){try{var t=localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)});if(t&&${JSON.stringify(VALID_THEMES)}.indexOf(t)!==-1){document.documentElement.setAttribute("data-theme",t)}}catch(e){}})()`
