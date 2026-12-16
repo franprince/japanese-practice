@@ -10,11 +10,12 @@ export function PracticeSettingsTrigger({ onClick }: { onClick: () => void }) {
   const { t } = useI18n()
   return <Button
     variant="outline"
-    className="ink-button min-h-11 gap-2 rounded-xl"
+    className="ink-button h-11 w-11 shrink-0 gap-2 rounded-xl px-0 sm:w-auto sm:px-3.5"
     onClick={onClick}
     data-testid="settings-trigger"
   >
-    <Settings2 className="size-4" aria-hidden="true" />{t("practice.settings")}
+    <Settings2 className="size-4" aria-hidden="true" />
+    <span className="sr-only sm:not-sr-only">{t("practice.settings")}</span>
   </Button>
 }
 

@@ -32,6 +32,7 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
     showResult,
     isCorrect,
     shuffleNumbers,
+    setShuffleNumbers,
     questionText,
     correctAnswerDisplay,
     correctAnswerRomaji,
@@ -68,7 +69,7 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
         />
 
         <div role="group" aria-label={t("practice.answerLabel")}
-          className="notebook-answer-line min-h-12 flex items-center justify-center rounded-xl bg-secondary/30 border border-border/50 mb-4">
+          className="notebook-answer-line min-h-10 sm:min-h-11 flex items-center justify-center rounded-xl bg-secondary/30 border border-border/50 mb-3">
           {userAnswer ? (
             <span
               lang={mode === "arabicToKanji" ? "ja" : undefined}
@@ -77,7 +78,7 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
               {userAnswer}
             </span>
           ) : (
-            <span className="text-muted-foreground text-lg">{t("useKeypadBelow")}</span>
+            <span className="text-muted-foreground text-sm sm:text-base">{t("useKeypadBelow")}</span>
           )}
         </div>
 
@@ -90,13 +91,13 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
             t={t}
           />
         )}
-      <div className="mt-5 space-y-3">
+      <div className="mt-3 space-y-1.5 sm:mt-4 sm:space-y-2">
         {showResult ? (
           <div className="flex justify-center">
             <Button
               ref={nextButtonRef}
               onClick={handleNext}
-              className="ink-button w-full h-14 text-lg font-medium bg-primary text-primary-foreground hover:bg-primary/90"
+              className="ink-button w-full min-h-11 h-12 text-base font-medium bg-primary text-primary-foreground hover:bg-primary/90 sm:h-14 sm:text-lg"
               disabled={disableNext}
             >
               {t("nextNumber")}
@@ -114,11 +115,12 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
               onSubmit={handleSubmit}
               disabled={showResult || disableNext}
               shuffleNumbers={shuffleNumbers}
+              onShuffleChange={mode === "arabicToKanji" ? setShuffleNumbers : undefined}
               keys={mode === "arabicToKanji" ? undefined : numberPadKeysArabic}
               disableShuffle={mode === "kanjiToArabic"}
             />
             <div className="flex justify-center">
-              <Button variant="ghost" onClick={handleSkip} disabled={disableNext} className="text-muted-foreground hover:text-foreground">
+              <Button variant="ghost" onClick={handleSkip} disabled={disableNext} className="min-h-11 text-muted-foreground hover:text-foreground">
                 <SkipForward className="h-4 w-4 mr-1" />
                 {t("skip")}
               </Button>

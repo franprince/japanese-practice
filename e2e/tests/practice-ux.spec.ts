@@ -88,19 +88,55 @@ test('mobile settings cancel preserves input, apply restarts and persists the co
     await expect(page.getByText('Write the month reading in hiragana', { exact: true })).toBeVisible()
 })
 
-test('beginner preset and practice-again start a fresh saved session', async ({ page }) => {
+test('beginner preset preserves saved settings while explicit save persists and practice-again resumes saved session', async ({ page }) => {
+    const customSettings = {
+        version: 1,
+        playMode: 'session',
+        targetCount: 20,
+        mode: 'katakana',
+        gameType: 'characters',
+        filter: null,
+    }
+    await page.addInitScript(saved => {
+        if (!sessionStorage.getItem('seed-custom-words')) {
+            localStorage.setItem('practice-settings-words-v1', JSON.stringify(saved))
+            sessionStorage.setItem('seed-custom-words', '1')
+        }
+    }, customSettings)
+
     await page.goto('/')
     await expect(page.getByTestId('game-selector')).toHaveCount(4)
     for (const description of await page.getByTestId('game-selector').locator('p').all()) await expect(description).toBeVisible()
+
+    // First-time spotlight shows beginner bar; clicking runs 5 hiragana Guess questions without overwriting saved settings.
     await page.getByRole('button', { name: 'Start hiragana · 5 questions', exact: true }).click()
     await expect(page.getByTestId('guess-option')).toHaveCount(3)
     await expect(page).toHaveURL('/words')
     await expect(page.getByTestId('session-progress')).toContainText('of 5')
-    await page.getByTestId('guess-option').first().click()
+    expect(await page.evaluate(() => localStorage.getItem('practice-settings-words-v1'))).toBe(JSON.stringify(customSettings))
+
+    // Returning to Home shows Practice again bar above the grid and moves beginner entry to a secondary link.
     await page.getByRole('link', { name: 'Home', exact: true }).click()
+    await expect(page.getByRole('link', { name: 'Practice again', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Start hiragana · 5 questions', exact: true })).toHaveCount(0)
+    const secondaryBeginner = page.getByRole('link', { name: /Start hiragana · 5 questions/ })
+    await expect(secondaryBeginner).toBeVisible()
+
+    // Practice again resumes the saved custom settings rather than the ephemeral beginner preset.
     await page.getByRole('link', { name: 'Practice again', exact: true }).click()
+    await expect(page.getByTestId('session-progress')).toContainText('0 of 20 completed')
+
+    // Opening settings during a beginner preset session and clicking Save Settings persists the new settings.
+    await page.goto('/words?preset=beginner')
     await expect(page.getByTestId('guess-option')).toHaveCount(3)
-    await expect(page.getByTestId('session-progress')).toContainText('0 of 5 completed')
+    await expect(page.getByTestId('session-progress')).toContainText('of 5')
+    await page.getByTestId('settings-trigger').click()
+    await settings(page).getByRole('button', { name: '10', exact: true }).click()
+    await settings(page).getByRole('button', { name: 'Save Settings', exact: true }).click()
+    await expect(page.getByTestId('session-progress')).toContainText('of 10')
+    const persisted = await page.evaluate(() => JSON.parse(localStorage.getItem('practice-settings-words-v1') || '{}'))
+    expect(persisted.targetCount).toBe(10)
+    expect(persisted.gameType).toBe('guess')
 })
 
 test('every theme defines real colors; mobile feedback stays in normal document flow', async ({ page }) => {

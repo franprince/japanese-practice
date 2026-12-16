@@ -68,6 +68,7 @@ export function GameCard({
     setUserInput,
     feedback,
     noWordsAvailable,
+    loadError,
     isLoading,
     displayRomaji,
     errorDetails,
@@ -115,6 +116,21 @@ export function GameCard({
         <Card className="border-border/50 bg-card/80 backdrop-blur-sm">
           <CardContent className="py-12 text-center">
             <p className="text-muted-foreground animate-pulse">{t("loading")}</p>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+
+  if (loadError) {
+    return (
+      <div className="w-full max-w-none mx-auto">
+        <Card role="alert" className="border-border/50 bg-card/80 backdrop-blur-sm">
+          <CardContent className="py-12 text-center space-y-4">
+            <p className="text-muted-foreground">{t("practice.loadingError")}</p>
+            <Button onClick={() => void loadNewWord()} className="min-h-11">
+              {t("practice.retry")}
+            </Button>
           </CardContent>
         </Card>
       </div>
@@ -186,8 +202,11 @@ export function GameCard({
                   </Button>
                 ))
               ) : (
-                <div className="col-span-full flex justify-center items-center py-6">
-                  <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+                <div role="alert" className="col-span-full space-y-3 rounded-xl border bg-card p-5 text-center">
+                  <p className="text-muted-foreground">{t("practice.loadingError")}</p>
+                  <Button onClick={() => void loadNewWord()} className="min-h-11">
+                    {t("practice.retry")}
+                  </Button>
                 </div>
               )}
             </div>

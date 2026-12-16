@@ -63,7 +63,7 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
                   {usedEnglishMeaning && (
                     <span
                       className="inline-flex items-center gap-1 text-[11px] text-muted-foreground/80 border border-border/50 rounded-full px-2 py-[2px]"
-                      title="Meaning shown in English (missing Spanish translation)"
+                      title={t("kanji.fallback.englishMeaning")}
                     >
                       <Info className="w-3 h-3" />
                       <span>EN</span>
@@ -81,7 +81,7 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
         </div>
       )}
 
-      <div id="kanji-options" className="grid grid-cols-1 gap-3">
+      <div id="kanji-options" className="grid grid-cols-1 gap-2 sm:gap-3">
         {options.map((option, index) => (
           <KanjiOptionCard
             key={option.char}

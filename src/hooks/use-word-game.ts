@@ -28,6 +28,7 @@ export interface UseWordGameReturn {
     setUserInput: (value: string) => void
     feedback: "correct" | "incorrect" | null
     noWordsAvailable: boolean
+    loadError: boolean
     isLoading: boolean
     displayRomaji: string
     errorDetails: ErrorDetectionResult | null
@@ -63,6 +64,7 @@ export function useWordGame({
     const [userInput, setUserInput] = useState("")
     const [options, setOptions] = useState<string[] | null>(null)
     const [noWordsAvailable, setNoWordsAvailable] = useState(false)
+    const [loadError, setLoadError] = useState(false)
     const [pending, setPending] = useState(false)
     const filterKey = JSON.stringify({ ...filter, selectedGroups: [...filter.selectedGroups].sort() })
     const stableFilter = useMemo<WordFilter>(() => JSON.parse(filterKey), [filterKey])
@@ -123,12 +125,21 @@ export function useWordGame({
         setUserInput("")
         setErrorDetails(null)
 
-        if (word) {
+        const hasLoadError = "error" in question || (gameType === "guess" && word !== null && nextOptions === null)
+        if (hasLoadError) {
+            setLoadError(true)
+            setNoWordsAvailable(false)
+            setCurrentWord(null)
+            setDisplayRomaji("")
+            setOptions(null)
+        } else if (word) {
+            setLoadError(false)
             setCurrentWord(word)
             setDisplayRomaji(word.romaji)
             setNoWordsAvailable(false)
             setOptions(nextOptions)
         } else {
+            setLoadError(false)
             setCurrentWord(null)
             setDisplayRomaji("")
             setNoWordsAvailable(true)
@@ -139,6 +150,7 @@ export function useWordGame({
 
     const loadNewWord = useCallback(async () => {
         if (disableNext || generation.current !== configKey) return
+        setLoadError(false)
         setPending(true)
         await generateWord()
     }, [disableNext, configKey, generateWord])
@@ -226,6 +238,7 @@ export function useWordGame({
         setUserInput,
         feedback,
         noWordsAvailable,
+        loadError: isLoading ? false : loadError,
         isLoading,
         displayRomaji,
         errorDetails: loaded?.sessionId === sessionId ? errorDetails : null,
