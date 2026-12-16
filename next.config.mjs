@@ -2,6 +2,11 @@
 const nextConfig = {
     output: "standalone",
     poweredByHeader: false,
+    experimental: {
+        turbopackChunking: {
+            minChunkSize: 10000,
+        },
+    },
     // kuromoji (the reader's tokenizer) imports Node's "path" and zlibjs in the browser; swap in small shims there.
     turbopack: {
         resolveAlias: {
