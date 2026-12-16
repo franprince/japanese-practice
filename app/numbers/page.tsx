@@ -16,9 +16,10 @@ export default function Page() {
       <div className="grid grid-cols-2 gap-2" role="group" aria-label={t("modeLabel")}>
         {(["arabicToKanji", "kanjiToArabic"] as const).map(mode => <button
           key={mode}
+          type="button"
           aria-pressed={draft.mode === mode}
           onClick={() => update({ mode })}
-          className={`min-h-11 rounded-xl border p-3 text-sm ${draft.mode === mode ? "bg-primary text-primary-foreground" : "bg-secondary"}`}
+          className={`min-h-11 rounded-xl border p-3 text-sm font-medium transition-colors ${draft.mode === mode ? "bg-primary text-primary-foreground border-primary" : "bg-secondary border-border hover:border-primary/30 text-muted-foreground hover:text-foreground"}`}
         >{t(mode === "arabicToKanji" ? "numbersModeArabicToKanji" : "numbersModeKanjiToArabic")}</button>)}
       </div>
     </>}

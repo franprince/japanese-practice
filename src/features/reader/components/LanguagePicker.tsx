@@ -1,16 +1,24 @@
 import { Languages } from 'lucide-react'
 import { useId, useState } from 'react'
+import { useI18n, type Language as AppLanguage } from '@/lib/i18n'
 import { ENGLISH, filterLanguages, nativeName, type Language } from '../lib/languages'
 
 export type LanguageChoice = { mode: 'auto' } | { mode: 'en' } | { mode: 'custom'; lang: string }
 
 const isEnglish = (code?: string) => !!code?.startsWith('EN')
 
+/** Aligns the automatic translation target with the active app locale while keeping regional variants. */
+export function defaultTargetForLocale(appLang?: AppLanguage, detected?: string): string | undefined {
+  if (appLang === 'es') return detected?.startsWith('ES') ? detected : 'ES'
+  if (appLang === 'en') return detected?.startsWith('EN') ? detected : ENGLISH
+  return detected
+}
+
 /** The language a choice translates into; undefined while the visitor's language is still being detected. */
-export function targetOf(choice: LanguageChoice, detected?: string): string | undefined {
+export function targetOf(choice: LanguageChoice, detected?: string, appLang?: AppLanguage): string | undefined {
   if (choice.mode === 'en') return ENGLISH
   if (choice.mode === 'custom') return choice.lang
-  return detected
+  return defaultTargetForLocale(appLang, detected)
 }
 
 const CHIP = 'inline-flex h-8 items-center rounded-lg px-2.5 text-sm font-medium transition'
@@ -35,12 +43,14 @@ export function LanguagePicker({
   choice: LanguageChoice
   onChoice: (c: LanguageChoice) => void
 }) {
+  const { t, lang } = useI18n()
   const [editing, setEditing] = useState(false)
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const listId = useId()
   const results = editing ? filterLanguages(query, languages) : []
-  const englishOn = choice.mode === 'en' || (choice.mode === 'auto' && isEnglish(detected))
+  const autoTarget = defaultTargetForLocale(lang, detected)
+  const englishOn = choice.mode === 'en' || (choice.mode === 'auto' && isEnglish(autoTarget))
 
   const pick = (l: Language) => {
     onChoice({ mode: 'custom', lang: l.code })
@@ -49,31 +59,32 @@ export function LanguagePicker({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Translation language">
-      {detected && !isEnglish(detected) && (
+    <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t('reader.language.groupLabel')}>
+      {autoTarget && !isEnglish(autoTarget) && (
         <button
           type="button"
           aria-pressed={choice.mode === 'auto'}
           onClick={() => onChoice({ mode: 'auto' })}
           className={`${CHIP} ${choice.mode === 'auto' ? ON : OFF}`}
         >
-          {nativeName(detected)}
+          {nativeName(autoTarget)}
           {choice.mode === 'auto' && <Star />}
         </button>
       )}
       <button type="button" aria-pressed={englishOn} onClick={() => onChoice({ mode: 'en' })} className={`${CHIP} ${englishOn ? ON : OFF}`}>
-        English
+        {t('reader.language.english')}
       </button>
       <div className="relative">
         <Languages className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
         <input
           role="combobox"
-          aria-label="Other language"
+          aria-label={t('reader.language.other')}
           aria-expanded={results.length > 0}
           aria-controls={listId}
           aria-activedescendant={results.length ? `${listId}-${active}` : undefined}
           autoComplete="off"
           spellCheck={false}
+          placeholder={t("reader.otherPlaceholder")}
           value={editing ? query : choice.mode === 'custom' ? nativeName(choice.lang) : ''}
           onFocus={() => {
             setEditing(true)
@@ -96,8 +107,10 @@ export function LanguagePicker({
               e.currentTarget.blur()
             }
           }}
-          className={`${CHIP} w-28 pl-7 focus:w-44 focus:bg-secondary focus:text-foreground focus:outline-none ${
-            choice.mode === 'custom' && !editing ? ON : 'text-muted-foreground'
+          className={`${CHIP} w-28 pl-7 placeholder:text-muted-foreground/80 focus:w-44 focus:border-primary/40 focus:bg-secondary focus:text-foreground focus:outline-none ${
+            choice.mode === 'custom' && !editing
+              ? ON
+              : 'border border-border/70 bg-background/60 text-muted-foreground hover:border-border hover:text-foreground'
           }`}
         />
         {choice.mode === 'custom' && !editing && !isEnglish(choice.lang) && (

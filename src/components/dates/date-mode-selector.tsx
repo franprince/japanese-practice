@@ -26,7 +26,7 @@ export function DateModeSelector({ mode, onModeChange }: DateModeSelectorProps) 
       value={mode}
       onValueChange={onModeChange}
       ariaLabel={t("modeLabel")}
-      className="flex flex-wrap items-center gap-0.5 p-1 rounded-full bg-card/70 border border-border/60"
+      className="grid grid-cols-1 gap-2 sm:grid-cols-3"
       options={modes.map(({ value, labelKey, icon }) => ({
         value,
         content: (
@@ -37,10 +37,10 @@ export function DateModeSelector({ mode, onModeChange }: DateModeSelectorProps) 
         ),
       }))}
       optionClassName={(_option, selected) =>
-        `min-h-11 flex items-center gap-1 px-2 md:px-3 py-1 md:py-1.5 rounded-full text-sm font-medium transition-all whitespace-nowrap ${
+        `min-h-11 flex items-center justify-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition-colors ${
           selected
-            ? "bg-primary text-primary-foreground"
-            : "text-muted-foreground hover:text-foreground"
+            ? "bg-primary text-primary-foreground border-primary"
+            : "bg-secondary border-border hover:border-primary/30 text-muted-foreground hover:text-foreground"
         }`
       }
     />

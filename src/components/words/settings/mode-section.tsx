@@ -69,7 +69,7 @@ export function ModeSection({ mode, gameType, onModeChange, onGameTypeChange }: 
           value: gt.value,
           content: (
             <>
-              <div className={cn("p-2 rounded-xl transition-colors", gameType === gt.value ? "bg-accent-foreground/10" : "bg-secondary")}>
+              <div className={cn("p-2 rounded-xl transition-colors", gameType === gt.value ? "bg-primary-foreground/10" : "bg-secondary")}>
                 <gt.icon className="w-5 h-5" aria-hidden="true" />
               </div>
               <div>
@@ -82,7 +82,7 @@ export function ModeSection({ mode, gameType, onModeChange, onGameTypeChange }: 
         optionClassName={(_option, selected) =>
           cn(
             "flex min-h-11 items-center gap-4 p-3 rounded-xl border transition-colors duration-300 text-left",
-            selected ? "bg-accent text-accent-foreground border-accent" : "bg-secondary border-border hover:border-accent/30 text-muted-foreground hover:text-foreground"
+            selected ? "bg-primary text-primary-foreground border-primary" : "bg-secondary border-border hover:border-primary/30 text-muted-foreground hover:text-foreground"
           )
         }
       />

@@ -1,3 +1,71 @@
+# [3.15.0](https://github.com/franprince/japanese-practice/compare/v3.14.0...v3.15.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **reader:** translate examples, input hints and language picker controls ([a065183](https://github.com/franprince/japanese-practice/commit/a065183b31fe404e0c9a727f738a1b16f9b3ef83))
+
+
+### Features
+
+* add inline labels, keyboard digits, and persistent examples ([b6ddd28](https://github.com/franprince/japanese-practice/commit/b6ddd28280c5bfaeab0388a62dcd1a2cef4f2b17))
+
+# [3.14.0](https://github.com/franprince/japanese-practice/compare/v3.13.0...v3.14.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **i18n:** localize compact stats and retain isolated reader fixtures ([0c6b1e2](https://github.com/franprince/japanese-practice/commit/0c6b1e2269c755b45dcf949dcddd82e5132ff4de))
+
+
+### Features
+
+* **i18n:** unify Text Analyzer and shared UI on useI18n ([dcbc928](https://github.com/franprince/japanese-practice/commit/dcbc928220b173848bc612e779bfd4cc583bb13b))
+
+# [3.13.0](https://github.com/franprince/japanese-practice/compare/v3.12.0...v3.13.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **layout:** retain shared cards, navigation and subtitles in compact layout ([9cbb7d9](https://github.com/franprince/japanese-practice/commit/9cbb7d91be9e59ec95e26ba32d87b48132e722ab))
+
+
+### Features
+
+* compact adaptive home launcher and ephemeral beginner preset ([b5a5bb4](https://github.com/franprince/japanese-practice/commit/b5a5bb4d2cf448d275cd00f88355dd72a032210f))
+* compact responsive practice shell and adaptive exercise controls ([afee13a](https://github.com/franprince/japanese-practice/commit/afee13ad11cc93b649fb80d59e993f86cb4b6d08))
+
+# [3.12.0](https://github.com/franprince/japanese-practice/compare/v3.11.0...v3.12.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **nav:** keep module navigation through hydration and analyzer recovery ([031d819](https://github.com/franprince/japanese-practice/commit/031d81970aa4c59577ccf30e0c01af822d8e2e46))
+
+
+### Features
+
+* add inline header module tabs, palette theme icon, and stacked page subtitles ([f786abe](https://github.com/franprince/japanese-practice/commit/f786abe4561a1316ce25a2a6722593fa66b4a405))
+
+# [3.11.0](https://github.com/franprince/japanese-practice/compare/v3.10.0...v3.11.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **theme:** keep the localized loading shell with the shared practice card ([a7ccce4](https://github.com/franprince/japanese-practice/commit/a7ccce487a3cb5d769e4a0cb6080eaa692d48aea))
+
+
+### Features
+
+* add pre-paint theme script, sync toast theme, and stabilize loading shells ([eeccfcd](https://github.com/franprince/japanese-practice/commit/eeccfcd2381f07d56823243c79dfd027a5b86f3f))
+
+# [3.10.0](https://github.com/franprince/japanese-practice/compare/v3.9.0...v3.10.0) (2026-12-16)
+
+
+### Features
+
+* standardize practice cards and settings on shared primitives ([b99a742](https://github.com/franprince/japanese-practice/commit/b99a742b09a7bb7025fae6110468bbebb42c858e))
+
 # [3.9.0](https://github.com/franprince/japanese-practice/compare/v3.8.9...v3.9.0) (2026-12-16)
 
 
