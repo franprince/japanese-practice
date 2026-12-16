@@ -385,5 +385,6 @@
     "reader.dictionaryFailed": "The dictionary could not be loaded. Please try again.",
     "reader.analyzerFailed": "The text analyzer could not be started. Please try again.",
     "reader.word.hideMatches": "Hide other dictionary matches",
-    "reader.language.options": "Translation languages"
+    "reader.language.options": "Translation languages",
+    "reader.detected": "detected"
 }

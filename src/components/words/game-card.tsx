@@ -12,7 +12,7 @@ import { useI18n } from "@/lib/i18n"
 import type { GameMode, WordsGameType } from "@/types/game"
 import { Check, X } from "lucide-react"
 import { useWordGame } from "@/hooks/use-word-game"
-import { GameCardContainer, QuestionDisplay, AnswerSection, ResultDisplay, ActionBar } from "@/components/game/primitives"
+import { GameCardContainer, QuestionDisplay, AnswerSection, ResultDisplay, ActionBar, OptionStateIndicator } from "@/components/game/primitives"
 import { useEffect } from "react"
 import { preloadKanaDictionary } from "@/lib/japanese/shared"
 
@@ -72,6 +72,7 @@ export function GameCard({
     incorrectChars,
     inputRef,
     options,
+    selectedOption,
     checkAnswer,
     skipWord,
     handleKeyDown,
@@ -166,23 +167,44 @@ export function GameCard({
           {gameType === "guess" ? (
             <div className="grid grid-cols-1 gap-2 w-full sm:grid-cols-3">
               {options ? (
-                options.map((option) => (
-                  <Button
-                    key={option}
-                    data-testid="guess-option"
-                    variant={feedback === null ? "outline" : option === currentWord.romaji ? "success" : "secondary"}
-                    className={cn("guess-option min-h-12 h-auto whitespace-normal break-words p-3 font-hand text-xl", feedback !== null && option === currentWord.romaji && "is-answer border-success bg-success/15 text-foreground")}
-                    onClick={() => {
-                      if (feedback === null) {
-                        setUserInput(option)
-                        checkAnswer(option)
-                      }
-                    }}
-                    disabled={feedback !== null || disableNext}
-                  >
-                    {option}
-                  </Button>
-                ))
+                options.map((option) => {
+                  const isSelected = selectedOption === option
+                  const isCorrectOption = option === currentWord.romaji
+                  const resultState = feedback !== null
+                    ? isCorrectOption
+                      ? "correct"
+                      : isSelected
+                        ? "wrong"
+                        : "other"
+                    : undefined
+
+                  return (
+                    <Button
+                      key={option}
+                      data-testid="guess-option"
+                      aria-pressed={isSelected}
+                      data-result={resultState}
+                      variant={feedback === null ? "outline" : isCorrectOption ? "success" : "secondary"}
+                      className={cn(
+                        "guess-option min-h-12 h-auto whitespace-normal break-words p-3 font-hand text-xl",
+                        feedback !== null && isCorrectOption && "is-answer border-success bg-success/15 text-foreground disabled:opacity-100",
+                        resultState === "wrong" && "border-destructive bg-destructive/10 text-foreground disabled:opacity-100"
+                      )}
+                      onClick={() => {
+                        if (feedback === null) {
+                          setUserInput(option)
+                          checkAnswer(option)
+                        }
+                      }}
+                      disabled={feedback !== null || disableNext}
+                    >
+                      <span className="min-w-0 break-words">{option}</span>
+                      {(resultState === "correct" || resultState === "wrong") && (
+                        <OptionStateIndicator state={resultState} t={t} />
+                      )}
+                    </Button>
+                  )
+                })
               ) : (
                 <div role="alert" className="col-span-full space-y-3 rounded-xl border bg-card p-5 text-center">
                   <p className="text-muted-foreground">{t("practice.loadingError")}</p>

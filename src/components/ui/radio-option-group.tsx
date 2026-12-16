@@ -8,6 +8,7 @@ export interface RadioOption<T extends string> {
   content: React.ReactNode
   ariaLabel?: string
   disabled?: boolean
+  detected?: boolean
   className?: string
 }
 
@@ -104,6 +105,7 @@ export function RadioOptionGroup<T extends string>({
             aria-checked={isSelected}
             aria-label={option.ariaLabel}
             disabled={option.disabled}
+            data-detected={option.detected || undefined}
             tabIndex={index === activeTabIndex ? 0 : -1}
             onClick={() => {
               if (!option.disabled) onValueChange(option.value)
