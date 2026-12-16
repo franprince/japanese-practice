@@ -1,3 +1,15 @@
+## [3.21.3](https://github.com/franprince/japanese-practice/compare/v3.21.2...v3.21.3) (2026-12-16)
+
+
+### Bug Fixes
+
+* **words:** keep the mobile sample bounded after rejecting invalid candidates ([c38660c](https://github.com/franprince/japanese-practice/commit/c38660caa138e9b5c1deff43aea82cf877fcfa23))
+
+
+### Performance Improvements
+
+* **words:** validate drawn words lazily on selection ([c476e40](https://github.com/franprince/japanese-practice/commit/c476e40dc06739d32dcd9285a68cd14b5236aa35))
+
 ## [3.21.2](https://github.com/franprince/japanese-practice/compare/v3.21.1...v3.21.2) (2026-12-16)
 
 
