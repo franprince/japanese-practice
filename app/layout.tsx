@@ -7,8 +7,6 @@ import { I18nProvider } from "@/lib/i18n"
 import { DEFAULT_LANG } from "@/lib/i18n/translations"
 import { ThemeProvider } from "@/lib/theme"
 import { DEFAULT_THEME, THEME_BOOTSTRAP_SCRIPT } from "@/lib/theme/constants"
-import { CacheInvalidator } from "@/components/cache-invalidator"
-import { Toaster } from "@/components/ui/sonner"
 import { LiveAnnouncerProvider } from "@/components/ui/live-region"
 import { JsonLd } from "@/components/seo/json-ld"
 import {
@@ -111,11 +109,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
               <JsonLd />
               <Analytics />
               <SpeedInsights />
-              <CacheInvalidator />
               <div className="flex-1 flex flex-col">
                 {children}
               </div>
-              <Toaster />
               <Footer />
             </LiveAnnouncerProvider>
           </I18nProvider>
