@@ -231,3 +231,213 @@ it('keeps an English-only final chunk aligned without submitting it for translat
   expect(result.lines).toEqual(['Cat', 'Hello'])
   expect(fetch).toHaveBeenCalledTimes(1)
 })
+
+describe('bounded chunk concurrency', () => {
+  const fourChunkProse = () => Array.from({ length: 4 }, (_, i) => `${'猫'.repeat(700)}${i}。`).join('')
+  const fourChunkLines = () => Array.from({ length: 16 }, (_, i) => `${'猫'.repeat(190)}${i}`)
+
+  it('runs 4-chunk translate with max concurrency 3 and reassembles out-of-order responses', async () => {
+    let inFlight = 0
+    let maxInFlight = 0
+    const pending: Array<{ text: string; resolve: (res: Response) => void }> = []
+
+    const fetch = vi.fn((url: string) => {
+      const text = new URL(url, 'http://localhost').searchParams.get('text')!
+      inFlight += 1
+      maxInFlight = Math.max(maxInFlight, inFlight)
+      return new Promise<Response>((resolve) => {
+        pending.push({
+          text,
+          resolve: (res) => {
+            inFlight -= 1
+            resolve(res)
+          },
+        })
+      })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const { translate } = await service()
+    const work = translate(fourChunkProse(), 'EN-US')
+
+    await Promise.resolve()
+    expect(pending).toHaveLength(3)
+    expect(maxInFlight).toBe(3)
+
+    // Complete chunk 2 first, then chunk 0, then newly dispatched chunk 3, then chunk 1.
+    const label = (text: string) => `Chunk ${text.at(-2)}`
+    pending[2]!.resolve(Response.json({ text: label(pending[2]!.text) }))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(pending).toHaveLength(4)
+    expect(maxInFlight).toBe(3)
+
+    pending[0]!.resolve(Response.json({ text: label(pending[0]!.text) }))
+    pending[3]!.resolve(Response.json({ text: label(pending[3]!.text) }))
+    pending[1]!.resolve(Response.json({ text: label(pending[1]!.text) }))
+
+    const result = await work
+    expect(maxInFlight).toBeGreaterThanOrEqual(2)
+    expect(maxInFlight).toBeLessThanOrEqual(3)
+    expect(result).toEqual({
+      text: 'Chunk 0 Chunk 1 Chunk 2 Chunk 3',
+      provider: 'DeepL',
+    })
+  })
+
+  it('runs 4-chunk translateLines with max concurrency 3 and reassembles out-of-order groups', async () => {
+    const source = fourChunkLines()
+    let inFlight = 0
+    let maxInFlight = 0
+    const pending: Array<{ text: string; resolve: (res: Response) => void }> = []
+
+    const fetch = vi.fn((url: string) => {
+      const text = new URL(url, 'http://localhost').searchParams.get('text')!
+      inFlight += 1
+      maxInFlight = Math.max(maxInFlight, inFlight)
+      return new Promise<Response>((resolve) => {
+        pending.push({
+          text,
+          resolve: (res) => {
+            inFlight -= 1
+            resolve(res)
+          },
+        })
+      })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const { translateLines } = await service()
+    const work = translateLines(source, 'ES')
+
+    await Promise.resolve()
+    expect(pending).toHaveLength(3)
+    expect(maxInFlight).toBe(3)
+
+    const reply = (text: string) => {
+      const lines = text.split('\n')
+      const translated = lines.map((line) => `Cat ${line.slice(190)}`)
+      return Response.json({
+        text: translated.join('\n'),
+        groups: translated.map((t, i) => ({ start: i, end: i, text: t })),
+      })
+    }
+
+    pending[1]!.resolve(reply(pending[1]!.text))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(pending).toHaveLength(4)
+    expect(maxInFlight).toBe(3)
+
+    pending[3]!.resolve(reply(pending[3]!.text))
+    pending[2]!.resolve(reply(pending[2]!.text))
+    pending[0]!.resolve(reply(pending[0]!.text))
+
+    const result = await work
+    expect(maxInFlight).toBe(3)
+    expect(result.lines).toEqual(source.map((_, i) => `Cat ${i}`))
+    expect(result.groups).toEqual(source.map((_, i) => ({ start: i, end: i, text: `Cat ${i}` })))
+  })
+
+  it('propagates caller abort to all sibling in-flight requests and skips caching', async () => {
+    const source = fourChunkLines()
+    const signals: AbortSignal[] = []
+    const fetch = vi.fn((_url: string, init?: RequestInit) => {
+      const signal = init?.signal as AbortSignal
+      signals.push(signal)
+      return new Promise<Response>((_resolve, reject) => {
+        signal.addEventListener('abort', () => {
+          reject(signal.reason ?? new DOMException('Aborted', 'AbortError'))
+        }, { once: true })
+      })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const { translateLines } = await service()
+    const controller = new AbortController()
+    const work = translateLines(source, 'EN-US', controller.signal)
+
+    await Promise.resolve()
+    expect(signals).toHaveLength(3)
+    expect(signals.every((s) => !s.aborted)).toBe(true)
+
+    controller.abort()
+    await expect(work).rejects.toMatchObject({ name: 'AbortError' })
+    expect(signals.every((s) => s.aborted)).toBe(true)
+    expect(fetch).toHaveBeenCalledTimes(3)
+
+    // Subsequent request should not hit any partial cache.
+    const retryFetch = vi.fn(async (url: string) => {
+      const lines = new URL(url, 'http://localhost').searchParams.get('text')!.split('\n')
+      return Response.json({ text: lines.map((l) => `OK ${l.slice(190)}`).join('\n') })
+    })
+    vi.stubGlobal('fetch', retryFetch)
+    const retried = await translateLines(source, 'EN-US')
+    expect(retryFetch).toHaveBeenCalledTimes(4)
+    expect(retried.lines).toEqual(source.map((_, i) => `OK ${i}`))
+  })
+
+  it('fails fast on chunk HTTP 429, aborts siblings, and does not cache partial results', async () => {
+    const source = fourChunkLines()
+    const signals: AbortSignal[] = []
+    let call = 0
+    const fetch = vi.fn((_url: string, init?: RequestInit) => {
+      const signal = init?.signal as AbortSignal
+      signals.push(signal)
+      const current = call++
+      if (current === 1) {
+        return Promise.resolve(Response.json({ error: 'Rate limited', code: 'rate_limited', retryable: true }, { status: 429 }))
+      }
+      return new Promise<Response>((_resolve, reject) => {
+        signal.addEventListener('abort', () => {
+          reject(signal.reason ?? new DOMException('Aborted', 'AbortError'))
+        }, { once: true })
+      })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const { translateLines, TranslationError } = await service()
+    await expect(translateLines(source, 'EN-US')).rejects.toThrow(TranslationError)
+    expect(signals).toHaveLength(3)
+    expect(signals.every((s) => s.aborted)).toBe(true)
+    // Chunk 4 should never have been dispatched.
+    expect(fetch).toHaveBeenCalledTimes(3)
+
+    // Retry must re-fetch all 4 chunks since failed passage was not cached.
+    const retryFetch = vi.fn(async (url: string) => {
+      const lines = new URL(url, 'http://localhost').searchParams.get('text')!.split('\n')
+      return Response.json({ text: lines.map((l) => `Retried ${l.slice(190)}`).join('\n') })
+    })
+    vi.stubGlobal('fetch', retryFetch)
+    const retried = await translateLines(source, 'EN-US')
+    expect(retryFetch).toHaveBeenCalledTimes(4)
+    expect(retried.lines).toEqual(source.map((_, i) => `Retried ${i}`))
+  })
+
+  it('aligns an oversized single-line chunk to one row alongside normal chunks', async () => {
+    const source = ['最初の行です。', 'あ'.repeat(1000), '', '最後の行です。']
+    const fetch = vi.fn(async (url: string) => {
+      const params = new URL(url, 'http://localhost').searchParams
+      const text = params.get('text')!
+      expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(2400)
+      if (params.get('format') === 'lines') {
+        const lines = text.split('\n')
+        const translated = lines.map((line) => (line ? `Line: ${line.slice(0, 2)}` : ''))
+        return Response.json({
+          text: translated.join('\n'),
+          groups: translated.map((t, i) => ({ start: i, end: i, text: t })),
+        })
+      }
+      return Response.json({ text: 'Long piece' })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const { translateLines } = await service()
+    const result = await translateLines(source, 'EN-US')
+    expect(result.groups).toEqual([
+      { start: 0, end: 0, text: 'Line: 最初' },
+      { start: 1, end: 1, text: 'Long piece Long piece' },
+      { start: 2, end: 2, text: '' },
+      { start: 3, end: 3, text: 'Line: 最後' },
+    ])
+    expect(result.lines).toEqual(['Line: 最初', 'Long piece Long piece', '', 'Line: 最後'])
+  })
+})
