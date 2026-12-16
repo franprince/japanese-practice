@@ -35,8 +35,12 @@ test('mobile downloads the real payload only after consent and saves it', async 
     test.setTimeout(60_000)
     await page.setViewportSize({ width: 390, height: 844 })
     let downloads = 0
+    let fullDownloads = 0
     page.on('request', request => {
-        if (/\/wordsets\/(en|es)-[a-f0-9]{64}\.json$/.test(new URL(request.url()).pathname) && request.method() === 'GET') downloads++
+        if (request.method() !== 'GET') return
+        const pathname = new URL(request.url()).pathname
+        if (/\/wordsets\/(en|es)-mobile-[a-f0-9]{64}\.json$/.test(pathname)) downloads++
+        if (/\/wordsets\/(en|es)-[a-f0-9]{64}\.json$/.test(pathname)) fullDownloads++
     })
     await page.goto('/words')
     await expect(page.getByRole('textbox')).toBeEditable()
@@ -44,12 +48,14 @@ test('mobile downloads the real payload only after consent and saves it', async 
     const modal = page.getByTestId('mobile-wordset-modal')
     await expect(modal).toBeVisible()
     expect(downloads).toBe(0)
+    expect(fullDownloads).toBe(0)
     await modal.getByRole('button', { name: 'Download', exact: true }).click()
     await expect(modal).toBeHidden({ timeout: 30_000 })
     await expect(page.getByRole('textbox')).toBeEditable()
     const saved = await readWordset(page) as { hiraganaWords: unknown[] }
     expect(saved.hiraganaWords.length).toBeGreaterThan(100)
     expect(downloads).toBe(1)
+    expect(fullDownloads).toBe(0)
 })
 
 test('Guess mode offers three choices and locks them after an answer', async ({ wordsPage, page }) => {
