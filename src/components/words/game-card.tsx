@@ -13,6 +13,7 @@ import type { GameMode, WordsGameType } from "@/types/game"
 import { Check, X } from "lucide-react"
 import { useWordGame } from "@/hooks/use-word-game"
 import { GameCardContainer, QuestionDisplay, AnswerSection, ResultDisplay, ActionBar, OptionStateIndicator } from "@/components/game/primitives"
+import { useAnnounce } from "@/components/ui/live-region"
 import { useEffect, useRef } from "react"
 import { preloadKanaDictionary } from "@/lib/japanese/shared"
 
@@ -111,6 +112,12 @@ export function GameCard({
   }, [isLoading, currentWord, gameType, suppressFocus, disableNext, feedback])
 
   
+  const announce = useAnnounce()
+  useEffect(() => {
+    if (isLoading) announce(t("loading"))
+    else if (noWordsAvailable && !loadError) announce(t("noWordsTitle"))
+  }, [announce, isLoading, loadError, noWordsAvailable, t])
+
   if (isLoading) {
     return (
       <div className="w-full max-w-none mx-auto">
@@ -140,7 +147,7 @@ export function GameCard({
 
 
 
-  
+
   if (noWordsAvailable) {
     return (
       <div className="w-full max-w-none mx-auto">

@@ -1,5 +1,6 @@
 'use client'
 // Nihongo Rubi's reader, ported from github.com/franprince/nihongo-traductor and restyled for the notebook themes.
+import { LiveRegion, useAnnounce } from "@/components/ui/live-region"
 import { RadioOptionGroup } from "@/components/ui/radio-option-group"
 import { ClipboardPaste, Clock, ExternalLink, LoaderCircle, Music, PanelRightClose, RotateCcw, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -347,6 +348,12 @@ export default function ReaderApp({ title }: { title: string }) {
     [result, lyrics],
   )
   const loading = !loadError && (!meta || !tokenizerReady)
+  const announce = useAnnounce()
+  const noMatches = result?.kind === 'english' && result.words.length === 0
+  useEffect(() => {
+    if (noMatches) announce(t('reader.noMatches'))
+  }, [announce, noMatches, t])
+
   const language = useMemo(
     () => ({ languages: langs?.languages ?? [], detected: langs?.detected, choice, onChoice: setChoice, target }),
     [langs, choice, target],
@@ -443,8 +450,9 @@ export default function ReaderApp({ title }: { title: string }) {
                 lang="ja"
                 className="block min-h-28 w-full resize-y bg-transparent px-6 py-5 pr-12 font-hand text-[22px] leading-relaxed placeholder:text-base placeholder:text-muted-foreground focus:outline-none sm:text-[26px] sm:placeholder:text-lg"
               />
+              <LiveRegion className="sr-only">{busy || spotifyView?.status === 'loading' ? t('reader.working') : null}</LiveRegion>
               {(busy || spotifyView?.status === 'loading') && (
-                <LoaderCircle aria-hidden="true" className="absolute top-4 right-4 size-4 animate-spin text-muted-foreground" aria-label={t('reader.working')} />
+                <LoaderCircle aria-hidden="true" className="absolute top-4 right-4 size-4 animate-spin text-muted-foreground" />
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2 border-t border-border bg-background/50 px-3.5 py-2.5">
@@ -754,8 +762,14 @@ export function SpotifySource({
           {t("reader.spotify.retry")}
         </button>
       )}
-      {lyrics?.status === 'missing' && <span className="text-muted-foreground">{t("reader.spotify.noLyrics")}</span>}
-      {lyrics?.status === 'error' && <span className="min-w-0 truncate text-primary">{lyrics.message}</span>}
+      {lyrics && <>
+        <LiveRegion as="span" className={lyrics.status === 'missing' ? 'text-muted-foreground' : 'sr-only'}>
+          {lyrics.status === 'missing' ? t("reader.spotify.noLyrics") : null}
+        </LiveRegion>
+        <LiveRegion as="span" role="alert" className={lyrics.status === 'error' ? 'min-w-0 truncate text-primary' : 'sr-only'}>
+          {lyrics.status === 'error' ? lyrics.message : null}
+        </LiveRegion>
+      </>}
       {lyrics && lyrics.status !== 'done' && lyrics.status !== 'missing' && onRequestLyrics && (
         <button
           type="button"

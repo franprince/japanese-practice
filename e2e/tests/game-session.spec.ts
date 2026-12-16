@@ -24,7 +24,7 @@ async function answerCorrectly(page: Page, game: Game) {
         const symbols = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
         await page.locator('#number-pad').getByRole('button', { name: symbols[value]!, exact: true }).click()
     } else {
-        const showNumber = page.getByRole('button', { name: 'Show numbers', exact: true })
+        const showNumber = page.getByRole('button', { name: 'Show Number', exact: true })
         if ((await showNumber.getAttribute('aria-pressed')) !== 'true') await showNumber.click()
         const month = Number((await page.getByTestId('question-display').textContent())?.trim())
         expect(month).toBeGreaterThanOrEqual(1)
@@ -93,7 +93,7 @@ for (const game of games) {
             await expect(page.getByTestId('stats-display')).toContainText('5 rounds left')
             await expectFreshQuestion(page, game)
             if (game.name === 'Dates') {
-                await expect(page.getByRole('button', { name: 'Show numbers', exact: true })).toHaveAttribute('aria-pressed', 'false')
+                await expect(page.getByRole('button', { name: 'Show Number', exact: true })).toHaveAttribute('aria-pressed', 'false')
             }
 
             await answerCorrectly(page, game)

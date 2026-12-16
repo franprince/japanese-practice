@@ -1,9 +1,11 @@
 "use client"
 
+import { useEffect } from "react"
 import type React from "react"
 import { Check, X } from "lucide-react"
 import { cn } from "@/lib/core"
 import type { Language, TranslationKey } from "@/lib/i18n"
+import { useAnnounce } from "@/components/ui/live-region"
 
 interface ResultDisplayProps {
     isCorrect: boolean
@@ -29,9 +31,18 @@ export function ResultDisplay({
     t,
     className,
 }: ResultDisplayProps) {
+    const announce = useAnnounce()
+    const statusLabel = isCorrect ? t("correct") : t("incorrect")
+    const announcement = romaji
+        ? `${statusLabel} ${t("correctAnswer")}: ${expectedAnswer} (${romaji})`
+        : `${statusLabel} ${t("correctAnswer")}: ${expectedAnswer}`
+
+    useEffect(() => {
+        announce(announcement)
+    }, [announce, announcement])
+
     return (
         <div
-            role="status" aria-live="polite" aria-atomic="true"
             className={cn(
                 "result-sheet p-4 rounded-xl border transition-all",
                 isCorrect ? "bg-success/10 border-success/30" : "bg-destructive/10 border-destructive/30",

@@ -9,6 +9,7 @@ import { ThemeProvider } from "@/lib/theme"
 import { DEFAULT_THEME, THEME_BOOTSTRAP_SCRIPT } from "@/lib/theme/constants"
 import { CacheInvalidator } from "@/components/cache-invalidator"
 import { Toaster } from "@/components/ui/sonner"
+import { LiveAnnouncerProvider } from "@/components/ui/live-region"
 import { JsonLd } from "@/components/seo/json-ld"
 import {
   DEFAULT_TITLE,
@@ -105,16 +106,18 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body className="min-h-screen bg-background text-foreground antialiased flex flex-col">
         <ThemeProvider>
           <I18nProvider>
-            <SkipLink />
-            <JsonLd />
-            <Analytics />
-            <SpeedInsights />
-            <CacheInvalidator />
-            <div className="flex-1 flex flex-col">
-              {children}
-            </div>
-            <Toaster />
-            <Footer />
+            <LiveAnnouncerProvider>
+              <SkipLink />
+              <JsonLd />
+              <Analytics />
+              <SpeedInsights />
+              <CacheInvalidator />
+              <div className="flex-1 flex flex-col">
+                {children}
+              </div>
+              <Toaster />
+              <Footer />
+            </LiveAnnouncerProvider>
           </I18nProvider>
         </ThemeProvider>
       </body>

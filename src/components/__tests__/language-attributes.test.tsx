@@ -142,7 +142,7 @@ describe("NumberPad and NumberGameCard language attributes", () => {
     expect(container.querySelector("#number-pad button")).toHaveAttribute("lang", "ja")
     fireEvent.click(screen.getByRole("button", { name: "四" }))
     fireEvent.click(screen.getByRole("button", { name: /Comprobar/i }))
-    expect(screen.getByRole("status").querySelector("p")).toHaveAttribute("lang", "ja")
+    expect(document.querySelector(".result-sheet p")).toHaveAttribute("lang", "ja")
     expect(container.querySelector(".result-user")).toHaveAttribute("lang", "ja")
 
     rerender(
@@ -157,7 +157,7 @@ describe("NumberPad and NumberGameCard language attributes", () => {
     }
     fireEvent.click(screen.getByRole("button", { name: "4" }))
     fireEvent.click(screen.getByRole("button", { name: /Comprobar/i }))
-    expect(screen.getByRole("status").querySelector("p")).not.toHaveAttribute("lang")
+    expect(document.querySelector(".result-sheet p")).not.toHaveAttribute("lang")
     expect(container.querySelector(".result-user")).not.toHaveAttribute("lang")
   })
 })
@@ -295,7 +295,7 @@ describe("KanjiOptionCard and KanjiGameCard fallback meaning language attributes
       )
       const option = await screen.findByText("storm")
       fireEvent.click(option)
-      expect(container.querySelector("[role=status] p[lang=en]")).toHaveTextContent("storm")
+      expect(container.querySelector(".result-sheet p[lang=en]")).toHaveTextContent("storm")
     } finally { loader.mockRestore() }
   })
 })
