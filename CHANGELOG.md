@@ -1,3 +1,15 @@
+# [3.21.0](https://github.com/franprince/japanese-practice/compare/v3.20.0...v3.21.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **a11y:** preserve concurrent announcements, focus and localized control names ([82edfa5](https://github.com/franprince/japanese-practice/commit/82edfa56f187afcc74dc4191c3b5a06bcc19bdc1))
+
+
+### Features
+
+* **a11y:** add shared LiveAnnouncerProvider and persistent LiveRegion component ([109145f](https://github.com/franprince/japanese-practice/commit/109145f741a902600d42680d97c00a08a6ab3fc1))
+
 # [3.20.0](https://github.com/franprince/japanese-practice/compare/v3.19.1...v3.20.0) (2026-12-16)
 
 
