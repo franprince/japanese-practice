@@ -375,5 +375,7 @@
     "reader.retryLink": "Spotifyのリンクを再読み込み",
     "reader.analysisFailed": "解析できませんでした。もう一度お試しください。",
     "reader.dictionaryFailed": "辞書を読み込めませんでした。もう一度お試しください。",
-    "reader.analyzerFailed": "解析ツールを起動できませんでした。もう一度お試しください。"
+    "reader.analyzerFailed": "解析ツールを起動できませんでした。もう一度お試しください。",
+    "reader.word.hideMatches": "他の辞書候補を隠す",
+    "reader.language.options": "翻訳言語"
 }

@@ -440,7 +440,7 @@ export default function ReaderApp({ title }: { title: string }) {
                 className="block min-h-28 w-full resize-y bg-transparent px-6 py-5 pr-12 font-hand text-[22px] leading-relaxed placeholder:text-base placeholder:text-muted-foreground focus:outline-none sm:text-[26px] sm:placeholder:text-lg"
               />
               {(busy || spotifyView?.status === 'loading') && (
-                <LoaderCircle className="absolute top-4 right-4 size-4 animate-spin text-muted-foreground" aria-label={t('reader.working')} />
+                <LoaderCircle aria-hidden="true" className="absolute top-4 right-4 size-4 animate-spin text-muted-foreground" aria-label={t('reader.working')} />
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2 border-t border-border bg-background/50 px-3.5 py-2.5">
@@ -757,10 +757,10 @@ export function SpotifySource({
           type="button"
           onClick={onRequestLyrics}
           disabled={lyrics.status === 'loading'}
-          aria-label={lyrics.status === 'error' ? t('reader.spotify.retryLyricsAria') : t('reader.spotify.loadLyricsAria')}
+          aria-label={lyrics.status === 'loading' ? undefined : lyrics.status === 'error' ? t('reader.spotify.retryLyricsAria') : t('reader.spotify.loadLyricsAria')}
           className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground disabled:opacity-60"
         >
-          {lyrics.status === 'loading' && <LoaderCircle className="size-3.5 animate-spin" />}
+          {lyrics.status === 'loading' && <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />}
           {lyrics.status === 'loading' ? t('reader.spotify.loadingLyrics') : lyrics.status === 'error' ? t('reader.spotify.retry') : t('reader.spotify.lyrics')}
         </button>
       )}

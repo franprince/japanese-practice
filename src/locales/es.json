@@ -375,5 +375,7 @@
     "reader.retryLink": "Reintentar la carga del enlace de Spotify",
     "reader.analysisFailed": "No se pudo analizar el texto. Vuelve a intentarlo.",
     "reader.dictionaryFailed": "No se pudo cargar el diccionario. Vuelve a intentarlo.",
-    "reader.analyzerFailed": "No se pudo iniciar el analizador. Vuelve a intentarlo."
+    "reader.analyzerFailed": "No se pudo iniciar el analizador. Vuelve a intentarlo.",
+    "reader.word.hideMatches": "Ocultar otras coincidencias del diccionario",
+    "reader.language.options": "Idiomas de traducción"
 }

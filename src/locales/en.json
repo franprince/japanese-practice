@@ -285,7 +285,7 @@
     "reader.attribution.jlptLists": "JLPT lists © Jonathan Waller",
     "reader.attribution.translationsBy": "Translations by {provider}",
     "reader.spotify.noLyrics": "No lyrics found",
-    "reader.spotify.retryLyricsAria": "Try loading the lyrics again",
+    "reader.spotify.retryLyricsAria": "Retry loading song lyrics",
     "reader.spotify.loadLyricsAria": "Load song lyrics",
     "reader.spotify.loadingLyrics": "Loading lyrics…",
     "reader.spotify.retry": "Retry",
@@ -375,5 +375,7 @@
     "reader.retryLink": "Try loading the Spotify link again",
     "reader.analysisFailed": "Could not analyze this text. Please try again.",
     "reader.dictionaryFailed": "The dictionary could not be loaded. Please try again.",
-    "reader.analyzerFailed": "The text analyzer could not be started. Please try again."
+    "reader.analyzerFailed": "The text analyzer could not be started. Please try again.",
+    "reader.word.hideMatches": "Hide other dictionary matches",
+    "reader.language.options": "Translation languages"
 }

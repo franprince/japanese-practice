@@ -64,10 +64,10 @@ export function DisplayControls({ text, options, onOptions }: {
   const { t } = useI18n()
   return (
     <div className="flex flex-wrap items-center gap-1">
-      <ToggleChip label={t('reader.display.furigana')} pressed={options.furigana} onChange={(furigana) => onOptions({ ...options, furigana })}>
+      <ToggleChip label={'ふりがな (' + t('reader.display.furigana') + ')'} title={t('reader.display.furigana')} pressed={options.furigana} onChange={(furigana) => onOptions({ ...options, furigana })}>
         <span className="font-hand">ふりがな</span>
       </ToggleChip>
-      <ToggleChip label={t('reader.display.romaji')} pressed={options.romaji} onChange={(romaji) => onOptions({ ...options, romaji })}>
+      <ToggleChip pressed={options.romaji} onChange={(romaji) => onOptions({ ...options, romaji })}>
         romaji
       </ToggleChip>
       <SpeakButton text={text} label={t('reader.display.listenText')} />
