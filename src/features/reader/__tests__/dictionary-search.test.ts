@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'bun:test'
-import { addWords, searchEnglish, type RawWord, type Word } from '../lib/dictionary'
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { addWords, resetDictionary, searchEnglish, type RawWord, type Word } from '../lib/dictionary'
 
 const normalizeGloss = (g: string) =>
   ` ${g.toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/^\s*to\s+/, '').replace(/[^\p{L}\p{N}'-]+/gu, ' ').trim()} `
@@ -40,6 +40,13 @@ const makeWord = (
 ): RawWord => [[kanji], [kana], senses.map((glosses) => [['noun'], glosses, []]), common ? 1 : 0, jlpt]
 
 describe('searchEnglish', () => {
+  beforeAll(() => {
+    resetDictionary()
+  })
+
+  afterAll(() => {
+    resetDictionary()
+  })
   it('ranks exact, prefix, and substring matches according to original scoring rules', () => {
     addWords([
       makeWord('部分一致', 'ぶぶんいっち', [['large zqexactalpha widget']]),
