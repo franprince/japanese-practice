@@ -1,3 +1,15 @@
+## [3.8.9](https://github.com/franprince/japanese-practice/compare/v3.8.8...v3.8.9) (2026-12-16)
+
+
+### Bug Fixes
+
+* **wordsets:** preserve explicit lengths and integrate mobile assets with security headers ([d6654b4](https://github.com/franprince/japanese-practice/commit/d6654b4192648a39f244f6ca72fea4dbfc475fb5))
+
+
+### Performance Improvements
+
+* **wordsets:** use compact-v2 wire format and tiered mobile/full bundles ([6ece2f0](https://github.com/franprince/japanese-practice/commit/6ece2f08a5c9209f699db95899bba72c6cc33d4c))
+
 ## [3.8.8](https://github.com/franprince/japanese-practice/compare/v3.8.7...v3.8.8) (2026-12-16)
 
 
