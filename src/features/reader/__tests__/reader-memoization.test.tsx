@@ -247,9 +247,11 @@ describe('Reader memoization and prop stability', () => {
     })
     expect(wordsWithKanjiSpy).toHaveBeenCalledTimes(1)
 
-    // Simulate loadRest adding a new uncommon word containing 本, followed by dictVersion increment
+    // Simulate loadRest adding a new uncommon word containing 本, followed by dictVersion increment.
+    // Use a 1-character kanji entry so it stays within wordsWithKanji's top-12 limit even if earlier
+    // tests in the same process already populated the shared dictionary with words-common.json.
     const uniqueReading = 'ほんばこテスト'
-    dictionary.addWords([[['本箱'], [uniqueReading], [[['noun'], ['bookcase test'], []]], 1, 'N5']])
+    dictionary.addWords([[['本'], [uniqueReading], [[['noun'], ['bookcase test'], []]], 1, 'N5']])
 
     await act(async () => {
       rerender(<KanjiDetails char="本" dictVersion={2} onKanji={onKanji} />)
