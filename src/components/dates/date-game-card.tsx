@@ -91,8 +91,8 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
         icon={getModeIcon()}
       />
 
-      <div className="mb-4">
-        <label htmlFor="date-answer" className="mb-2 block text-sm font-medium">{t("practice.dateLabel")}</label>
+      <div className="mb-3 sm:mb-4">
+        <label htmlFor="date-answer" className="mb-1.5 block text-sm font-medium">{t("practice.dateLabel")}</label>
         <input
           id="date-answer"
           aria-invalid={showResult && !isCorrect}
@@ -105,8 +105,8 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
           aria-disabled={showResult || disableNext}
           placeholder={t("typeHiraganaOrRomaji")}
           className={`
-            notebook-answer w-full px-4 py-3 text-lg text-center rounded-xl border-2 bg-background
-            placeholder:text-muted-foreground/50 focus:outline-none transition-all
+            notebook-answer w-full px-2 sm:px-4 py-2.5 text-base sm:text-lg text-center rounded-xl border-2 bg-background
+            placeholder:text-muted-foreground/50 placeholder:text-sm sm:placeholder:text-base focus:outline-none transition-all
             ${showResult || disableNext ? "border-border opacity-60" : "border-border focus:border-primary"}
           `}
         />

@@ -1,3 +1,4 @@
+import { I18nProvider } from "@/lib/i18n"
 import { describe, expect, it, mock } from "bun:test"
 import { render, fireEvent } from "@testing-library/react"
 import { LanguagePicker } from "./LanguagePicker"
@@ -12,12 +13,12 @@ describe("LanguagePicker", () => {
     it("shows a visible Other... placeholder when unfocused and filters/selects by keyboard and pointer", () => {
         const onChoice = mock()
         const { getByRole } = render(
-            <LanguagePicker
+            <I18nProvider initialLang="en"><LanguagePicker
                 languages={LANGUAGES}
                 detected="ES"
                 choice={{ mode: "auto" }}
                 onChoice={onChoice}
-            />
+            /></I18nProvider>
         )
 
         const input = getByRole("combobox", { name: "Other language" }) as HTMLInputElement

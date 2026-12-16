@@ -2,6 +2,7 @@
 // Nihongo Rubi's reader, ported from github.com/franprince/nihongo-traductor and restyled for the notebook themes.
 import { ClipboardPaste, Clock, ExternalLink, LoaderCircle, Music, PanelRightClose, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useI18n, type TranslationKey } from '@/lib/i18n'
 import { JapaneseTextarea } from './components/JapaneseTextarea'
 import { KanjiDetails, KanjiSheet } from './components/KanjiSheet'
 import { targetOf, type LanguageChoice } from './components/LanguagePicker'
@@ -18,11 +19,11 @@ import { tokenize, warmUp } from './lib/tokenizer'
 import { translate, translateLines } from './lib/translate'
 
 type Mode = 'auto' | 'japanese' | 'romaji' | 'english'
-const MODES: { id: Mode; label: string }[] = [
-  { id: 'auto', label: 'Auto' },
-  { id: 'japanese', label: 'Japanese' },
-  { id: 'romaji', label: 'Romaji' },
-  { id: 'english', label: 'English' },
+const MODES: { id: Mode; labelKey: TranslationKey }[] = [
+  { id: 'auto', labelKey: 'reader.mode.auto' },
+  { id: 'japanese', labelKey: 'reader.mode.japanese' },
+  { id: 'romaji', labelKey: 'reader.mode.romaji' },
+  { id: 'english', labelKey: 'reader.mode.english' },
 ]
 
 export type LyricsState =
@@ -40,12 +41,12 @@ type Result =
   | { kind: 'analysis'; text: string; segments: Segment[] }
   | { kind: 'english'; query: string; words: Word[] }
 
-// `label` is what the chip shows when the value itself would be unreadable (a link).
-const EXAMPLES: { value: string; label?: string }[] = [
+// `label` / `labelKey` is what the chip shows when the value itself would be unreadable or needs locale context.
+const EXAMPLES: { value: string; label?: string; labelKey?: TranslationKey }[] = [
   { value: '私は昨日、図書館で日本語の本を読んでいました。' },
   { value: 'https://open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v', label: '花鬘' },
   { value: 'watashi wa sushi ga tabetai desu' },
-  { value: 'to remember' },
+  { value: 'to remember', labelKey: 'reader.example.english' },
 ]
 
 const store = {
@@ -74,6 +75,7 @@ function detect(text: string): Exclude<Mode, 'auto'> {
 }
 
 export default function ReaderApp({ title }: { title: string }) {
+  const { t, lang } = useI18n()
   const initial = new URLSearchParams(location.search)
   const [text, setText] = useState(initial.get('q') ?? '')
   const [mode, setMode] = useState<Mode>((initial.get('m') as Mode) || 'auto')
@@ -102,7 +104,7 @@ export default function ReaderApp({ title }: { title: string }) {
     const saved = store.get<LanguageChoice>('reader-translateTo', { mode: 'auto' })
     return saved.mode === 'en' || (saved.mode === 'custom' && typeof saved.lang === 'string') ? saved : { mode: 'auto' }
   })
-  const target = targetOf(choice, langs?.detected)
+  const target = targetOf(choice, langs?.detected, lang)
   const run = useRef(0)
   // The input method turns typed romaji into kana as it is typed, like a Japanese keyboard.
   const [ime, setIme] = useState(() => store.get('reader-ime', false))
@@ -320,10 +322,10 @@ export default function ReaderApp({ title }: { title: string }) {
     <div className="reader">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p lang="ja" className="font-hand text-lg text-primary">ルビ · 読む</p>
+          {lang !== 'ja' && <p lang="ja" className="font-hand text-lg text-primary">ルビ · 読む</p>}
           <h1 className="font-hand text-3xl font-semibold leading-tight tracking-[-0.02em] sm:text-[40px]">{title}</h1>
         </div>
-        <div className="seg-switch" role="radiogroup" aria-label="Input type">
+        <div className="seg-switch" role="radiogroup" aria-label={t('reader.inputType')}>
           {MODES.map((m) => (
             <button
               key={m.id}
@@ -333,7 +335,7 @@ export default function ReaderApp({ title }: { title: string }) {
               data-detected={detected === m.id || undefined}
               onClick={() => setMode(m.id)}
             >
-              {m.label}
+              {t(m.labelKey)}
             </button>
           ))}
         </div>
@@ -342,7 +344,7 @@ export default function ReaderApp({ title }: { title: string }) {
       <div className="space-y-5">
           <Card className="overflow-hidden">
             {loading && (
-              <div className="h-0.5 overflow-hidden bg-primary/10" role="progressbar" aria-label="Loading the dictionary">
+              <div className="h-0.5 overflow-hidden bg-primary/10" role="progressbar" aria-label={t('reader.loadingDictionary')}>
                 <div className="h-full w-1/3 animate-[slide_1.1s_ease-in-out_infinite] bg-primary" />
               </div>
             )}
@@ -352,8 +354,8 @@ export default function ReaderApp({ title }: { title: string }) {
                 ime={ime}
                 value={text}
                 onValueChange={setText}
-                placeholder="Paste Japanese text, romaji, English, or a Spotify song link..."
-                aria-label="Text to read"
+                placeholder={t("reader.inputPlaceholder")}
+                aria-label={t('reader.inputLabel')}
                 rows={3}
                 autoFocus
                 spellCheck={false}
@@ -361,22 +363,22 @@ export default function ReaderApp({ title }: { title: string }) {
                 className="block min-h-28 w-full resize-y bg-transparent px-6 py-5 pr-12 font-hand text-[22px] leading-relaxed placeholder:text-base placeholder:text-muted-foreground focus:outline-none sm:text-[26px] sm:placeholder:text-lg"
               />
               {(busy || spotifyView?.status === 'loading') && (
-                <LoaderCircle className="absolute top-4 right-4 size-4 animate-spin text-muted-foreground" aria-label="Working" />
+                <LoaderCircle className="absolute top-4 right-4 size-4 animate-spin text-muted-foreground" aria-label={t('reader.working')} />
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2 border-t border-border bg-background/50 px-3.5 py-2.5">
-              <button type="button" onClick={paste} aria-label="Paste" title="Paste" className="reader-tool-button">
+              <button type="button" onClick={paste} aria-label={t('reader.paste')} title={t('reader.paste')} className="reader-tool-button">
                 <ClipboardPaste className="size-[18px]" />
               </button>
               {text && (
-                <button type="button" onClick={() => setText('')} aria-label="Clear" title="Clear" className="reader-tool-button">
+                <button type="button" onClick={() => setText('')} aria-label={t('reader.clear')} title={t('reader.clear')} className="reader-tool-button">
                   <X className="size-[18px]" />
                 </button>
               )}
               {!input && history.length > 0 && (
                 <div
                   role="group"
-                  aria-label="Suggestions"
+                  aria-label={t("reader.suggestions")}
                   className="inline-flex shrink-0 items-center rounded-full border border-border bg-secondary/70 p-0.5"
                 >
                   <button
@@ -387,7 +389,7 @@ export default function ReaderApp({ title }: { title: string }) {
                       !showingRecent ? 'bg-foreground font-semibold text-card' : 'font-medium text-muted-foreground hover:text-foreground'
                     }`}
                   >
-                    Examples
+                    {t("reader.examples")}
                   </button>
                   <button
                     type="button"
@@ -397,11 +399,11 @@ export default function ReaderApp({ title }: { title: string }) {
                       showingRecent ? 'bg-foreground font-semibold text-card' : 'font-medium text-muted-foreground hover:text-foreground'
                     }`}
                   >
-                    Recent
+                    {t("reader.recent")}
                   </button>
                 </div>
               )}
-              {!input && (showingRecent ? history.map((value) => ({ value, label: undefined })) : EXAMPLES).slice(0, 6).map((ex) => (
+              {!input && (showingRecent ? history.map((value) => ({ value, label: undefined, labelKey: undefined })) : EXAMPLES).slice(0, 6).map((ex) => (
                 <button
                   key={ex.value}
                   type="button"
@@ -410,17 +412,17 @@ export default function ReaderApp({ title }: { title: string }) {
                 >
                   {showingRecent && <Clock className="size-3 shrink-0 opacity-60" />}
                   {parseSpotifyLink(ex.value) && <Music className="size-3 shrink-0 text-[#1db954]" />}
-                  <span className="truncate">{ex.label ?? ex.value}</span>
+                  <span className="truncate">{ex.labelKey ? t(ex.labelKey) : (ex.label ?? ex.value)}</span>
                 </button>
               ))}
               {!input && showingRecent && (
                 <button
                   type="button"
                   onClick={clearHistory}
-                  title="Clear recent history"
+                  title={t("reader.clearHistory")}
                   className="inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground"
                 >
-                  Clear
+                  {t("reader.clear")}
                 </button>
               )}
               <button
@@ -434,13 +436,13 @@ export default function ReaderApp({ title }: { title: string }) {
                 }`}
               >
                 <span lang="ja" aria-hidden="true" className="text-sm leading-none">あ</span>
-                <span>Kana IME</span>
+                <span>{t("reader.ime.label")}</span>
               </button>
             </div>
             {ime && (
               <div className="border-t border-border/60 bg-background/40 px-4 py-2">
                 <p className="text-xs text-muted-foreground">
-                  Type romaji for kana, then Space or ↓ for kanji
+                  {t("reader.ime.instructions")}
                 </p>
               </div>
             )}
@@ -460,7 +462,7 @@ export default function ReaderApp({ title }: { title: string }) {
 
           {loadError && (
             <Card className="border-primary/40 bg-primary/10 p-4 text-sm text-primary">
-              The dictionary could not be loaded: {loadError}
+              {t('reader.loadError', { message: loadError })}
             </Card>
           )}
 
@@ -509,8 +511,8 @@ export default function ReaderApp({ title }: { title: string }) {
               {result?.kind === 'analysis' && !lyrics && words.length > 0 && (
                 <section aria-labelledby="reader-words">
                   <div className="mb-3.5 flex flex-wrap items-baseline gap-x-3.5 gap-y-1 border-b border-border pb-2.5">
-                    <h2 id="reader-words" className="font-hand text-2xl font-semibold">Words</h2>
-                    <span lang="ja" aria-hidden="true" className="font-hand text-[17px] text-primary">単語</span>
+                    <h2 id="reader-words" className="font-hand text-2xl font-semibold">{t('reader.words')}</h2>
+                    {lang !== 'ja' && <span lang="ja" aria-hidden="true" className="font-hand text-[17px] text-primary">単語</span>}
                     <KanjiHint wide={wide} />
                   </div>
                   <div className="grid gap-4 md:grid-cols-2">
@@ -528,21 +530,21 @@ export default function ReaderApp({ title }: { title: string }) {
                   {result.words.length ? (
                     result.words.map((w) => <EntryCard key={w.id} word={w} onKanji={setKanji} />)
                   ) : (
-                    <p className="py-8 text-center text-sm text-muted-foreground md:col-span-2">No matches</p>
+                    <p className="py-8 text-center text-sm text-muted-foreground md:col-span-2">{t('reader.noMatches')}</p>
                   )}
                 </section>
               )}
             </div>
 
             {wide && panelKanji && !folded && (
-              <aside aria-label="Kanji" className="ink-card sticky top-6 max-h-[calc(100dvh-3rem)] overflow-y-auto p-5">
+              <aside aria-label={t('reader.kanji')} className="ink-card sticky top-6 max-h-[calc(100dvh-3rem)] overflow-y-auto p-5">
                 <div className="mb-4 flex items-center justify-between gap-3">
                   <div className="flex items-baseline gap-2">
-                    <h2 className="font-hand text-lg font-semibold">Kanji</h2>
-                    <span lang="ja" aria-hidden="true" className="font-hand text-[15px] text-primary">漢字</span>
+                    <h2 className="font-hand text-lg font-semibold">{t('reader.kanji')}</h2>
+                    {lang !== 'ja' && <span lang="ja" aria-hidden="true" className="font-hand text-[15px] text-primary">漢字</span>}
                   </div>
                   {lyrics && (
-                    <IconButton label="Hide kanji panel" onClick={() => setKanjiOpen(false)}>
+                    <IconButton label={t('reader.hideKanjiPanel')} onClick={() => setKanjiOpen(false)}>
                       <PanelRightClose className="size-4" />
                     </IconButton>
                   )}
@@ -562,13 +564,13 @@ export default function ReaderApp({ title }: { title: string }) {
         <a
           className="hover:text-foreground"
           href="https://www.edrdg.org/edrdg/licence.html"
-          title={meta ? `${wordCount().toLocaleString()} words · ${meta.words} · ${meta.kanji}` : undefined}
+          title={meta ? t('reader.attribution.dictionaryTitle', { count: wordCount().toLocaleString(), words: meta.words, kanji: meta.kanji }) : undefined}
         >
           JMdict &amp; KANJIDIC2 © EDRDG, CC BY-SA 4.0
         </a>
         <a className="hover:text-foreground" href="https://kanjivg.tagaini.net/">KanjiVG, CC BY-SA 3.0</a>
-        <a className="hover:text-foreground" href="http://www.tanos.co.uk/jlpt/">JLPT lists © Jonathan Waller</a>
-        <span>Translations by DeepL</span>
+        <a className="hover:text-foreground" href="http://www.tanos.co.uk/jlpt/">{t('reader.attribution.jlptLists')}</a>
+        <span>{t('reader.attribution.translationsBy', { provider: 'DeepL' })}</span>
       </p>
 
       {kanji && !wide && <KanjiSheet char={kanji} dictVersion={dictVersion} onClose={closeKanji} onKanji={setKanji} />}
@@ -588,6 +590,7 @@ export function SpotifySource({
   onSelectText?: (value: string) => void
   onRequestLyrics?: () => void
 }) {
+  const { t } = useI18n()
   if (state.status === 'loading') return null
   const lyrics = state.status === 'done' && state.link.kind === 'track' ? (state.lyrics ?? { status: 'idle' as const }) : undefined
   const label = state.status === 'error'
@@ -614,35 +617,35 @@ export function SpotifySource({
       <p className={`min-w-0 flex-1 truncate ${state.status === 'error' ? 'text-primary' : 'font-hand font-medium'}`}>
         {label}
       </p>
-      {lyrics?.status === 'missing' && <span className="text-muted-foreground">No lyrics found</span>}
+      {lyrics?.status === 'missing' && <span className="text-muted-foreground">{t('reader.spotify.noLyrics')}</span>}
       {lyrics?.status === 'error' && <span className="min-w-0 truncate text-primary">{lyrics.message}</span>}
       {lyrics && lyrics.status !== 'done' && lyrics.status !== 'missing' && onRequestLyrics && (
         <button
           type="button"
           onClick={onRequestLyrics}
           disabled={lyrics.status === 'loading'}
-          aria-label={lyrics.status === 'error' ? 'Try loading the lyrics again' : 'Load song lyrics'}
+          aria-label={lyrics.status === 'error' ? t('reader.spotify.retryLyricsAria') : t('reader.spotify.loadLyricsAria')}
           className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground disabled:opacity-60"
         >
           {lyrics.status === 'loading' && <LoaderCircle className="size-3.5 animate-spin" />}
-          {lyrics.status === 'loading' ? 'Loading lyrics…' : lyrics.status === 'error' ? 'Retry' : 'Lyrics'}
+          {lyrics.status === 'loading' ? t('reader.spotify.loadingLyrics') : lyrics.status === 'error' ? t('reader.spotify.retry') : t('reader.spotify.lyrics')}
         </button>
       )}
       {state.status === 'done' && lyrics?.status === 'done' && onSelectText && (
-        <div className="flex items-center gap-1" role="group" aria-label="Song content">
+        <div className="flex items-center gap-1" role="group" aria-label={t('reader.spotify.songContent')}>
           <ToggleChip
-            label="Show song lyrics"
+            label={t('reader.spotify.showLyrics')}
             pressed={activeText === lyrics.text}
             onChange={() => onSelectText(lyrics.text)}
           >
-            Lyrics
+            {t('reader.spotify.lyrics')}
           </ToggleChip>
           <ToggleChip
-            label="Show song title"
+            label={t('reader.spotify.showTitle')}
             pressed={activeText === state.title}
             onChange={() => onSelectText(state.title)}
           >
-            Title
+            {t('reader.spotify.title')}
           </ToggleChip>
         </div>
       )}
@@ -650,8 +653,8 @@ export function SpotifySource({
         href={state.link.url}
         target="_blank"
         rel="noreferrer"
-        aria-label="Open in Spotify"
-        title="Open in Spotify"
+        aria-label={t('reader.spotify.openInSpotify')}
+        title={t('reader.spotify.openInSpotify')}
         className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground"
       >
         <ExternalLink className="size-4" />
