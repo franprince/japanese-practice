@@ -1,3 +1,19 @@
+## [3.8.2](https://github.com/franprince/japanese-practice/compare/v3.8.1...v3.8.2) (2026-12-16)
+
+
+### Performance Improvements
+
+* **reader:** parallelize Spotify metadata and NetEase lyric fetches ([2524885](https://github.com/franprince/japanese-practice/commit/25248856b626aec8cfd0dd90bce9f4b4a167f130))
+* **reader:** stop lexicon indexing at zero-padded tail and avoid redundant allocations ([2669d2c](https://github.com/franprince/japanese-practice/commit/2669d2c4e4f2164497aa24eb90f5e54229fe3a50))
+* **wordsets:** single-pass compact validation and trusted persistence ([2a42e3b](https://github.com/franprince/japanese-practice/commit/2a42e3bd6100338658638454d2a8a222e3dd7ac5))
+
+## [3.8.1](https://github.com/franprince/japanese-practice/compare/v3.8.0...v3.8.1) (2026-12-16)
+
+
+### Performance Improvements
+
+* **reader:** add lazy inverted token index for English gloss search ([9003ad5](https://github.com/franprince/japanese-practice/commit/9003ad527122408374f7d9c513e361c619e5706b))
+
 # [3.8.0](https://github.com/franprince/japanese-practice/compare/v3.7.0...v3.8.0) (2026-12-09)
 
 

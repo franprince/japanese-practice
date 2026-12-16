@@ -1,9 +1,9 @@
-import { describe, expect, test, mock } from "bun:test"
+import { describe, expect, test, mock, spyOn } from "bun:test"
 import { WordsetAcquisition } from "../acquisition"
+import { encodeCompactWordset } from "../compact"
 import { ConsentRequired, WordsetError } from "../errors"
 import { normalizeLang } from "../policy"
 import { cacheTransaction, createWordsetEnvelope, decodeWordsetEnvelope, indexedDbStorage, STORED_WORDSET_FORMAT } from "../storage"
-import { encodeCompactWordset } from "../compact"
 import { validateWordset } from "../validation"
 import { downloadWordset, downloadWordsetWithEnvelope } from "../transport"
 import type { AcquisitionState, StoredWordsetEnvelope, WordsetEvent, WordsetFetch, WordsetStorage } from "../contracts"
@@ -217,6 +217,81 @@ describe("acquisition lifecycle", () => {
     h.storage.write = async (lang, data) => { h.entries.set(lang, { ...data, assetChecksum: "0".repeat(64) }) }
     await expect(h.service.acquire("en", { consent: true })).rejects.toMatchObject({ kind: "storage" })
     expect(h.confirmation).not.toHaveBeenCalledWith("en", true)
+  })
+  test.each([
+    ["non-object record", () => "corrupt"],
+    ["mismatched format", (data: StoredWordsetEnvelope) => ({ ...data, format: "legacy" })],
+    ["mismatched version", (data: StoredWordsetEnvelope) => ({ ...data, version: data.version + 1 })],
+    ["mismatched byte length", (data: StoredWordsetEnvelope) => ({ ...data, bytes: data.bytes.slice(0, data.bytes.byteLength - 1) })],
+    ["empty bytes", (data: StoredWordsetEnvelope) => ({ ...data, bytes: new Uint8Array(0) })],
+    ["non-Uint8Array bytes", (data: StoredWordsetEnvelope) => ({ ...data, bytes: "not-bytes" })],
+  ] as const)("read-back rejects %s with storage error", async (_label, mutate) => {
+    const h = harness(true)
+    h.storage.write = async (lang, data) => { h.entries.set(lang, mutate(data as StoredWordsetEnvelope)) }
+    await expect(h.service.acquire("en", { consent: true })).rejects.toMatchObject({ kind: "storage" })
+    expect(h.confirmation).not.toHaveBeenCalledWith("en", true)
+  })
+  test.each([false, true])("cold acquire on mobile=%s validates downloaded compact payload exactly once", async mobile => {
+    const sample = dataset()
+    const compact = encodeCompactWordset(sample)
+    const h = harness(mobile)
+    h.metadata.mockImplementation(async () => response(fixtureManifest(compact)))
+    h.fetcher.mockImplementation(async () => response(compact))
+
+    let kanaTrims = 0
+    let romajiTrims = 0
+    const originalTrim = String.prototype.trim
+    const trimSpy = spyOn(String.prototype, "trim").mockImplementation(function (this: string) {
+      if (this === "あ") kanaTrims += 1
+      if (this === "a") romajiTrims += 1
+      return originalTrim.call(this)
+    })
+    try {
+      const result = await h.service.acquire("en", { consent: true })
+      expect(result).toMatchObject(sample)
+      expect(kanaTrims).toBe(1)
+      expect(romajiTrims).toBe(1)
+    } finally {
+      trimSpy.mockRestore()
+    }
+  })
+  test("revalidate and update persist downloaded compact payloads without re-validating", async () => {
+    const v1 = dataset(1)
+    const v2 = dataset(2)
+    const compactV2 = encodeCompactWordset(v2)
+    const h = harness(false, { ...v1, assetChecksum: fixtureChecksum(v1) })
+    h.metadata.mockImplementation(async () => response(fixtureManifest(compactV2)))
+    h.fetcher.mockImplementation(async () => response(compactV2))
+
+    let kanaTrims = 0
+    let romajiTrims = 0
+    const originalTrim = String.prototype.trim
+    const trimSpy = spyOn(String.prototype, "trim").mockImplementation(function (this: string) {
+      if (this === "あ") kanaTrims += 1
+      if (this === "a") romajiTrims += 1
+      return originalTrim.call(this)
+    })
+    try {
+      await h.service.revalidate("en", { ...v1, assetChecksum: fixtureChecksum(v1) })
+      expect(kanaTrims).toBe(1)
+      expect(romajiTrims).toBe(1)
+
+      kanaTrims = 0
+      romajiTrims = 0
+      await h.service.update("en")
+      expect(kanaTrims).toBe(1)
+      expect(romajiTrims).toBe(1)
+    } finally {
+      trimSpy.mockRestore()
+    }
+  })
+  test("public prime still validates untrusted inputs before persistence", async () => {
+    const h = harness(false)
+    await expect(h.service.prime("en", { version: 0 })).rejects.toMatchObject({ kind: "validation" })
+    await expect(
+      h.service.prime("en", { ...dataset(), hiraganaWords: [{ kana: " ", romaji: "a", type: "hiragana", groups: [] }] }),
+    ).rejects.toMatchObject({ kind: "validation" })
+    expect(h.storage.write).not.toHaveBeenCalled()
   })
   test("failed cache reads are explicit; desktop can continue with a valid download", async () => {
     for (const mobile of [true, false]) {

@@ -74,33 +74,38 @@ export class WordsetAcquisition {
       return null
     }
   }
-  async prime(language: string, raw: unknown, signal?: AbortSignal, verifiedEnvelope?: StoredWordsetEnvelope): Promise<WordSets> {
-    const lang = normalizeLang(language)
-    const data = verifiedEnvelope ? (raw as WordSets) : validateWordset(raw)
-    const envelope = verifiedEnvelope ?? createWordsetEnvelope(data)
+  private async verifyMobilePersistence(lang: DatasetLanguage, envelope: StoredWordsetEnvelope, signal?: AbortSignal): Promise<void> {
+    let saved: unknown
+    try { saved = await this.deps.storage.read(lang) }
+    catch (error) { checkAbort(signal); throw failure(error, "storage") }
+    checkAbort(signal)
+    if (
+      !hasValidEnvelopeShape(saved) ||
+      saved.version !== envelope.version ||
+      saved.assetChecksum !== envelope.assetChecksum ||
+      saved.bytes.byteLength !== envelope.bytes.byteLength
+    ) {
+      this.memory.delete(lang)
+      this.confirm(lang, false)
+      throw new WordsetError("storage")
+    }
+  }
+  private async persistValidated(lang: DatasetLanguage, data: WordSets, envelope: StoredWordsetEnvelope, signal?: AbortSignal): Promise<WordSets> {
     checkAbort(signal)
     try { await this.deps.storage.write(lang, envelope, signal) }
     catch (error) { throw failure(error, "storage") }
     checkAbort(signal)
     if (this.deps.mobile()) {
-      let saved: unknown
-      try { saved = await this.deps.storage.read(lang) }
-      catch (error) { throw failure(error, "storage") }
-      checkAbort(signal)
-      if (
-        !hasValidEnvelopeShape(saved) ||
-        saved.version !== envelope.version ||
-        saved.assetChecksum !== envelope.assetChecksum ||
-        saved.bytes.byteLength !== envelope.bytes.byteLength
-      ) {
-        this.memory.delete(lang)
-        this.confirm(lang, false)
-        throw new WordsetError("storage")
-      }
+      await this.verifyMobilePersistence(lang, envelope, signal)
       this.confirm(lang, true)
     }
     this.memory.set(lang, data)
     return data
+  }
+  async prime(language: string, raw: unknown, signal?: AbortSignal): Promise<WordSets> {
+    const lang = normalizeLang(language)
+    const data = validateWordset(raw)
+    return this.persistValidated(lang, data, createWordsetEnvelope(data), signal)
   }
   acquire(language: string, options: Options = {}): Promise<WordSets> {
     const lang = normalizeLang(language)
@@ -171,7 +176,7 @@ export class WordsetAcquisition {
       if (typeof downloaded === "string") throw new WordsetError("http")
       const { data, envelope } = downloaded
       publish({ lang, status: "persisting" })
-      try { await this.prime(lang, data, signal, envelope) }
+      try { await this.persistValidated(lang, data, envelope, signal) }
       catch (error) {
         checkAbort(signal)
         if (this.deps.mobile()) throw error
@@ -200,7 +205,7 @@ export class WordsetAcquisition {
         const result = await downloadWordsetWithEnvelope(this.deps.fetch, lang, { checksum: cached.assetChecksum, metadataOnly: this.deps.mobile() })
         if (result === "not-modified") return
         if (result === "update-available") { this.emit({ type: result, lang }); return }
-        await this.prime(lang, result.data, undefined, result.envelope)
+        await this.persistValidated(lang, result.data, result.envelope)
         this.emit({ type: "updated", lang })
       } catch (error) {
         this.emit({ type: "revalidation-failed", lang, error: failure(error, "network") })
@@ -214,7 +219,7 @@ export class WordsetAcquisition {
     await this.refreshing.get(lang)
     const downloaded = await downloadWordsetWithEnvelope(this.deps.fetch, lang)
     if (typeof downloaded === "string") throw new WordsetError("http")
-    await this.prime(lang, downloaded.data, undefined, downloaded.envelope)
+    await this.persistValidated(lang, downloaded.data, downloaded.envelope)
     this.publish({ lang, status: "ready", persistence: "durable" })
     this.emit({ type: "updated", lang })
     return downloaded.data
