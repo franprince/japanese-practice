@@ -1,3 +1,15 @@
+## [3.21.6](https://github.com/franprince/japanese-practice/compare/v3.21.5...v3.21.6) (2026-12-16)
+
+
+### Bug Fixes
+
+* **wordsets:** share lazy field descriptors and preserve draw-time filtering ([4a3ccf4](https://github.com/franprince/japanese-practice/commit/4a3ccf4981a4c21eaea0fd7be31a5370460e73d0))
+
+
+### Performance Improvements
+
+* **wordsets:** lazy-derive romaji, groups, and bothForms on access ([96e5383](https://github.com/franprince/japanese-practice/commit/96e538376187787397f15fc2f8dc1e377cfd8aab))
+
 ## [3.21.5](https://github.com/franprince/japanese-practice/compare/v3.21.4...v3.21.5) (2026-12-16)
 
 
