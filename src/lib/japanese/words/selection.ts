@@ -55,7 +55,7 @@ function getSanitizedWordSets(wordSets: WordSets): SanitizedWordSets {
   return sanitized
 }
 
-subscribeWordsetUpdates(event => {
+export function handleWordsetUpdate(event: import("../wordsets").WordsetEvent) {
   if (event.type !== "updated") return
   const targetLang = normalizeLang(event.lang)
   for (const [key, entry] of filteredWordCache) {
@@ -63,7 +63,9 @@ subscribeWordsetUpdates(event => {
       filteredWordCache.delete(key)
     }
   }
-})
+}
+
+subscribeWordsetUpdates(handleWordsetUpdate)
 
 interface CodedError extends Error {
   code?: string
