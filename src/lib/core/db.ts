@@ -1,5 +1,5 @@
-export const DB_NAME = "kana-words"
-export const DB_VERSION = 3
+const DB_NAME = "kana-words"
+const DB_VERSION = 3
 export const STORE_KANJI = "kanjiData"
 export const STORE_WORDSETS = "wordSets"
 
