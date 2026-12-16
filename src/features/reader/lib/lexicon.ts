@@ -60,30 +60,64 @@ export function kuromojiLexicon(tokenizer: Tokenizer<IpadicFeatures>, common: Co
   const utf8 = new TextDecoder()
   const featuresAt = (id: number) => {
     const start = dictionary.getInt(id + 6)
-    return utf8.decode(bytes.subarray(start, bytes.indexOf(0, start)))
+    const end = bytes.indexOf(0, start)
+    return utf8.decode(bytes.subarray(start, end === -1 ? bytes.length : end))
   }
+  // Find the active prefix (kuromoji's dictionary buffer is zero-padded; only record 0 uses offset 0)
+  // and check whether pos_buffer stores its feature strings contiguously so we can decode them once.
+  let limit = 0
+  let contiguous = true
+  let expectedStart = 0
+  let lastEnd = 0
+  for (let id = 0; id + RECORD <= dictionary.buffer.length; id += RECORD) {
+    const start = dictionary.getInt(id + 6)
+    if (id > 0 && start === 0) break
+    limit = id + RECORD
+    if (contiguous) {
+      if (start !== expectedStart) {
+        contiguous = false
+      } else {
+        const end = bytes.indexOf(0, start)
+        if (end === -1) {
+          contiguous = false
+        } else {
+          lastEnd = end
+          expectedStart = end + 1
+        }
+      }
+    }
+  }
+  const bulkFeatures = limit > 0 && contiguous ? utf8.decode(bytes.subarray(0, lastEnd)).split('\0') : undefined
   // Reading → record offsets. Records are decoded once they are looked up.
   const byReading = new Map<string, number[]>()
   const known = new Set<string>()
   let noun: number | undefined
-  for (let id = 0; id + RECORD <= dictionary.buffer.length; id += RECORD) {
-    const f = featuresAt(id).split(',', READING + 1)
+  for (let id = 0, index = 0; id < limit; id += RECORD, index++) {
+    const raw = bulkFeatures !== undefined ? bulkFeatures[index]! : featuresAt(id)
+    const f = raw.split(',', READING + 1)
     const reading = f[READING]
     if (!reading || reading === '*') continue
     const hira = kataToHira(reading)
     const ids = byReading.get(hira)
     if (ids) ids.push(id)
     else byReading.set(hira, [id])
-    if (f[SUB] !== '固有名詞') known.add(key(f[0]!, hira))
+    if (common.size > 0 && f[SUB] !== '固有名詞') {
+      const k = key(f[0]!, hira)
+      if (common.get(k)?.noun) known.add(k)
+    }
     if (noun === undefined && f[POS] === '名詞' && f[SUB] === '一般') noun = id
   }
   const added = new Map<string, Entry[]>()
   if (noun !== undefined) {
+    const nounLeft = dictionary.getShort(noun)
+    const nounRight = dictionary.getShort(noun + 2)
     for (const [k, word] of common) {
       if (!word.noun || known.has(k)) continue
       const [surface, reading] = k.split('\t') as [string, string]
-      const entry = { surface, left: dictionary.getShort(noun), right: dictionary.getShort(noun + 2), cost: ADDED_NOUN_COST, pos: '名詞', sub: '一般', base: surface }
-      added.set(reading, [...(added.get(reading) ?? []), entry])
+      const entry = { surface, left: nounLeft, right: nounRight, cost: ADDED_NOUN_COST, pos: '名詞', sub: '一般', base: surface }
+      const list = added.get(reading)
+      if (list) list.push(entry)
+      else added.set(reading, [entry])
     }
   }
   const decoded = new Map<string, Entry[]>()

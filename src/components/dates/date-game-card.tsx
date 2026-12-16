@@ -62,9 +62,8 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
   const usesNumberToggle = mode === "months" || mode === "week_days"
   const toggleLabel = showNumbers ? t("showName") || "Show Name" : t("showNumber") || "Show Number"
   const displayValue = usesNumberToggle && showNumbers ? question.displayNumber : question.display
-  const displayLang = usesNumberToggle && showNumbers ? undefined : "ja"
+  const displayLang = /[\u3040-\u30ff\u3400-\u9fff]/.test(displayValue || "") ? "ja" : undefined
 
-  
   const feedback = showResult ? (isCorrect ? "correct" : "incorrect") : null
 
   return (
@@ -76,10 +75,10 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
             onClick={() => setShowNumbers(!showNumbers)}
             aria-pressed={showNumbers}
             aria-label={toggleLabel}
-            className="inline-flex items-center gap-1.5 min-h-11 px-3 py-2 rounded-full border border-border/60 bg-background/60 hover:bg-muted transition-colors text-sm font-medium text-muted-foreground hover:text-foreground"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border/60 bg-secondary/50 px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             title={toggleLabel}
           >
-            {showNumbers ? <Type className="w-4 h-4 shrink-0" aria-hidden="true" /> : <Hash className="w-4 h-4 shrink-0" aria-hidden="true" />}
+            {showNumbers ? <Type className="h-4 w-4 shrink-0" aria-hidden="true" /> : <Hash className="h-4 w-4 shrink-0" aria-hidden="true" />}
             <span>{toggleLabel}</span>
           </button>
         </div>
