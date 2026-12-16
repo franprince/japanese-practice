@@ -363,6 +363,115 @@ describe('api/spotify', () => {
     }
     expect(fetch).not.toHaveBeenCalled()
   })
+
+  it('fetches oEmbed and Japanese track metadata concurrently within one RTT', async () => {
+    const delay = (ms: number, res: Response) => new Promise<Response>((resolve) => setTimeout(() => resolve(res), ms))
+    let inFlight = 0
+    let maxInFlight = 0
+    const fetch = vi.fn().mockImplementation(async (input: string) => {
+      inFlight++
+      maxInFlight = Math.max(maxInFlight, inFlight)
+      try {
+        if (input.startsWith('https://open.spotify.com/oembed')) {
+          return await delay(100, Response.json({ title: 'Racing into the Night', thumbnail_url: 'https://i.scdn.co/y' }))
+        }
+        if (input.startsWith('https://open.spotify.com/embed/track/')) {
+          return await delay(100, embed(yoasobi))
+        }
+        return new Response('', { status: 404 })
+      } finally {
+        inFlight--
+      }
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const started = performance.now()
+    const result = await call(spotify, `/api/spotify?url=${yoasobiUrl}`)
+    const elapsed = performance.now() - started
+
+    expect(result).toEqual({
+      status: 200,
+      body: { title: '夜に駆ける', artist: 'YOASOBI', thumbnail: 'https://i.scdn.co/y' },
+    })
+    expect(fetch.mock.calls[0]![0]).toBe(`https://open.spotify.com/oembed?url=${yoasobiUrl}`)
+    expect(maxInFlight).toBe(2)
+    expect(elapsed).toBeLessThan(180)
+  })
+
+  it('skips track embed metadata for non-track Spotify links', async () => {
+    const fetch = upstream({
+      'https://open.spotify.com/oembed': () => Response.json({ title: 'THE BOOK', thumbnail_url: 'https://i.scdn.co/a' }),
+    })
+    vi.stubGlobal('fetch', fetch)
+    const albumUrl = encodeURIComponent('https://open.spotify.com/album/2hoKhipu6bG2FpYDXLUk7v')
+    expect(await call(spotify, `/api/spotify?url=${albumUrl}`)).toEqual({
+      status: 200,
+      body: { title: 'THE BOOK', thumbnail: 'https://i.scdn.co/a' },
+    })
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(fetch.mock.calls[0]![0]).toBe(`https://open.spotify.com/oembed?url=${albumUrl}`)
+  })
+
+  it('fetches up to 3 NetEase lyric candidates concurrently and preserves candidate order', async () => {
+    const delay = (ms: number, res: Response) => new Promise<Response>((resolve) => setTimeout(() => resolve(res), ms))
+    let lyricInFlight = 0
+    let maxLyricInFlight = 0
+    let lyricStageStart: number | undefined
+    const lyricIds: string[] = []
+
+    const fetch = vi.fn().mockImplementation(async (input: string) => {
+      if (input.startsWith('https://open.spotify.com/embed/track/')) return embed(yoasobi)
+      if (input.startsWith('https://lrclib.net/')) return new Response('', { status: 404 })
+      if (input.startsWith('https://music.163.com/api/search/get')) {
+        return Response.json({
+          result: {
+            songs: [
+              { id: 101, name: '夜に駆ける', artists: [{ name: 'YOASOBI' }] },
+              { id: 102, name: '夜に駆ける', artists: [{ name: 'YOASOBI' }] },
+              { id: 103, name: '夜に駆ける', artists: [{ name: 'YOASOBI' }] },
+              { id: 104, name: '夜に駆ける', artists: [{ name: 'YOASOBI' }] },
+            ],
+          },
+        })
+      }
+      if (input.startsWith('https://music.163.com/api/song/lyric?')) {
+        lyricStageStart ??= performance.now()
+        const id = new URL(input).searchParams.get('id') ?? ''
+        lyricIds.push(id)
+        lyricInFlight++
+        maxLyricInFlight = Math.max(maxLyricInFlight, lyricInFlight)
+        try {
+          if (id === '101') {
+            await new Promise((resolve) => setTimeout(resolve, 100))
+            throw new DOMException('timed out', 'TimeoutError')
+          }
+          if (id === '102') {
+            return await delay(100, Response.json({ lrc: { lyric: '[00:01.00]二番目の候補の歌詞' } }))
+          }
+          if (id === '103') {
+            // Resolves faster than candidate 102, but candidate 102 must still win in original order.
+            return await delay(20, Response.json({ lrc: { lyric: '[00:01.00]三番目の候補の歌詞' } }))
+          }
+          return Response.json({ lrc: { lyric: '[00:01.00]四番目の候補の歌詞' } })
+        } finally {
+          lyricInFlight--
+        }
+      }
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const result = await call(spotify, `/api/spotify?url=${yoasobiUrl}&lyrics=1`)
+    const lyricStageElapsed = performance.now() - (lyricStageStart ?? performance.now())
+
+    expect(result).toEqual({
+      status: 200,
+      body: { lyrics: '二番目の候補の歌詞' },
+    })
+    expect(lyricIds).toEqual(['101', '102', '103'])
+    expect(maxLyricInFlight).toBe(3)
+    expect(lyricStageElapsed).toBeLessThan(180)
+  })
 })
 
 describe('api/locale', () => {
