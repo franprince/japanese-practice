@@ -1,3 +1,15 @@
+# [3.20.0](https://github.com/franprince/japanese-practice/compare/v3.19.1...v3.20.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **game:** preserve answer cues and keyboard editing after focus moves ([73eaad8](https://github.com/franprince/japanese-practice/commit/73eaad8a813ffc37a22c455a3594450a49d39f04))
+
+
+### Features
+
+* **a11y:** add coordinated focus handoff to game primitives and summary card ([1771237](https://github.com/franprince/japanese-practice/commit/177123749cd16f1c5586e572fde0cb9fcbc1e39c))
+
 ## [3.19.1](https://github.com/franprince/japanese-practice/compare/v3.19.0...v3.19.1) (2026-12-16)
 
 
