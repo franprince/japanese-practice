@@ -25,6 +25,7 @@ export interface UseKanjiGameReturn {
     
     handleOptionClick: (option: KanjiEntry) => void
     handleNext: () => void
+    handleSkip: () => void
 }
 
 export function useKanjiGame({
@@ -52,7 +53,8 @@ export function useKanjiGame({
     const {
         feedback,
         isCurrentQuestion,
-        submitAnswer
+        submitAnswer,
+        skipQuestion
     } = useBaseGame({ sessionId, questionId: loaded?.id ?? 0, onSessionEvent, disabled: disableNext || !ready })
 
     const isRevealed = ready && feedback !== null
@@ -135,6 +137,12 @@ export function useKanjiGame({
         loadNewKanji(currentKanji)
     }, [loadNewKanji, currentKanji, disableNext])
 
+    const handleSkip = useCallback(() => {
+        if (disableNext || !currentKanji || !skipQuestion()) return
+        onQuestionMissed?.(currentKanji)
+        loadNewKanji(currentKanji)
+    }, [disableNext, currentKanji, skipQuestion, onQuestionMissed, loadNewKanji])
+
     useKeyboardNavigation(
         {
             onEnter: isRevealed && !disableNext ? handleNext : undefined,
@@ -154,5 +162,6 @@ export function useKanjiGame({
         
         handleOptionClick,
         handleNext,
+        handleSkip,
     }
 }

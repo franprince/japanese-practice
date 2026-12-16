@@ -1,11 +1,8 @@
 /** Dictionary-backed character sampling and its script/group policies. */
-import { getCharacterGroups, getCharacterGroupsSync, getKanaRomajiMap } from "../shared/kana-dictionary-loader"
+import { getCharacterGroups, getKanaRomajiMap } from "../shared/kana-dictionary-loader"
 import { convertKanaToRomaji } from "./romaji"
 import type { GameMode } from "@/types/game"
 import type { CharacterGroup, JapaneseWord, WordFilter } from "@/types/japanese"
-
-// Retain the historical import-time snapshot; async callers load current groups.
-export const characterGroups: CharacterGroup[] = getCharacterGroupsSync()
 
 export async function getRandomCharacter(type: GameMode, filter?: WordFilter): Promise<JapaneseWord | null> {
   const groups = await getCharacterGroups()

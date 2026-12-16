@@ -3,10 +3,17 @@ import * as SliderPrimitive from "@radix-ui/react-slider"
 
 import { cn } from "@/lib/core"
 
-const Slider = React.forwardRef<
-  React.ElementRef<typeof SliderPrimitive.Root>,
-  React.ComponentPropsWithoutRef<typeof SliderPrimitive.Root> & { thumbLabels?: string[] }
->(({ className, defaultValue, value, min = 0, max = 100, thumbLabels, ...props }, ref) => {
+function Slider({
+  className,
+  defaultValue,
+  value,
+  min = 0,
+  max = 100,
+  thumbLabels,
+  ...props
+}: React.ComponentProps<typeof SliderPrimitive.Root> & {
+  thumbLabels?: string[]
+}) {
   const _values = React.useMemo(
     () =>
       Array.isArray(value)
@@ -19,7 +26,6 @@ const Slider = React.forwardRef<
 
   return (
     <SliderPrimitive.Root
-      ref={ref}
       data-slot="slider"
       defaultValue={defaultValue}
       value={value}
@@ -56,7 +62,6 @@ const Slider = React.forwardRef<
       ))}
     </SliderPrimitive.Root>
   )
-})
-Slider.displayName = SliderPrimitive.Root.displayName
+}
 
 export { Slider }

@@ -1,5 +1,6 @@
 import { ArrowRight, ChevronDown } from 'lucide-react'
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, memo, useContext, useMemo, useState, type ReactNode } from 'react'
+import { useI18n } from '@/lib/i18n'
 import type { Segment } from '../lib/analyze'
 import { getKanji, type Word } from '../lib/dictionary'
 import { furigana, hepburn, isKanji, type FuriganaPart } from '../lib/japanese'
@@ -25,6 +26,7 @@ function More({ count, open, onToggle, label }: { count: number; open: boolean; 
 }
 
 function Senses({ word, max = 5 }: { word: Word; max?: number }) {
+  const { t } = useI18n()
   const [all, setAll] = useState(false)
   const senses = all ? word.senses : word.senses.slice(0, max)
   return (
@@ -55,7 +57,7 @@ function Senses({ word, max = 5 }: { word: Word; max?: number }) {
             count={word.senses.length - max}
             open={all}
             onToggle={() => setAll(!all)}
-            label={all ? 'Fewer meanings' : `${word.senses.length - max} more meanings`}
+            label={all ? t('reader.word.fewerMeanings') : t('reader.word.moreMeanings', { count: word.senses.length - max })}
           />
         </div>
       )}
@@ -68,26 +70,31 @@ export const ActiveKanji = createContext<string | undefined>(undefined)
 
 /** Says where a click on a kanji goes: the side panel on wide screens, a sheet on narrow ones. */
 export function KanjiHint({ wide }: { wide: boolean }) {
+  const { t } = useI18n()
   return (
     <span className="ml-auto inline-flex items-center gap-1.5 text-xs text-muted-foreground">
       <span lang="ja" aria-hidden="true" className="inline-flex size-5 items-center justify-center rounded border border-border bg-card font-hand text-[13px] text-foreground">字</span>
-      {wide ? 'Click a kanji to see it in the panel' : 'Tap a kanji for its details'}
+      {wide ? t('reader.kanjiHint.wide') : t('reader.kanjiHint.narrow')}
       {wide && <ArrowRight className="size-3.5" aria-hidden="true" />}
     </span>
   )
 }
 
 export function KanjiChips({ text, extra = '', onKanji }: { text: string; extra?: string; onKanji: (c: string) => void }) {
+  const { t } = useI18n()
   const active = useContext(ActiveKanji)
   // Kanji from `extra` (another spelling of the word) only appear when KANJIDIC has them.
-  const chars = [...new Set([...text].filter(isKanji).concat([...extra].filter((c) => isKanji(c) && getKanji(c))))]
+  const chars = useMemo(
+    () => [...new Set([...text].filter(isKanji).concat([...extra].filter((c) => isKanji(c) && getKanji(c))))],
+    [text, extra],
+  )
   if (!chars.length) return null
   return (
     <div className="flex flex-wrap gap-1.5">
       {chars.map((c) => {
         const k = getKanji(c)
         const open = active === c
-        const label = active !== undefined ? `Show ${c} in the kanji panel` : `Kanji ${c}`
+        const label = active !== undefined ? t('reader.kanji.showInPanel', { char: c }) : t('reader.kanji.label', { char: c })
         return (
           <button
             key={c}
@@ -134,6 +141,7 @@ function Head({
   shown: string[]
   speakText: string
 }) {
+  const { t } = useI18n()
   const others = word ? [...word.kanji, ...word.kana].filter((f) => !shown.includes(f)) : []
   return (
     <div className="flex items-start justify-between gap-3">
@@ -144,7 +152,7 @@ function Head({
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-sm font-medium text-primary">{romaji}</span>
           {others.length > 0 && (
-            <span className="font-hand text-sm text-muted-foreground" title="Other spellings">
+            <span className="font-hand text-sm text-muted-foreground" title={t('reader.word.otherSpellings')}>
               {others.join('・')}
             </span>
           )}
@@ -158,6 +166,8 @@ function Head({
 
 /** Dictionary form ← the pieces of the inflected word, each with what it adds: 読む ← 読ん + で (te-form) + … */
 function Inflection({ segment, headword, reading }: { segment: Segment; headword: string; reading: string }) {
+  const { t } = useI18n()
+  const headwordParts = useMemo(() => furigana(headword, reading), [headword, reading])
   const pieces: ReactNode[] = segment.parts.map((p, i) => (
     <span key={i} className="inline-flex items-center gap-1">
       {i > 0 && <span className="text-muted-foreground/70">+</span>}
@@ -167,8 +177,8 @@ function Inflection({ segment, headword, reading }: { segment: Segment; headword
   ))
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-xl bg-background px-3 py-2 text-sm">
-      <span className="font-hand text-base font-medium" title="Dictionary form">
-        <Ruby parts={furigana(headword, reading)} />
+      <span className="font-hand text-base font-medium" title={t('reader.word.dictionaryForm')}>
+        <Ruby parts={headwordParts} />
       </span>
       {pieces.length > 1 && (
         <>
@@ -183,7 +193,7 @@ function Inflection({ segment, headword, reading }: { segment: Segment; headword
 }
 
 /** One word of the analyzed text, with its inflection breakdown and dictionary entry. */
-export function SegmentCard({
+export const SegmentCard = memo(function SegmentCard({
   segment,
   onKanji,
   highlighted,
@@ -192,6 +202,7 @@ export function SegmentCard({
   onKanji: (c: string) => void
   highlighted?: boolean
 }) {
+  const { t } = useI18n()
   const [showOthers, setShowOthers] = useState(false)
   const [main, ...others] = segment.entries
   const headword = main ? (main.kanji.find((k) => k === segment.base) ?? main.kanji[0] ?? main.kana[0] ?? segment.base) : segment.base
@@ -222,7 +233,9 @@ export function SegmentCard({
             count={others.length}
             open={showOthers}
             onToggle={() => setShowOthers(!showOthers)}
-            label={`${others.length} other dictionary ${others.length === 1 ? 'match' : 'matches'}`}
+            label={others.length === 1
+              ? t('reader.word.otherMatchOne', { count: others.length })
+              : t('reader.word.otherMatchMany', { count: others.length })}
           />
           {showOthers && (
             <ul className="mt-2 space-y-2">
@@ -244,13 +257,13 @@ export function SegmentCard({
       )}
     </Card>
   )
-}
+})
 
 /** Godan verbs in -u (思う, 言う) end in a う that is not a long vowel; suru nouns like 勉強 do not. */
 const endsInVerbU = (w: Word) => w.senses.some((s) => s.pos.some((p) => p.startsWith('godan verb')))
 
 /** A dictionary entry on its own (English search results). */
-export function EntryCard({ word, onKanji }: { word: Word; onKanji: (c: string) => void }) {
+export const EntryCard = memo(function EntryCard({ word, onKanji }: { word: Word; onKanji: (c: string) => void }) {
   // Every JMdict entry has at least one kana form.
   const reading = word.kana[0]!
   const written = word.kanji[0] ?? reading
@@ -261,4 +274,4 @@ export function EntryCard({ word, onKanji }: { word: Word; onKanji: (c: string) 
       <KanjiChips text={written} onKanji={onKanji} />
     </Card>
   )
-}
+})

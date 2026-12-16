@@ -6,6 +6,7 @@ export interface GameDefinition {
     icon: string
     gradient: string
     titleKey: TranslationKey
+    navLabelKey: TranslationKey
     descriptionKey: TranslationKey
 }
 
@@ -17,6 +18,7 @@ export const GAMES: GameDefinition[] = [
         icon: 'あ',
         gradient: 'bg-gradient-to-br from-primary/30 via-black to-black',
         titleKey: 'games.romaji.title',
+        navLabelKey: 'nav.romaji',
         descriptionKey: 'games.romaji.description',
     },
     {
@@ -25,6 +27,7 @@ export const GAMES: GameDefinition[] = [
         icon: '数',
         gradient: 'bg-gradient-to-br from-accent/25 via-black to-black',
         titleKey: 'games.numbers.title',
+        navLabelKey: 'nav.numbers',
         descriptionKey: 'games.numbers.description',
     },
     {
@@ -33,6 +36,7 @@ export const GAMES: GameDefinition[] = [
         icon: '漢',
         gradient: 'bg-gradient-to-br from-primary/25 via-black to-black',
         titleKey: 'games.kanji.title',
+        navLabelKey: 'nav.kanji',
         descriptionKey: 'games.kanji.description',
     },
     {
@@ -41,6 +45,7 @@ export const GAMES: GameDefinition[] = [
         icon: '日',
         gradient: 'bg-gradient-to-br from-accent/20 via-black to-black',
         titleKey: 'games.dates.title',
+        navLabelKey: 'nav.dates',
         descriptionKey: 'games.dates.description',
     },
 ]
