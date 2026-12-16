@@ -57,7 +57,7 @@ function sanitizeWordArray(words: JapaneseWord[]): JapaneseWord[] {
   let clean: JapaneseWord[] | null = null
   for (let i = 0; i < words.length; i += 1) {
     const word = words[i]!
-    if (isMeaningBlacklisted(word.meaning)) {
+    if (!word.romaji.trim() || isMeaningBlacklisted(word.meaning)) {
       if (!clean) clean = words.slice(0, i)
     } else if (clean) {
       clean.push(word)
