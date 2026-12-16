@@ -1,10 +1,65 @@
-/** Own vocabulary acquisition and the existing process-lifetime filtered cache. */
-import { loadWordSets, normalizeLang, isMobileDevice } from "../wordsets"
-import { buildFilterKey, clampWordsetForMobile, filterWordPool, selectWordPool } from "./filtering"
+/** Own vocabulary acquisition and bounded LRU filtered cache with update invalidation. */
+import { loadWordSets, normalizeLang, isMobileDevice, subscribeWordsetUpdates } from "../wordsets"
+import type { DatasetLanguage, WordSets } from "../wordsets"
+import {
+  buildFilterKey,
+  clampWordsetForMobile,
+  filterWordPools,
+  sanitizeWordSets,
+  selectWordPools,
+  type SanitizedWordSets,
+} from "./filtering"
 import type { GameMode } from "@/types/game"
 import type { JapaneseWord, WordFilter } from "@/types/japanese"
 
-const filteredWordCache = new Map<string, JapaneseWord[]>()
+export const FILTERED_WORD_CACHE_MAX = 24
+
+type CachedWordPool = {
+  lang: DatasetLanguage
+  words: JapaneseWord[]
+}
+
+const filteredWordCache = new Map<string, CachedWordPool>()
+const sanitizedWordSetsCache = new WeakMap<WordSets, SanitizedWordSets>()
+
+function getCachedWords(cacheKey: string): JapaneseWord[] | undefined {
+  const entry = filteredWordCache.get(cacheKey)
+  if (entry === undefined) return undefined
+  filteredWordCache.delete(cacheKey)
+  filteredWordCache.set(cacheKey, entry)
+  return entry.words
+}
+
+function setCachedWords(cacheKey: string, lang: DatasetLanguage, words: JapaneseWord[]): void {
+  if (filteredWordCache.has(cacheKey)) {
+    filteredWordCache.delete(cacheKey)
+  } else if (filteredWordCache.size >= FILTERED_WORD_CACHE_MAX) {
+    const oldestKey = filteredWordCache.keys().next().value
+    if (oldestKey !== undefined) {
+      filteredWordCache.delete(oldestKey)
+    }
+  }
+  filteredWordCache.set(cacheKey, { lang, words })
+}
+
+function getSanitizedWordSets(wordSets: WordSets): SanitizedWordSets {
+  let sanitized = sanitizedWordSetsCache.get(wordSets)
+  if (!sanitized) {
+    sanitized = sanitizeWordSets(wordSets)
+    sanitizedWordSetsCache.set(wordSets, sanitized)
+  }
+  return sanitized
+}
+
+subscribeWordsetUpdates(event => {
+  if (event.type !== "updated") return
+  const targetLang = normalizeLang(event.lang)
+  for (const [key, entry] of filteredWordCache) {
+    if (entry.lang === targetLang) {
+      filteredWordCache.delete(key)
+    }
+  }
+})
 
 interface CodedError extends Error {
   code?: string
@@ -32,12 +87,13 @@ export async function getRandomWord(
   const datasetLang = normalizeLang(lang)
   const mobile = isMobileDevice()
   const cacheKey = buildFilterKey(type, filter, datasetLang, mobile)
-  let words = filteredWordCache.get(cacheKey)
+  let words = getCachedWords(cacheKey)
 
   if (!words) {
-    const pool = selectWordPool(wordSets, type)
-    words = clampWordsetForMobile(filterWordPool(pool, filter), mobile)
-    filteredWordCache.set(cacheKey, words)
+    const sanitized = getSanitizedWordSets(wordSets)
+    const pools = selectWordPools(sanitized, type)
+    words = clampWordsetForMobile(filterWordPools(pools, filter, { skipBlacklist: true }), mobile)
+    setCachedWords(cacheKey, datasetLang, words)
   }
 
   if (words.length === 0) return null
