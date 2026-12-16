@@ -246,5 +246,12 @@
     "tools.reader.title": "Text Analyzer",
     "tools.reader.description": "Paste any Japanese text, romaji or a song link: furigana, romaji, a translation, every word and every kanji.",
     "tools.reader.open": "Open analyzer",
-    "seo.reader.description": "Paste Japanese text, romaji or a Spotify song link and get furigana, romaji, a translation, a word-by-word breakdown and kanji details with stroke order."
+    "seo.reader.description": "Paste Japanese text, romaji or a Spotify song link and get furigana, romaji, a translation, a word-by-word breakdown and kanji details with stroke order.",
+    "nav.modules": "Practice modules",
+    "nav.romaji": "Romaji",
+    "nav.numbers": "Numbers",
+    "nav.kanji": "Kanji",
+    "nav.dates": "Dates",
+    "nav.analyzer": "Analyzer",
+    "themes.prefix": "Theme"
 }
