@@ -1,3 +1,15 @@
+## [3.21.1](https://github.com/franprince/japanese-practice/compare/v3.21.0...v3.21.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **reader:** cap nested translation requests across oversized lines ([c54471e](https://github.com/franprince/japanese-practice/commit/c54471e84041f124202d1b531f8b76992bd637bb))
+
+
+### Performance Improvements
+
+* **reader:** run multi-chunk DeepL translations with bounded concurrency ([0dcf7f4](https://github.com/franprince/japanese-practice/commit/0dcf7f4c31cb98e06440f4edb3443845497269b2))
+
 # [3.21.0](https://github.com/franprince/japanese-practice/compare/v3.20.0...v3.21.0) (2026-12-16)
 
 
