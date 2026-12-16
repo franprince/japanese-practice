@@ -1,11 +1,14 @@
 import fs from "fs"
 import path from "path"
-import kanaDictionaryData from "../src/lib/japanese/shared/kanaDictionary.json"
-import type { KanaDictionary, KanaGroup } from "../src/types/kana"
 import { blacklist } from "../src/lib/japanese/shared/blacklist"
+import {
+  convertKanaToRomaji,
+  getCharacterGroups,
+  getKanaRomajiMap,
+  loadKanaDictionary,
+  type CharacterGroup,
+} from "../src/lib/japanese/shared"
 import type { JapaneseWord } from "../src/types/japanese"
-
-const kanaDictionary = kanaDictionaryData as unknown as KanaDictionary
 
 const WORDSET_LANG = (process.env.WORDSET_LANG || process.env.NEXT_PUBLIC_WORDSET_LANG || "es").toLowerCase()
 const SOURCE_FILE =
@@ -13,11 +16,6 @@ const SOURCE_FILE =
     ? "jmdict-eng-3.6.2.json"
     : "jmdict-spa-3.6.1.json" 
 
-const hiraToKata = (char: string) => {
-  const code = char.charCodeAt(0)
-  
-  return String.fromCharCode(code + 0x60)
-}
 const kataToHira = (text: string) =>
   Array.from(text)
     .map(ch => {
@@ -33,107 +31,11 @@ const kataToHira = (text: string) =>
 const hasHiragana = (text: string) => /[\u3040-\u309F]/.test(text)
 const hasKatakana = (text: string) => /[\u30A0-\u30FF]/.test(text)
 
-const buildKanaRomajiMap = () => {
-  const map: Record<string, string> = {}
-  Object.values(kanaDictionary as KanaDictionary).forEach((groups: Record<string, KanaGroup>) => {
-    Object.values(groups).forEach((group: KanaGroup) => {
-      Object.entries(group.characters).forEach(([kana, romajiList]) => {
-        if (Array.isArray(romajiList) && romajiList.length > 0) {
-          map[kana] = romajiList[0] ?? ""
-        }
-      })
-    })
-  })
-  return map
-}
-
-const kanaRomajiMap = buildKanaRomajiMap()
-
-const kanaToRomaji = (text: string) => {
-  let romaji = ""
-  let i = 0
-  const normalized = text || ""
-
-  while (i < normalized.length) {
-    const char = normalized[i]
-
-    
-    if (char === "っ" || char === "ッ") {
-      const nextTri = normalized.slice(i + 1, i + 3)
-      const nextChar = normalized[i + 1]
-      const nextMapped =
-        (nextTri && kanaRomajiMap[nextTri]) ||
-        (nextChar && (kanaRomajiMap[nextChar] || kanaRomajiMap[hiraToKata(nextChar)])) ||
-        ""
-      if (nextMapped) {
-        const first = nextMapped[0] ?? ""
-        if (/[bcdfghjklmnpqrstvwxyz]/i.test(first)) {
-          romaji += first
-        }
-      }
-      i += 1
-      continue
-    }
-
-    
-    if (char === "ー") {
-      if (romaji.length > 0) {
-        const lastChar = romaji[romaji.length - 1]
-        
-        switch (lastChar) {
-          case 'a': romaji = romaji.slice(0, -1) + 'ā'; break;
-          case 'i': romaji = romaji.slice(0, -1) + 'ī'; break;
-          case 'u': romaji = romaji.slice(0, -1) + 'ū'; break;
-          case 'e': romaji = romaji.slice(0, -1) + 'ē'; break;
-          case 'o': romaji = romaji.slice(0, -1) + 'ō'; break;
-          
-          case 'ā': case 'ī': case 'ū': case 'ē': case 'ō':
-            break;
-          default:
-            break;
-        }
-      }
-      i += 1
-      continue
-    }
-
-    const tri = normalized.slice(i, i + 2)
-    if (kanaRomajiMap[tri]) {
-      romaji += kanaRomajiMap[tri]
-      i += 2
-      continue
-    }
-    if (!char) break
-    const mapped = kanaRomajiMap[char] || kanaRomajiMap[hiraToKata(char)] || ""
-    romaji += mapped
-    i += 1
-  }
-
-  
-  return romaji
-    .replace(/aa/g, "ā")
-    .replace(/ii/g, "ī")
-    .replace(/uu/g, "ū")
-    .replace(/ee/g, "ē")
-    .replace(/oo/g, "ō")
-    .replace(/ou/g, "ō")
-}
-
-const buildCharacterGroups = () =>
-  Object.entries(kanaDictionary).flatMap(([typeKey, groups]) =>
-    Object.entries(groups as Record<string, { characters: Record<string, string[]> }>).map(([groupId, group]) => {
-      const characters = Object.keys(group.characters)
-      return {
-        id: groupId,
-        type: typeKey as "hiragana" | "katakana",
-        characters,
-      }
-    }),
-  )
-
-const characterGroups = buildCharacterGroups()
-
-const mapEntryToWord = (entry: any): JapaneseWord | null => {
+const mapEntryToWord = (
+  entry: any,
+  kanaRomajiMap: Record<string, string>,
+  characterGroups: CharacterGroup[],
+): JapaneseWord | null => {
   const kanaText = entry?.kana?.[0]?.text as string | undefined
   if (!kanaText) return null
 
@@ -161,7 +63,7 @@ const mapEntryToWord = (entry: any): JapaneseWord | null => {
 
   return {
     kana: kanaText,
-    romaji: kanaToRomaji(kanaText),
+    romaji: convertKanaToRomaji(kanaText, kanaRomajiMap),
     type,
     meaning,
     groups,
@@ -170,12 +72,17 @@ const mapEntryToWord = (entry: any): JapaneseWord | null => {
 }
 
 const buildWordSet = async () => {
+  const [kanaDictionary, kanaRomajiMap, characterGroups] = await Promise.all([
+    loadKanaDictionary(),
+    getKanaRomajiMap(),
+    getCharacterGroups(),
+  ])
   const raw = await fs.promises.readFile(path.join(process.cwd(), "data", SOURCE_FILE), "utf8")
   const parsed = JSON.parse(raw)
   const entries = Array.isArray(parsed?.default?.words ?? parsed?.words) ? (parsed.default?.words ?? parsed.words) : []
 
   const jmdictWords: JapaneseWord[] = (entries as any[])
-    .map(mapEntryToWord)
+    .map(entry => mapEntryToWord(entry, kanaRomajiMap, characterGroups))
     .filter((w): w is JapaneseWord => w !== null)
 
   const jmdictLookupByKana: Record<string, Pick<JapaneseWord, "meaning" | "kanji">> = jmdictWords.reduce(

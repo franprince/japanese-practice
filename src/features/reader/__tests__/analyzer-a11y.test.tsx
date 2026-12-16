@@ -1,5 +1,7 @@
+import { I18nProvider } from '@/lib/i18n'
+import type { ReactElement } from 'react'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render as renderView, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useRef, useState } from 'react'
 import { JapaneseTextarea } from '../components/JapaneseTextarea'
@@ -7,7 +9,11 @@ import { LanguagePicker, type LanguageChoice } from '../components/LanguagePicke
 import { DisplayControls, type DisplayOptions } from '../components/SentenceView'
 import { ActiveKanji, KanjiChips, SegmentCard } from '../components/WordCard'
 import type { Segment } from '../lib/analyze'
-import { loadCore, type Word } from '../lib/dictionary'
+const render = (view: ReactElement) => renderView(<I18nProvider initialLang="en">{view}</I18nProvider>)
+
+import { resetTokenizerForTests } from '../lib/tokenizer'
+import * as dictionary from '../lib/dictionary'
+import type { Word } from '../lib/dictionary'
 import type { Language } from '../lib/languages'
 import { vi } from './vi'
 
@@ -59,27 +65,16 @@ function DisplayControlsHarness() {
   return <DisplayControls text="日本語" options={options} onOptions={setOptions} />
 }
 
-beforeAll(async () => {
+beforeAll(() => {
   const happyDOM = (window as unknown as { happyDOM?: { setURL: (url: string) => void } }).happyDOM
   if (location.href === 'about:blank' && happyDOM) {
     happyDOM.setURL('http://localhost:3000/analyzer')
   }
   vi.stubGlobal('Worker', MockTokenizerWorker)
-  const originalFetch = globalThis.fetch
-  globalThis.fetch = (async (input: string | URL | Request) => {
-    const url = String(input)
-    if (url.endsWith('words-common.json')) return new Response(JSON.stringify([]))
-    if (url.endsWith('kanji.json')) {
-      return new Response(JSON.stringify([['日', ['day', 'sun', 'Japan'], ['ニチ'], ['ひ'], 4, 1, 'N5']]))
-    }
-    if (url.endsWith('meta.json')) return new Response(JSON.stringify({ words: 'test', kanji: 'test' }))
-    return new Response('{}', { status: 404 })
-  }) as typeof fetch
-  try {
-    await loadCore()
-  } finally {
-    globalThis.fetch = originalFetch
-  }
+  resetTokenizerForTests()
+  vi.spyOn(dictionary, 'getKanji').mockImplementation((char) => char === '日' ? {
+    char, meanings: ['day', 'sun', 'Japan'], onyomi: ['ニチ'], kunyomi: ['ひ'], strokeCount: 4, grade: 1, jlpt: 'N5',
+  } : undefined)
 })
 
 afterEach(() => {
@@ -87,6 +82,8 @@ afterEach(() => {
 })
 
 afterAll(() => {
+  resetTokenizerForTests()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
