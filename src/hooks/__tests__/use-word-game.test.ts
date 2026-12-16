@@ -251,4 +251,25 @@ describe("Guess selection characterization", () => {
             expect(result.current.options).toContain("a")
         } finally { selected.mockRestore(); random.mockRestore() }
     })
+
+    it("tracks selectedOption on Guess submission and resets it on loadNewWord", async () => {
+        const selected = spyOn(words, "getRandomCharacter").mockResolvedValue(word("a"))
+        try {
+            const { result } = renderHook(() => useWordGame({
+                mode: "hiragana", filter, gameType: "guess",
+                disableNext: false, suppressFocus: true, lang: "en", sessionId: 0, onSessionEvent: mock(),
+            }))
+            await waitFor(() => expect(result.current.options).toHaveLength(3))
+            expect(result.current.selectedOption).toBeNull()
+
+            const wrongOption = result.current.options!.find((opt) => opt !== "a")!
+            await act(async () => { result.current.checkAnswer(wrongOption) })
+            expect(result.current.selectedOption).toBe(wrongOption)
+            expect(result.current.feedback).toBe("incorrect")
+
+            await act(async () => { await result.current.loadNewWord() })
+            expect(result.current.selectedOption).toBeNull()
+            expect(result.current.feedback).toBeNull()
+        } finally { selected.mockRestore() }
+    })
 })

@@ -99,6 +99,24 @@ export default function ReaderApp({ title }: { title: string }) {
   // The input method turns typed romaji into kana as it is typed, like a Japanese keyboard.
   const [ime, setIme] = useState(() => store.get('reader-ime', false))
   const textarea = useRef<HTMLTextAreaElement>(null)
+  const modeRefs = useRef<(HTMLButtonElement | null)[]>([])
+
+  const handleModeKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex: number | null = null
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      nextIndex = (index + 1) % MODES.length
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      nextIndex = (index - 1 + MODES.length) % MODES.length
+    } else if (event.key === 'Home') {
+      nextIndex = 0
+    } else if (event.key === 'End') {
+      nextIndex = MODES.length - 1
+    }
+    if (nextIndex === null) return
+    event.preventDefault()
+    setMode(MODES[nextIndex]!.id)
+    modeRefs.current[nextIndex]?.focus()
+  }
 
   useEffect(() => {
     loadCore()
@@ -295,18 +313,30 @@ export default function ReaderApp({ title }: { title: string }) {
           <h1 className="font-hand text-3xl font-semibold leading-tight tracking-[-0.02em] sm:text-[40px]">{title}</h1>
         </div>
         <div className="seg-switch" role="radiogroup" aria-label="Input type">
-          {MODES.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              role="radio"
-              aria-checked={mode === m.id}
-              data-detected={detected === m.id || undefined}
-              onClick={() => setMode(m.id)}
-            >
-              {m.label}
-            </button>
-          ))}
+          {MODES.map((m, index) => {
+            const isDetected = detected === m.id
+            return (
+              <button
+                key={m.id}
+                ref={(el) => { modeRefs.current[index] = el }}
+                type="button"
+                role="radio"
+                aria-checked={mode === m.id}
+                tabIndex={mode === m.id ? 0 : -1}
+                data-detected={isDetected || undefined}
+                onClick={() => setMode(m.id)}
+                onKeyDown={(event) => handleModeKeyDown(event, index)}
+              >
+                {m.label}
+                {isDetected && (
+                  <>
+                    <span aria-hidden="true" className="seg-detected-dot" />
+                    <span className="sr-only"> (detected)</span>
+                  </>
+                )}
+              </button>
+            )
+          })}
         </div>
       </div>
 
@@ -483,14 +513,14 @@ export default function ReaderApp({ title }: { title: string }) {
       <p className="mt-10 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
         {/* Attribution required by the EDRDG and KanjiVG licences. Dictionary versions are in reader/data/meta.json. */}
         <a
-          className="hover:text-foreground"
+          className="underline underline-offset-4 hover:text-foreground"
           href="https://www.edrdg.org/edrdg/licence.html"
           title={meta ? `${wordCount().toLocaleString()} words · ${meta.words} · ${meta.kanji}` : undefined}
         >
           JMdict &amp; KANJIDIC2 © EDRDG, CC BY-SA 4.0
         </a>
-        <a className="hover:text-foreground" href="https://kanjivg.tagaini.net/">KanjiVG, CC BY-SA 3.0</a>
-        <a className="hover:text-foreground" href="http://www.tanos.co.uk/jlpt/">JLPT lists © Jonathan Waller</a>
+        <a className="underline underline-offset-4 hover:text-foreground" href="https://kanjivg.tagaini.net/">KanjiVG, CC BY-SA 3.0</a>
+        <a className="underline underline-offset-4 hover:text-foreground" href="http://www.tanos.co.uk/jlpt/">JLPT lists © Jonathan Waller</a>
         <span>Translations by DeepL</span>
       </p>
 

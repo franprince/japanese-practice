@@ -34,6 +34,7 @@ export interface UseWordGameReturn {
     incorrectChars: Map<string, { count: number; romaji: string }>
     inputRef: React.RefObject<HTMLInputElement | null>
     options: string[] | null
+    selectedOption: string | null
 
     
 
@@ -62,6 +63,7 @@ export function useWordGame({
     const [currentWord, setCurrentWord] = useState<JapaneseWord | null>(null)
     const [userInput, setUserInput] = useState("")
     const [options, setOptions] = useState<string[] | null>(null)
+    const [selectedOption, setSelectedOption] = useState<string | null>(null)
     const [noWordsAvailable, setNoWordsAvailable] = useState(false)
     const [pending, setPending] = useState(false)
     const filterKey = JSON.stringify({ ...filter, selectedGroups: [...filter.selectedGroups].sort() })
@@ -121,6 +123,7 @@ export function useWordGame({
             setIncorrectChars(new Map())
         }
         setUserInput("")
+        setSelectedOption(null)
         setErrorDetails(null)
 
         if (word) {
@@ -157,6 +160,7 @@ export function useWordGame({
 
         // A skip, new question, restart or unmount invalidates this result.
         if (requestId !== requestIdRef.current || !submitAnswer(isCorrect)) return
+        if (gameType === "guess") setSelectedOption(answerToTest)
         if (!isCorrect) onQuestionMissed?.({ word: currentWord, options })
         setDisplayRomaji(currentWord.romaji.toLowerCase().trim())
         if (isCorrect) {
@@ -231,6 +235,7 @@ export function useWordGame({
         incorrectChars: visibleIncorrectChars,
         inputRef,
         options,
+        selectedOption: loaded?.sessionId === sessionId ? selectedOption : null,
 
         
 
