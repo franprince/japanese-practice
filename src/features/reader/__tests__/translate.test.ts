@@ -412,6 +412,21 @@ describe('bounded chunk concurrency', () => {
     expect(retried.lines).toEqual(source.map((_, i) => `Retried ${i}`))
   })
 
+  it("shares the three-request budget across oversized lines", async () => {
+    let active = 0
+    let peak = 0
+    vi.stubGlobal("fetch", async () => {
+      peak = Math.max(peak, ++active)
+      await Promise.resolve()
+      active--
+      return Response.json({ text: "piece" })
+    })
+    const { translateLines } = await service()
+    const result = await translateLines(["あ", "い", "う"].map(c => c.repeat(1700)), "EN-US")
+    expect(peak).toBe(3)
+    expect(result.lines).toEqual(Array(3).fill("piece piece piece"))
+  })
+
   it('aligns an oversized single-line chunk to one row alongside normal chunks', async () => {
     const source = ['最初の行です。', 'あ'.repeat(1000), '', '最後の行です。']
     const fetch = vi.fn(async (url: string) => {

@@ -203,9 +203,9 @@ async function mapWithConcurrency<T, R>(
   }
 }
 
-async function translateChunks(text: string, to: string, signal?: AbortSignal): Promise<Passage> {
+async function translateChunks(text: string, to: string, signal?: AbortSignal, concurrency = MAX_CONCURRENCY): Promise<Passage> {
   const pieces = chunk(text, MAX_BYTES, MAX_CHARS)
-  const out = await mapWithConcurrency(pieces, MAX_CONCURRENCY, signal, async (piece, _index, chunkSignal) => {
+  const out = await mapWithConcurrency(pieces, concurrency, signal, async (piece, _index, chunkSignal) => {
     chunkSignal.throwIfAborted()
     return hasEnoughJapanese(piece) ? (await viaDeepL(piece, to, chunkSignal)).text : piece
   })
@@ -217,7 +217,7 @@ async function pairedDeepL(text: string, to: string, signal?: AbortSignal): Prom
   const results = await mapWithConcurrency(chunks, MAX_CONCURRENCY, signal, async (item, _index, chunkSignal) => {
     chunkSignal.throwIfAborted()
     // An oversized source line still owns one row, even when it needs several requests.
-    if (item.oversized) return translateChunks(item.passage, to, chunkSignal)
+    if (item.oversized) return translateChunks(item.passage, to, chunkSignal, 1)
     if (!hasEnoughJapanese(item.passage)) {
       return { text: item.passage, groups: item.lines.map((line, i) => ({ start: i, end: i, text: line })) }
     }
