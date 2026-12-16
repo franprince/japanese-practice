@@ -26,6 +26,10 @@ const nextConfig = {
                 source: "/kanji-n:level([1-5]).json",
                 headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
             },
+            {
+                source: "/reader/data/strokes/:bucket([0-9]+).json",
+                headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
+            },
         ]
     },
 };
