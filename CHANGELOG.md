@@ -1,3 +1,15 @@
+# [3.14.0](https://github.com/franprince/japanese-practice/compare/v3.13.0...v3.14.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **i18n:** localize compact stats and retain isolated reader fixtures ([0c6b1e2](https://github.com/franprince/japanese-practice/commit/0c6b1e2269c755b45dcf949dcddd82e5132ff4de))
+
+
+### Features
+
+* **i18n:** unify Text Analyzer and shared UI on useI18n ([dcbc928](https://github.com/franprince/japanese-practice/commit/dcbc928220b173848bc612e779bfd4cc583bb13b))
+
 # [3.13.0](https://github.com/franprince/japanese-practice/compare/v3.12.0...v3.13.0) (2026-12-16)
 
 
