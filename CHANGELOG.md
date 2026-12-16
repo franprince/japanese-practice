@@ -1,3 +1,16 @@
+## [3.8.3](https://github.com/franprince/japanese-practice/compare/v3.8.2...v3.8.3) (2026-12-16)
+
+
+### Bug Fixes
+
+* **reader:** enforce both sliding quotas atomically and trust configured proxies only ([b49d88f](https://github.com/franprince/japanese-practice/commit/b49d88f52bee4f4951c8f668cd7f09fde35e9f2f))
+* **reader:** rate limit and canonicalize reader API routes ([d9101af](https://github.com/franprince/japanese-practice/commit/d9101aff5756d8edac4cccb94c9560374206ff13))
+
+
+### Performance Improvements
+
+* **reader:** add bounded Cache-Control headers for static reader assets ([4eadd49](https://github.com/franprince/japanese-practice/commit/4eadd494924f8db1b11f9161e44030fb9a8a5446))
+
 ## [3.8.2](https://github.com/franprince/japanese-practice/compare/v3.8.1...v3.8.2) (2026-12-16)
 
 
