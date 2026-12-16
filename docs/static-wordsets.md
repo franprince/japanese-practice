@@ -8,10 +8,12 @@ Both sources must be present and valid.
 
 Generated `public/wordsets/` is ignored by Git. It contains:
 
-- `<language>-<sha256>.json`: deterministic `compact-v1` tuple-encoded payload,
+- `<language>-<sha256>.json`: deterministic `compact-v2` tuple-encoded payload,
   SHA-256 named; immutable for one year (`public, max-age=31536000, immutable`).
-  Clients decode and validate `compact-v1` assets transparently on load while
+  Clients decode and validate both compact-v1 and compact-v2 assets while
   retaining full backward compatibility with legacy cached object payloads.
+- `<language>-mobile-<sha256>.json` holds a stratified mobile sample. The optional
+  `mobile` entry provides its size, version, checksum and URL. Older manifests fall back to the full asset.
 - `manifest.json`: `schemaVersion: 1`, `datasets.en` and `datasets.es`, each with
   `language`, numeric `version`, uncompressed `bytes`, lowercase SHA-256 `checksum`,
   and same-origin `url`. It uses `Cache-Control: no-cache` so browser/CDN caches

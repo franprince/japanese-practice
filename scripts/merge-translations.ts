@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import readline from 'readline';
+import { createArgGetter, ensureUniquePath, promptSelect, selectJlptLevel, selectKanjisetDataset } from './kanjiset-cli-helpers';
 
 type KanjiEntry = {
   rank?: string;
@@ -21,17 +21,6 @@ type CliArgs = {
   jlpt?: string;
 };
 
-const readVersions = (dir: string): string[] => {
-  const files = fs.readdirSync(dir);
-  return files
-    .filter((f) => /^kanjiset-v\d+\.json$/i.test(f))
-    .sort((a, b) => {
-      const va = parseInt(a.match(/v(\d+)/i)?.[1] ?? "0", 10);
-      const vb = parseInt(b.match(/v(\d+)/i)?.[1] ?? "0", 10);
-      return va - vb;
-    });
-};
-
 const readTranslationCandidates = (dir: string): string[] => {
   const files = fs.readdirSync(dir);
   return files
@@ -40,37 +29,8 @@ const readTranslationCandidates = (dir: string): string[] => {
     .sort();
 };
 
-const promptSelect = async (message: string, options: string[], defaultIndex: number): Promise<string> => {
-  if (options.length === 0) return "";
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  const ask = (q: string) => new Promise<string>((res) => rl.question(q, res));
-  const safeDefault = Math.max(0, Math.min(defaultIndex, options.length - 1));
-  const list = options.map((o, i) => `${i + 1}) ${o}${i === safeDefault ? " (default)" : ""}`).join("\n");
-  const answer = await ask(`${message}\n${list}\nChoose [${safeDefault + 1}]: `);
-  rl.close();
-  const idx = parseInt(answer.trim(), 10);
-  if (!Number.isNaN(idx) && idx >= 1 && idx <= options.length) {
-    const selected = options[idx - 1];
-    if (selected !== undefined) return selected;
-  }
-  const fallback: string = options[safeDefault] ?? options[0] ?? "";
-  return fallback;
-};
-
-const ensureUniquePath = (target: string): string => {
-  if (!fs.existsSync(target)) return target;
-  const { dir, name, ext } = path.parse(target);
-  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  return path.join(dir, `${name}-copy-${stamp}${ext}`);
-};
-
 const parseArgs = (): CliArgs => {
-  const args = process.argv.slice(2);
-  const get = (flag: string): string | undefined => {
-    const idx = args.indexOf(flag);
-    const val = idx >= 0 ? args[idx + 1] : undefined;
-    return typeof val === "string" ? val : undefined;
-  };
+  const get = createArgGetter();
   const input = get("--input");
   const translations = get("--translations");
   const output = get("--output");
@@ -82,14 +42,11 @@ const main = async () => {
   const args = parseArgs();
 
   const dataDir = path.join(process.cwd(), "data");
-  const versions = readVersions(dataDir);
-  const defaultDatasetIdx = versions.length > 0 ? versions.length - 1 : 0;
-  const chosenDataset =
-    args.input ??
-    (versions.length > 0
-      ? await promptSelect("Select kanjiset dataset to merge into:", versions, defaultDatasetIdx)
-      : "kanjiset.json");
-  const input = path.resolve(dataDir, chosenDataset);
+  const { datasetPath: input } = await selectKanjisetDataset({
+    input: args.input,
+    promptMessage: "Select kanjiset dataset to merge into:",
+    dataDir,
+  });
 
   const translationCandidates = readTranslationCandidates(dataDir);
   const defaultTransIdx = translationCandidates.length > 0 ? translationCandidates.length - 1 : 0;
@@ -100,16 +57,10 @@ const main = async () => {
       : "kanjiset-n1-missing-es.json");
   const translations = path.resolve(dataDir, chosenTranslations);
 
-  const jlptLevels = ["jlpt-n5", "jlpt-n4", "jlpt-n3", "jlpt-n2", "jlpt-n1"];
-  const defaultJlptIdx = jlptLevels.indexOf("jlpt-n1");
-  const jlptChoice =
-    args.jlpt && jlptLevels.includes(args.jlpt)
-      ? args.jlpt
-      : await promptSelect(
-          "Select JLPT level to merge (will only apply translations for this level):",
-          jlptLevels,
-          defaultJlptIdx >= 0 ? defaultJlptIdx : jlptLevels.length - 1
-        );
+  const jlptChoice = await selectJlptLevel(
+    args.jlpt,
+    "Select JLPT level to merge (will only apply translations for this level):",
+  );
 
   const defaultOutput = path.resolve(dataDir, `${path.parse(input).name}-merged.json`);
   const output = ensureUniquePath(path.resolve(args.output ?? defaultOutput));
