@@ -1,6 +1,5 @@
 /** Candidate composition, filtering and cache keys; never mutates source data. */
 import { blacklist } from "../shared/blacklist"
-import { EMPTY_ROMAJI_KANA_RE, isValidatedCompactWordList } from "../wordsets"
 import type { GameMode } from "@/types/game"
 import type { CharacterGroup, JapaneseWord, WordFilter } from "@/types/japanese"
 import type { WordSets } from "@/types/api"
@@ -55,14 +54,10 @@ export const isMeaningBlacklisted = (meaning?: string) => {
 }
 
 function sanitizeWordArray(words: JapaneseWord[]): JapaneseWord[] {
-  const skipEagerRomaji = isValidatedCompactWordList(words)
   let clean: JapaneseWord[] | null = null
   for (let i = 0; i < words.length; i += 1) {
     const word = words[i]!
-    const hasEmptyRomaji = skipEagerRomaji
-      ? word.kana.length === 1 && EMPTY_ROMAJI_KANA_RE.test(word.kana) && !word.romaji.trim()
-      : !word.romaji.trim()
-    if (hasEmptyRomaji || isMeaningBlacklisted(word.meaning)) {
+    if (!word.romaji.trim() || isMeaningBlacklisted(word.meaning)) {
       if (!clean) clean = words.slice(0, i)
     } else if (clean) {
       clean.push(word)
@@ -72,44 +67,25 @@ function sanitizeWordArray(words: JapaneseWord[]): JapaneseWord[] {
 }
 
 export function sanitizeWordSets(wordSets: WordSets): SanitizedWordSets {
-  const result: SanitizedWordSets = {
+  return {
     hiraganaWords: sanitizeWordArray(wordSets.hiraganaWords),
     katakanaWords: sanitizeWordArray(wordSets.katakanaWords),
+    bothForms: wordSets.bothForms ? sanitizeWordArray(wordSets.bothForms) : undefined,
   }
-  const bothFormsDesc = Object.getOwnPropertyDescriptor(wordSets, "bothForms")
-  if (bothFormsDesc && typeof bothFormsDesc.get === "function") {
-    Object.defineProperty(result, "bothForms", {
-      enumerable: true,
-      configurable: true,
-      get() {
-        const raw = wordSets.bothForms
-        const sanitized = raw ? sanitizeWordArray(raw) : undefined
-        Object.defineProperty(this, "bothForms", {
-          value: sanitized,
-          enumerable: true,
-          writable: true,
-          configurable: true,
-        })
-        return sanitized
-      },
-    })
-  } else {
-    result.bothForms = wordSets.bothForms ? sanitizeWordArray(wordSets.bothForms) : undefined
-  }
-  return result
 }
 
 export function selectWordPools(wordSets: SanitizedWordSets, type: GameMode): JapaneseWord[][] {
   if (type === "hiragana") return [wordSets.hiraganaWords]
   if (type === "katakana") return [wordSets.katakanaWords]
-  const { hiraganaWords, katakanaWords, bothForms } = wordSets
-  return bothForms ? [hiraganaWords, katakanaWords, bothForms] : [hiraganaWords, katakanaWords]
+  return wordSets.bothForms
+    ? [wordSets.hiraganaWords, wordSets.katakanaWords, wordSets.bothForms]
+    : [wordSets.hiraganaWords, wordSets.katakanaWords]
 }
 
 export function selectWordPool(wordSets: WordSets, type: GameMode): JapaneseWord[] {
-  if (type === "hiragana") return wordSets.hiraganaWords
-  if (type === "katakana") return wordSets.katakanaWords
   const { hiraganaWords, katakanaWords, bothForms } = wordSets
+  if (type === "hiragana") return hiraganaWords
+  if (type === "katakana") return katakanaWords
   return [...hiraganaWords, ...katakanaWords, ...(bothForms ?? [])]
 }
 

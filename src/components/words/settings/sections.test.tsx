@@ -28,8 +28,8 @@ describe("settings sections", () => {
     const onModeChange = mock()
     const onGameTypeChange = mock()
     render(wrap(<ModeSection mode="hiragana" gameType="words" onModeChange={onModeChange} onGameTypeChange={onGameTypeChange} />))
-    fireEvent.click(screen.getByRole("button", { name: /Custom/ }))
-    fireEvent.click(screen.getByRole("button", { name: /Multiple choice/ }))
+    fireEvent.click(screen.getByRole("radio", { name: /Custom/ }))
+    fireEvent.click(screen.getByRole("radio", { name: /Multiple choice/ }))
     expect(onModeChange).toHaveBeenCalledWith("custom")
     expect(onGameTypeChange).toHaveBeenCalledWith("guess")
   })
@@ -77,5 +77,12 @@ describe("settings sections", () => {
     expect(screen.queryByText("Character Length")).toBeNull()
     rerender(wrap(<FilterSection mode="custom" gameType="characters" filter={initialFilter} characterGroups={groups} onFilterChange={mock()} sectionRef={ref} />))
     expect(screen.getByText("Character Length")).toBeTruthy()
+  })
+
+  it("tags every hiragana and katakana filter button span with lang='ja'", () => {
+    render(wrap(<FilterSection mode="custom" gameType="words" filter={initialFilter} characterGroups={groups} onFilterChange={mock()} sectionRef={{ current: null }} />))
+    for (const kana of ["あ", "か", "ア"]) {
+      expect(screen.getByText(kana)).toHaveAttribute("lang", "ja")
+    }
   })
 })

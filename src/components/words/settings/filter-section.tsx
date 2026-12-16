@@ -5,7 +5,9 @@ import { AlertCircle, CheckCircle2, Infinity as LucideInfinity } from "lucide-re
 import { cn } from "@/lib/core"
 import { useI18n } from "@/lib/i18n"
 import { Button } from "@/components/ui/button"
+import { LangText } from "@/components/ui/lang-text"
 import { Slider } from "@/components/ui/slider"
+import { LiveRegion } from "@/components/ui/live-region"
 import type { CharacterGroup, WordFilter } from "@/types/japanese"
 import type { GameMode, WordsGameType } from "@/types/game"
 
@@ -129,7 +131,7 @@ export function FilterSection({ mode, gameType, filter, characterGroups, onFilte
                       : "bg-secondary border-border text-muted-foreground hover:bg-muted"
                   )}
                 >
-                  <span className="text-xl font-medium leading-none">{char}</span>
+                  <LangText lang="ja" className="text-xl font-medium leading-none">{char}</LangText>
                   {isSelected && (
                     <div className="absolute top-1 right-1">
                       <CheckCircle2 className="w-2.5 h-2.5" />
@@ -161,7 +163,7 @@ export function FilterSection({ mode, gameType, filter, characterGroups, onFilte
                       : "bg-secondary border-border text-muted-foreground hover:bg-muted"
                   )}
                 >
-                  <span className="text-xl font-medium leading-none">{char}</span>
+                  <LangText lang="ja" className="text-xl font-medium leading-none">{char}</LangText>
                   {isSelected && (
                     <div className="absolute top-1 right-1">
                       <CheckCircle2 className="w-2.5 h-2.5" />
@@ -174,12 +176,14 @@ export function FilterSection({ mode, gameType, filter, characterGroups, onFilte
         </div>
       </div>
 
-      {mode === "custom" && filter.selectedGroups.length === 0 && (
-        <div className="flex items-center gap-2 p-3 rounded-2xl bg-destructive/10 border border-destructive/20 text-destructive text-sm font-medium animate-in slide-in-from-top-2">
-          <AlertCircle className="w-3 h-3" />
-          {t("selectGroupsHint")}
-        </div>
-      )}
+      <LiveRegion role="alert" className="!mt-0">
+        {mode === "custom" && filter.selectedGroups.length === 0 && (
+          <div className="mt-4 flex items-center gap-2 p-3 rounded-2xl bg-destructive/10 border border-destructive/20 text-destructive text-sm font-medium animate-in slide-in-from-top-2">
+            <AlertCircle className="w-3 h-3" aria-hidden="true" />
+            {t("selectGroupsHint")}
+          </div>
+        )}
+      </LiveRegion>
     </section>
   )
 }

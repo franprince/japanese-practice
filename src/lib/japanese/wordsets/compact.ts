@@ -113,12 +113,6 @@ for (const [kanaKey, romajiVal] of Object.entries(kanaRomajiMap)) {
   }
 }
 
-const validatedCompactWordLists = new WeakSet<JapaneseWord[]>()
-
-export function isValidatedCompactWordList(words: JapaneseWord[]): boolean {
-  return validatedCompactWordLists.has(words)
-}
-
 function hasDerivedRomaji(text: string): boolean {
   const len = text.length
   for (let i = 0; i < len; i += 1) {
@@ -285,9 +279,6 @@ export function deriveBothForms(hiraganaWords: JapaneseWord[], katakanaWords: Ja
       result.push(word)
     }
   }
-  if (validatedCompactWordLists.has(katakanaWords)) {
-    validatedCompactWordLists.add(result)
-  }
   return result
 }
 
@@ -441,6 +432,31 @@ function decodeV1WordList(
   return words
 }
 
+// Share descriptors across the corpus so unaccessed entries do not allocate closures.
+function lazyField<T>(key: string, derive: (kana: string) => T): PropertyDescriptor {
+  return {
+    configurable: true,
+    enumerable: true,
+    get(this: JapaneseWord) {
+      const value = derive(this.kana)
+      Object.defineProperty(this, key, { value, writable: true, enumerable: true, configurable: true })
+      return value
+    },
+  }
+}
+
+const lazyRomaji = lazyField("romaji", deriveWordRomaji)
+const lazyGroups = lazyField("groups", deriveWordGroups)
+
+function createCompactWord(kana: string, type: JapaneseWord["type"], romaji?: string, groups?: string[]): JapaneseWord {
+  const word = { kana, type } as JapaneseWord
+  if (romaji === undefined) Object.defineProperty(word, "romaji", lazyRomaji)
+  else word.romaji = romaji
+  if (groups === undefined) Object.defineProperty(word, "groups", lazyGroups)
+  else word.groups = groups
+  return word
+}
+
 function decodeV2WordList(
   rawList: unknown,
   defaultType: "hiragana" | "katakana",
@@ -509,67 +525,7 @@ function decodeV2WordList(
       explicitGroups = derivedGroups
     }
 
-    let word: JapaneseWord
-    if (explicitRomaji === undefined && explicitGroups === undefined) {
-      word = {
-        kana,
-        get romaji() {
-          const value = deriveWordRomaji(kana)
-          Object.defineProperty(this, "romaji", {
-            value,
-            enumerable: true,
-            writable: true,
-            configurable: true,
-          })
-          return value
-        },
-        type,
-        get groups() {
-          const value = deriveWordGroups(kana)
-          Object.defineProperty(this, "groups", {
-            value,
-            enumerable: true,
-            writable: true,
-            configurable: true,
-          })
-          return value
-        },
-      }
-    } else if (explicitRomaji !== undefined && explicitGroups === undefined) {
-      word = {
-        kana,
-        romaji: explicitRomaji,
-        type,
-        get groups() {
-          const value = deriveWordGroups(kana)
-          Object.defineProperty(this, "groups", {
-            value,
-            enumerable: true,
-            writable: true,
-            configurable: true,
-          })
-          return value
-        },
-      }
-    } else if (explicitRomaji === undefined && explicitGroups !== undefined) {
-      word = {
-        kana,
-        get romaji() {
-          const value = deriveWordRomaji(kana)
-          Object.defineProperty(this, "romaji", {
-            value,
-            enumerable: true,
-            writable: true,
-            configurable: true,
-          })
-          return value
-        },
-        type,
-        groups: explicitGroups,
-      }
-    } else {
-      word = { kana, romaji: explicitRomaji!, type, groups: explicitGroups! }
-    }
+    const word = createCompactWord(kana, type, explicitRomaji, explicitGroups)
 
     if (tuple.length === 7) {
       if (!Number.isSafeInteger(tuple[6]) || tuple[6] < 0) throw new WordsetError("validation")
@@ -580,7 +536,6 @@ function decodeV2WordList(
     words[i] = word
   }
 
-  validatedCompactWordLists.add(words)
   return words
 }
 

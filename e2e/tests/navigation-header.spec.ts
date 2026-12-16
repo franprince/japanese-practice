@@ -49,10 +49,10 @@ test.describe('Header module navigation, theme trigger, and stacked subtitles', 
 
         await expect(page.getByRole('button', { name: `${en['themes.prefix']}: ${en['themes.notebook.label']}`, exact: true })).toBeVisible()
 
-        await page.getByRole('button', { name: 'ES', exact: true }).click()
+        await page.getByRole('radio', { name: en['languages.es'], exact: true }).click()
         await expect(page.getByRole('button', { name: `${es['themes.prefix']}: ${es['themes.notebook.label']}`, exact: true })).toBeVisible()
 
-        await page.getByRole('button', { name: 'JA', exact: true }).click()
+        await page.getByRole('radio', { name: es['languages.ja'], exact: true }).click()
         await expect(page.getByRole('button', { name: `${ja['themes.prefix']}: ${ja['themes.notebook.label']}`, exact: true })).toBeVisible()
     })
 
