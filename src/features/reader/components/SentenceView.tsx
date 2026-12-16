@@ -1,4 +1,5 @@
 import { ExternalLink } from 'lucide-react'
+import { useI18n } from '@/lib/i18n'
 import type { Segment } from '../lib/analyze'
 import type { Provider } from '../lib/translate'
 import type { TranslationGroup } from '../lib/translationTypes'
@@ -59,16 +60,17 @@ export function DisplayControls({ text, options, onOptions }: {
   options: DisplayOptions
   onOptions: (o: DisplayOptions) => void
 }) {
+  const { t } = useI18n()
   return (
     <div className="flex flex-wrap items-center gap-1">
-      <ToggleChip label="Furigana" pressed={options.furigana} onChange={(furigana) => onOptions({ ...options, furigana })}>
+      <ToggleChip label={t('reader.display.furigana')} pressed={options.furigana} onChange={(furigana) => onOptions({ ...options, furigana })}>
         <span className="font-hand">ふりがな</span>
       </ToggleChip>
-      <ToggleChip label="Romaji" pressed={options.romaji} onChange={(romaji) => onOptions({ ...options, romaji })}>
+      <ToggleChip label={t('reader.display.romaji')} pressed={options.romaji} onChange={(romaji) => onOptions({ ...options, romaji })}>
         romaji
       </ToggleChip>
-      <SpeakButton text={text} label="Listen to the text" />
-      <CopyButton text={text} label="Copy the text" />
+      <SpeakButton text={text} label={t('reader.display.listenText')} />
+      <CopyButton text={text} label={t('reader.display.copyText')} />
     </div>
   )
 }
@@ -110,6 +112,7 @@ export type LanguageControls = {
 }
 
 export function TranslationLinks({ text, target }: { text: string; target?: string }) {
+  const { t } = useI18n()
   const q = encodeURIComponent(text)
   const to = target ?? 'EN-US'
   return (
@@ -123,8 +126,8 @@ export function TranslationLinks({ text, target }: { text: string; target?: stri
           href={href}
           target="_blank"
           rel="noreferrer"
-          aria-label={`Open in ${name}`}
-          title={`Open in ${name}`}
+          aria-label={t('reader.translation.openIn', { provider: name! })}
+          title={t('reader.translation.openIn', { provider: name! })}
           className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
         >
           {short}
@@ -136,13 +139,14 @@ export function TranslationLinks({ text, target }: { text: string; target?: stri
 }
 
 export function ProviderBadge({ provider }: { provider: Provider }) {
+  const { t } = useI18n()
   return (
     <a
       href={PROVIDER_URL[provider]}
       target="_blank"
       rel="noreferrer"
-      aria-label={`Translated by ${provider}`}
-      title={`Translated by ${provider}`}
+      aria-label={t('reader.translation.translatedBy', { provider })}
+      title={t('reader.translation.translatedBy', { provider })}
       className="whitespace-nowrap align-[3px]"
     >
       <Badge tone={provider === 'DeepL' ? 'green' : 'neutral'}>{provider}</Badge>
@@ -156,10 +160,11 @@ export function TranslationContent({ translation, attribution = true, skeleton =
   /** Bar widths shown while the translation is loading. */
   skeleton?: string[]
 }) {
+  const { t } = useI18n()
   return (
     <div className="min-h-7" aria-live="polite">
       {translation?.status === 'loading' && (
-        <div role="status" aria-label="Translating">
+        <div role="status" aria-label={t('reader.translation.translating')}>
           <Skeleton widths={skeleton} className="py-1" />
         </div>
       )}
@@ -169,26 +174,27 @@ export function TranslationContent({ translation, attribution = true, skeleton =
         </p>
       )}
       {translation?.status === 'error' && (
-        <p className="text-sm text-primary">Couldn’t translate: {translation.message}.</p>
+        <p className="text-sm text-primary">{t('reader.translation.error', { message: translation.message })}</p>
       )}
     </div>
   )
 }
 
 export function TranscriptionRows({ hiragana, romaji }: { hiragana: string; romaji: string }) {
+  const { t } = useI18n()
   const rows = [
-    { label: 'hiragana', value: hiragana, jp: true },
-    { label: 'katakana', value: hiraToKata(hiragana), jp: true },
-    { label: 'romaji', value: romaji, jp: false },
+    { key: 'hiragana', copyLabel: t('reader.transcription.copyHiragana'), value: hiragana, jp: true },
+    { key: 'katakana', copyLabel: t('reader.transcription.copyKatakana'), value: hiraToKata(hiragana), jp: true },
+    { key: 'romaji', copyLabel: t('reader.transcription.copyRomaji'), value: romaji, jp: false },
   ]
   return (
     <>
       {rows.map((r) => (
-        <div key={r.label} className="flex items-start gap-3 px-5 py-3">
+        <div key={r.key} className="flex items-start gap-3 px-5 py-3">
           <p className={`min-w-0 flex-1 whitespace-pre-line break-words pt-0.5 text-muted-foreground ${r.jp ? 'font-hand text-lg' : 'text-base'}`}>
             {r.value}
           </p>
-          <CopyButton text={r.value} label={`Copy ${r.label}`} />
+          <CopyButton text={r.value} label={r.copyLabel} />
         </div>
       ))}
     </>
@@ -196,9 +202,10 @@ export function TranscriptionRows({ hiragana, romaji }: { hiragana: string; roma
 }
 
 export function DictionaryFootnote({ target }: { target?: string }) {
+  const { t } = useI18n()
   return target && !target.startsWith('EN') ? (
     <p className="px-5 py-2 text-[11px] text-muted-foreground">
-      <span className="text-primary">*</span> Word meanings and kanji are in English.
+      <span className="text-primary">*</span> {t('reader.dictionaryFootnote')}
     </p>
   ) : null
 }
@@ -210,6 +217,7 @@ export function Transcriptions({ text, hiragana, romaji, translation, language }
   translation?: Translation
   language: LanguageControls
 }) {
+  const { t } = useI18n()
   return (
     <Card className="divide-y divide-border">
       <div className="space-y-1.5 px-5 py-3.5">
@@ -217,7 +225,7 @@ export function Transcriptions({ text, hiragana, romaji, translation, language }
           <LanguagePicker {...language} />
           <div className="flex items-center">
             <TranslationLinks text={text} target={language.target} />
-            {translation?.status === 'done' && <CopyButton text={translation.value} label="Copy translation" />}
+            {translation?.status === 'done' && <CopyButton text={translation.value} label={t('reader.translation.copy')} />}
           </div>
         </div>
         <TranslationContent translation={translation} />
