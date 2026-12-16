@@ -1,3 +1,15 @@
+## [3.21.5](https://github.com/franprince/japanese-practice/compare/v3.21.4...v3.21.5) (2026-12-16)
+
+
+### Bug Fixes
+
+* **spotify:** prevent canceled requests from caching false misses ([e02f8c1](https://github.com/franprince/japanese-practice/commit/e02f8c1bc06818924d06b727e9b606fd0f4cbbb2))
+
+
+### Performance Improvements
+
+* **spotify:** short-circuit ordered lyrics lookups with hedged NetEase fallback ([ae33f5e](https://github.com/franprince/japanese-practice/commit/ae33f5ec75194ca9ad1238e1d64f5c85cbbbad0e))
+
 ## [3.21.4](https://github.com/franprince/japanese-practice/compare/v3.21.3...v3.21.4) (2026-12-16)
 
 
