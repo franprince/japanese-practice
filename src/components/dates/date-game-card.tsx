@@ -60,9 +60,10 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
   }
 
   const usesNumberToggle = mode === "months" || mode === "week_days"
-  const toggleLabel = showNumbers ? t("showName") || "Show Name" : t("showNumber") || "Show Number"
+  const toggleLabel = t("showNumber")
   const displayValue = usesNumberToggle && showNumbers ? question.displayNumber : question.display
   const displayLang = /[\u3040-\u30ff\u3400-\u9fff]/.test(displayValue || "") ? "ja" : undefined
+  const userAnswerLang = /[ぁ-ヿ一-龯]/.test(userInput) ? "ja" : undefined
 
   const feedback = showResult ? (isCorrect ? "correct" : "incorrect") : null
 
@@ -117,7 +118,9 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
           <ResultDisplay
             isCorrect={isCorrect}
             expectedAnswer={question.answer}
+            expectedAnswerLang="ja"
             userAnswer={userInput}
+            userAnswerLang={userAnswerLang}
             romaji={question.romaji}
             additionalInfo={question.kanji && <p lang="ja" className="text-lg text-primary">{question.kanji}</p>}
             t={t}
