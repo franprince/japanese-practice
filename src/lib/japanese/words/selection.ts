@@ -1,14 +1,10 @@
 /** Own vocabulary acquisition and the existing process-lifetime filtered cache. */
 import { loadWordSets, normalizeLang, isMobileDevice } from "../wordsets"
-import { getCharacterGroups } from "../shared/kana-dictionary-loader"
-import { kanaToRomaji } from "./romaji"
 import { buildFilterKey, clampWordsetForMobile, filterWordPool, selectWordPool } from "./filtering"
 import type { GameMode } from "@/types/game"
 import type { JapaneseWord, WordFilter } from "@/types/japanese"
 
 const filteredWordCache = new Map<string, JapaneseWord[]>()
-const hasHiragana = (text: string) => /[\u3040-\u309F]/.test(text)
-const hasKatakana = (text: string) => /[\u30A0-\u30FF]/.test(text)
 
 interface CodedError extends Error {
   code?: string
@@ -19,17 +15,9 @@ export async function getRandomWord(
   filter?: WordFilter,
   lang?: "en" | "es" | "ja",
 ): Promise<JapaneseWord | null> {
-
-  const loadedCharacterGroups = await getCharacterGroups()
-
   let wordSets
   try {
-    wordSets = await loadWordSets({
-      characterGroups: loadedCharacterGroups,
-      kanaToRomaji,
-      hasHiragana,
-      hasKatakana,
-    }, lang)
+    wordSets = await loadWordSets(lang)
   } catch (err: unknown) {
     if (err instanceof Error) {
       const coded = err as CodedError

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
 import { getRandomWord } from "../selection"
 import { wordsetAcquisition } from "../../wordsets"
+import * as kanaDictionaryLoader from "../../shared/kana-dictionary-loader"
 import type { JapaneseWord } from "@/types/japanese"
 import type { WordSets } from "@/types/api"
 
@@ -86,5 +87,13 @@ describe("vocabulary selection contract", () => {
         load.mockRejectedValue(consent)
         await expect(getRandomWord("both")).rejects.toBe(consent)
         expect(consent).toHaveProperty("code", "MOBILE_AUTH_REQUIRED")
+    })
+    test("does not invoke getCharacterGroups when selecting a word", async () => {
+        const candidate = word("あ", ["no-char-groups"])
+        supply({ version: 1, hiraganaWords: [candidate], katakanaWords: [] })
+        const getGroups = spyOn(kanaDictionaryLoader, "getCharacterGroups")
+        restores.push(() => getGroups.mockRestore())
+        expect(await getRandomWord("hiragana", { selectedGroups: ["no-char-groups"], minLength: 1, maxLength: 1 }, "en")).toBe(candidate)
+        expect(getGroups).not.toHaveBeenCalled()
     })
 })
