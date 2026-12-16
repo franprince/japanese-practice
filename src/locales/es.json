@@ -349,6 +349,14 @@
     "notFound.kicker": "Página no encontrada",
     "notFound.title": "Esta página no está en tu cuaderno.",
     "notFound.description": "El enlace puede estar desactualizado o la dirección puede tener un error. Vuelve al inicio para elegir una práctica.",
+    "a11y.skipToMain": "Saltar al contenido principal",
+    "a11y.language": "Idioma",
+    "a11y.themeTrigger": "Tema: {theme}",
+    "languages.en": "Inglés",
+    "languages.ja": "Japonés",
+    "languages.es": "Español",
+    "practice.progressSummary": "{progress}: {correct} correctas, {incorrect} incorrectas, {skipped} saltadas",
+    "practice.showNumbers": "Mostrar números",
     "nav.modules": "Módulos de práctica",
     "nav.romaji": "Rōmaji",
     "nav.numbers": "Números",
@@ -375,5 +383,8 @@
     "reader.retryLink": "Reintentar la carga del enlace de Spotify",
     "reader.analysisFailed": "No se pudo analizar el texto. Vuelve a intentarlo.",
     "reader.dictionaryFailed": "No se pudo cargar el diccionario. Vuelve a intentarlo.",
-    "reader.analyzerFailed": "No se pudo iniciar el analizador. Vuelve a intentarlo."
+    "reader.analyzerFailed": "No se pudo iniciar el analizador. Vuelve a intentarlo.",
+    "reader.word.hideMatches": "Ocultar otras coincidencias del diccionario",
+    "reader.language.options": "Idiomas de traducción",
+    "reader.detected": "detectado"
 }

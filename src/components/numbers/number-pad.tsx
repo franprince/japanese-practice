@@ -1,12 +1,12 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useMemo, useState, type Ref } from "react"
 import { useHydrated } from "@/hooks/use-hydrated"
 import { createRandomSeed, createSeededRandom, shuffleArray } from "@/lib/core/random"
 import { Button } from "@/components/ui/button"
 import { Delete, CornerDownLeft } from "lucide-react"
 import { numberPadKeysArabic, numberPadKeysKanji } from "@/lib/japanese/numbers"
-import { useI18n } from "@/lib/i18n"
+import { useI18n, type Language } from "@/lib/i18n"
 
 interface NumberPadProps {
   onKeyPress: (key: string) => void
@@ -18,10 +18,14 @@ interface NumberPadProps {
   shuffleNumbers: boolean
   onShuffleChange?: (checked: boolean) => void
   keys?: readonly NumberPadKey[]
+  keyLang?: Language
   disableShuffle?: boolean
+  firstKeyRef?: Ref<HTMLButtonElement>
 }
 
 type NumberPadKey = (typeof numberPadKeysKanji)[number] | (typeof numberPadKeysArabic)[number]
+
+const KANJI_CHAR_RE = /[\u4e00-\u9faf\u3007]/
 
 export function NumberPad({
   onKeyPress,
@@ -33,9 +37,13 @@ export function NumberPad({
   shuffleNumbers,
   onShuffleChange,
   keys = numberPadKeysKanji,
+  keyLang,
   disableShuffle = false,
+  firstKeyRef,
 }: NumberPadProps) {
   const { t } = useI18n()
+  const resolvedKeyLang: Language | undefined =
+    keyLang ?? (keys === numberPadKeysKanji || keys.some(({ char }) => KANJI_CHAR_RE.test(char)) ? "ja" : undefined)
   const hydrated = useHydrated()
   const [seed] = useState(createRandomSeed)
   const signature = JSON.stringify(keys)
@@ -64,11 +72,12 @@ export function NumberPad({
       )}
 
       <div id="number-pad" className="grid grid-cols-5 gap-1.5 sm:gap-2">
-        {renderedKeys.map(({ char, value }) => (
+        {renderedKeys.map(({ char, value }, index) => (
           <Button
             key={char}
+            ref={index === 0 ? firstKeyRef : undefined}
             variant="secondary"
-            lang="ja"
+            lang={resolvedKeyLang}
             className="pad-key pad-key-glyph h-11 text-xl font-bold hover:bg-primary/20 hover:text-primary transition-all active:scale-95 disabled:opacity-50 sm:h-12 sm:text-2xl"
             onClick={() => onKeyPress(value)}
             disabled={disabled}
