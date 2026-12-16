@@ -27,6 +27,14 @@ const nextConfig = {
                 headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
             },
             {
+                source: "/reader/dict/:file(.*\\.dat\\.gz)",
+                headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=2592000" }],
+            },
+            {
+                source: "/reader/data/:file(.*\\.json)",
+                headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
+            },
+            {
                 source: "/reader/data/strokes/:bucket([0-9]+).json",
                 headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
             },
