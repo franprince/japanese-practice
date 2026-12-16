@@ -151,8 +151,9 @@ export class WordsetAcquisition {
         throw new ConsentRequired("Wordset fetch blocked until user confirms")
       }
       publish({ lang, status: "downloading", received: 0, total: null })
+      const tier = this.deps.mobile() ? "mobile" : "full"
       const data = await downloadWordset(this.deps.fetch, lang, {
-        signal, progress: (received, total) => publish({ lang, status: "downloading", received, total }),
+        signal, tier, progress: (received, total) => publish({ lang, status: "downloading", received, total }),
       })
       if (typeof data === "string") throw new WordsetError("http")
       publish({ lang, status: "persisting" })
@@ -182,7 +183,10 @@ export class WordsetAcquisition {
     if (existing) return existing
     const pending = (async () => {
       try {
-        const result = await downloadWordset(this.deps.fetch, lang, { checksum: cached.assetChecksum, metadataOnly: this.deps.mobile() })
+        const mobile = this.deps.mobile()
+        const result = await downloadWordset(this.deps.fetch, lang, {
+          checksum: cached.assetChecksum, metadataOnly: mobile, tier: mobile ? "mobile" : "full",
+        })
         if (result === "not-modified") return
         if (result === "update-available") { this.emit({ type: result, lang }); return }
         await this.prime(lang, result)
@@ -197,7 +201,8 @@ export class WordsetAcquisition {
   async update(language: string): Promise<WordSets> {
     const lang = normalizeLang(language)
     await this.refreshing.get(lang)
-    const data = await downloadWordset(this.deps.fetch, lang)
+    const tier = this.deps.mobile() ? "mobile" : "full"
+    const data = await downloadWordset(this.deps.fetch, lang, { tier })
     if (typeof data === "string") throw new WordsetError("http")
     await this.prime(lang, data)
     this.publish({ lang, status: "ready", persistence: "durable" })
