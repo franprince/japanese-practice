@@ -55,7 +55,7 @@ export function MobileWordsetModal({
                 <DialogOverlay />
                 <DialogContent
                     data-testid="mobile-wordset-modal"
-                    className="left-1/2 top-1/2 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-xl border-border/50 bg-card/95 p-6 backdrop-blur-sm space-y-4"
+                    className="left-1/2 top-1/2 w-[calc(100%-2rem)] max-w-sm max-h-[90dvh] overflow-y-auto -translate-x-1/2 -translate-y-1/2 rounded-xl border-border/50 bg-card/95 p-6 backdrop-blur-sm space-y-4"
                     onKeyDown={(event) => event.stopPropagation()}
                     onEscapeKeyDown={(event) => {
                         if (cancelDisabled) event.preventDefault()
@@ -93,7 +93,7 @@ export function MobileWordsetModal({
                             </p>
                         </div>
                     )}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button
                             variant="ghost"
                             onClick={onCancel}
