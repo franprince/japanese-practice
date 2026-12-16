@@ -37,7 +37,8 @@ const byForm = new Map<string, Word[]>()
 const kanjiByChar = new Map<string, Kanji>()
 const glossIndex = new Map<string, GlossPosting[]>()
 let indexedWordCount = 0
-let strokes: Promise<Record<string, string[]>> | undefined
+const STROKE_BUCKET_COUNT = 64
+const strokeBuckets = new Map<number, Promise<Record<string, string[]>>>()
 
 /** Adds raw entries (the words-*.json format) to the index. Exported for tests. */
 export function addWords(raw: RawWord[]) {
@@ -104,9 +105,29 @@ export const lookup = (form: string): Word[] => byForm.get(form) ?? []
 export const getKanji = (char: string): Kanji | undefined => kanjiByChar.get(char)
 export const wordCount = () => words.length
 
+/** Maps a character to its deterministic stroke bucket (0..63). Exported for tests. */
+export function strokeBucketFor(char: string): number | undefined {
+  const codePoint = char.codePointAt(0)
+  return codePoint === undefined ? undefined : codePoint % STROKE_BUCKET_COUNT
+}
+
+/** Clears the in-memory stroke bucket cache. Exported for tests. */
+export function clearStrokeCache(): void {
+  strokeBuckets.clear()
+}
+
 export function getStrokes(char: string): Promise<string[] | undefined> {
-  strokes ??= getJSON<Record<string, string[]>>('strokes.json')
-  return strokes.then((s) => s[char])
+  const bucket = strokeBucketFor(char)
+  if (bucket === undefined) return Promise.resolve(undefined)
+  let promise = strokeBuckets.get(bucket)
+  if (!promise) {
+    promise = getJSON<Record<string, string[]>>(`strokes/${bucket}.json`).catch((e) => {
+      if (strokeBuckets.get(bucket) === promise) strokeBuckets.delete(bucket)
+      throw e
+    })
+    strokeBuckets.set(bucket, promise)
+  }
+  return promise.then((s) => (Object.hasOwn(s, char) ? s[char] : undefined))
 }
 
 /** Coarse word classes, used to match dictionary entries to the tokenizer's parts of speech. */
