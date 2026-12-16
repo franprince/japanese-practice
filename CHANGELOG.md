@@ -1,3 +1,10 @@
+## [3.8.8](https://github.com/franprince/japanese-practice/compare/v3.8.7...v3.8.8) (2026-12-16)
+
+
+### Bug Fixes
+
+* retain cache invalidation and isolate dictionary fixtures across test suites ([c569a32](https://github.com/franprince/japanese-practice/commit/c569a32db22a570c3e9d8c8e80e33b75a04086ee))
+
 ## [3.8.7](https://github.com/franprince/japanese-practice/compare/v3.8.6...v3.8.7) (2026-12-16)
 
 

@@ -28,12 +28,16 @@ export interface WordsetStorage {
   remove(lang: DatasetLanguage): Promise<void>
 }
 
-export type WordsetMetadata = {
-  language: DatasetLanguage
+export type WordsetTier = "full" | "mobile"
+export type WordsetAssetMetadata = {
   version: number
   bytes: number
   checksum: string
   url: string
+}
+export type WordsetMetadata = WordsetAssetMetadata & {
+  language: DatasetLanguage
+  mobile?: WordsetAssetMetadata
 }
 export type WordsetManifest = {
   schemaVersion: 1

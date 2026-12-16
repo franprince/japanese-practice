@@ -223,6 +223,7 @@ describe("acquisition lifecycle", () => {
     ["mismatched format", (data: StoredWordsetEnvelope) => ({ ...data, format: "legacy" })],
     ["mismatched version", (data: StoredWordsetEnvelope) => ({ ...data, version: data.version + 1 })],
     ["mismatched byte length", (data: StoredWordsetEnvelope) => ({ ...data, bytes: data.bytes.slice(0, data.bytes.byteLength - 1) })],
+    ["same-size corrupt bytes", (data: StoredWordsetEnvelope) => ({ ...data, bytes: new Uint8Array(data.bytes.length) })],
     ["empty bytes", (data: StoredWordsetEnvelope) => ({ ...data, bytes: new Uint8Array(0) })],
     ["non-Uint8Array bytes", (data: StoredWordsetEnvelope) => ({ ...data, bytes: "not-bytes" })],
   ] as const)("read-back rejects %s with storage error", async (_label, mutate) => {

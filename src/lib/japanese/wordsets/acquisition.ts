@@ -83,7 +83,8 @@ export class WordsetAcquisition {
       !hasValidEnvelopeShape(saved) ||
       saved.version !== envelope.version ||
       saved.assetChecksum !== envelope.assetChecksum ||
-      saved.bytes.byteLength !== envelope.bytes.byteLength
+      saved.bytes.byteLength !== envelope.bytes.byteLength ||
+      !saved.bytes.every((byte, index) => byte === envelope.bytes[index])
     ) {
       this.memory.delete(lang)
       this.confirm(lang, false)
@@ -171,7 +172,7 @@ export class WordsetAcquisition {
       }
       publish({ lang, status: "downloading", received: 0, total: null })
       const downloaded = await downloadWordsetWithEnvelope(this.deps.fetch, lang, {
-        signal, progress: (received, total) => publish({ lang, status: "downloading", received, total }),
+        signal, tier: this.deps.mobile() ? "mobile" : "full", progress: (received, total) => publish({ lang, status: "downloading", received, total }),
       })
       if (typeof downloaded === "string") throw new WordsetError("http")
       const { data, envelope } = downloaded
@@ -202,7 +203,7 @@ export class WordsetAcquisition {
     if (existing) return existing
     const pending = (async () => {
       try {
-        const result = await downloadWordsetWithEnvelope(this.deps.fetch, lang, { checksum: cached.assetChecksum, metadataOnly: this.deps.mobile() })
+        const result = await downloadWordsetWithEnvelope(this.deps.fetch, lang, { checksum: cached.assetChecksum, metadataOnly: this.deps.mobile(), tier: this.deps.mobile() ? "mobile" : "full" })
         if (result === "not-modified") return
         if (result === "update-available") { this.emit({ type: result, lang }); return }
         await this.persistValidated(lang, result.data, result.envelope)
@@ -217,7 +218,8 @@ export class WordsetAcquisition {
   async update(language: string): Promise<WordSets> {
     const lang = normalizeLang(language)
     await this.refreshing.get(lang)
-    const downloaded = await downloadWordsetWithEnvelope(this.deps.fetch, lang)
+    const tier = this.deps.mobile() ? "mobile" : "full"
+    const downloaded = await downloadWordsetWithEnvelope(this.deps.fetch, lang, { tier })
     if (typeof downloaded === "string") throw new WordsetError("http")
     await this.persistValidated(lang, downloaded.data, downloaded.envelope)
     this.publish({ lang, status: "ready", persistence: "durable" })

@@ -1,8 +1,8 @@
 /** Fetch/revalidate metadata and verify streamed immutable payloads. */
 import { isCompactWordset } from "./compact"
-import type { DatasetLanguage, StoredWordsetEnvelope, WordsetFetch, WordsetMetadata, WordSets } from "./contracts"
+import type { DatasetLanguage, StoredWordsetEnvelope, WordsetFetch, WordsetMetadata, WordsetTier, WordSets } from "./contracts"
 import { WordsetError, wordsetFailure as failure } from "./errors"
-import { WORDSET_MANIFEST_URL, validateManifest } from "./manifest"
+import { WORDSET_MANIFEST_URL, resolveWordsetTierMetadata, validateManifest } from "./manifest"
 import { createWordsetEnvelope } from "./storage"
 import { validateWordset } from "./validation"
 
@@ -14,7 +14,7 @@ export type DownloadedWordset = {
 const checkAbort = (signal?: AbortSignal) => { signal?.throwIfAborted() }
 
 export async function fetchWordsetMetadata(
-  fetcher: WordsetFetch, lang: DatasetLanguage, signal?: AbortSignal,
+  fetcher: WordsetFetch, lang: DatasetLanguage, signal?: AbortSignal, tier: WordsetTier = "full",
 ): Promise<WordsetMetadata> {
   signal?.throwIfAborted()
   let response: Response
@@ -34,17 +34,17 @@ export async function fetchWordsetMetadata(
   let value: unknown
   try { value = JSON.parse(body) }
   catch (error) { throw new WordsetError("parse", error) }
-  return validateManifest(value).datasets[lang]
+  return resolveWordsetTierMetadata(validateManifest(value).datasets[lang], tier)
 }
 
 export async function downloadWordsetWithEnvelope(
   fetcher: WordsetFetch, lang: DatasetLanguage, options: {
-    signal?: AbortSignal; checksum?: string; metadataOnly?: boolean
+    signal?: AbortSignal; checksum?: string; metadataOnly?: boolean; tier?: WordsetTier
     progress?: (received: number, total: number | null) => void
   } = {},
 ): Promise<DownloadedWordset | "not-modified" | "update-available"> {
-  const { signal, checksum, metadataOnly, progress } = options
-  const metadata = await fetchWordsetMetadata(fetcher, lang, signal)
+  const { signal, checksum, metadataOnly, tier = "full", progress } = options
+  const metadata = await fetchWordsetMetadata(fetcher, lang, signal, tier)
   checkAbort(signal)
   if (checksum === metadata.checksum) return "not-modified"
   if (metadataOnly) return "update-available"
@@ -101,7 +101,7 @@ export async function downloadWordsetWithEnvelope(
 
 export async function downloadWordset(
   fetcher: WordsetFetch, lang: DatasetLanguage, options: {
-    signal?: AbortSignal; checksum?: string; metadataOnly?: boolean
+    signal?: AbortSignal; checksum?: string; metadataOnly?: boolean; tier?: WordsetTier
     progress?: (received: number, total: number | null) => void
   } = {},
 ): Promise<WordSets | "not-modified" | "update-available"> {

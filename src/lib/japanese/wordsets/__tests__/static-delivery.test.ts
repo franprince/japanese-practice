@@ -10,7 +10,15 @@ import type { WordsetFetch } from "../contracts"
 import { WordsetError } from "../errors"
 import { downloadWordset, fetchWordsetMetadata } from "../transport"
 import { validateManifest } from "../manifest"
-import { encodeCompactWordset, COMPACT_WORDSET_FORMAT } from "../compact"
+import {
+  encodeCompactWordset,
+  decodeCompactWordset,
+  deriveWordGroups,
+  COMPACT_WORDSET_FORMAT,
+  COMPACT_WORDSET_V1_FORMAT,
+  COMPACT_WORDSET_V2_FORMAT,
+} from "../compact"
+import { buildMobileWordset, MOBILE_WORDSET_CAP } from "../tier"
 import { validateWordset } from "../validation"
 
 const data = { version: 1, hiraganaWords: [], katakanaWords: [] }
@@ -29,6 +37,22 @@ describe("static wordset contract", () => {
       { url: "/wordsets/../asset.json" }, { url: `/wordsets/es-${valid.datasets.en.checksum}.json` },
     ]) {
       expect(() => validateManifest({ ...valid, datasets: { ...valid.datasets, en: { ...valid.datasets.en, ...patch } } })).toThrow()
+    }
+    const validWithMobile = fixtureManifest(data, { version: 1 })
+    expect(validateManifest(validWithMobile)).toBe(validWithMobile)
+    for (const patch of [
+      { version: 0 }, { bytes: -1 }, { checksum: "bad" },
+      { url: `/wordsets/en-${validWithMobile.datasets.en.mobile!.checksum}.json` },
+      { url: `/wordsets/es-mobile-${validWithMobile.datasets.en.mobile!.checksum}.json` },
+      { url: "https://evil.example/mobile.json" },
+    ]) {
+      expect(() => validateManifest({
+        ...validWithMobile,
+        datasets: {
+          ...validWithMobile.datasets,
+          en: { ...validWithMobile.datasets.en, mobile: { ...validWithMobile.datasets.en.mobile!, ...patch } },
+        },
+      })).toThrow()
     }
   })
   test.each([
@@ -105,6 +129,55 @@ describe("static wordset contract", () => {
       expect(result).toEqual({ ...data, assetChecksum: fixtureChecksum(data) })
     }
   })
+
+  test("regression: mobile downloads only the mobile tier asset and never the full desktop asset", async () => {
+    const fullData = {
+      version: 1,
+      hiraganaWords: [{ kana: "あいう", romaji: "aiu", type: "hiragana" as const, groups: ["h1"], meaning: "full" }],
+      katakanaWords: [],
+    }
+    const mobileData = {
+      version: 1,
+      hiraganaWords: [{ kana: "あ", romaji: "a", type: "hiragana" as const, groups: ["h1"], meaning: "mobile" }],
+      katakanaWords: [],
+    }
+    const manifest = fixtureManifest(fullData, mobileData)
+    expect(manifest.datasets.en.mobile!.url).not.toBe(manifest.datasets.en.url)
+
+    const mobileRequests: string[] = []
+    const saved = new Map<string, unknown>()
+    const verifiedMobileService = new WordsetAcquisition({
+      storage: {
+        read: async lang => saved.get(lang),
+        write: async (lang, value) => { saved.set(lang, value) },
+        remove: async lang => { saved.delete(lang) },
+      },
+      mobile: () => true,
+      confirmation: () => {},
+      fetch: async input => {
+        const url = String(input)
+        mobileRequests.push(url)
+        if (url.endsWith("manifest.json")) return json(manifest)
+        if (url === manifest.datasets.en.mobile!.url) return json(mobileData)
+        throw new Error(`Mobile requested unexpected URL: ${url}`)
+      },
+    })
+    const acquired = await verifiedMobileService.acquire("en", { consent: true })
+    expect(acquired.hiraganaWords).toEqual(mobileData.hiraganaWords)
+    expect(mobileRequests).toEqual(["/wordsets/manifest.json", manifest.datasets.en.mobile!.url])
+    expect(mobileRequests).not.toContain(manifest.datasets.en.url)
+
+    const desktopRequests: string[] = []
+    const desktopResult = await downloadWordset(async input => {
+      const url = String(input)
+      desktopRequests.push(url)
+      if (url.endsWith("manifest.json")) return json(manifest)
+      if (url === manifest.datasets.en.url) return json(fullData)
+      throw new Error(`Desktop requested unexpected URL: ${url}`)
+    }, "en", { tier: "full" })
+    expect(desktopRequests).toEqual(["/wordsets/manifest.json", manifest.datasets.en.url])
+    expect(desktopResult).toEqual({ ...fullData, assetChecksum: manifest.datasets.en.checksum })
+  })
 })
 
 describe("compact wordset codec", () => {
@@ -113,7 +186,7 @@ describe("compact wordset codec", () => {
       version: 3,
       hiraganaWords: [
         { kana: "あ", romaji: "a", type: "hiragana" as const, groups: ["h1"] },
-        { kana: "みず", romaji: "mizu", type: "hiragana" as const, groups: ["h1", "h2"], meaning: "water", kanji: "水" },
+        { kana: "みず", romaji: "mizu", type: "hiragana" as const, groups: ["h1", "h2"], meaning: "water", kanji: "水", length: 2 },
         { kana: "ねこ", romaji: "neko", type: "hiragana" as const, groups: ["h2"], meaning: "cat" },
         { kana: "いぬ", romaji: "inu", type: "hiragana" as const, groups: ["h1"], kanji: "犬" },
       ],
@@ -126,25 +199,136 @@ describe("compact wordset codec", () => {
       ],
     }
     const encoded = encodeCompactWordset(sample)
+    expect(encoded.format).toBe(COMPACT_WORDSET_V2_FORMAT)
     expect(encoded.format).toBe(COMPACT_WORDSET_FORMAT)
     expect(validateWordset(encoded)).toEqual(sample)
   })
 
+  test("regression: compact-v2 omits derivable groups, romaji, and duplicated bothForms while preserving overrides", () => {
+    const sample = {
+      version: 2,
+      hiraganaWords: [
+        { kana: "あ", romaji: "a", type: "hiragana" as const, groups: ["h1"], meaning: "a" },
+        { kana: "いのなかのかわず、たいかいをしらず", romaji: "inonakanokawazuchitaikaiwoshirazu", type: "hiragana" as const, groups: deriveWordGroups("いのなかのかわず、たいかいをしらず"), meaning: "frog in a well" },
+      ],
+      katakanaWords: [
+        { kana: "ア", romaji: "a", type: "katakana" as const, groups: ["k1"], meaning: "a" },
+      ],
+      bothForms: [
+        { kana: "ア", romaji: "a", type: "katakana" as const, groups: ["k1"], meaning: "a" },
+      ],
+    }
+    const encoded = encodeCompactWordset(sample)
+    expect(encoded.format).toBe(COMPACT_WORDSET_V2_FORMAT)
+    expect("groupTable" in encoded).toBe(false)
+    expect(encoded.bothForms).toBeUndefined()
+    expect(encoded.deriveBothForms).toBe(true)
+    // Derivable entry has only [kana, meaning] — no romaji or groups in wire format
+    expect(encoded.hiraganaWords[0]).toEqual(["あ", "a"])
+    expect(encoded.katakanaWords[0]).toEqual(["ア", "a"])
+    // Romaji mismatch stores explicit romaji override at index 3, still omitting groups
+    expect(encoded.hiraganaWords[1]).toEqual([
+      "いのなかのかわず、たいかいをしらず",
+      "frog in a well",
+      null,
+      "inonakanokawazuchitaikaiwoshirazu",
+    ])
+    expect(decodeCompactWordset(encoded)).toEqual(sample)
+  })
+
+  test("compact-v1 payloads remain decodable for backward compatibility", () => {
+    const v1Payload = {
+      format: COMPACT_WORDSET_V1_FORMAT,
+      version: 1,
+      groupTable: ["h1", "k1"],
+      hiraganaWords: [["あ", "a", [0], "a", "亜"]],
+      katakanaWords: [["ア", "a", [1], "a"]],
+      bothForms: [["ア", "a", [1], "a"]],
+    }
+    expect(validateWordset(v1Payload)).toEqual({
+      version: 1,
+      hiraganaWords: [{ kana: "あ", romaji: "a", type: "hiragana", groups: ["h1"], meaning: "a", kanji: "亜" }],
+      katakanaWords: [{ kana: "ア", romaji: "a", type: "katakana", groups: ["k1"], meaning: "a" }],
+      bothForms: [{ kana: "ア", romaji: "a", type: "katakana", groups: ["k1"], meaning: "a" }],
+    })
+  })
+
+  test("compact-v2 reconstructs 100% of production English and Spanish datasets without derivable wire fields", async () => {
+    for (const lang of ["en", "es"] as const) {
+      const source = await Bun.file(`data/wordset-${lang}.json`).json()
+      const encoded = encodeCompactWordset(source)
+      expect(encoded.format).toBe(COMPACT_WORDSET_V2_FORMAT)
+      expect("groupTable" in encoded).toBe(false)
+      expect(encoded.bothForms).toBeUndefined()
+      expect(encoded.deriveBothForms).toBe(true)
+      // Verify no entry carries a groups override (tuple length never 6) or type override (never 5)
+      let romajiOverrides = 0
+      for (const tuple of [...encoded.hiraganaWords, ...encoded.katakanaWords]) {
+        expect(tuple.length).toBeLessThanOrEqual(4)
+        if (tuple.length === 4) romajiOverrides += 1
+      }
+      if (lang === "en") expect(romajiOverrides).toBe(47)
+      else expect(romajiOverrides).toBe(0)
+
+      const decoded = decodeCompactWordset(encoded)
+      expect(decoded).toEqual(source)
+    }
+  })
+
+  test("stratified mobile bundle respects cap, covers every character group and length range, and stays under 500 KB raw", async () => {
+    const source = await Bun.file("data/wordset-en.json").json()
+    const mobile = buildMobileWordset(source)
+    expect(buildMobileWordset(source)).toEqual(mobile)
+    expect(mobile.hiraganaWords.length + mobile.katakanaWords.length).toBeLessThanOrEqual(MOBILE_WORDSET_CAP)
+
+    const sourceGroups = new Set<string>()
+    for (const w of [...source.hiraganaWords, ...source.katakanaWords]) {
+      for (const g of w.groups) sourceGroups.add(g)
+    }
+    const mobileGroups = new Set<string>()
+    const lengthBuckets = new Set<string>()
+    for (const w of [...mobile.hiraganaWords, ...mobile.katakanaWords]) {
+      for (const g of w.groups) mobileGroups.add(g)
+      const len = w.kana.length
+      lengthBuckets.add(len <= 2 ? "1-2" : len <= 4 ? "3-4" : len <= 6 ? "5-6" : "7+")
+    }
+    for (const g of sourceGroups) {
+      expect(mobileGroups.has(g)).toBe(true)
+    }
+    expect(lengthBuckets).toEqual(new Set(["1-2", "3-4", "5-6", "7+"]))
+
+    const mobileBytes = Buffer.byteLength(JSON.stringify(encodeCompactWordset(mobile)), "utf8")
+    expect(mobileBytes).toBeLessThan(500 * 1024)
+  })
+
   test.each([
-    ["out-of-bounds group index", { format: COMPACT_WORDSET_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["あ", "a", [1]]], katakanaWords: [] }],
-    ["invalid tuple arity", { format: COMPACT_WORDSET_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["あ", "a"]], katakanaWords: [] }],
-    ["invalid type override flag", { format: COMPACT_WORDSET_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["あ", "a", [0], null, null, 2]], katakanaWords: [] }],
-    ["invalid group table entry", { format: COMPACT_WORDSET_FORMAT, version: 1, groupTable: [123], hiraganaWords: [], katakanaWords: [] }],
-    ["empty kana", { format: COMPACT_WORDSET_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["", "a", [0]]], katakanaWords: [] }],
-    ["whitespace kana", { format: COMPACT_WORDSET_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["   ", "a", [0]]], katakanaWords: [] }],
-    ["empty romaji for normal kana", { format: COMPACT_WORDSET_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["あ", "", []]], katakanaWords: [] }],
-    ["empty romaji for special kana with non-empty groups", { format: COMPACT_WORDSET_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["ー", "", [0]]], katakanaWords: [] }],
-    ["whitespace romaji for special kana", { format: COMPACT_WORDSET_FORMAT, version: 1, groupTable: [], hiraganaWords: [["ー", " ", []]], katakanaWords: [] }],
-    ["non-string meaning", { format: COMPACT_WORDSET_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["あ", "a", [0], 123]], katakanaWords: [] }],
-    ["non-string kanji", { format: COMPACT_WORDSET_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["あ", "a", [0], null, 123]], katakanaWords: [] }],
-    ["invalid version zero", { format: COMPACT_WORDSET_FORMAT, version: 0, groupTable: [], hiraganaWords: [], katakanaWords: [] }],
-    ["invalid version float", { format: COMPACT_WORDSET_FORMAT, version: 1.5, groupTable: [], hiraganaWords: [], katakanaWords: [] }],
-    ["invalid bothForms", { format: COMPACT_WORDSET_FORMAT, version: 1, groupTable: [], hiraganaWords: [], katakanaWords: [], bothForms: false }],
+    ["v1 out-of-bounds group index", { format: COMPACT_WORDSET_V1_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["あ", "a", [1]]], katakanaWords: [] }],
+    ["v1 invalid tuple arity", { format: COMPACT_WORDSET_V1_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["あ", "a"]], katakanaWords: [] }],
+    ["v1 invalid type override flag", { format: COMPACT_WORDSET_V1_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["あ", "a", [0], null, null, 2]], katakanaWords: [] }],
+    ["v1 invalid group table entry", { format: COMPACT_WORDSET_V1_FORMAT, version: 1, groupTable: [123], hiraganaWords: [], katakanaWords: [] }],
+    ["v1 empty kana", { format: COMPACT_WORDSET_V1_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["", "a", [0]]], katakanaWords: [] }],
+    ["v1 whitespace kana", { format: COMPACT_WORDSET_V1_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["   ", "a", [0]]], katakanaWords: [] }],
+    ["v1 empty romaji for normal kana", { format: COMPACT_WORDSET_V1_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["あ", "", []]], katakanaWords: [] }],
+    ["v1 empty romaji for special kana with non-empty groups", { format: COMPACT_WORDSET_V1_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["ー", "", [0]]], katakanaWords: [] }],
+    ["v1 whitespace romaji for special kana", { format: COMPACT_WORDSET_V1_FORMAT, version: 1, groupTable: [], hiraganaWords: [["ー", " ", []]], katakanaWords: [] }],
+    ["v1 non-string meaning", { format: COMPACT_WORDSET_V1_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["あ", "a", [0], 123]], katakanaWords: [] }],
+    ["v1 non-string kanji", { format: COMPACT_WORDSET_V1_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["あ", "a", [0], null, 123]], katakanaWords: [] }],
+    ["v1 invalid version zero", { format: COMPACT_WORDSET_V1_FORMAT, version: 0, groupTable: [], hiraganaWords: [], katakanaWords: [] }],
+    ["v1 invalid version float", { format: COMPACT_WORDSET_V1_FORMAT, version: 1.5, groupTable: [], hiraganaWords: [], katakanaWords: [] }],
+    ["v1 invalid bothForms", { format: COMPACT_WORDSET_V1_FORMAT, version: 1, groupTable: [], hiraganaWords: [], katakanaWords: [], bothForms: false }],
+    ["v2 unexpected groupTable", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, groupTable: ["h1"], hiraganaWords: [["あ"]], katakanaWords: [] }],
+    ["v2 empty tuple", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [[]], katakanaWords: [] }],
+    ["v2 invalid type override flag", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [["あ", null, null, null, 2]], katakanaWords: [] }],
+    ["v2 invalid deriveBothForms", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, deriveBothForms: false, hiraganaWords: [], katakanaWords: [] }],
+    ["v2 empty kana", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [[""]], katakanaWords: [] }],
+    ["v2 whitespace kana", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [["   "]], katakanaWords: [] }],
+    ["v2 empty romaji for normal kana", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [["あ", null, null, ""]], katakanaWords: [] }],
+    ["v2 empty romaji for special kana with non-empty groups", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [["ー", null, null, "", null, ["h1"]]], katakanaWords: [] }],
+    ["v2 whitespace romaji for special kana", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [["ー", null, null, " "]], katakanaWords: [] }],
+    ["v2 non-string meaning", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [["あ", 123]], katakanaWords: [] }],
+    ["v2 non-string kanji", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [["あ", null, 123]], katakanaWords: [] }],
+    ["v2 invalid version zero", { format: COMPACT_WORDSET_V2_FORMAT, version: 0, hiraganaWords: [], katakanaWords: [] }],
+    ["v2 invalid bothForms", { format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [], katakanaWords: [], bothForms: false }],
   ])("rejects compact payload with %s", (_label, malformed) => {
     try {
       validateWordset(malformed)
@@ -157,17 +341,23 @@ describe("compact wordset codec", () => {
 
   test("accepts empty romaji in compact payloads only for single special kana with empty groups", () => {
     const specialKana = ["ゝ", "ゞ", "ゐ", "ゑ", "ヽ", "ヾ", "ヰ", "ヱ", "ー"]
-    const compact = {
-      format: COMPACT_WORDSET_FORMAT,
+    const expected = specialKana.map(kana => ({ kana, romaji: "", type: "hiragana" as const, groups: [] }))
+    const compactV1 = {
+      format: COMPACT_WORDSET_V1_FORMAT,
       version: 1,
       groupTable: [],
       hiraganaWords: specialKana.map(kana => [kana, "", []]),
       katakanaWords: [],
     }
-    const decoded = validateWordset(compact)
-    expect(decoded.hiraganaWords).toEqual(
-      specialKana.map(kana => ({ kana, romaji: "", type: "hiragana" as const, groups: [] })),
-    )
+    expect(validateWordset(compactV1).hiraganaWords).toEqual(expected)
+
+    const compactV2 = {
+      format: COMPACT_WORDSET_V2_FORMAT,
+      version: 1,
+      hiraganaWords: specialKana.map(kana => [kana]),
+      katakanaWords: [],
+    }
+    expect(validateWordset(compactV2).hiraganaWords).toEqual(expected)
   })
 
   test("validateWordset on a compact payload executes a single pass without re-invoking validateWordset", () => {
@@ -207,6 +397,11 @@ describe("static artifact generation", () => {
         expect(bytes.length).toBe(entry.bytes)
         expect(createHash("sha256").update(bytes).digest("hex")).toBe(entry.checksum)
         expect(validateWordset(JSON.parse(bytes.toString("utf8")))).toEqual(data)
+        expect(entry.mobile).toBeDefined()
+        const mobileBytes = await readFile(path.join(directory, entry.mobile!.url.replace(/^\//, "")))
+        expect(mobileBytes.length).toBe(entry.mobile!.bytes)
+        expect(createHash("sha256").update(mobileBytes).digest("hex")).toBe(entry.mobile!.checksum)
+        expect(validateWordset(JSON.parse(mobileBytes.toString("utf8")))).toEqual(data)
       }
       const updated = {
         ...data,

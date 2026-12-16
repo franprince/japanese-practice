@@ -54,6 +54,18 @@ describe("mobile acquisition UI", () => {
         expect(h.fetcher).not.toHaveBeenCalled()
     })
 
+    test("displays mobile tier byte size when manifest includes mobile metadata", async () => {
+        const manifest = fixtureManifest(data, { version: 1 })
+        manifest.datasets.en.bytes = 18 * 1024 * 1024
+        manifest.datasets.en.mobile!.bytes = 200 * 1024
+        globalThis.fetch = mock(async () => new Response(JSON.stringify(manifest))) as unknown as typeof fetch
+        const h = harness()
+        const { result } = renderHook(() => useMobileWordset("en", h.service))
+        await openWords(result)
+        await waitFor(() => expect(result.current.wordsetSizeMB).toBe(0.2))
+        expect(h.fetcher).not.toHaveBeenCalled()
+    })
+
     test("guess mode remains available without downloading a wordset", async () => {
         const h = harness()
         const { result } = renderHook(() => useMobileWordset("en", h.service))
