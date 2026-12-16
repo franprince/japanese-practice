@@ -122,3 +122,9 @@ describe("candidate filtering boundaries", () => {
             .toEqual([cleanH[0]!, cleanK[0]!, cleanBoth[0]!])
     })
 })
+
+test("excludes marks without a playable reading", () => {
+    const mark = { ...word("ー", []), romaji: "" }
+    const valid = word("あ")
+    expect(sanitizeWordSets({ version: 1, hiraganaWords: [mark, valid], katakanaWords: [] }).hiraganaWords).toEqual([valid])
+})
