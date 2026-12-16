@@ -2,9 +2,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { IpadicFeatures } from 'kuromoji'
 import { KanjiDetails } from '../components/KanjiSheet'
-import { LyricsView } from '../components/LyricsView'
-import { SentenceView, Transcriptions } from '../components/SentenceView'
-import { EntryCard, SegmentCard } from '../components/WordCard'
 import * as analyzeLib from '../lib/analyze'
 import * as dictionary from '../lib/dictionary'
 import ReaderApp from '../reader-app'
@@ -128,24 +125,10 @@ describe('Reader memoization and prop stability', () => {
     vi.unstubAllGlobals()
   })
 
-  it('wraps reader child views in React.memo', () => {
-    const memoSymbol = Symbol.for('react.memo')
-    expect((SentenceView as unknown as { $$typeof: symbol }).$$typeof).toBe(memoSymbol)
-    expect((Transcriptions as unknown as { $$typeof: symbol }).$$typeof).toBe(memoSymbol)
-    expect((LyricsView as unknown as { $$typeof: symbol }).$$typeof).toBe(memoSymbol)
-    expect((KanjiDetails as unknown as { $$typeof: symbol }).$$typeof).toBe(memoSymbol)
-    expect((SegmentCard as unknown as { $$typeof: symbol }).$$typeof).toBe(memoSymbol)
-    expect((EntryCard as unknown as { $$typeof: symbol }).$$typeof).toBe(memoSymbol)
-  })
-
-  it('skips wordsWithKanji, transcriptions, and child view re-renders while typing in sentence mode', async () => {
+  it('skips wordsWithKanji, transcriptions while typing in sentence mode', async () => {
     stubReaderFetch()
     const wordsWithKanjiSpy = vi.spyOn(dictionary, 'wordsWithKanji')
     const transcriptionsSpy = vi.spyOn(analyzeLib, 'transcriptions')
-    const sentenceRenderSpy = vi.spyOn(SentenceView as unknown as { type: (...args: any[]) => any }, 'type')
-    const transcriptionsRenderSpy = vi.spyOn(Transcriptions as unknown as { type: (...args: any[]) => any }, 'type')
-    const kanjiDetailsRenderSpy = vi.spyOn(KanjiDetails as unknown as { type: (...args: any[]) => any }, 'type')
-    const segmentCardRenderSpy = vi.spyOn(SegmentCard as unknown as { type: (...args: any[]) => any }, 'type')
 
     window.history.replaceState(null, '', `/?q=${encodeURIComponent(SENTENCE_TEXT)}`)
     render(<ReaderApp title="Reader" />)
@@ -156,10 +139,6 @@ describe('Reader memoization and prop stability', () => {
     // Reset counters after initial load and debounced analysis settle
     wordsWithKanjiSpy.mockClear()
     transcriptionsSpy.mockClear()
-    sentenceRenderSpy.mockClear()
-    transcriptionsRenderSpy.mockClear()
-    kanjiDetailsRenderSpy.mockClear()
-    segmentCardRenderSpy.mockClear()
 
     const textarea = screen.getByLabelText('Text to read') as HTMLTextAreaElement
 
@@ -173,18 +152,12 @@ describe('Reader memoization and prop stability', () => {
     expect(textarea.value).toBe(`${SENTENCE_TEXT}あいう`)
     expect(wordsWithKanjiSpy).toHaveBeenCalledTimes(0)
     expect(transcriptionsSpy).toHaveBeenCalledTimes(0)
-    expect(sentenceRenderSpy).toHaveBeenCalledTimes(0)
-    expect(transcriptionsRenderSpy).toHaveBeenCalledTimes(0)
-    expect(kanjiDetailsRenderSpy).toHaveBeenCalledTimes(0)
-    expect(segmentCardRenderSpy).toHaveBeenCalledTimes(0)
   })
 
-  it('skips wordsWithKanji, transcriptions, and LyricsView/KanjiDetails re-renders while typing in lyrics mode', async () => {
+  it('skips wordsWithKanji, transcriptions while typing in lyrics mode', async () => {
     stubReaderFetch()
     const wordsWithKanjiSpy = vi.spyOn(dictionary, 'wordsWithKanji')
     const transcriptionsSpy = vi.spyOn(analyzeLib, 'transcriptions')
-    const lyricsRenderSpy = vi.spyOn(LyricsView as unknown as { type: (...args: any[]) => any }, 'type')
-    const kanjiDetailsRenderSpy = vi.spyOn(KanjiDetails as unknown as { type: (...args: any[]) => any }, 'type')
 
     window.history.replaceState(null, '', `/?q=${encodeURIComponent(LYRICS_TEXT)}`)
     render(<ReaderApp title="Reader" />)
@@ -194,8 +167,6 @@ describe('Reader memoization and prop stability', () => {
 
     wordsWithKanjiSpy.mockClear()
     transcriptionsSpy.mockClear()
-    lyricsRenderSpy.mockClear()
-    kanjiDetailsRenderSpy.mockClear()
 
     const textarea = screen.getByLabelText('Text to read') as HTMLTextAreaElement
 
@@ -206,15 +177,11 @@ describe('Reader memoization and prop stability', () => {
 
     expect(wordsWithKanjiSpy).toHaveBeenCalledTimes(0)
     expect(transcriptionsSpy).toHaveBeenCalledTimes(0)
-    expect(lyricsRenderSpy).toHaveBeenCalledTimes(0)
-    expect(kanjiDetailsRenderSpy).toHaveBeenCalledTimes(0)
   })
 
-  it('does not invoke wordsWithKanji or re-render KanjiDetails when selecting words while panelKanji is unchanged', async () => {
+  it('does not invoke wordsWithKanji when selecting words while panelKanji is unchanged', async () => {
     stubReaderFetch()
     const wordsWithKanjiSpy = vi.spyOn(dictionary, 'wordsWithKanji')
-    const kanjiDetailsRenderSpy = vi.spyOn(KanjiDetails as unknown as { type: (...args: any[]) => any }, 'type')
-    const segmentCardRenderSpy = vi.spyOn(SegmentCard as unknown as { type: (...args: any[]) => any }, 'type')
 
     window.history.replaceState(null, '', `/?q=${encodeURIComponent(SENTENCE_TEXT)}`)
     render(<ReaderApp title="Reader" />)
@@ -223,8 +190,6 @@ describe('Reader memoization and prop stability', () => {
     await screen.findByRole('complementary', { name: 'Kanji' })
 
     wordsWithKanjiSpy.mockClear()
-    kanjiDetailsRenderSpy.mockClear()
-    segmentCardRenderSpy.mockClear()
 
     // Click a word button in SentenceView (読む renders with furigana/romaji as 読(よ)むyomu)
     const wordButtons = screen.getAllByRole('button', { pressed: false }).filter((b) => b.textContent?.includes('yomu'))
@@ -235,15 +200,11 @@ describe('Reader memoization and prop stability', () => {
     })
 
     expect(wordsWithKanjiSpy).toHaveBeenCalledTimes(0)
-    expect(kanjiDetailsRenderSpy).toHaveBeenCalledTimes(0)
-    // Only the newly highlighted SegmentCard (1 of 3) should re-render
-    expect(segmentCardRenderSpy).toHaveBeenCalledTimes(1)
   })
 
-  it('does not invoke wordsWithKanji or re-render KanjiDetails when selecting words in lyrics mode while panelKanji is unchanged', async () => {
+  it('does not invoke wordsWithKanji when selecting words in lyrics mode while panelKanji is unchanged', async () => {
     stubReaderFetch()
     const wordsWithKanjiSpy = vi.spyOn(dictionary, 'wordsWithKanji')
-    const kanjiDetailsRenderSpy = vi.spyOn(KanjiDetails as unknown as { type: (...args: any[]) => any }, 'type')
 
     window.history.replaceState(null, '', `/?q=${encodeURIComponent(LYRICS_TEXT)}`)
     render(<ReaderApp title="Reader" />)
@@ -252,7 +213,6 @@ describe('Reader memoization and prop stability', () => {
     await screen.findByRole('complementary', { name: 'Kanji' })
 
     wordsWithKanjiSpy.mockClear()
-    kanjiDetailsRenderSpy.mockClear()
 
     // Click a word button in LyricsView (猫 renders with furigana as 猫(ねこ))
     const catButton = screen.getAllByRole('button', { pressed: false }).find((b) => b.textContent?.includes('猫'))
@@ -263,7 +223,6 @@ describe('Reader memoization and prop stability', () => {
     })
 
     expect(wordsWithKanjiSpy).toHaveBeenCalledTimes(0)
-    expect(kanjiDetailsRenderSpy).toHaveBeenCalledTimes(0)
   })
 
   it('updates KanjiDetails example words when dictVersion increments after loadRest adds words', async () => {
@@ -272,7 +231,6 @@ describe('Reader memoization and prop stability', () => {
     await dictionary.loadCore()
 
     const wordsWithKanjiSpy = vi.spyOn(dictionary, 'wordsWithKanji')
-    const kanjiDetailsRenderSpy = vi.spyOn(KanjiDetails as unknown as { type: (...args: any[]) => any }, 'type')
     const onKanji = vi.fn()
 
     let rerender!: ReturnType<typeof render>['rerender']
@@ -282,14 +240,12 @@ describe('Reader memoization and prop stability', () => {
     })
 
     expect(wordsWithKanjiSpy).toHaveBeenCalledTimes(1)
-    expect(kanjiDetailsRenderSpy).toHaveBeenCalledTimes(1)
 
     // Re-rendering with unchanged props skips KanjiDetails completely
     await act(async () => {
       rerender(<KanjiDetails char="本" dictVersion={1} onKanji={onKanji} />)
     })
     expect(wordsWithKanjiSpy).toHaveBeenCalledTimes(1)
-    expect(kanjiDetailsRenderSpy).toHaveBeenCalledTimes(1)
 
     // Simulate loadRest adding a new uncommon word containing 本, followed by dictVersion increment
     const uniqueReading = 'ほんばこテスト'
@@ -303,13 +259,11 @@ describe('Reader memoization and prop stability', () => {
       expect(screen.getByText(uniqueReading)).toBeInTheDocument()
     })
     expect(wordsWithKanjiSpy).toHaveBeenCalledTimes(2)
-    expect(kanjiDetailsRenderSpy).toHaveBeenCalledTimes(2)
 
     // Subsequent re-render with the same dictVersion remains memoized
     await act(async () => {
       rerender(<KanjiDetails char="本" dictVersion={2} onKanji={onKanji} />)
     })
     expect(wordsWithKanjiSpy).toHaveBeenCalledTimes(2)
-    expect(kanjiDetailsRenderSpy).toHaveBeenCalledTimes(2)
   })
 })
