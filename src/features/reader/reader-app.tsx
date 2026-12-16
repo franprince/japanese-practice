@@ -71,7 +71,7 @@ function detect(text: string): Exclude<Mode, 'auto'> {
   return looksLikeRomaji(text) ? 'romaji' : 'english'
 }
 
-export default function ReaderApp({ title }: { title: string }) {
+export default function ReaderApp({ title, titleLang }: { title: string; titleLang?: string }) {
   const initial = new URLSearchParams(location.search)
   const [text, setText] = useState(initial.get('q') ?? '')
   const [mode, setMode] = useState<Mode>((initial.get('m') as Mode) || 'auto')
@@ -288,11 +288,11 @@ export default function ReaderApp({ title }: { title: string }) {
   const paste = () => navigator.clipboard?.readText().then((value) => value && setText(value), () => undefined)
 
   return (
-    <div className="reader">
+    <div className="reader" lang="en">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <p lang="ja" className="font-hand text-lg text-primary">ルビ · 読む</p>
-          <h1 className="font-hand text-3xl font-semibold leading-tight tracking-[-0.02em] sm:text-[40px]">{title}</h1>
+          <h1 lang={titleLang} className="font-hand text-3xl font-semibold leading-tight tracking-[-0.02em] sm:text-[40px]">{title}</h1>
         </div>
         <div className="seg-switch" role="radiogroup" aria-label="Input type">
           {MODES.map((m) => (
@@ -344,18 +344,21 @@ export default function ReaderApp({ title }: { title: string }) {
                   <X className="size-[18px]" />
                 </button>
               )}
-              {!input && (history.length ? history.map((value) => ({ value, label: undefined })) : EXAMPLES).slice(0, 6).map((ex) => (
-                <button
-                  key={ex.value}
-                  type="button"
-                  onClick={() => setText(ex.value)}
-                  className="inline-flex max-w-full items-center gap-1.5 truncate rounded-full border border-border bg-card px-3 py-1 font-hand text-sm text-muted-foreground transition hover:border-primary hover:text-primary"
-                >
-                  {history.length > 0 && <Clock className="size-3 shrink-0 opacity-60" />}
-                  {parseSpotifyLink(ex.value) && <Music className="size-3 shrink-0 text-[#1db954]" />}
-                  <span className="truncate">{ex.label ?? ex.value}</span>
-                </button>
-              ))}
+              {!input && (history.length ? history.map((value) => ({ value, label: undefined })) : EXAMPLES).slice(0, 6).map((ex) => {
+                const chipText = ex.label ?? ex.value
+                return (
+                  <button
+                    key={ex.value}
+                    type="button"
+                    onClick={() => setText(ex.value)}
+                    className="inline-flex max-w-full items-center gap-1.5 truncate rounded-full border border-border bg-card px-3 py-1 font-hand text-sm text-muted-foreground transition hover:border-primary hover:text-primary"
+                  >
+                    {history.length > 0 && <Clock className="size-3 shrink-0 opacity-60" />}
+                    {parseSpotifyLink(ex.value) && <Music className="size-3 shrink-0 text-[#1db954]" />}
+                    <span lang={hasJapanese(chipText) ? 'ja' : undefined} className="truncate">{chipText}</span>
+                  </button>
+                )
+              })}
               <button
                 type="button"
                 onClick={toggleIme}

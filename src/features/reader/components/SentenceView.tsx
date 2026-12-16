@@ -62,7 +62,7 @@ export function DisplayControls({ text, options, onOptions }: {
   return (
     <div className="flex flex-wrap items-center gap-1">
       <ToggleChip label="Furigana" pressed={options.furigana} onChange={(furigana) => onOptions({ ...options, furigana })}>
-        <span className="font-hand">ふりがな</span>
+        <span lang="ja" className="font-hand">ふりがな</span>
       </ToggleChip>
       <ToggleChip label="Romaji" pressed={options.romaji} onChange={(romaji) => onOptions({ ...options, romaji })}>
         romaji
@@ -185,7 +185,7 @@ export function TranscriptionRows({ hiragana, romaji }: { hiragana: string; roma
     <>
       {rows.map((r) => (
         <div key={r.label} className="flex items-start gap-3 px-5 py-3">
-          <p className={`min-w-0 flex-1 whitespace-pre-line break-words pt-0.5 text-muted-foreground ${r.jp ? 'font-hand text-lg' : 'text-base'}`}>
+          <p lang={r.jp ? 'ja' : undefined} className={`min-w-0 flex-1 whitespace-pre-line break-words pt-0.5 text-muted-foreground ${r.jp ? 'font-hand text-lg' : 'text-base'}`}>
             {r.value}
           </p>
           <CopyButton text={r.value} label={`Copy ${r.label}`} />

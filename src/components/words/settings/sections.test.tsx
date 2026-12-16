@@ -78,4 +78,11 @@ describe("settings sections", () => {
     rerender(wrap(<FilterSection mode="custom" gameType="characters" filter={initialFilter} characterGroups={groups} onFilterChange={mock()} sectionRef={ref} />))
     expect(screen.getByText("Character Length")).toBeTruthy()
   })
+
+  it("tags every hiragana and katakana filter button span with lang='ja'", () => {
+    render(wrap(<FilterSection mode="custom" gameType="words" filter={initialFilter} characterGroups={groups} onFilterChange={mock()} sectionRef={{ current: null }} />))
+    for (const kana of ["あ", "か", "ア"]) {
+      expect(screen.getByText(kana)).toHaveAttribute("lang", "ja")
+    }
+  })
 })

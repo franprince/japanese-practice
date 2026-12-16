@@ -73,7 +73,9 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
           <ResultDisplay
             isCorrect={isCorrect}
             expectedAnswer={correctAnswerDisplay}
+            expectedAnswerLang={mode === "arabicToKanji" ? "ja" : undefined}
             userAnswer={userAnswer || "—"}
+            userAnswerLang={mode === "arabicToKanji" ? "ja" : undefined}
             romaji={correctAnswerRomaji}
             t={t}
           />
@@ -101,6 +103,7 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
               disabled={showResult || disableNext}
               shuffleNumbers={shuffleNumbers}
               keys={mode === "arabicToKanji" ? undefined : numberPadKeysArabic}
+              keyLang={mode === "arabicToKanji" ? "ja" : undefined}
               disableShuffle={mode === "kanjiToArabic"}
             />
             <div className="flex justify-center">

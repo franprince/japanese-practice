@@ -17,7 +17,7 @@ interface DateGameCardProps extends GameSessionProps, PracticeReviewProps<DateQu
 }
 
 export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = false, reviewQuestions, onQuestionMissed }: DateGameCardProps) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const {
     question,
     userInput,
@@ -61,7 +61,8 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
 
   const usesNumberToggle = mode === "months" || mode === "week_days"
   const displayValue = usesNumberToggle && showNumbers ? question.displayNumber : question.display
-  const displayLang = usesNumberToggle && showNumbers ? undefined : "ja"
+  const displayLang = usesNumberToggle && !showNumbers && lang === "ja" ? "ja" : undefined
+  const userAnswerLang = /[\u3040-\u30ff\u4e00-\u9faf]/.test(userInput) ? "ja" : undefined
 
   
   const feedback = showResult ? (isCorrect ? "correct" : "incorrect") : null
@@ -114,7 +115,9 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
           <ResultDisplay
             isCorrect={isCorrect}
             expectedAnswer={question.answer}
+            expectedAnswerLang="ja"
             userAnswer={userInput}
+            userAnswerLang={userAnswerLang}
             romaji={question.romaji}
             additionalInfo={question.kanji && <p lang="ja" className="text-lg text-primary">{question.kanji}</p>}
             t={t}

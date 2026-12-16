@@ -5,12 +5,18 @@ import { ArrowRight } from "lucide-react"
 import { SiteHeader } from "@/components/layouts/site-header"
 import { GameSelectorCard } from "@/components/game-selector-card"
 import { Button } from "@/components/ui/button"
-import { useI18n, useLanguage } from "@/lib/i18n"
+import { LangText } from "@/components/ui/lang-text"
+import { useI18n, useLanguage, type Language } from "@/lib/i18n"
 import { useStoredPreference } from "@/hooks/use-stored-preference"
 import { useHydrated } from "@/hooks/use-hydrated"
 import { beginnerSettings, practiceKey } from "@/lib/practice-preferences"
 import { GAMES } from "@/lib/core"
-const examples: Record<string, [string, string]> = { romaji: ["ねこ", "neko"], numbers: ["24", "二十四"], kanji: ["水", "みず"], dates: ["月曜日", "getsuyoubi"] }
+const examples: Record<string, { prompt: string; answer: string; promptLang?: Language; answerLang?: Language }> = {
+  romaji: { prompt: "ねこ", promptLang: "ja", answer: "neko" },
+  numbers: { prompt: "24", answer: "二十四", answerLang: "ja" },
+  kanji: { prompt: "水", promptLang: "ja", answer: "みず", answerLang: "ja" },
+  dates: { prompt: "月曜日", promptLang: "ja", answer: "getsuyoubi" },
+}
 const heroColumn = ["毎", "日", "練", "習"]
 const kanaRow = ["あ", "い", "う", "え", "お"]
 const isLastPractice = (value: string | null): value is string => value !== null && ["", "words", "numbers", "kanji", "dates"].includes(value)
@@ -34,7 +40,7 @@ export default function HomePage() {
   return <>
     <SiteHeader start={<Link href="/" className="flex items-stretch border border-border bg-card no-underline">
       <span lang="ja" className="flex items-center border-r border-border px-3.5 py-1.5 font-hand text-[22px] font-semibold tracking-[0.06em]">日本語 練習</span>
-      <span className="hidden flex-col justify-center px-3 py-1 text-[11px] leading-[1.3] text-muted-foreground sm:flex"><span>Nihongo Renshū</span><span>practice notebook</span></span>
+      <span className="hidden flex-col justify-center px-3 py-1 text-[11px] leading-[1.3] text-muted-foreground sm:flex"><span>Nihongo Renshū</span><LangText lang="en">practice notebook</LangText></span>
     </Link>} />
     <main className="flex-1 px-4 sm:px-6">
       <div className="mx-auto max-w-[75rem]">
@@ -72,7 +78,10 @@ export default function HomePage() {
             <h2 id="choose-heading" className="font-hand text-4xl font-semibold leading-[1.2]">{t("practice.choose")}</h2>
             {language !== "ja" && <span lang="ja" aria-hidden="true" className="font-hand text-xl text-primary">練習を選ぶ</span>}
           </div>
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(250px,1fr))] gap-6">{GAMES.map((game, i) => <GameSelectorCard key={game.id} index={i + 1} title={t(game.titleKey)} description={t(game.descriptionKey)} href={game.href} icon={game.icon} examplePrompt={examples[game.id]?.[0] ?? ""} exampleAnswer={examples[game.id]?.[1] ?? ""} />)}</div>
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(250px,1fr))] gap-6">{GAMES.map((game, i) => {
+            const example = examples[game.id]
+            return <GameSelectorCard key={game.id} index={i + 1} title={t(game.titleKey)} description={t(game.descriptionKey)} href={game.href} icon={game.icon} examplePrompt={example?.prompt ?? ""} exampleAnswer={example?.answer ?? ""} examplePromptLang={example?.promptLang} exampleAnswerLang={example?.answerLang} />
+          })}</div>
         </section>
 
         <section className="pb-24" aria-labelledby="tools-heading">

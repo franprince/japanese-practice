@@ -13,12 +13,12 @@ const ReaderApp = dynamic(() => import("@/features/reader/reader-app"), {
 })
 
 export default function ReaderPage() {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   return <>
     <SiteHeader label={t("home")} start={<Button asChild variant="ghost" className="min-h-11 gap-2 px-2 font-bold"><Link href="/"><ArrowLeft className="size-[18px]" aria-hidden="true" />{t("home")}</Link></Button>} />
     <main className="flex-1 px-4 pb-16 pt-8 sm:px-6 sm:pt-10">
       <div className="mx-auto max-w-[75rem]">
-        <ReaderApp title={t("reader.title")} />
+        <ReaderApp title={t("reader.title")} titleLang={lang} />
       </div>
     </main>
   </>

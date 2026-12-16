@@ -1,7 +1,7 @@
 "use client"
 
 import { createContext, useContext, useMemo, useState, useEffect, type ReactNode } from "react"
-import type { Language, TranslationKey } from "@/lib/i18n/translations"
+import { DEFAULT_LANG, type Language, type TranslationKey } from "@/lib/i18n/translations"
 import en from "@/locales/en.json"
 import es from "@/locales/es.json"
 import { useStoredPreference } from "@/hooks/use-stored-preference"
@@ -31,7 +31,7 @@ const loadTranslations = async (lang: Language): Promise<Record<string, string>>
   }
 }
 
-export function I18nProvider({ children, initialLang = "es", translationLoader = loadTranslations }: {
+export function I18nProvider({ children, initialLang = DEFAULT_LANG, translationLoader = loadTranslations }: {
   children: ReactNode
   initialLang?: Language
   translationLoader?: typeof loadTranslations

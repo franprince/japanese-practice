@@ -134,7 +134,7 @@ export function LyricsView({ text, lines, translation, options, onOptions, langu
       </div>
       <details className="group border-t border-border">
         <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-3 text-sm font-medium text-muted-foreground hover:text-foreground">
-          <span>かな / romaji</span>
+          <span><span lang="ja">かな</span> / romaji</span>
           <ChevronDown className="size-4 transition group-open:rotate-180" />
         </summary>
         <div className="divide-y divide-border border-t border-border">
