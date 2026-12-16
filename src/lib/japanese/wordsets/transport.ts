@@ -1,10 +1,8 @@
 /** Fetch/revalidate metadata and verify streamed immutable payloads. */
-import { isCompactWordset } from "./compact"
 import type { DatasetLanguage, StoredWordsetEnvelope, WordsetFetch, WordsetMetadata, WordsetTier, WordSets } from "./contracts"
 import { WordsetError, wordsetFailure as failure } from "./errors"
 import { WORDSET_MANIFEST_URL, resolveWordsetTierMetadata, validateManifest } from "./manifest"
-import { createWordsetEnvelope } from "./storage"
-import { validateWordset } from "./validation"
+import { defaultWordsetDecoder, type WordsetDecoder } from "./worker-client"
 
 export type DownloadedWordset = {
   data: WordSets
@@ -41,9 +39,10 @@ export async function downloadWordsetWithEnvelope(
   fetcher: WordsetFetch, lang: DatasetLanguage, options: {
     signal?: AbortSignal; checksum?: string; metadataOnly?: boolean; tier?: WordsetTier
     progress?: (received: number, total: number | null) => void
+    decoder?: WordsetDecoder
   } = {},
 ): Promise<DownloadedWordset | "not-modified" | "update-available"> {
-  const { signal, checksum, metadataOnly, tier = "full", progress } = options
+  const { signal, checksum, metadataOnly, tier = "full", progress, decoder = defaultWordsetDecoder } = options
   const metadata = await fetchWordsetMetadata(fetcher, lang, signal, tier)
   checkAbort(signal)
   if (checksum === metadata.checksum) return "not-modified"
@@ -87,22 +86,20 @@ export async function downloadWordsetWithEnvelope(
   checkAbort(signal)
   const actual = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("")
   if (actual !== metadata.checksum) throw new WordsetError("validation")
-  let parsed: unknown
-  try { parsed = JSON.parse(new TextDecoder().decode(bytes)) }
-  catch (error) { throw new WordsetError("parse", error) }
-  const data = validateWordset(parsed)
-  if (data.version !== metadata.version) throw new WordsetError("validation")
-  const wordset: WordSets = { ...data, assetChecksum: metadata.checksum }
-  const envelope = isCompactWordset(parsed)
-    ? createWordsetEnvelope(wordset, bytes)
-    : createWordsetEnvelope(wordset)
-  return { data: wordset, envelope }
+  const decoded = await decoder.decodeDownloadedBytes(
+    bytes,
+    { version: metadata.version, checksum: metadata.checksum },
+    signal,
+  )
+  checkAbort(signal)
+  return decoded
 }
 
 export async function downloadWordset(
   fetcher: WordsetFetch, lang: DatasetLanguage, options: {
     signal?: AbortSignal; checksum?: string; metadataOnly?: boolean; tier?: WordsetTier
     progress?: (received: number, total: number | null) => void
+    decoder?: WordsetDecoder
   } = {},
 ): Promise<WordSets | "not-modified" | "update-available"> {
   const result = await downloadWordsetWithEnvelope(fetcher, lang, options)
