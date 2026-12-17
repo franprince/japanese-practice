@@ -340,6 +340,22 @@ describe('api/spotify', () => {
       return Promise.resolve(hit ? routes[hit]!() : new Response('', { status: 404 }))
     })
 
+  it('keeps a track title without its embed details out of the long-lived caches', async () => {
+    let embedCalls = 0
+    vi.stubGlobal('fetch', upstream({
+      'https://open.spotify.com/oembed': () => Response.json({ title: 'Racing into the Night', thumbnail_url: 'https://i.scdn.co/y' }),
+      'https://open.spotify.com/embed/track/': () => (++embedCalls === 1 ? new Response('', { status: 500 }) : embed(yoasobi)),
+    }))
+    const first = await spotify(new Request(`https://site.example/api/spotify?url=${yoasobiUrl}`))
+    expect(await first.json()).toEqual({ title: 'Racing into the Night', thumbnail: 'https://i.scdn.co/y' })
+    expect(first.headers.get('cache-control')).toBe('public, max-age=600, s-maxage=600')
+
+    const second = await spotify(new Request(`https://site.example/api/spotify?url=${yoasobiUrl}`))
+    expect(await second.json()).toEqual({ title: '夜に駆ける', artist: 'YOASOBI', thumbnail: 'https://i.scdn.co/y' })
+    expect(second.headers.get('cache-control')).toContain('max-age=86400')
+    expect(embedCalls).toBe(2)
+  })
+
   it('adds the artist to a track without looking up lyrics', async () => {
     const fetch = upstream({
       'https://open.spotify.com/oembed': () => Response.json({ title: '夜に駆ける', thumbnail_url: 'https://i.scdn.co/y' }),
@@ -1029,7 +1045,7 @@ describe('layered browser and origin LRU caching', () => {
     expect(translateRes.headers.get('cache-control')).toContain('max-age=86400')
     expect(translateRes.headers.get('cache-control')).toContain('s-maxage=2592000')
 
-    const spotifyUrl = encodeURIComponent('https://open.spotify.com/track/3dPtXHP0oXQ4HCWHsOA9js')
+    const spotifyUrl = encodeURIComponent('https://open.spotify.com/album/3dPtXHP0oXQ4HCWHsOA9js')
     const spotifyRes = await spotify(new Request(`https://site.example/api/reader/spotify?url=${spotifyUrl}`))
     expect(spotifyRes.headers.get('cache-control')).toContain('max-age=86400')
     expect(spotifyRes.headers.get('cache-control')).toContain('s-maxage=86400')

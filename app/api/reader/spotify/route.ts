@@ -550,6 +550,7 @@ export async function GET(request: Request): Promise<Response> {
           if (meta.artists.length) body.artist = meta.artists.join(', ')
         }
 
+        if (kind === 'track' && !meta) return { value: { ok: true, body, cacheControl: MISS }, cache: false }
         return { value: { ok: true, body, cacheControl: CACHED }, cache: true, ttlMs: HIT_TTL_MS }
       },
       { signal: request.signal },
