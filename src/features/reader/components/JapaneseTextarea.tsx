@@ -7,14 +7,16 @@ const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffec
 import { createPortal } from 'react-dom'
 import { toKana } from 'wanakana'
 import { useI18n } from '@/lib/i18n'
+import { writeJson } from '@/lib/safe-storage'
 import type { Phrase } from '../lib/convert'
 import { convertible, imeInput, type Pending } from '../lib/ime'
 import { hasJapanese } from '../lib/japanese'
+import { READER_STORAGE_KEYS, readImePicks } from '../lib/storage'
 import { convertKana, prepareConversion } from '../lib/tokenizer'
 
 const PAGE = 9
 const POPUP_WIDTH = 176
-const PICKS_KEY = 'reader-ime-picks'
+const PICKS_KEY = READER_STORAGE_KEYS.imePicks
 const MAX_PICKS = 500
 
 type Range = { start: number; end: number }
@@ -24,11 +26,7 @@ const spelling = (c: Conversion) => c.phrases.map((p) => p.candidates[p.chosen])
 
 // The spellings a visitor picked, by phrase reading, so the next conversion offers them first.
 function loadPicks(): Record<string, string> {
-  try {
-    return JSON.parse(localStorage.getItem(PICKS_KEY) ?? '{}') as Record<string, string>
-  } catch {
-    return {}
-  }
+  return readImePicks()
 }
 
 function savePicks(c: Conversion) {
@@ -40,11 +38,7 @@ function savePicks(c: Conversion) {
     picks[p.reading] = pick
   }
   const entries = Object.entries(picks)
-  try {
-    localStorage.setItem(PICKS_KEY, JSON.stringify(Object.fromEntries(entries.slice(-MAX_PICKS))))
-  } catch {
-    /* storage unavailable */
-  }
+  writeJson(PICKS_KEY, Object.fromEntries(entries.slice(-MAX_PICKS)))
 }
 
 /** Finishes the romaji still waiting for a letter: a final n becomes ん. */
