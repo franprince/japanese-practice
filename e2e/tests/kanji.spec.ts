@@ -7,24 +7,28 @@ const n5Kanji = JSON.parse(
     readFileSync(path.join(process.cwd(), 'public', 'kanji-n5.json'), 'utf8'),
 ) as Array<{ char: string; reading: string; meaning_en?: string }>
 
+const exactly = (text: string) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`)
+
 test.describe('Kanji game', () => {
     test.beforeEach(async ({ kanjiPage, page }) => {
         await page.route('**/kanji-n*.json', route => route.fulfill({ json: route.request().url().endsWith('kanji-n5.json') ? kanji : [] }))
+        const n5Loaded = page.waitForResponse(response => response.url().endsWith('/kanji-n5.json'))
         await kanjiPage.goto()
+        await n5Loaded
         await expect(page.locator('#kanji-options button')).toHaveCount(3)
     })
     test('difficulty changes the available hints', async ({ page }) => {
         const options = page.locator('#kanji-options')
-        const getCurrentExpected = async () => {
+        const getCurrentExpected = async (source: Array<{ char: string; reading: string; meaning_en?: string }>) => {
             const char = (await page.getByTestId('question-display').textContent())?.trim()
-            const expected = n5Kanji.find(entry => entry.char === char) ?? kanji.find(entry => entry.char === char)
+            const expected = source.find(entry => entry.char === char)
             expect(expected).toBeDefined()
             return expected!
         }
 
         // Easy shows reading, romaji, and meaning on each option card.
-        const easyExpected = await getCurrentExpected()
-        const easyOption = options.locator('button').filter({ has: page.locator('[lang="ja"]', { hasText: easyExpected.reading }) }).first()
+        const easyExpected = await getCurrentExpected(n5Kanji)
+        const easyOption = options.locator('button').filter({ has: page.locator('[lang="ja"]', { hasText: exactly(easyExpected.reading) }) }).first()
         await expect(easyOption.locator('[lang="ja"]')).toBeVisible()
         await expect(easyOption.locator('div.text-muted-foreground > span')).toHaveCount(2)
         await expect(easyOption.getByText(easyExpected.meaning_en!, { exact: true })).toBeVisible()
@@ -35,8 +39,9 @@ test.describe('Kanji game', () => {
         await settings.getByRole('radio', { name: /^Medium/ }).click()
         await settings.getByRole('button', { name: 'Save Settings', exact: true }).click()
         await expect(options.locator('button').first().locator('div.text-muted-foreground > span')).toHaveCount(1)
-        const mediumExpected = await getCurrentExpected()
-        const mediumOption = options.locator('button').filter({ has: page.locator('[lang="ja"]', { hasText: mediumExpected.reading }) }).first()
+        await expect(page.getByTestId('question-display')).toHaveText(new RegExp(`^[${kanji.map(entry => entry.char).join('')}]$`))
+        const mediumExpected = await getCurrentExpected(kanji)
+        const mediumOption = options.locator('button').filter({ has: page.locator('[lang="ja"]', { hasText: exactly(mediumExpected.reading) }) }).first()
         await expect(mediumOption.getByText(mediumExpected.meaning_en!, { exact: true })).toBeVisible()
 
         // Hard shows only the reading without romaji or meaning.
@@ -50,12 +55,12 @@ test.describe('Kanji game', () => {
     test('correct and incorrect options produce distinct feedback and lock answers', async ({ page }) => {
         for (const correct of [true, false]) {
             const char = (await page.getByTestId('question-display').textContent())?.trim()
-            const expected = n5Kanji.find(entry => entry.char === char) ?? kanji.find(entry => entry.char === char)
+            const expected = (correct ? n5Kanji : kanji).find(entry => entry.char === char)
             expect(expected).toBeDefined()
             const optionButtons = page.locator('#kanji-options button')
             const target = correct
-                ? optionButtons.filter({ has: page.locator('[lang="ja"]', { hasText: expected!.reading }) }).first()
-                : optionButtons.filter({ hasNot: page.locator('[lang="ja"]', { hasText: expected!.reading }) }).first()
+                ? optionButtons.filter({ has: page.locator('[lang="ja"]', { hasText: exactly(expected!.reading) }) }).first()
+                : optionButtons.filter({ hasNot: page.locator('[lang="ja"]', { hasText: exactly(expected!.reading) }) }).first()
             await target.click()
             await expect(page.getByText(correct ? 'Correct!' : 'Incorrect', { exact: true })).toBeVisible()
             for (const button of await optionButtons.all()) await expect(button).toBeDisabled()
