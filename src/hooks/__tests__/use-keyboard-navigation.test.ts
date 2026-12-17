@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, mock } from "bun:test"
+import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
 import { act, renderHook } from "@testing-library/react"
 import { useKeyboardNavigation } from "../use-keyboard-navigation"
 
@@ -161,5 +161,33 @@ describe("useKeyboardNavigation", () => {
         expect(onEnter).toHaveBeenCalledTimes(1)
         expect(onBackspace).toHaveBeenCalledTimes(1)
         expect(onEscape).toHaveBeenCalledTimes(1)
+    })
+
+    it("keeps one window listener across renders and always calls the latest handlers", () => {
+        const fixture = mountFixture()
+        cleanup = fixture.cleanup
+        const addListener = spyOn(window, "addEventListener")
+        try {
+            const first = mock()
+            const latest = mock()
+            const { rerender } = renderHook(
+                ({ onDigit }: { onDigit?: (digit: string) => void }) => useKeyboardNavigation({ onDigit }),
+                { initialProps: { onDigit: undefined as ((digit: string) => void) | undefined } },
+            )
+            rerender({ onDigit: first })
+            rerender({ onDigit: latest })
+
+            // Handlers are read from the latest commit, so the listener is not re-subscribed per render.
+            expect(addListener.mock.calls.filter(([type]) => type === "keydown")).toHaveLength(1)
+
+            fixture.card.focus()
+            act(() => {
+                window.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true }))
+            })
+            expect(first).not.toHaveBeenCalled()
+            expect(latest).toHaveBeenCalledWith("2")
+        } finally {
+            addListener.mockRestore()
+        }
     })
 })
