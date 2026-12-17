@@ -3,8 +3,10 @@ import { WordsetAcquisition } from "../acquisition"
 import {
   compactWordPrototype,
   COMPACT_WORDSET_V2_FORMAT,
+  decodeCompactWordset,
   decodeCompactWordsetForTransfer,
   encodeCompactWordset,
+  hasLazyDerivedGroups,
   restoreTransferWord,
 } from "../compact"
 import type { StoredWordsetEnvelope, WordsetEvent, WordsetFetch, WordsetStorage, WordSets } from "../contracts"
@@ -577,6 +579,123 @@ test("a review item saved from a never-read worker-hydrated word persists its de
   } finally {
     localStorage.clear()
   }
+})
+
+test("restoreTransferWord avoids Object.setPrototypeOf and Object.defineProperty for standard transfer words while preserving partial-override and complete-word contracts", () => {
+  const setProtoSpy = spyOn(Object, "setPrototypeOf")
+  const defineSpy = spyOn(Object, "defineProperty")
+  try {
+    // Standard transfer word with optional fields
+    const standardFull = restoreTransferWord({
+      kana: "みず",
+      type: "hiragana",
+      meaning: "water",
+      kanji: "水",
+      length: 2,
+    })
+    // Standard transfer word without optional fields (and explicit undefined omitted)
+    const standardMinimal = restoreTransferWord({
+      kana: "あ",
+      type: "hiragana",
+      meaning: undefined,
+    })
+    // Already complete transfer word (both romaji and groups present)
+    const completeInput = {
+      kana: "え",
+      romaji: "e",
+      type: "hiragana" as const,
+      groups: ["h1"],
+      meaning: "picture",
+    }
+    const complete = restoreTransferWord(completeInput)
+
+    expect(setProtoSpy).not.toHaveBeenCalled()
+    expect(defineSpy).not.toHaveBeenCalled()
+
+    expect(Object.getPrototypeOf(standardFull)).toBe(compactWordPrototype)
+    expect(Object.hasOwn(standardFull, "romaji")).toBe(false)
+    expect(Object.hasOwn(standardFull, "groups")).toBe(false)
+    expect(standardFull).toMatchObject({ kana: "みず", type: "hiragana", meaning: "water", kanji: "水", length: 2 })
+
+    expect(Object.getPrototypeOf(standardMinimal)).toBe(compactWordPrototype)
+    expect(Object.hasOwn(standardMinimal, "meaning")).toBe(false)
+    expect(Object.hasOwn(standardMinimal, "kanji")).toBe(false)
+    expect(Object.hasOwn(standardMinimal, "length")).toBe(false)
+
+    expect(complete).toBe(completeInput)
+    expect(Object.getPrototypeOf(complete)).toBe(Object.prototype)
+
+    // Partial-override transfer words fall back to Object.setPrototypeOf without invoking prototype setters
+    const romajiOverride = restoreTransferWord({ kana: "い", type: "hiragana", romaji: "custom-i" })
+    const groupsOverride = restoreTransferWord({ kana: "う", type: "hiragana", groups: ["custom-g"] })
+
+    expect(setProtoSpy).toHaveBeenCalledTimes(2)
+    expect(defineSpy).not.toHaveBeenCalled()
+    expect(Object.getPrototypeOf(romajiOverride)).toBe(compactWordPrototype)
+    expect(Object.getPrototypeOf(groupsOverride)).toBe(compactWordPrototype)
+    expect(Object.getOwnPropertyDescriptor(romajiOverride, "romaji")?.value).toBe("custom-i")
+    expect(Object.hasOwn(romajiOverride, "groups")).toBe(false)
+    expect(Object.getOwnPropertyDescriptor(groupsOverride, "groups")?.value).toEqual(["custom-g"])
+    expect(Object.hasOwn(groupsOverride, "romaji")).toBe(false)
+
+    // Lazy derivation and memoization still work on first read
+    expect(standardFull.romaji).toBe("mizu")
+    expect(standardFull.groups).toEqual(["h7", "h12_a"])
+    expect(Object.getOwnPropertyDescriptor(standardFull, "romaji")?.value).toBe("mizu")
+    expect(Object.getOwnPropertyDescriptor(standardFull, "groups")?.value).toEqual(["h7", "h12_a"])
+    expect(romajiOverride.groups).toEqual(["h1"])
+    expect(groupsOverride.romaji).toBe("u")
+  } finally {
+    setProtoSpy.mockRestore()
+    defineSpy.mockRestore()
+  }
+})
+
+test("hasLazyDerivedGroups avoids descriptor allocations on compactWordPrototype and preserves behavior across word kinds", () => {
+  const workerWord = restoreTransferWord({ kana: "かき", type: "hiragana", meaning: "persimmon" })
+  const workerRomajiOverride = restoreTransferWord({ kana: "かき", type: "hiragana", romaji: "custom" })
+  const workerGroupsOverride = restoreTransferWord({ kana: "かき", type: "hiragana", groups: ["custom"] })
+  const syncDecoded = decodeCompactWordset({
+    format: COMPACT_WORDSET_V2_FORMAT,
+    version: 1,
+    hiraganaWords: [["かき", "persimmon"]],
+    katakanaWords: [],
+  })
+  const syncWord = syncDecoded.hiraganaWords[0]!
+  const plainWord = { kana: "かき", romaji: "kaki", type: "hiragana" as const, groups: ["h2"] }
+  const nullProtoWord = Object.assign(Object.create(null), plainWord)
+  const customProto = Object.defineProperty({}, "groups", Object.getOwnPropertyDescriptor(compactWordPrototype, "groups")!)
+  const customProtoWord = Object.create(customProto)
+  customProtoWord.kana = "かき"
+  customProtoWord.type = "hiragana"
+
+  // Fast path on compactWordPrototype performs zero Object.getOwnPropertyDescriptor calls
+  const getDescSpy = spyOn(Object, "getOwnPropertyDescriptor")
+  try {
+    expect(hasLazyDerivedGroups(workerWord)).toBe(true)
+    expect(hasLazyDerivedGroups(workerRomajiOverride)).toBe(true)
+    expect(hasLazyDerivedGroups(workerGroupsOverride)).toBe(false)
+    expect(getDescSpy).not.toHaveBeenCalled()
+
+    // Materializing workerWord transitions hasLazyDerivedGroups to false without descriptor allocations
+    void workerWord.groups
+    expect(hasLazyDerivedGroups(workerWord)).toBe(false)
+    expect(getDescSpy).not.toHaveBeenCalled()
+  } finally {
+    getDescSpy.mockRestore()
+  }
+
+  // Sync-decoded (createCompactWord), materialized, plain, null-proto, and custom-proto words
+  expect(hasLazyDerivedGroups(syncWord)).toBe(true)
+  void syncWord.groups
+  expect(hasLazyDerivedGroups(syncWord)).toBe(false)
+
+  expect(hasLazyDerivedGroups(plainWord)).toBe(false)
+  expect(hasLazyDerivedGroups(nullProtoWord)).toBe(false)
+
+  expect(hasLazyDerivedGroups(customProtoWord)).toBe(true)
+  void customProtoWord.groups
+  expect(hasLazyDerivedGroups(customProtoWord)).toBe(false)
 })
 
 test("worker termination rejects pending cache reads without deleting data or revoking consent", async () => {
