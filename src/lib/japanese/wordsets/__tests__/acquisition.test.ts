@@ -742,7 +742,7 @@ describe("desktop starter-tier bootstrap and background full upgrade", () => {
     })
     service.subscribeUpdates(event => {
       events.push(event)
-      if (event.type === "updated") updated.resolve()
+      if (event.type === "tier-upgraded") updated.resolve()
     })
 
     // Resolves immediately with starter tier before full download or IndexedDB write finish.
@@ -772,7 +772,7 @@ describe("desktop starter-tier bootstrap and background full upgrade", () => {
     expect(requests.filter(url => url.endsWith("manifest.json"))).toHaveLength(1)
     expect(storage.write).toHaveBeenCalledTimes(1)
     expect(service.state("en")).toEqual({ lang: "en", status: "ready", persistence: "durable" })
-    expect(events).toContainEqual({ type: "updated", lang: "en" })
+    expect(events).toContainEqual({ type: "tier-upgraded", lang: "en" })
 
     const stored = entries.get("en") as StoredWordsetEnvelope
     expect(stored.assetChecksum).toBe(manifest.datasets.en.checksum)
@@ -813,6 +813,42 @@ describe("desktop starter-tier bootstrap and background full upgrade", () => {
     expect(diagEvent).toMatchObject({ type: "diagnostic", lang: "en", error: { kind: "network" } })
     expect(service.state("en")).toEqual({ lang: "en", status: "ready", persistence: "memory" })
     expect(await service.acquire("en")).toEqual({ ...starter, assetChecksum: manifest.datasets.en.mobile!.checksum })
+  })
+
+  test("background full-tier upgrade keeps the full tier in memory when IndexedDB rejects the write", async () => {
+    const starter = starterDataset()
+    const full = fullDataset()
+    const manifest = fixtureManifest(full, starter)
+    const events: WordsetEvent[] = []
+    const upgraded = deferred<void>()
+    const service = new WordsetAcquisition({
+      storage: {
+        read: async () => undefined,
+        write: async () => { throw new DOMException("quota", "QuotaExceededError") },
+        remove: async () => {},
+      },
+      mobile: () => false,
+      confirmation: () => {},
+      fetch: async input => {
+        const url = String(input)
+        if (url.endsWith("manifest.json")) return response(manifest)
+        if (url === manifest.datasets.en.mobile!.url) return response(starter)
+        if (url === manifest.datasets.en.url) return response(full)
+        throw new Error(`Unexpected URL: ${url}`)
+      },
+    })
+    service.subscribeUpdates(event => {
+      events.push(event)
+      if (event.type === "tier-upgraded") upgraded.resolve()
+    })
+
+    await service.acquire("en")
+    await upgraded.promise
+
+    expect(events).toContainEqual(expect.objectContaining({ type: "diagnostic", lang: "en", error: expect.objectContaining({ kind: "storage" }) }))
+    expect(events.some(event => event.type === "updated")).toBe(false)
+    expect(service.state("en")).toMatchObject({ lang: "en", status: "ready", persistence: "memory" })
+    expect(await service.acquire("en")).toEqual({ ...full, assetChecksum: manifest.datasets.en.checksum })
   })
 
   test("desktop revalidate distinguishes a persisted starter-tier cache from full tier and upgrades on return visit", async () => {

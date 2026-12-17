@@ -242,17 +242,26 @@ export class WordsetAcquisition {
     const existing = this.refreshing.get(lang)
     if (existing) return existing
     const pending = (async () => {
+      let result: Awaited<ReturnType<typeof downloadWordsetWithEnvelope>>
       try {
-        const result = await downloadWordsetWithEnvelope(this.deps.fetch, lang, {
+        result = await downloadWordsetWithEnvelope(this.deps.fetch, lang, {
           metadata: manifestEntry, tier: "full", decoder: this.decoder,
         })
-        if (typeof result === "string") return
-        await this.persistValidated(lang, result.data, result.envelope)
-        this.publish({ lang, status: "ready", persistence: "durable" })
-        this.emit({ type: "updated", lang })
       } catch (error) {
         this.emit({ type: "diagnostic", lang, error: failure(error, "network") })
+        return
       }
+      if (typeof result === "string") return
+      try {
+        await this.persistValidated(lang, result.data, result.envelope)
+        this.publish({ lang, status: "ready", persistence: "durable" })
+      } catch (error) {
+        const warning = failure(error, "storage")
+        this.memory.set(lang, result.data)
+        this.publish({ lang, status: "ready", persistence: "memory", warning })
+        this.emit({ type: "diagnostic", lang, error: warning })
+      }
+      this.emit({ type: "tier-upgraded", lang })
     })().finally(() => {
       if (this.refreshing.get(lang) === pending) this.refreshing.delete(lang)
     })

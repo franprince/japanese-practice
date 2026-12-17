@@ -110,4 +110,30 @@ describe("useWordsetUpdate", () => {
     expect(promises[0]?.success).not.toContain("Refreshing...")
     expect(promises[0]?.success).toContain("Refresh")
   })
+
+  it("applies a background starter-to-full tier upgrade without a refresh toast", () => {
+    let emit: ((event: WordsetEvent) => void) | undefined
+    const { notify, toasts, promises } = createMockNotify()
+
+    function Harness() {
+      useWordsetUpdate({
+        subscribe: (listener) => {
+          emit = listener
+          return () => { emit = undefined }
+        },
+        notify,
+      })
+      return null
+    }
+
+    render(
+      <I18nProvider initialLang="en">
+        <Harness />
+      </I18nProvider>
+    )
+
+    emit?.({ type: "tier-upgraded", lang: "en" })
+    expect(toasts).toHaveLength(0)
+    expect(promises).toHaveLength(0)
+  })
 })

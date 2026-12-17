@@ -179,7 +179,7 @@ describe("vocabulary selection contract", () => {
         expect(await getRandomWord("hiragana", filter, "ja")).toBe(enV2)
         expect(await getRandomWord("hiragana", filter, "es")).toBe(esV1)
     })
-    test("invalidates starter pool cache when background full-tier upgrade emits updated", async () => {
+    test("invalidates starter pool cache when background full-tier upgrade emits tier-upgraded", async () => {
         const starterWord = word("あ", ["starter-upgrade"])
         const fullOnlyWord = word("みず", ["starter-upgrade"])
         const { load } = supply({ version: 1, hiraganaWords: [starterWord], katakanaWords: [] })
@@ -189,10 +189,10 @@ describe("vocabulary selection contract", () => {
 
         // Simulate background full-tier upgrade completing and updating in-memory dataset.
         load.mockResolvedValue({ version: 1, hiraganaWords: [fullOnlyWord], katakanaWords: [] })
-        // Without the updated event, cached starter pool would still be served.
+        // Without the tier-upgraded event, cached starter pool would still be served.
         expect(await getRandomWord("hiragana", filter, "en")).toBe(starterWord)
 
-        handleWordsetUpdate({ type: "updated", lang: "en" })
+        handleWordsetUpdate({ type: "tier-upgraded", lang: "en" })
         expect(await getRandomWord("hiragana", filter, "en")).toBe(fullOnlyWord)
     })
     test("preserves original acquisition errors and legacy consent error identity", async () => {

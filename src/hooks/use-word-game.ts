@@ -5,7 +5,7 @@ import type { WordQuestion } from "@/lib/japanese/words"
 import { useState, useEffect, useRef, useCallback, useTransition, useMemo, useLayoutEffect } from "react"
 import type { JapaneseWord, WordFilter } from "@/lib/japanese/words"
 import { loadWordQuestion, evaluateWordAnswer } from "@/lib/japanese/words"
-import { normalizeLang } from "@/lib/japanese/wordsets"
+import { normalizeLang, subscribeWordsetUpdates } from "@/lib/japanese/wordsets"
 import type { ErrorDetectionResult } from "@/types/japanese"
 import type { GameMode, WordsGameType } from "@/types/game"
 import type { GameSessionProps } from "@/lib/core/game-session"
@@ -286,6 +286,13 @@ export function useWordGame({
         if (!disableNext && (requestInFlightRef.current || loadedRef.current?.configKey !== configKey)) void generateWord()
         return () => { requestIdRef.current += 1 }
     }, [generateWord, disableNext, configKey])
+
+    useEffect(() => {
+        if (!noWordsAvailable || disableNext) return
+        return subscribeWordsetUpdates(event => {
+            if (event.type === "tier-upgraded" && event.lang === effectiveDatasetLang) void generateWord()
+        })
+    }, [noWordsAvailable, disableNext, effectiveDatasetLang, generateWord])
 
     
     const visibleIncorrectChars = useMemo(() => loaded?.sessionId === sessionId ? incorrectChars : new Map<string, { count: number; romaji: string }>(), [loaded?.sessionId, sessionId, incorrectChars])
