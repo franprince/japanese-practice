@@ -12,7 +12,7 @@ export type AcquisitionState = { lang: DatasetLanguage } & (
   | { status: "failed"; error: WordsetError }
 )
 export type WordsetEvent = { lang: DatasetLanguage } & (
-  | { type: "update-available" | "updated" }
+  | { type: "update-available" | "updated" | "tier-upgraded" }
   | { type: "revalidation-failed" | "diagnostic"; error: WordsetError }
 )
 export interface StoredWordsetEnvelope {
