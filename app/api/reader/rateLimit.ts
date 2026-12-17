@@ -2,6 +2,8 @@
 // Uses Upstash/Vercel KV REST when configured, with an in-memory sliding-window fallback
 // for standalone deployments and local development.
 
+import { createHash } from 'node:crypto'
+
 export interface RateLimitRule {
   /** Logical route name used to namespace buckets (e.g. "translate", "spotify"). */
   name: string
@@ -27,11 +29,63 @@ interface LimitResult {
   retryAfterSec: number
 }
 
+type CircuitState = 'closed' | 'open' | 'half-open'
+
+interface RedisCircuitBreaker {
+  state: CircuitState
+  consecutiveFailures: number
+  openUntil: number
+  probeInFlight: boolean
+  generation: number
+}
+
 const MAX_BUCKETS = 2000
-const REDIS_TIMEOUT_MS = 1500
+export const REDIS_TIMEOUT_MS = 400
+export const REDIS_COOLDOWN_BASE_MS = 10_000
+export const REDIS_COOLDOWN_MAX_MS = 60_000
 const MAX_IP_LENGTH = 128
 
+// Check both bounded windows before charging either. Use a common Redis hash slot.
+const RATE_LIMIT_LUA_SCRIPT = `
+    local now, window, cost = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3])
+    local windows = {}
+    for i, key in ipairs(KEYS) do
+      local rows = cjson.decode(redis.call('GET', key) or '[]')
+      local active, total = {}, cost
+      for _, entry in ipairs(rows) do
+        if entry[1] > now - window then
+          table.insert(active, entry)
+          total = total + entry[2]
+        end
+      end
+      local countLimit, costLimit = tonumber(ARGV[2*i+2]), tonumber(ARGV[2*i+3])
+      if cost > costLimit then return window end
+      if #active >= countLimit or total > costLimit then
+        for j, entry in ipairs(active) do
+          total = total - entry[2]
+          if #active - j < countLimit and total <= costLimit then
+            return entry[1] + window - now
+          end
+        end
+      end
+      table.insert(active, {now, cost})
+      windows[i] = active
+    end
+    for i, key in ipairs(KEYS) do
+      redis.call('SET', key, cjson.encode(windows[i]), 'PX', window)
+    end
+    return 0
+  `
+const RATE_LIMIT_LUA_SHA1 = createHash('sha1').update(RATE_LIMIT_LUA_SCRIPT).digest('hex')
+
 const memoryBuckets = new Map<string, WindowEntry[]>()
+const redisBreaker: RedisCircuitBreaker = {
+  state: 'closed',
+  consecutiveFailures: 0,
+  openUntil: 0,
+  probeInFlight: false,
+  generation: 0,
+}
 
 /**
  * Returns true if `params` contains any key outside `allowed` or any duplicated parameter key.
@@ -169,66 +223,139 @@ function getRedisConfig(): { url: string; token: string } | null {
   return { url: url.replace(/\/+$/, ''), token }
 }
 
+function shouldAttemptRedis(now: number): { attempt: boolean; isProbe: boolean; generation: number } {
+  const { generation } = redisBreaker
+  if (redisBreaker.state === 'closed') {
+    return { attempt: true, isProbe: false, generation }
+  }
+  if (redisBreaker.state === 'open') {
+    if (now < redisBreaker.openUntil) {
+      return { attempt: false, isProbe: false, generation }
+    }
+    redisBreaker.state = 'half-open'
+    redisBreaker.probeInFlight = true
+    return { attempt: true, isProbe: true, generation }
+  }
+  if (redisBreaker.probeInFlight) {
+    return { attempt: false, isProbe: false, generation }
+  }
+  redisBreaker.probeInFlight = true
+  return { attempt: true, isProbe: true, generation }
+}
+
+function recordRedisSuccess(generation: number): void {
+  if (generation !== redisBreaker.generation) return
+  redisBreaker.state = 'closed'
+  redisBreaker.consecutiveFailures = 0
+  redisBreaker.openUntil = 0
+  redisBreaker.probeInFlight = false
+}
+
+function recordRedisFailure(isProbe: boolean, generation: number): void {
+  if (generation !== redisBreaker.generation) return
+  if (redisBreaker.state === 'open' && !isProbe) return
+  redisBreaker.consecutiveFailures += 1
+  const exponent = Math.min(redisBreaker.consecutiveFailures - 1, 10)
+  const cooldownMs = Math.min(REDIS_COOLDOWN_MAX_MS, REDIS_COOLDOWN_BASE_MS * 2 ** exponent)
+  redisBreaker.state = 'open'
+  redisBreaker.openUntil = Date.now() + cooldownMs
+  redisBreaker.probeInFlight = false
+}
+
+function releaseHalfOpenProbe(isProbe: boolean, generation: number): void {
+  if (generation !== redisBreaker.generation) return
+  if (isProbe && redisBreaker.state === 'half-open') {
+    redisBreaker.probeInFlight = false
+  }
+}
+
+interface RedisRestResponse {
+  result?: unknown
+  error?: unknown
+}
+
+function isNoScriptError(data: RedisRestResponse | null): boolean {
+  return typeof data?.error === 'string' && data.error.includes('NOSCRIPT')
+}
+
+async function sendRedisCommand(
+  config: { url: string; token: string },
+  commands: unknown[],
+  signal: AbortSignal,
+): Promise<{ ok: boolean; data: RedisRestResponse | null }> {
+  const res = await fetch(config.url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${config.token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(commands),
+    signal,
+  })
+  const data = (await res.json().catch(() => null)) as RedisRestResponse | null
+  return { ok: res.ok, data }
+}
+
 async function checkRedisLimit(
   config: { url: string; token: string },
   ip: string,
   rule: RateLimitRule,
   cost: number,
   now: number,
+  requestSignal?: AbortSignal,
 ): Promise<LimitResult | null> {
-  // Check both bounded windows before charging either. Use a common Redis hash slot.
-  const script = `
-    local now, window, cost = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3])
-    local windows = {}
-    for i, key in ipairs(KEYS) do
-      local rows = cjson.decode(redis.call('GET', key) or '[]')
-      local active, total = {}, cost
-      for _, entry in ipairs(rows) do
-        if entry[1] > now - window then
-          table.insert(active, entry)
-          total = total + entry[2]
-        end
-      end
-      local countLimit, costLimit = tonumber(ARGV[2*i+2]), tonumber(ARGV[2*i+3])
-      if cost > costLimit then return window end
-      if #active >= countLimit or total > costLimit then
-        for j, entry in ipairs(active) do
-          total = total - entry[2]
-          if #active - j < countLimit and total <= costLimit then
-            return entry[1] + window - now
-          end
-        end
-      end
-      table.insert(active, {now, cost})
-      windows[i] = active
-    end
-    for i, key in ipairs(KEYS) do
-      redis.call('SET', key, cjson.encode(windows[i]), 'PX', window)
-    end
-    return 0
-  `
+  if (requestSignal?.aborted) return null
+
+  const { attempt, isProbe, generation } = shouldAttemptRedis(now)
+  if (!attempt) return null
+
   const prefix = `rl:{${rule.name}}`
-  const commands = [
-    'EVAL', script, 2, `${prefix}:ip:${ip}`, `${prefix}:global`, now, rule.windowMs, cost,
+  const commonArgs = [
+    2, `${prefix}:ip:${ip}`, `${prefix}:global`, now, rule.windowMs, cost,
     rule.maxRequests, rule.maxCost ?? Number.MAX_SAFE_INTEGER,
     rule.globalMaxRequests, rule.globalMaxCost ?? Number.MAX_SAFE_INTEGER,
   ]
+  const timeoutSignal = AbortSignal.timeout(REDIS_TIMEOUT_MS)
+  const signal = requestSignal ? AbortSignal.any([requestSignal, timeoutSignal]) : timeoutSignal
 
   try {
-    const res = await fetch(config.url, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${config.token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(commands),
-      signal: AbortSignal.timeout(REDIS_TIMEOUT_MS),
-    })
-    if (!res.ok) return null
-    const { result } = await res.json()
-    if (typeof result !== 'number' || result < 0) return null
+    let response = await sendRedisCommand(config, ['EVALSHA', RATE_LIMIT_LUA_SHA1, ...commonArgs], signal)
+
+    if (requestSignal?.aborted) {
+      releaseHalfOpenProbe(isProbe, generation)
+      return null
+    }
+
+    if (isNoScriptError(response.data)) {
+      if (signal.aborted) {
+        if (requestSignal?.aborted) releaseHalfOpenProbe(isProbe, generation)
+        else recordRedisFailure(isProbe, generation)
+        return null
+      }
+      response = await sendRedisCommand(config, ['EVAL', RATE_LIMIT_LUA_SCRIPT, ...commonArgs], signal)
+      if (requestSignal?.aborted) {
+        releaseHalfOpenProbe(isProbe, generation)
+        return null
+      }
+    }
+
+    if (!response.ok) {
+      recordRedisFailure(isProbe, generation)
+      return null
+    }
+    const result = response.data?.result
+    if (typeof result !== 'number' || !Number.isFinite(result) || result < 0) {
+      recordRedisFailure(isProbe, generation)
+      return null
+    }
+    recordRedisSuccess(generation)
     return { allowed: result === 0, retryAfterSec: Math.ceil(result / 1000) }
   } catch {
+    if (requestSignal?.aborted) {
+      releaseHalfOpenProbe(isProbe, generation)
+    } else {
+      recordRedisFailure(isProbe, generation)
+    }
     return null
   }
 }
@@ -242,13 +369,16 @@ export async function checkRateLimit(
   rule: RateLimitRule,
   cost = 0,
 ): Promise<Response | null> {
+  if (request?.signal?.aborted) return null
+
   const now = Date.now()
   const ip = getClientIp(request)
   const redis = getRedisConfig()
 
-  const result =
-    (redis ? await checkRedisLimit(redis, ip, rule, cost, now) : null) ??
-    checkMemoryLimit(ip, rule, cost, now)
+  const redisResult = redis ? await checkRedisLimit(redis, ip, rule, cost, now, request?.signal) : null
+  if (request?.signal?.aborted) return null
+
+  const result = redisResult ?? checkMemoryLimit(ip, rule, cost, now)
 
   if (!result.allowed) {
     return Response.json(
@@ -266,7 +396,12 @@ export async function checkRateLimit(
   return null
 }
 
-/** Clears all in-memory rate-limit buckets. Intended for unit tests. */
+/** Clears all in-memory rate-limit buckets and Redis circuit-breaker state. Intended for unit tests. */
 export function resetRateLimiters(): void {
   memoryBuckets.clear()
+  redisBreaker.state = 'closed'
+  redisBreaker.consecutiveFailures = 0
+  redisBreaker.openUntil = 0
+  redisBreaker.probeInFlight = false
+  redisBreaker.generation += 1
 }
