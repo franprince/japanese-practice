@@ -37,6 +37,19 @@ describe('classifySpotifyInput', () => {
     })
   })
 
+  it('accepts links without a scheme or with www., intl segments and query strings', () => {
+    for (const text of [
+      'open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v',
+      'www.open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v',
+      'https://www.open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v',
+      'open.spotify.com/intl-ja/track/2hoKhipu6bG2FpYDXLUk7v',
+      'open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v?si=fe8d9461283941a8',
+      'http://open.spotify.com/intl-es/track/2hoKhipu6bG2FpYDXLUk7v?si=abc&context=x',
+    ]) {
+      expect(classifySpotifyInput(text)).toEqual({ status: 'valid', link: canonical })
+    }
+  })
+
   it('classifies shortened spotify.link and spoti.fi URLs', () => {
     expect(classifySpotifyInput('https://spotify.link/abc123XYZ')).toEqual({ status: 'shortened' })
     expect(classifySpotifyInput('http://spoti.fi/3abcXYZ')).toEqual({ status: 'shortened' })
@@ -48,7 +61,8 @@ describe('classifySpotifyInput', () => {
     expect(classifySpotifyInput('https://open.spotify.com/track/notavalidtrackid999')).toEqual({ status: 'malformed' })
     expect(classifySpotifyInput('https://open.spotify.com/track/short')).toEqual({ status: 'malformed' })
     expect(classifySpotifyInput('https://open.spotify.com/')).toEqual({ status: 'malformed' })
-    expect(classifySpotifyInput('open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v')).toEqual({ status: 'malformed' })
+    expect(classifySpotifyInput('open.spotify.com/track/short')).toEqual({ status: 'malformed' })
+    expect(classifySpotifyInput('www.open.spotify.com/track/short')).toEqual({ status: 'malformed' })
     expect(classifySpotifyInput('spotify:track:short')).toEqual({ status: 'malformed' })
     expect(classifySpotifyInput('spotify:invalid')).toEqual({ status: 'malformed' })
   })
@@ -61,6 +75,8 @@ describe('classifySpotifyInput', () => {
     expect(classifySpotifyInput('花鬘')).toEqual({ status: 'none' })
     expect(classifySpotifyInput('listen: https://open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v')).toEqual({ status: 'none' })
     expect(classifySpotifyInput('https://evil.example/track/2hoKhipu6bG2FpYDXLUk7v')).toEqual({ status: 'none' })
+    expect(classifySpotifyInput('xopen.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v')).toEqual({ status: 'none' })
+    expect(classifySpotifyInput('open.spotify.com.evil.example/track/2hoKhipu6bG2FpYDXLUk7v')).toEqual({ status: 'none' })
   })
 })
 

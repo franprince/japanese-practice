@@ -1,9 +1,9 @@
 // Spotify links → titles and track lyrics, through /api/reader/spotify with a browser oEmbed fallback.
 
-const LINK = /^https?:\/\/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(track|album|playlist|episode|show|artist)\/([A-Za-z0-9]{22})(?:[/?#]\S*)?$/i
+const LINK = /^(?:https?:\/\/)?(?:www\.)?open\.spotify\.com\/(?:intl-[a-z-]+\/)?(track|album|playlist|episode|show|artist)\/([A-Za-z0-9]{22})(?:[/?#]\S*)?$/i
 const URI = /^spotify:(track|album|playlist|episode|show|artist):([A-Za-z0-9]{22})$/i
 const SHORTENED_LINK = /^(?:https?:\/\/)?(?:www\.)?(?:spotify\.link|spoti\.fi)(?:[/?#]\S*)?$/i
-const SPOTIFY_HOST = /^(?:https?:\/\/)?(?:open|play)\.spotify\.com(?:[/?#]\S*)?$/i
+const SPOTIFY_HOST = /^(?:https?:\/\/)?(?:www\.)?(?:open|play)\.spotify\.com(?:[/?#]\S*)?$/i
 const SPOTIFY_URI = /^spotify:\S*$/i
 
 export interface SpotifyLink {
