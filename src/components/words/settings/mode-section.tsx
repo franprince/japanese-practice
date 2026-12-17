@@ -4,7 +4,7 @@ import * as React from "react"
 import { Dice5, Shuffle, SlidersHorizontal, Type } from "lucide-react"
 import { cn } from "@/lib/core"
 import { useI18n } from "@/lib/i18n"
-import { RadioOptionGroup } from "@/components/ui/radio-option-group"
+import { RADIO_OPTION_SUBLABEL_CLASS, RadioOptionGroup } from "@/components/ui/radio-option-group"
 import type { GameMode, WordsGameType } from "@/types/game"
 
 interface ModeSectionProps {
@@ -74,7 +74,7 @@ export function ModeSection({ mode, gameType, onModeChange, onGameTypeChange }: 
               </div>
               <div>
                 <p className="text-sm font-medium mb-0.5">{gt.label}</p>
-                <p className="text-sm opacity-60 font-medium leading-tight">{gt.description}</p>
+                <p className={cn(RADIO_OPTION_SUBLABEL_CLASS, "text-xs font-normal leading-tight")}>{gt.description}</p>
               </div>
             </>
           ),

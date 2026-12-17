@@ -279,7 +279,6 @@
     "reader.ime.next": "Siguiente",
     "reader.words": "Palabras",
     "reader.kanji": "Kanji",
-    "reader.noMatches": "Sin resultados",
     "reader.hideKanjiPanel": "Ocultar panel de kanji",
     "reader.showKanjiPanel": "Mostrar panel de kanji",
     "reader.close": "Cerrar",
@@ -407,5 +406,13 @@
     "reader.spotify.errors.lyrics_unavailable": "Las letras no están disponibles en este sitio",
     "reader.spotify.errors.lyrics_failed": "No se pudo cargar la letra",
     "reader.speech.errors.unavailable": "La reproducción de audio no está disponible en este navegador.",
-    "reader.speech.errors.playback_failed": "No se pudo reproducir el audio."
+    "reader.speech.errors.playback_failed": "No se pudo reproducir el audio.",
+    "reader.spotify.invalid.shortenedTitle": "No se admiten enlaces acortados de Spotify",
+    "reader.spotify.invalid.shortenedDescription": "Abre el enlace en Spotify y copia la URL completa open.spotify.com/track/ (ID de 22 caracteres) o un URI spotify:track:.",
+    "reader.spotify.invalid.malformedTitle": "Este enlace de Spotify no parece válido",
+    "reader.spotify.invalid.malformedDescription": "Pega un enlace completo open.spotify.com/track/ (ID de 22 caracteres) o un URI spotify:track:.",
+    "reader.spotify.invalid.tryExample": "Probar canción de ejemplo",
+    "reader.englishEmpty.title": "Sin resultados en el diccionario en inglés",
+    "reader.englishEmpty.description": "La búsqueda del diccionario solo busca significados en inglés (JMdict). Prueba con una palabra o frase en inglés, o traduce este texto en DeepL.",
+    "reader.englishEmpty.tryExample": "Probar ejemplo en inglés"
 }
