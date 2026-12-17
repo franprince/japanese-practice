@@ -23,23 +23,14 @@ import {
   seedTranslationCacheForTests,
   useI18n,
 } from "../i18n"
-import {
-  loadServerCoreMessages,
-  loadServerReaderMessages,
-  resolveLanguageFromCookieValue,
-} from "../server"
-import { LANG_COOKIE_NAME, type Language } from "../translations"
+import type { Language } from "../translations"
 
 beforeEach(() => {
   resetTranslationCacheForTests()
   resetReaderTranslationCacheForTests()
-  document.cookie = `${LANG_COOKIE_NAME}=; Path=/; Max-Age=0; SameSite=Lax`
 })
 
-afterEach(() => {
-  localStorage.clear()
-  document.cookie = `${LANG_COOKIE_NAME}=; Path=/; Max-Age=0; SameSite=Lax`
-})
+afterEach(() => localStorage.clear())
 
 afterAll(() => {
   seedTranslationCacheForTests("en", en)
@@ -243,7 +234,7 @@ describe("stored language preload", () => {
   })
 })
 
-describe("reader catalog retention and server locale helpers", () => {
+describe("reader catalog retention", () => {
   it("retains the previous reader catalog while switching between English and Japanese and ignores stale responses", async () => {
     const corePending = new Map<Language, (messages: Record<string, string>) => void>()
     const readerPending = new Map<Language, (messages: Record<string, string>) => void>()
@@ -292,21 +283,5 @@ describe("reader catalog retention and server locale helpers", () => {
       readerPending.get("en")!(readerEn)
     })
     expect(screen.getByTestId("strokes")).toHaveTextContent("12 trazos")
-  })
-
-  it("resolves valid cookie languages and falls back to Spanish for missing or invalid values", async () => {
-    expect(resolveLanguageFromCookieValue("en")).toBe("en")
-    expect(resolveLanguageFromCookieValue("ja")).toBe("ja")
-    expect(resolveLanguageFromCookieValue("es")).toBe("es")
-    expect(resolveLanguageFromCookieValue(undefined)).toBe("es")
-    expect(resolveLanguageFromCookieValue(null)).toBe("es")
-    expect(resolveLanguageFromCookieValue("fr")).toBe("es")
-
-    expect(await loadServerCoreMessages("en")).toEqual(en)
-    expect(await loadServerCoreMessages("ja")).toEqual(ja)
-    expect(await loadServerCoreMessages("es")).toEqual(es)
-    expect(await loadServerReaderMessages("en")).toEqual(readerEn)
-    expect(await loadServerReaderMessages("ja")).toEqual(readerJa)
-    expect(await loadServerReaderMessages("es")).toEqual(readerEs)
   })
 })

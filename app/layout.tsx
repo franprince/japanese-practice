@@ -4,7 +4,7 @@ import { Inter, Inter_Tight } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next"
 import { SpeedInsights } from "@vercel/speed-insights/next"
 import { I18nProvider } from "@/lib/i18n"
-import { getRequestLanguage, loadServerCoreMessages } from "@/lib/i18n/server"
+import { DEFAULT_LANG } from "@/lib/i18n/translations"
 import { ThemeProvider } from "@/lib/theme"
 import { DEFAULT_THEME, THEME_BOOTSTRAP_SCRIPT } from "@/lib/theme/constants"
 import { LiveAnnouncerProvider } from "@/components/ui/live-region"
@@ -92,18 +92,15 @@ export const viewport: Viewport = {
 import { Footer } from "@/components/layouts/footer"
 import { SkipLink } from "@/components/layouts/skip-link"
 
-export default async function RootLayout({ children }: { children: ReactNode }) {
-  const initialLang = await getRequestLanguage()
-  const initialMessages = await loadServerCoreMessages(initialLang)
-
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang={initialLang} data-theme={DEFAULT_THEME} className={`${inter.variable} ${interTight.variable}`} suppressHydrationWarning>
+    <html lang={DEFAULT_LANG} data-theme={DEFAULT_THEME} className={`${inter.variable} ${interTight.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP_SCRIPT }} />
       </head>
       <body className="min-h-screen bg-background text-foreground antialiased flex flex-col">
         <ThemeProvider>
-          <I18nProvider initialLang={initialLang} initialMessages={initialMessages}>
+          <I18nProvider>
             <LiveAnnouncerProvider>
               <SkipLink />
               <JsonLd />

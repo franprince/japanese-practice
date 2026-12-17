@@ -57,25 +57,13 @@ function useReaderTranslationsState(
   lang: Language,
   loader: typeof loadReaderTranslations = loadReaderTranslations,
   enabled = true,
-  initialLang?: Language,
-  initialMessages?: Record<string, string>,
 ): ReaderI18nContextValue {
   const isDefaultLoader = loader === loadReaderTranslations
-  const seedLang = initialLang ?? lang
-
-  if (initialMessages && isDefaultLoader && !readerTranslationCache.has(seedLang)) {
-    readerTranslationCache.set(seedLang, initialMessages)
-  }
-
   const staticMessages: Record<string, string> | null = !enabled
     ? readerEs
     : isDefaultLoader
-      ? (readerTranslationCache.get(lang) ?? (lang === seedLang && initialMessages ? initialMessages : null))
-      : lang === DEFAULT_LANG
-        ? readerEs
-        : lang === seedLang && initialMessages
-          ? initialMessages
-          : null
+      ? (readerTranslationCache.get(lang) ?? null)
+      : (lang === DEFAULT_LANG ? readerEs : null)
 
   const [activeCatalog, setActiveCatalog] = useState<{ lang: Language; messages: Record<string, string> }>(() => ({
     lang: staticMessages !== null ? lang : DEFAULT_LANG,
@@ -117,17 +105,13 @@ function useReaderTranslationsState(
 
 export function ReaderI18nProvider({
   children,
-  initialLang,
-  initialMessages,
   translationLoader = loadReaderTranslations,
 }: {
   children: ReactNode
-  initialLang?: Language
-  initialMessages?: Record<string, string>
   translationLoader?: typeof loadReaderTranslations
 }) {
   const { lang } = useI18n()
-  const value = useReaderTranslationsState(lang, translationLoader, true, initialLang, initialMessages)
+  const value = useReaderTranslationsState(lang, translationLoader, true)
   return <ReaderI18nContext value={value}>{children}</ReaderI18nContext>
 }
 

@@ -1,16 +1,11 @@
 "use client"
 
-import { createContext, useCallback, useContext, useMemo, useState, useEffect, type ReactNode } from "react"
-import {
-  DEFAULT_LANG,
-  LANG_COOKIE_NAME,
-  LANG_STORAGE_KEY,
-  isLanguage,
-  type Language,
-  type TranslationKey,
-} from "@/lib/i18n/translations"
+import { createContext, useContext, useMemo, useState, useEffect, type ReactNode } from "react"
+import { DEFAULT_LANG, type Language, type TranslationKey } from "@/lib/i18n/translations"
 import es from "@/locales/es.json"
 import { useStoredPreference } from "@/hooks/use-stored-preference"
+
+const LANG_STORAGE_KEY = "kana-words-lang"
 
 export type TranslationParams = Record<string, string | number>
 
@@ -23,6 +18,8 @@ interface I18nContextValue {
 
 const I18nContext = createContext<I18nContextValue | null>(null)
 
+const isLanguage = (value: string | null): value is Language => value === "en" || value === "es" || value === "ja"
+
 const translationCache = new Map<Language, Record<string, string>>([[DEFAULT_LANG, es]])
 
 const loadTranslations = async (lang: Language): Promise<Record<string, string>> => {
@@ -34,16 +31,6 @@ const loadTranslations = async (lang: Language): Promise<Record<string, string>>
     case "en":
     default:
       return (await import("@/locales/en.json")).default
-  }
-}
-
-function writeLanguageCookie(lang: Language) {
-  if (typeof document === "undefined") return
-  try {
-    const secure = typeof window !== "undefined" && window.location?.protocol === "https:" ? "; Secure" : ""
-    document.cookie = `${LANG_COOKIE_NAME}=${lang}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`
-  } catch {
-    // Ignore cookie write errors in restricted environments.
   }
 }
 
@@ -73,31 +60,15 @@ export function resetTranslationCacheForTests() {
   translationCache.set(DEFAULT_LANG, es)
 }
 
-export function I18nProvider({
-  children,
-  initialLang = DEFAULT_LANG,
-  initialMessages,
-  translationLoader = loadTranslations,
-}: {
+export function I18nProvider({ children, initialLang = DEFAULT_LANG, translationLoader = loadTranslations }: {
   children: ReactNode
   initialLang?: Language
-  initialMessages?: Record<string, string>
   translationLoader?: typeof loadTranslations
 }) {
-  const [lang, setStoredLang] = useStoredPreference(LANG_STORAGE_KEY, initialLang, isLanguage)
+  const [lang, setLang] = useStoredPreference(LANG_STORAGE_KEY, initialLang, isLanguage)
   const isDefaultLoader = translationLoader === loadTranslations
-
-  if (initialMessages && isDefaultLoader && !translationCache.has(initialLang)) {
-    translationCache.set(initialLang, initialMessages)
-  }
-
-  const staticMessages: Record<string, string> | null = isDefaultLoader
-    ? (translationCache.get(lang) ?? (lang === initialLang && initialMessages ? initialMessages : null))
-    : lang === DEFAULT_LANG
-      ? es
-      : lang === initialLang && initialMessages
-        ? initialMessages
-        : null
+  const staticMessages: Record<string, string> | null =
+    isDefaultLoader ? (translationCache.get(lang) ?? null) : (lang === DEFAULT_LANG ? es : null)
 
   const [activeCatalog, setActiveCatalog] = useState<{ lang: Language; messages: Record<string, string> }>(() => ({
     lang: staticMessages !== null ? lang : DEFAULT_LANG,
@@ -110,11 +81,6 @@ export function I18nProvider({
 
   const translationsMap = staticMessages ?? activeCatalog.messages
   const isLoading = staticMessages === null && activeCatalog.lang !== lang
-
-  const setLang = useCallback((next: Language) => {
-    writeLanguageCookie(next)
-    setStoredLang(next)
-  }, [setStoredLang])
 
   useEffect(() => {
     if (staticMessages !== null || activeCatalog.lang === lang) return

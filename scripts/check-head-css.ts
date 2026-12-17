@@ -1,6 +1,4 @@
-import { spawn } from "node:child_process"
-import { access, readFile } from "node:fs/promises"
-import { createServer } from "node:net"
+import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { gzipSync } from "node:zlib"
 
@@ -82,111 +80,14 @@ export interface RouteCssAudit {
   violations: string[]
 }
 
-async function fileExists(filePath: string): Promise<boolean> {
-  try {
-    await access(filePath)
-    return true
-  } catch {
-    return false
-  }
-}
-
-async function getFreePort(): Promise<number> {
-  return await new Promise((resolve, reject) => {
-    const server = createServer()
-    server.unref()
-    server.on("error", reject)
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address()
-      if (!address || typeof address === "string") {
-        server.close(() => reject(new Error("Could not allocate a free port")))
-        return
-      }
-      const { port } = address
-      server.close((err) => (err ? reject(err) : resolve(port)))
-    })
-  })
-}
-
-async function withLocalNextServer<T>(rootDir: string, run: (baseUrl: string) => Promise<T>): Promise<T> {
-  const port = await getFreePort()
-  const nextBin = path.join(rootDir, "node_modules", "next", "dist", "bin", "next")
-  const child = spawn(process.execPath.endsWith("node") ? process.execPath : "node", [
-    nextBin,
-    "start",
-    "--hostname",
-    "127.0.0.1",
-    "--port",
-    String(port),
-  ], {
-    cwd: rootDir,
-    stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, NODE_ENV: "production" },
-  })
-
-  let stderr = ""
-  child.stderr?.on("data", (chunk: Buffer) => { stderr += chunk.toString("utf8") })
-
-  const baseUrl = `http://127.0.0.1:${port}`
-  try {
-    const deadline = Date.now() + 20_000
-    while (Date.now() < deadline) {
-      if (child.exitCode !== null) {
-        throw new Error(`Temporary Next.js server exited early (${child.exitCode}): ${stderr}`)
-      }
-      try {
-        const res = await fetch(`${baseUrl}/api/health`)
-        if (res.ok) break
-      } catch {
-        // Server still starting.
-      }
-      await new Promise((resolve) => setTimeout(resolve, 150))
-    }
-    return await run(baseUrl)
-  } finally {
-    child.kill("SIGTERM")
-    await new Promise<void>((resolve) => {
-      const timer = setTimeout(() => {
-        child.kill("SIGKILL")
-        resolve()
-      }, 3_000)
-      child.once("exit", () => {
-        clearTimeout(timer)
-        resolve()
-      })
-    })
-  }
-}
-
 export async function auditPrerenderedHeadCss(rootDir = process.cwd()): Promise<RouteCssAudit[]> {
   const appServerDir = path.join(rootDir, ".next", "server", "app")
   const publicFontsDir = path.resolve(rootDir, "public", "fonts")
-  const routeHtml = new Map<string, string>()
-  const missingRoutes: string[] = []
+  const results: RouteCssAudit[] = []
 
   for (const { route, htmlFile } of PRERENDERED_ROUTES) {
     const htmlPath = path.join(appServerDir, htmlFile)
-    if (await fileExists(htmlPath)) {
-      routeHtml.set(route, await readFile(htmlPath, "utf8"))
-    } else {
-      missingRoutes.push(route)
-    }
-  }
-
-  if (missingRoutes.length > 0) {
-    await withLocalNextServer(rootDir, async (baseUrl) => {
-      for (const route of missingRoutes) {
-        const targetPath = route === "/_not-found" ? "/__head-css-not-found-probe" : route
-        const response = await fetch(`${baseUrl}${targetPath}`)
-        routeHtml.set(route, await response.text())
-      }
-    })
-  }
-
-  const results: RouteCssAudit[] = []
-
-  for (const { route } of PRERENDERED_ROUTES) {
-    const html = routeHtml.get(route) ?? ""
+    const html = await readFile(htmlPath, "utf8")
     const hrefs = extractHeadStylesheetHrefs(html)
     const bootstrapCjkHrefs = extractBootstrapCjkStylesheetHrefs(html)
     const violations: string[] = []
