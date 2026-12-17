@@ -38,6 +38,21 @@ describe("getNumberReading", () => {
     })
 
     it.each([
+        [400, "よんひゃく", "yonhyaku"],
+        [700, "ななひゃく", "nanahyaku"],
+        [900, "きゅうひゃく", "kyuuhyaku"],
+        [4000, "よんせん", "yonsen"],
+        [6000, "ろくせん", "rokusen"],
+        [7000, "ななせん", "nanasen"],
+        [9000, "きゅうせん", "kyuusen"],
+        [1100, "せん ひゃく", "sen hyaku"],
+        [30000, "さんまん", "sanman"],
+        [80000, "はちまん", "hachiman"],
+    ])("keeps the regular reading for %i", (num, hiragana, romaji) => {
+        expect(getNumberReading(num)).toEqual({ hiragana, romaji })
+    })
+
+    it.each([
         [0, "ぜろ", "zero"],
         [1, "いち", "ichi"],
         [4, "よん", "yon"],

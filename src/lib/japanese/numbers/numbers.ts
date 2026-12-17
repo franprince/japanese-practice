@@ -1,24 +1,3 @@
-
-export const japaneseNumbers = {
-    
-    〇: { reading: "zero", value: 0 },
-    零: { reading: "rei", value: 0 },
-    一: { reading: "ichi", value: 1 },
-    二: { reading: "ni", value: 2 },
-    三: { reading: "san", value: 3 },
-    四: { reading: "yon", altReading: "shi", value: 4 },
-    五: { reading: "go", value: 5 },
-    六: { reading: "roku", value: 6 },
-    七: { reading: "nana", altReading: "shichi", value: 7 },
-    八: { reading: "hachi", value: 8 },
-    九: { reading: "kyuu", altReading: "ku", value: 9 },
-    十: { reading: "juu", value: 10 },
-    百: { reading: "hyaku", value: 100 },
-    千: { reading: "sen", value: 1000 },
-    万: { reading: "man", value: 10000 },
-} as const
-
-
 export const numberPadKeysKanji = [
     { char: "一", value: "一" },
     { char: "二", value: "二" },
