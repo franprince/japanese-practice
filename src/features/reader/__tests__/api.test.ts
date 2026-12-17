@@ -316,6 +316,16 @@ describe('api/translate', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
+  it('does not turn an unexpected translate failure into an empty success', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ get translations(): never { throw new Error('boom') } }),
+    }))
+    await expect(translate(new Request('https://site.example/api/translate?text=猫'))).rejects.toThrow('boom')
+  })
+
   it('composes caller AbortSignal with timeout in fetchDeepL', async () => {
     let capturedSignal: AbortSignal | undefined
     const fetch = vi.fn().mockImplementation((_url: string, init?: RequestInit) => {

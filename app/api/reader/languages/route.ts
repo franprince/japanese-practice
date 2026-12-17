@@ -113,8 +113,9 @@ export async function GET(request?: Request): Promise<Response> {
       },
       { signal: request?.signal },
     )
-  } catch {
-    return abortedResponse()
+  } catch (error) {
+    if (request?.signal?.aborted) return abortedResponse()
+    throw error
   }
 
   if (!result.ok) return result.buildResponse()
