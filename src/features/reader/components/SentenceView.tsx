@@ -1,5 +1,6 @@
 import { ExternalLink, Info, RotateCcw } from 'lucide-react'
 import { memo } from 'react'
+import { LangText } from '@/components/ui/lang-text'
 import { useReaderI18n as useI18n, type ReaderTranslationKey } from '../i18n'
 import type { Segment } from '../lib/analyze'
 import type { Provider } from '../lib/translate'
@@ -209,7 +210,10 @@ export function TranslationContent({
       )}
       {translation?.status === 'done' && (
         <p className="whitespace-pre-line break-words text-lg">
-          {translation.value}{attribution && <> <ProviderBadge provider={translation.provider} /></>}
+          <LangText lang={target ? toTag(target) : undefined} dir="auto">
+            {translation.value}
+          </LangText>
+          {attribution && <> <ProviderBadge provider={translation.provider} /></>}
         </p>
       )}
       {translation?.status === 'unavailable' && (
