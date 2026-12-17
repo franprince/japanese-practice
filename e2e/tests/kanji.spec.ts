@@ -50,7 +50,7 @@ test.describe('Kanji game', () => {
     test('correct and incorrect options produce distinct feedback and lock answers', async ({ page }) => {
         for (const correct of [true, false]) {
             const char = (await page.getByTestId('question-display').textContent())?.trim()
-            const expected = n5Kanji.find(entry => entry.char === char)
+            const expected = n5Kanji.find(entry => entry.char === char) ?? kanji.find(entry => entry.char === char)
             expect(expected).toBeDefined()
             const optionButtons = page.locator('#kanji-options button')
             const target = correct
