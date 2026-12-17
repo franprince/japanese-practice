@@ -386,5 +386,21 @@
     "reader.analyzerFailed": "No se pudo iniciar el analizador. Vuelve a intentarlo.",
     "reader.word.hideMatches": "Ocultar otras coincidencias del diccionario",
     "reader.language.options": "Idiomas de traducción",
-    "reader.detected": "detectado"
+    "reader.detected": "detectado",
+    "studyBridge.inspectInAnalyzer": "Inspeccionar en el analizador",
+    "studyBridge.openInJisho": "Jisho",
+    "studyBridge.backToWords": "Volver a práctica de palabras",
+    "studyBridge.backToKanji": "Volver a práctica de kanji",
+    "reviewDeck.summary": "Mazo de repaso · {count} guardados",
+    "reviewDeck.practiceWords": "Practicar palabras ({count})",
+    "reviewDeck.practiceKanji": "Practicar kanji ({count})",
+    "reviewDeck.practiceSavedKanji": "Practicar kanji guardados",
+    "reviewDeck.saveToReview": "Guardar para repasar",
+    "reviewDeck.saved": "Guardado",
+    "reviewDeck.savedToReview": "Guardado para repasar",
+    "reviewDeck.removeFromReview": "Quitar del repaso",
+    "reviewDeck.bannerCount": "{count} elementos guardados y fallados para repasar",
+    "reviewDeck.startReview": "Repasar guardados y fallados",
+    "reviewDeck.reviewingBanner": "Repasando elementos guardados y fallados",
+    "reviewDeck.exitReview": "Volver a la práctica"
 }

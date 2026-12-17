@@ -386,5 +386,21 @@
     "reader.analyzerFailed": "解析ツールを起動できませんでした。もう一度お試しください。",
     "reader.word.hideMatches": "他の辞書候補を隠す",
     "reader.language.options": "翻訳言語",
-    "reader.detected": "自動検出"
+    "reader.detected": "自動検出",
+    "studyBridge.inspectInAnalyzer": "解析ツールで見る",
+    "studyBridge.openInJisho": "Jisho",
+    "studyBridge.backToWords": "単語の練習に戻る",
+    "studyBridge.backToKanji": "漢字の練習に戻る",
+    "reviewDeck.summary": "復習デッキ · {count}件保存",
+    "reviewDeck.practiceWords": "単語を練習 ({count})",
+    "reviewDeck.practiceKanji": "漢字を練習 ({count})",
+    "reviewDeck.practiceSavedKanji": "保存した漢字を練習",
+    "reviewDeck.saveToReview": "復習に保存",
+    "reviewDeck.saved": "保存済み",
+    "reviewDeck.savedToReview": "復習に保存済み",
+    "reviewDeck.removeFromReview": "復習から削除",
+    "reviewDeck.bannerCount": "保存・間違えた項目が{count}件あります",
+    "reviewDeck.startReview": "保存・ミスを復習",
+    "reviewDeck.reviewingBanner": "保存・間違えた項目を復習中",
+    "reviewDeck.exitReview": "通常練習に戻る"
 }

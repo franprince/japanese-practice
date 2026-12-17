@@ -35,6 +35,7 @@ export function useKanjiGame({
     disableNext = false,
     reviewQuestions,
     onQuestionMissed,
+    onQuestionCorrect,
 }: UseKanjiGameProps): UseKanjiGameReturn {
     const [failed, setFailed] = useState(false)
     const [attempt, setAttempt] = useState(0)
@@ -121,10 +122,11 @@ export function useKanjiGame({
             const correct = choice.char === currentKanji.char
             if (submitAnswer(correct)) {
                 setSelectedOption(choice)
-                if (!correct) onQuestionMissed?.(currentKanji)
+                if (correct) onQuestionCorrect?.(currentKanji)
+                else onQuestionMissed?.(currentKanji)
             }
         },
-        [selectedOption, currentKanji, disableNext, submitAnswer, onQuestionMissed],
+        [selectedOption, currentKanji, disableNext, submitAnswer, onQuestionMissed, onQuestionCorrect],
     )
 
     const handleOptionClick = useCallback((option: KanjiEntry) => {

@@ -1,5 +1,5 @@
 "use client"
-import { Suspense, useState, useEffect, useMemo } from "react"
+import { Suspense, useState, useEffect, useMemo, useCallback, useRef } from "react"
 import { GameCard, WordsSettingsOverlay, MobileWordsetModal } from "@/components/words"
 import { Card, CardContent } from "@/components/ui/card"
 import { StatsDisplay } from "@/components/game/stats-display"
@@ -7,6 +7,7 @@ import { resolvePracticeFilter, type WordQuestion, type WordFilter, type Charact
 import { getCharacterGroups, preloadKanaDictionary } from "@/lib/japanese/shared"
 import type { GameMode, WordsGameType } from "@/types/game"
 import { SessionSummaryCard } from "@/components/game/session-summary-card"
+import { ReviewDeckBanner } from "@/components/game/review-deck-banner"
 import { GamePageLayout } from "@/components/layouts/game-page-layout"
 import { PracticeSettingsTrigger } from "@/components/game/practice-settings-dialog"
 import { SessionProgress } from "@/components/game/session-progress"
@@ -14,12 +15,13 @@ import { PracticeReady } from "@/components/game/practice-ready"
 import { useRouter, useSearchParams } from "next/navigation"
 import { beginnerSettings } from "@/lib/practice-preferences"
 import { usePracticePreferences } from "@/hooks/use-practice-preferences"
+import { useReviewDeck } from "@/hooks/use-review-deck"
 import { useSessionProgress } from "@/hooks/use-session-progress"
 import { useI18n } from "@/lib/i18n"
 import { useMobileWordset } from "@/hooks/use-mobile-wordset"
+import { wordReviewKey } from "@/lib/review-deck"
 
-const questionKey = (question: WordQuestion) =>
-  `${question.word?.type}:${question.word?.kana}:${question.word?.romaji}`
+const questionKey = (question: WordQuestion) => wordReviewKey(question)
 export default function WordsPage() {
   return <Suspense><PracticeReady><WordsPractice /></PracticeReady></Suspense>
 }
@@ -29,16 +31,30 @@ function WordsPractice() {
   const searchParams = useSearchParams()
   const [beginner] = useState(() => searchParams.get("preset") === "beginner")
   const [settings, saveSettings] = usePracticePreferences("words", beginner ? beginnerSettings : undefined)
-  useEffect(() => {
-    if (beginner && searchParams.has("preset")) router.replace("/words", { scroll: false })
-  }, [beginner, searchParams, router])
+  const wordsDeck = useReviewDeck("words")
+  const onPersistMissed = useCallback((question: WordQuestion) => wordsDeck.save(question, "missed"), [wordsDeck])
+  const onPersistMastered = useCallback((question: WordQuestion) => wordsDeck.remove(question), [wordsDeck])
   const session = useSessionProgress<WordQuestion>({
     t,
     basePoints: 1,
     defaultTargetCount: settings.targetCount,
     defaultPlayMode: settings.playMode,
     questionKey,
+    onPersistMissed,
+    onPersistMastered,
   })
+  const autoReviewedRef = useRef(false)
+  useEffect(() => {
+    if (beginner && searchParams.has("preset")) router.replace("/words", { scroll: false })
+  }, [beginner, searchParams, router])
+  useEffect(() => {
+    if (autoReviewedRef.current || searchParams.get("review") !== "1") return
+    autoReviewedRef.current = true
+    if (wordsDeck.questions.length > 0) {
+      session.startReviewWith(wordsDeck.questions)
+    }
+    router.replace("/words", { scroll: false })
+  }, [searchParams, wordsDeck.questions, session, router])
   const [characterGroups, setCharacterGroups] = useState<CharacterGroup[]>([])
   const [groupsReady, setGroupsReady] = useState(false)
   const [groupError, setGroupError] = useState(false)
@@ -76,6 +92,17 @@ function WordsPractice() {
   return <GamePageLayout kicker="ローマ字の練習" title={t("wordsLabel")} subtitle={t("tip")}
     configuration={`${modeLabel} · ${typeLabel}`} progress={<SessionProgress {...session} />}
     settingsTrigger={<PracticeSettingsTrigger onClick={() => setSettingsOpen(true)} />}
+    topbarContent={
+      <ReviewDeckBanner
+        count={wordsDeck.count}
+        reviewing={session.reviewing}
+        onStartReview={() => {
+          setIncorrectChars(new Map())
+          session.startReviewWith(wordsDeck.questions)
+        }}
+        onExitReview={() => reset()}
+      />
+    }
     stats={<StatsDisplay {...session} />}
     footer={isMobile && gameType === "characters" ? <p className="text-sm leading-relaxed text-muted-foreground">{t("practice.mobileWords")}</p> : undefined}
   >
@@ -91,7 +118,7 @@ function WordsPractice() {
           </Card>
         </div>
       )
-      : <GameCard sessionId={session.sessionId} mode={settings.mode} filter={practiceFilter} onSessionEvent={session.handleSessionEvent} onRequestOpenSettings={() => setSettingsOpen(true)} disableNext={session.sessionComplete} suppressFocus={settingsOpen || mobileConfirmOpen} gameType={gameType} onIncorrectCharsChange={setIncorrectChars} reviewQuestions={session.reviewQuestions} onQuestionMissed={session.onQuestionMissed} />}
+      : <GameCard sessionId={session.sessionId} mode={settings.mode} filter={practiceFilter} onSessionEvent={session.handleSessionEvent} onRequestOpenSettings={() => setSettingsOpen(true)} disableNext={session.sessionComplete} suppressFocus={settingsOpen || mobileConfirmOpen} gameType={gameType} onIncorrectCharsChange={setIncorrectChars} reviewQuestions={session.reviewQuestions} onQuestionMissed={session.onQuestionMissed} onQuestionCorrect={session.onQuestionCorrect} />}
     <MobileWordsetModal open={mobileConfirmOpen} title={t("words.downloadTitle")} message={`${t("words.downloadMessage")} (~${wordsetSizeMB}MB).`} progress={downloadProgress} busy={busy} error={downloadError ? t(downloadError) : null} statusMessage={t(persisting ? "words.downloadPersisting" : "words.downloading")} onCancel={() => { cancelConfirm(); saveSettings({ ...settings, gameType: "characters" }) }} onConfirm={confirmWordMode} confirmLabel={t(downloadError ? "words.downloadRetry" : "common.download")} cancelLabel={t("common.cancel")} confirmDisabled={busy} />
   </GamePageLayout>
 }

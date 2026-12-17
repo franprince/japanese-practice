@@ -11,14 +11,24 @@ type SessionProgressOptions<Question> = {
     defaultTargetCount?: number
     basePoints?: number
     t?: (key: TranslationKey) => string
+    onPersistMissed?: (question: Question) => void
+    onPersistMastered?: (question: Question) => void
 }
 
-export function useSessionProgress<Question = never>({ defaultTargetCount = 10, defaultPlayMode = "session", basePoints = 10, t, questionKey }: SessionProgressOptions<Question> = {}) {
+export function useSessionProgress<Question = never>({
+    defaultTargetCount = 10,
+    defaultPlayMode = "session",
+    basePoints = 10,
+    t,
+    questionKey,
+    onPersistMissed,
+    onPersistMastered,
+}: SessionProgressOptions<Question> = {}) {
     const [state, dispatch] = useReducer(sessionReducer, { targetCount: defaultTargetCount, playMode: defaultPlayMode, basePoints }, createSession)
     const { answeredCount, correctCount, skippedCount, playMode, targetCount } = state
     const handleSessionEvent = useCallback((event: SessionOutcomeEvent) => dispatch(event), [])
-    const review = useMistakeReview<Question>(state.sessionId, questionKey)
-    const { clearReview } = review
+    const review = useMistakeReview<Question>(state.sessionId, questionKey, { onPersistMissed, onPersistMastered })
+    const { clearReview, setReview } = review
     const originalTarget = review.review?.originalTarget
     const resetSession = useCallback((playMode?: PlayMode, targetCount?: number) => {
         clearReview()
@@ -34,11 +44,15 @@ export function useSessionProgress<Question = never>({ defaultTargetCount = 10, 
     const remainingLabel = playMode === "session"
         ? translate("roundsLeft").replace("{count}", String(remainingQuestions))
         : null
+    const startReviewWith = useCallback((questions: readonly Question[]) => {
+        if (!questions.length) return
+        setReview({ questions: [...questions], originalTarget: originalTarget ?? targetCount })
+        dispatch({ type: "session-restarted", playMode: "session", targetCount: questions.length })
+    }, [setReview, originalTarget, targetCount])
     const startReview = () => {
         const questions = review.beginReview()
         if (!questions) return
-        review.setReview({ questions, originalTarget: review.review?.originalTarget ?? targetCount })
-        dispatch({ type: "session-restarted", playMode: "session", targetCount: questions.length })
+        startReviewWith(questions)
     }
     const sessionSummaryProps = {
         missedCount: review.missedQuestions.length,
@@ -51,8 +65,14 @@ export function useSessionProgress<Question = never>({ defaultTargetCount = 10, 
         switchLabel: translate("sessionSwitchToInfinite"),
     }
     return {
-        ...state, reviewQuestions: review.review?.questions, onQuestionMissed: playMode === "session" ? review.onQuestionMissed : undefined, reviewing: !!review.review, settingsTargetCount: review.review?.originalTarget ?? targetCount, accuracy, submittedCount, answerAccuracy, remainingQuestions,
+        ...state,
+        reviewQuestions: review.review?.questions,
+        onQuestionMissed: playMode === "session" || onPersistMissed ? review.onQuestionMissed : undefined,
+        onQuestionCorrect: review.review && onPersistMastered ? review.onQuestionCorrect : undefined,
+        reviewing: !!review.review,
+        settingsTargetCount: review.review?.originalTarget ?? targetCount,
+        accuracy, submittedCount, answerAccuracy, remainingQuestions,
         remainingLabel, sessionSummaryProps,
-        handleSessionEvent, resetSession, setTargetCount, setPlayMode,
+        handleSessionEvent, resetSession, setTargetCount, setPlayMode, startReviewWith,
     }
 }

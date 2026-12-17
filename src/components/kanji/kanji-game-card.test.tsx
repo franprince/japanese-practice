@@ -17,6 +17,7 @@ describe("KanjiGameCard", () => {
     const loadSpy = spyOn(kanjiLib, "loadKanjiByLevels").mockResolvedValue(entries)
     const onSessionEvent = mock()
     const onQuestionMissed = mock()
+    const onQuestionCorrect = mock()
     try {
       const { container } = render(
         <I18nProvider initialLang="en">
@@ -25,6 +26,7 @@ describe("KanjiGameCard", () => {
             sessionId={1}
             onSessionEvent={onSessionEvent}
             onQuestionMissed={onQuestionMissed}
+            onQuestionCorrect={onQuestionCorrect}
             reviewQuestions={[entries[0]!, entries[1]!]}
           />
         </I18nProvider>
@@ -60,6 +62,9 @@ describe("KanjiGameCard", () => {
       })
 
       expect(card.getAttribute("data-feedback")).toBe("correct")
+      expect(onQuestionCorrect).toHaveBeenCalledWith(entries[1])
+      const analyzerLink = screen.getByRole("link", { name: /Inspect in Analyzer/i })
+      expect(analyzerLink.getAttribute("href")).toBe("/analyzer?q=%E6%9C%88&kanji=%E6%9C%88&from=kanji")
       const nextButton = screen.getByRole("button", { name: "Next Kanji" })
       expect(card.contains(nextButton)).toBe(true)
       expect(optionsEl.compareDocumentPosition(nextButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()

@@ -1,0 +1,135 @@
+import { afterEach, describe, expect, it, spyOn } from "bun:test"
+import {
+  clearReviewDeck,
+  createKanjiReviewEntry,
+  createWordReviewQuestion,
+  extractFirstKanji,
+  hasReviewItem,
+  MAX_REVIEW_DECK_ITEMS,
+  parseReviewDeck,
+  readReviewDeck,
+  removeReviewItem,
+  reviewDeckKey,
+  saveReviewItem,
+  toggleReviewItem,
+} from "../review-deck"
+import type { WordQuestion } from "@/lib/japanese/words"
+import type { KanjiEntry } from "@/types/japanese"
+
+afterEach(() => {
+  localStorage.clear()
+})
+
+const wordQuestion = (kana: string, romaji: string, kanji?: string): WordQuestion => ({
+  word: { kana, romaji, type: "hiragana", groups: [], kanji },
+  options: null,
+})
+
+const kanjiEntry = (char: string, reading = "ひ", meaning_en = "sun"): KanjiEntry => ({
+  char,
+  reading,
+  meaning_en,
+  jlpt: "jlpt-n5",
+})
+
+describe("review-deck storage", () => {
+  it("persists, deduplicates, toggles, and removes word and kanji items", () => {
+    const q1 = wordQuestion("としょかん", "toshokan", "図書館")
+    saveReviewItem("words", q1, "saved", 100)
+    saveReviewItem("words", q1, "missed", 200)
+
+    const words = readReviewDeck("words")
+    expect(words).toHaveLength(1)
+    expect(words[0]!.source).toBe("missed")
+    expect(hasReviewItem("words", q1)).toBe(true)
+
+    const toggledOff = toggleReviewItem("words", q1, "saved")
+    expect(toggledOff.saved).toBe(false)
+    expect(readReviewDeck("words")).toHaveLength(0)
+
+    const k1 = kanjiEntry("私", "わたし", "private, I")
+    saveReviewItem("kanji", k1, "saved", 300)
+    expect(hasReviewItem("kanji", k1)).toBe(true)
+    removeReviewItem("kanji", k1)
+    expect(readReviewDeck("kanji")).toHaveLength(0)
+  })
+
+  it("caps stored review deck items at MAX_REVIEW_DECK_ITEMS (100)", () => {
+    for (let i = 0; i < MAX_REVIEW_DECK_ITEMS + 15; i++) {
+      saveReviewItem("kanji", kanjiEntry(`漢${i}`, `かん${i}`), "missed", i)
+    }
+    const items = readReviewDeck("kanji")
+    expect(items).toHaveLength(MAX_REVIEW_DECK_ITEMS)
+    // Most recent items stay at the front
+    expect(items[0]!.key).toBe(`漢${MAX_REVIEW_DECK_ITEMS + 14}`)
+  })
+
+  it("validates versioned payloads and falls back gracefully on malformed or unavailable storage", () => {
+    expect(parseReviewDeck("words", "not-json")).toEqual([])
+    expect(parseReviewDeck("words", JSON.stringify({ version: 2, items: [] }))).toEqual([])
+    expect(parseReviewDeck("words", JSON.stringify({
+      version: 1,
+      items: [
+        { key: "bad", source: "saved", addedAt: 1, question: { word: { kana: "" } } },
+        {
+          key: "hiragana:わたし:私",
+          source: "saved",
+          addedAt: 2,
+          question: wordQuestion("わたし", "watashi", "私"),
+        },
+      ],
+    }))).toHaveLength(1)
+
+    const getSpy = spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("storage blocked")
+    })
+    try {
+      expect(readReviewDeck("words")).toEqual([])
+    } finally {
+      getSpy.mockRestore()
+    }
+  })
+
+  it("clears a deck cleanly", () => {
+    saveReviewItem("kanji", kanjiEntry("日"), "saved")
+    expect(localStorage.getItem(reviewDeckKey("kanji"))).not.toBeNull()
+    clearReviewDeck("kanji")
+    expect(readReviewDeck("kanji")).toEqual([])
+  })
+})
+
+describe("analyzer review item builders", () => {
+  it("builds a playable WordQuestion with ASCII romaji", () => {
+    const q = createWordReviewQuestion({
+      kana: "きのう",
+      kanji: "昨日",
+      meaning: "yesterday",
+    })
+    expect(q).not.toBeNull()
+    expect(q!.word).toMatchObject({
+      kana: "きのう",
+      romaji: "kinou",
+      type: "hiragana",
+      kanji: "昨日",
+      meaning: "yesterday",
+    })
+    expect(extractFirstKanji("図書館")).toBe("図")
+    expect(extractFirstKanji("ひらがな")).toBeUndefined()
+  })
+
+  it("builds a playable KanjiEntry cleaning okurigana dots", () => {
+    const entry = createKanjiReviewEntry({
+      char: "読",
+      meanings: ["read", "peruse"],
+      kunyomi: ["よ.む"],
+      onyomi: ["ドク"],
+      jlpt: "N5",
+    })
+    expect(entry).toEqual({
+      char: "読",
+      meaning_en: "read, peruse",
+      reading: "よむ",
+      jlpt: "jlpt-n5",
+    })
+  })
+})

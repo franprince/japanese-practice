@@ -10,6 +10,7 @@ import { KanjiDetails, KanjiSheet } from './components/KanjiSheet'
 import { targetOf, type LanguageChoice } from './components/LanguagePicker'
 import { LyricsView } from './components/LyricsView'
 import { SentenceView, Transcriptions, type DisplayOptions, type Translation } from './components/SentenceView'
+import { StudyBridgeBar, type StudyBridgeSource } from './components/StudyBridgeBar'
 import { Card, IconButton, ToggleChip } from './components/ui'
 import { ActiveKanji, EntryCard, KanjiHint, SegmentCard } from './components/WordCard'
 import { analyze, readingLines, transcriptions, type Segment } from './lib/analyze'
@@ -81,6 +82,10 @@ export default function ReaderApp({ title }: { title: string }) {
   const initial = new URLSearchParams(location.search)
   const [text, setText] = useState(initial.get('q') ?? '')
   const [mode, setMode] = useState<Mode>((initial.get('m') as Mode) || 'auto')
+  const [fromModule] = useState<StudyBridgeSource | undefined>(() => {
+    const from = initial.get('from')
+    return from === 'words' || from === 'kanji' ? from : undefined
+  })
   const [meta, setMeta] = useState<Meta>()
   const [tokenizerReady, setTokenizerReady] = useState(false)
   const [loadError, setLoadError] = useState<TranslationKey>()
@@ -90,7 +95,7 @@ export default function ReaderApp({ title }: { title: string }) {
   const [analysisError, setAnalysisError] = useState<string>()
   const [analysisRetry, setAnalysisRetry] = useState(0)
   const [rawBusy, setBusy] = useState(false)
-  const [kanji, setKanji] = useState<string>()
+  const [kanji, setKanji] = useState<string | undefined>(() => initial.get('kanji')?.trim() || undefined)
   // Song mode can fold the kanji panel away to give the lyrics the full width.
   const [kanjiOpen, setKanjiOpen] = useState(() => store.get('reader-kanjiOpen', true))
   const [selected, setSelected] = useState<number>()
@@ -312,6 +317,8 @@ export default function ReaderApp({ title }: { title: string }) {
     const params = new URLSearchParams()
     if (input) params.set('q', input)
     if (mode !== 'auto') params.set('m', mode)
+    if (kanji) params.set('kanji', kanji)
+    if (fromModule) params.set('from', fromModule)
     const qs = params.toString()
     window.history.replaceState(null, '', qs ? `?${qs}` : location.pathname)
     if (!input || spotifyLink) return
@@ -323,7 +330,7 @@ export default function ReaderApp({ title }: { title: string }) {
       })
     }, 2500)
     return () => clearTimeout(timer)
-  }, [input, spotifyLink, mode])
+  }, [input, spotifyLink, mode, kanji, fromModule])
 
   const selectWord = useCallback((index: number) => {
     setSelected(index)
@@ -615,6 +622,8 @@ export default function ReaderApp({ title }: { title: string }) {
               )}
             </>
           )}
+
+          <StudyBridgeBar fromModule={fromModule} />
       </div>
 
       {(lyrics || words.length > 0 || result?.kind === 'english') && (

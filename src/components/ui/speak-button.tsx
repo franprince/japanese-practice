@@ -1,0 +1,79 @@
+"use client"
+
+import { useEffect, useRef, useState } from "react"
+import { Volume2 } from "lucide-react"
+import { useI18n } from "@/lib/i18n"
+import { isSpeechAvailable, speak } from "@/lib/speech"
+import { cn } from "@/lib/core"
+
+export interface SpeakButtonProps {
+  text: string
+  label?: string
+  showLabel?: boolean
+  className?: string
+}
+
+export function SpeakButton({ text, label, showLabel = false, className }: SpeakButtonProps) {
+  const { t } = useI18n()
+  const [status, setStatus] = useState<"idle" | "speaking" | "error">("idle")
+  const [feedback, setFeedback] = useState<string>()
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const available = isSpeechAvailable()
+
+  useEffect(() => () => clearTimeout(timer.current), [])
+
+  const handleSpeak = () => {
+    clearTimeout(timer.current)
+    setFeedback(undefined)
+    speak(text, 0.9, {
+      onStart: () => {
+        setStatus("speaking")
+        setFeedback(undefined)
+      },
+      onEnd: () => {
+        setStatus("idle")
+      },
+      onError: (message) => {
+        setStatus("error")
+        setFeedback(message)
+        timer.current = setTimeout(() => {
+          setStatus("idle")
+          setFeedback(undefined)
+        }, 2500)
+      },
+    })
+  }
+
+  const buttonLabel = status === "speaking"
+    ? t("reader.speaking")
+    : available
+      ? (label ?? t("reader.listen"))
+      : t("reader.noSpeech")
+
+  return (
+    <span className="inline-flex items-center gap-1">
+      <button
+        type="button"
+        title={buttonLabel}
+        aria-label={buttonLabel}
+        aria-pressed={status === "speaking"}
+        onClick={handleSpeak}
+        disabled={!available}
+        className={cn(
+          "inline-flex shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-secondary hover:text-foreground disabled:pointer-events-none disabled:opacity-40",
+          showLabel ? "h-8 gap-1.5 px-2.5 text-xs font-medium" : "size-8",
+          status === "speaking" && "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary",
+          className,
+        )}
+      >
+        <Volume2 className={cn("size-4", status === "speaking" && "animate-pulse")} aria-hidden="true" />
+        {showLabel && <span>{status === "speaking" ? t("reader.speaking") : (label ?? t("reader.listen"))}</span>}
+      </button>
+      {feedback && (
+        <span role="status" aria-live="polite" className="text-xs text-primary">
+          {feedback}
+        </span>
+      )}
+    </span>
+  )
+}

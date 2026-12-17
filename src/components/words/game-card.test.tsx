@@ -52,5 +52,38 @@ describe("Words GameCard", () => {
     expect(resultSheet.textContent).toContain("vowels")
     expect(resultSheet.textContent).toContain("愛")
     expect(screen.queryByText(/Accuracy:/i)).toBeNull()
+
+    const analyzerLink = screen.getByRole("link", { name: /Inspect in Analyzer/i })
+    expect(analyzerLink.getAttribute("href")).toBe("/analyzer?q=%E6%84%9B&from=words&kanji=%E6%84%9B")
+    const jishoLink = screen.getByRole("link", { name: /Jisho/i })
+    expect(jishoLink.getAttribute("href")).toBe("https://jisho.org/search/%E6%84%9B")
+    expect(jishoLink.getAttribute("target")).toBe("_blank")
+  })
+
+  it("invokes onQuestionCorrect when a reviewed word is answered correctly", async () => {
+    const onQuestionCorrect = mock()
+    render(
+      <I18nProvider initialLang="en">
+        <LiveAnnouncerProvider>
+          <GameCard
+            mode="hiragana"
+            gameType="words"
+            filter={{ selectedGroups: ["vowels"], minLength: 1, maxLength: 10 }}
+            sessionId={2}
+            onSessionEvent={mock()}
+            reviewQuestions={[reviewQuestion]}
+            onQuestionCorrect={onQuestionCorrect}
+          />
+        </LiveAnnouncerProvider>
+      </I18nProvider>
+    )
+
+    await waitFor(() => expect(screen.getByTestId("question-display")).toBeTruthy())
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "aiu" } })
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Check" }))
+    })
+
+    expect(onQuestionCorrect).toHaveBeenCalledTimes(1)
   })
 })
