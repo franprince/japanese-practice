@@ -5,11 +5,36 @@ import type { WordQuestion } from "@/lib/japanese/words"
 import { useState, useEffect, useRef, useCallback, useTransition, useMemo, useLayoutEffect } from "react"
 import type { JapaneseWord, WordFilter } from "@/lib/japanese/words"
 import { loadWordQuestion, evaluateWordAnswer } from "@/lib/japanese/words"
+import { normalizeLang } from "@/lib/japanese/wordsets"
 import type { ErrorDetectionResult } from "@/types/japanese"
 import type { GameMode, WordsGameType } from "@/types/game"
 import type { GameSessionProps } from "@/lib/core/game-session"
 import type { Language } from "@/lib/i18n/translations"
 import { useBaseGame } from "./use-base-game"
+import { useKeyboardNavigation } from "./use-keyboard-navigation"
+import { shuffleArray } from "@/lib/core/random"
+
+const GUESS_FALLBACKS = ["a", "i", "u", "e", "o", "ka", "ki", "ku", "ke", "ko", "sa", "shi", "su", "ta", "na", "ha", "ma", "ya", "ra", "wa"]
+
+function buildReviewGuessOptions(word: JapaneseWord, reviewQuestions?: readonly WordQuestion[]): string[] {
+    const distractors: string[] = []
+    if (reviewQuestions) {
+        for (const q of reviewQuestions) {
+            const candidate = q.word?.romaji
+            if (candidate && candidate !== word.romaji && !distractors.includes(candidate)) {
+                distractors.push(candidate)
+                if (distractors.length === 2) break
+            }
+        }
+    }
+    for (const fallback of GUESS_FALLBACKS) {
+        if (distractors.length >= 2) break
+        if (fallback !== word.romaji && !distractors.includes(fallback)) {
+            distractors.push(fallback)
+        }
+    }
+    return shuffleArray([word.romaji, ...distractors])
+}
 
 export interface UseWordGameProps extends GameSessionProps, PracticeReviewProps<WordQuestion> {
     mode: GameMode
@@ -28,19 +53,21 @@ export interface UseWordGameReturn {
     setUserInput: (value: string) => void
     feedback: "correct" | "incorrect" | null
     noWordsAvailable: boolean
+    loadError: boolean
     isLoading: boolean
     displayRomaji: string
     errorDetails: ErrorDetectionResult | null
     incorrectChars: Map<string, { count: number; romaji: string }>
     inputRef: React.RefObject<HTMLInputElement | null>
     options: string[] | null
+    selectedOption: string | null
+    roundId: number | null
 
     
 
     
     checkAnswer: (value?: string) => void
     skipWord: () => void
-    handleKeyDown: (e: React.KeyboardEvent) => void
     loadNewWord: () => Promise<void>
 }
 
@@ -57,17 +84,31 @@ export function useWordGame({
     onIncorrectCharsChange,
     reviewQuestions,
     onQuestionMissed,
+    onQuestionCorrect,
 }: UseWordGameProps): UseWordGameReturn {
     
     const [currentWord, setCurrentWord] = useState<JapaneseWord | null>(null)
     const [userInput, setUserInput] = useState("")
     const [options, setOptions] = useState<string[] | null>(null)
+    const [selectedOption, setSelectedOption] = useState<string | null>(null)
     const [noWordsAvailable, setNoWordsAvailable] = useState(false)
+    const [loadError, setLoadError] = useState(false)
     const [pending, setPending] = useState(false)
+    const datasetLang = normalizeLang(lang)
     const filterKey = JSON.stringify({ ...filter, selectedGroups: [...filter.selectedGroups].sort() })
     const stableFilter = useMemo<WordFilter>(() => JSON.parse(filterKey), [filterKey])
-    const configKey = JSON.stringify([mode, gameType, lang, sessionId, filterKey])
-    const [loaded, setLoaded] = useState<{ configKey: string; sessionId: number; questionId: number } | null>(null)
+    const baseConfigKey = JSON.stringify([mode, gameType, sessionId, filterKey])
+    const [loaded, setLoaded] = useState<{ configKey: string; baseConfigKey: string; sessionId: number; questionId: number } | null>(null)
+    const loadedRef = useRef(loaded)
+    const [activeDatasetLang, setActiveDatasetLang] = useState(datasetLang)
+    const shouldSyncDatasetLang = activeDatasetLang !== datasetLang && (
+        !loaded || loaded.baseConfigKey !== baseConfigKey || loadError || noWordsAvailable
+    )
+    if (shouldSyncDatasetLang) {
+        setActiveDatasetLang(datasetLang)
+    }
+    const effectiveDatasetLang = shouldSyncDatasetLang ? datasetLang : activeDatasetLang
+    const configKey = JSON.stringify([mode, gameType, effectiveDatasetLang, sessionId, filterKey])
     const isLoading = pending || !loaded || (!disableNext && loaded.configKey !== configKey)
     const generation = useRef<string | null>(configKey)
     useLayoutEffect(() => {
@@ -87,6 +128,7 @@ export function useWordGame({
     // e.g. double-clicking Next or holding Enter.
     const reviewCursor = useRef({ sessionId, index: 0 })
     const requestIdRef = useRef(0)
+    const requestInFlightRef = useRef(false)
     const validationRequestRef = useRef<number | null>(null)
     const diagnosticsSessionRef = useRef(sessionId)
 
@@ -102,46 +144,68 @@ export function useWordGame({
     const generateWord = useCallback(async () => {
         if (generation.current !== configKey) return
         const requestId = ++requestIdRef.current
+        requestInFlightRef.current = true
         validationRequestRef.current = null
         const index = reviewCursor.current.sessionId === sessionId ? reviewCursor.current.index : 0
         const question = reviewQuestions?.length ? reviewQuestions[index % reviewQuestions.length]! : await loadWordQuestion({
-            mode, gameType, filter: stableFilter, lang,
+            mode, gameType, filter: stableFilter, lang: effectiveDatasetLang,
         })
-        const { word, options: nextOptions } = question
+        const { word, options: rawOptions } = question
+        const nextOptions = gameType === "guess" && word && rawOptions === null && reviewQuestions?.length
+            ? buildReviewGuessOptions(word, reviewQuestions)
+            : rawOptions
         if ("error" in question) console.error("Failed to load word:", question.error)
 
         // A newer loadNewWord() call has already superseded this one —
         // discard this (stale) result instead of overwriting newer state.
         if (requestId !== requestIdRef.current || generation.current !== configKey) return
         reviewCursor.current = { sessionId, index: index + 1 }
+        requestInFlightRef.current = false
         setPending(false)
-        setLoaded({ configKey, sessionId, questionId: requestId })
+        const nextLoaded = { configKey, baseConfigKey, sessionId, questionId: requestId }
+        loadedRef.current = nextLoaded
+        setLoaded(nextLoaded)
         if (diagnosticsSessionRef.current !== sessionId) {
             diagnosticsSessionRef.current = sessionId
             setIncorrectChars(new Map())
         }
         setUserInput("")
+        setSelectedOption(null)
         setErrorDetails(null)
 
-        if (word) {
+        const hasLoadError = "error" in question || (gameType === "guess" && word !== null && nextOptions === null)
+        if (hasLoadError) {
+            setLoadError(true)
+            setNoWordsAvailable(false)
+            setCurrentWord(null)
+            setDisplayRomaji("")
+            setOptions(null)
+        } else if (word) {
+            setLoadError(false)
             setCurrentWord(word)
             setDisplayRomaji(word.romaji)
             setNoWordsAvailable(false)
             setOptions(nextOptions)
         } else {
+            setLoadError(false)
             setCurrentWord(null)
             setDisplayRomaji("")
             setNoWordsAvailable(true)
             setOptions(null)
         }
 
-    }, [mode, stableFilter, lang, gameType, sessionId, configKey, reviewQuestions])
+    }, [mode, stableFilter, effectiveDatasetLang, gameType, sessionId, baseConfigKey, configKey, reviewQuestions])
 
     const loadNewWord = useCallback(async () => {
         if (disableNext || generation.current !== configKey) return
+        setLoadError(false)
         setPending(true)
+        if (activeDatasetLang !== datasetLang) {
+            setActiveDatasetLang(datasetLang)
+            return
+        }
         await generateWord()
-    }, [disableNext, configKey, generateWord])
+    }, [disableNext, configKey, activeDatasetLang, datasetLang, generateWord])
 
     const checkAnswer = useCallback(async (value?: string | React.MouseEvent) => {
         const answerToTest = (typeof value === "string" ? value : userInput).trim()
@@ -157,7 +221,9 @@ export function useWordGame({
 
         // A skip, new question, restart or unmount invalidates this result.
         if (requestId !== requestIdRef.current || !submitAnswer(isCorrect)) return
-        if (!isCorrect) onQuestionMissed?.({ word: currentWord, options })
+        if (gameType === "guess") setSelectedOption(answerToTest)
+        if (isCorrect) onQuestionCorrect?.({ word: currentWord, options })
+        else onQuestionMissed?.({ word: currentWord, options })
         setDisplayRomaji(currentWord.romaji.toLowerCase().trim())
         if (isCorrect) {
             setErrorDetails(null)
@@ -180,7 +246,7 @@ export function useWordGame({
                 })
             })
         }
-    }, [currentWord, userInput, feedback, disableNext, isLoading, submitAnswer, startTransition, gameType, onQuestionMissed, options])
+    }, [currentWord, userInput, feedback, disableNext, isLoading, submitAnswer, startTransition, gameType, onQuestionMissed, onQuestionCorrect, options])
 
     const skipWord = useCallback(() => {
         if (!currentWord || isLoading || !skipQuestion()) return
@@ -189,28 +255,37 @@ export function useWordGame({
     }, [currentWord, isLoading, skipQuestion, onQuestionMissed, options])
 
     
-    const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
-        if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-            if (feedback) {
-                if (!disableNext && !isLoading) loadNewWord()
-            } else if (gameType !== "guess") {
-                checkAnswer()
-            }
-        }
-    }, [feedback, disableNext, isLoading, loadNewWord, checkAnswer, gameType])
+    const handleClear = useCallback(() => {
+        if (feedback !== null || disableNext || isLoading) return
+        setUserInput("")
+    }, [feedback, disableNext, isLoading])
+
+    const handleDigit = useCallback((digit: string) => {
+        if (gameType !== "guess" || feedback !== null || !options) return
+        const index = Number(digit) - 1
+        if (index < 0 || index >= options.length) return
+        const option = options[index]
+        if (!option) return
+        setUserInput(option)
+        void checkAnswer(option)
+    }, [gameType, feedback, options, checkAnswer])
+
+    useKeyboardNavigation(
+        {
+            onEnter: feedback !== null
+                ? () => { void loadNewWord() }
+                : (gameType !== "guess" && userInput.trim() ? () => { void checkAnswer() } : undefined),
+            onEscape: gameType !== "guess" && feedback === null ? handleClear : undefined,
+            onDigit: gameType === "guess" && feedback === null && options?.length ? handleDigit : undefined,
+        },
+        !disableNext && !isLoading && !suppressFocus
+    )
 
     
     useEffect(() => {
-        if (!disableNext) void generateWord()
+        if (!disableNext && (requestInFlightRef.current || loadedRef.current?.configKey !== configKey)) void generateWord()
         return () => { requestIdRef.current += 1 }
-    }, [generateWord, disableNext])
-
-    
-    useEffect(() => {
-        if (suppressFocus || isLoading || disableNext) return
-        const frame = requestAnimationFrame(() => inputRef.current?.focus())
-        return () => cancelAnimationFrame(frame)
-    }, [suppressFocus, isLoading, disableNext, currentWord])
+    }, [generateWord, disableNext, configKey])
 
     
     const visibleIncorrectChars = useMemo(() => loaded?.sessionId === sessionId ? incorrectChars : new Map<string, { count: number; romaji: string }>(), [loaded?.sessionId, sessionId, incorrectChars])
@@ -225,19 +300,21 @@ export function useWordGame({
         setUserInput,
         feedback,
         noWordsAvailable,
+        loadError: isLoading ? false : loadError,
         isLoading,
         displayRomaji,
         errorDetails: loaded?.sessionId === sessionId ? errorDetails : null,
         incorrectChars: visibleIncorrectChars,
         inputRef,
         options,
+        selectedOption: loaded?.sessionId === sessionId ? selectedOption : null,
+        roundId: loaded?.questionId ?? null,
 
         
 
         
         checkAnswer,
         skipWord,
-        handleKeyDown,
         loadNewWord,
     }
 }

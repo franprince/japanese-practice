@@ -1,11 +1,18 @@
 "use client"
 
-import React, { createContext, useContext, useEffect, type ReactNode } from "react"
+import { createContext, useCallback, useContext, useEffect, useRef, type ReactNode } from "react"
 import { useStoredPreference } from "@/hooks/use-stored-preference"
 
 
 import type { Theme } from "@/types/ui"
-
+import {
+  DEFAULT_THEME,
+  NOTEBOOK_CJK_FONTS_HREF,
+  NOTEBOOK_CJK_FONTS_LINK_ID,
+  THEME_STORAGE_KEY,
+  isNotebookTheme,
+  isTheme,
+} from "./constants"
 
 export type { Theme } from "@/types/ui"
 
@@ -15,20 +22,52 @@ interface ThemeContextType {
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined)
-const isTheme = (value: string | null): value is Theme => value !== null &&
-  ["notebook", "daylight", "lavender", "mint", "notebook-dark", "notebook-indigo", "midnight", "sakura", "ocean", "forest", "sunset"].includes(value)
+
+function readStoredTheme(): Theme | null {
+  try {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY)
+    return isTheme(saved) ? saved : null
+  } catch {
+    return null
+  }
+}
+
+function ensureNotebookCjkFontsLoaded() {
+  if (document.getElementById(NOTEBOOK_CJK_FONTS_LINK_ID)) return
+  const existing = document.head.querySelector(`link[rel="stylesheet"][href="${NOTEBOOK_CJK_FONTS_HREF}"]`)
+  if (existing) return
+
+  const link = document.createElement("link")
+  link.id = NOTEBOOK_CJK_FONTS_LINK_ID
+  link.rel = "stylesheet"
+  link.href = NOTEBOOK_CJK_FONTS_HREF
+  document.head.appendChild(link)
+}
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setTheme] = useStoredPreference<Theme>("theme", "notebook", isTheme)
+  const [theme, setStoredTheme] = useStoredPreference<Theme>(THEME_STORAGE_KEY, DEFAULT_THEME, isTheme)
+  const hasExplicitChangeRef = useRef(false)
+
+  const setTheme = useCallback((next: Theme) => {
+    hasExplicitChangeRef.current = true
+    setStoredTheme(next)
+  }, [setStoredTheme])
 
   useEffect(() => {
-    document.documentElement.setAttribute("data-theme", theme)
+    // During the initial hydration commit, useSyncExternalStore may still report DEFAULT_THEME
+    // before switching to the client snapshot; read localStorage so non-notebook themes never
+    // trigger a spurious CJK font stylesheet request.
+    const effectiveTheme = !hasExplicitChangeRef.current ? (readStoredTheme() ?? theme) : theme
+    document.documentElement.setAttribute("data-theme", effectiveTheme)
+    if (isNotebookTheme(effectiveTheme)) {
+      ensureNotebookCjkFontsLoaded()
+    }
   }, [theme])
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme }}>
+    <ThemeContext value={{ theme, setTheme }}>
       {children}
-    </ThemeContext.Provider>
+    </ThemeContext>
   )
 }
 

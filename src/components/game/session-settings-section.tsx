@@ -1,6 +1,5 @@
 "use client"
 
-import * as React from "react"
 import { CheckCircle2, Infinity as LucideInfinity } from "lucide-react"
 import { cn } from "@/lib/core"
 import { useI18n } from "@/lib/i18n"

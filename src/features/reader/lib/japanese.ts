@@ -27,7 +27,18 @@ export function japaneseGlyphs(text: string): string {
 
 /** Katakana to hiragana by code point; unlike wanakana it keeps ー as written. */
 export function kataToHira(s: string): string {
-  return s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60))
+  let out = ''
+  let last = 0
+  for (let i = 0; i < s.length; i++) {
+    const code = s.charCodeAt(i)
+    if (code >= 0x30a1 && code <= 0x30f6) {
+      if (i > last) out += s.slice(last, i)
+      out += String.fromCharCode(code - 0x60)
+      last = i + 1
+    }
+  }
+  if (last === 0) return s
+  return last < s.length ? out + s.slice(last) : out
 }
 
 export function hiraToKata(s: string): string {
@@ -93,7 +104,7 @@ const U_SOUND = /[うくぐすずつづぬふぶぷむゆゅるぅ]/
  * ええ and えい stay as written, since they so often span two parts of a word
  * (場合 baai, 先生 sensei). A verb's final う is its ending (思う → omou).
  */
-export function longVowels(kana: string, verb = false): string {
+function longVowels(kana: string, verb = false): string {
   const chars = [...kataToHira(kana)]
   return chars
     .map((c, i) => {
@@ -130,7 +141,15 @@ export function romajiToKana(text: string): string {
 
 // One Hepburn/wāpuro syllable, a syllabic n, or the first half of a double consonant.
 const SYLLABLE = "(?:(?:[kgsztdnhbpmr]y?|ch|sh|j|jy|ts|f|w|y)?[aeiou]|n'?|([kgsztdhbpmrfjc])(?=\\1)|-)"
-const ROMAJI_WORD = new RegExp(`^${SYLLABLE}+$`)
+const SYLLABLE_STEP = new RegExp(SYLLABLE, 'y')
+
+function isRomajiWord(word: string): boolean {
+  SYLLABLE_STEP.lastIndex = 0
+  while (SYLLABLE_STEP.lastIndex < word.length) {
+    if (!SYLLABLE_STEP.test(word)) return false
+  }
+  return word.length > 0
+}
 
 /** True when every word could be romaji (so "sushi o tabemasu" passes and "I love you" does not). */
 export function looksLikeRomaji(text: string): boolean {
@@ -140,7 +159,7 @@ export function looksLikeRomaji(text: string): boolean {
     .replace(/[.,!?"'()]/g, ' ')
     .split(/\s+/)
     .filter(Boolean)
-  return words.length > 0 && words.every((w) => ROMAJI_WORD.test(w))
+  return words.length > 0 && words.every(isRomajiWord)
 }
 
 export type FuriganaPart = { text: string; rt?: string }

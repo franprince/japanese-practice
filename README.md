@@ -139,15 +139,23 @@ fix: correct romaji conversion
 docs: update README
 ```
 
+**Branches**:
+- `develop` is the integration branch. Open feature, fix and refactor PRs against `develop`.
+- `main` is production. The only way to update it is a release PR from `develop` into `main`; never push or merge other branches into `main` directly.
+- Both branches are protected: changes land through pull requests, the `Verify` CI check must pass, and force pushes and deletions are blocked. Merged head branches are deleted automatically.
+
 **Release Process**:
 1. Merge feature and refactor PRs into `develop`.
 2. Create a `release/*` branch from `develop`, incorporate current `main`, and open a PR against `main`.
-3. Verify CI and review the release before merging.
-4. On the merge to `main`, semantic-release analyzes Conventional Commits and updates the version, CHANGELOG, tag, and GitHub release. Do not manually bump the release version in the PR.
+3. Verify CI and review the release (Vercel builds a preview for `release/*` branches) before merging.
+4. On the merge to `main`, Vercel deploys production and semantic-release analyzes Conventional Commits and updates the version, CHANGELOG, tag, and GitHub release. Do not manually bump the release version in the PR.
+5. Merge `main` back into `develop` so the release commit is shared.
+
+**Vercel builds**: only `main` (production), `release/*` and `demo/*` branches are built; every other branch is skipped by the `ignoreCommand` in `vercel.json`.
 
 ### GitHub Actions
 
-- **CI**: Runs on every push and PR
+- **CI**: Runs on every PR and on pushes to `main` and `develop`
 - **Release**: Automated releases on main branch
 - **Tests**: Unit and E2E tests in CI pipeline
 
@@ -179,15 +187,15 @@ docs: update README
 **Maintenance scripts (Bun)**:
   - Build dataset with fallback pipeline (Jisho API + Playwright scrape):  
     ```bash
-    bunx tsx scripts/build-kanjiset.ts
+    bun scripts/build-kanjiset.ts
     ```
   - Report JLPT entries missing Spanish (configurable):  
     ```bash
-    bunx tsx scripts/report-n1-missing-es.ts --input data/kanjiset-v7.json --jlpt jlpt-n1 --output data/kanjiset-n1-missing-es.json
+    bun scripts/report-n1-missing-es.ts --input data/kanjiset-v7.json --jlpt jlpt-n1 --output data/kanjiset-n1-missing-es.json
     ```
   - Merge translated entries into a dataset (ID-based merge):  
     ```bash
-    bunx tsx scripts/merge-n1-translations.ts --input data/kanjiset-v7.json --translations data/kanjiset-n1-missing-es.json --output data/kanjiset-v7-merged.json
+    bun scripts/merge-n1-translations.ts --input data/kanjiset-v7.json --translations data/kanjiset-n1-missing-es.json --output data/kanjiset-v7-merged.json
     ```
 
 ### Numbers & Dates

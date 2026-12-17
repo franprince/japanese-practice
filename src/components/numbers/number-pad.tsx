@@ -1,12 +1,12 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useMemo, useState, type Ref } from "react"
 import { useHydrated } from "@/hooks/use-hydrated"
 import { createRandomSeed, createSeededRandom, shuffleArray } from "@/lib/core/random"
 import { Button } from "@/components/ui/button"
 import { Delete, CornerDownLeft } from "lucide-react"
 import { numberPadKeysArabic, numberPadKeysKanji } from "@/lib/japanese/numbers"
-import { useI18n } from "@/lib/i18n"
+import { useI18n, type Language } from "@/lib/i18n"
 
 interface NumberPadProps {
   onKeyPress: (key: string) => void
@@ -18,10 +18,14 @@ interface NumberPadProps {
   shuffleNumbers: boolean
   onShuffleChange?: (checked: boolean) => void
   keys?: readonly NumberPadKey[]
+  keyLang?: Language
   disableShuffle?: boolean
+  firstKeyRef?: Ref<HTMLButtonElement>
 }
 
 type NumberPadKey = (typeof numberPadKeysKanji)[number] | (typeof numberPadKeysArabic)[number]
+
+const KANJI_CHAR_RE = /[\u4e00-\u9faf\u3007]/
 
 export function NumberPad({
   onKeyPress,
@@ -33,9 +37,13 @@ export function NumberPad({
   shuffleNumbers,
   onShuffleChange,
   keys = numberPadKeysKanji,
+  keyLang,
   disableShuffle = false,
+  firstKeyRef,
 }: NumberPadProps) {
   const { t } = useI18n()
+  const resolvedKeyLang: Language | undefined =
+    keyLang ?? (keys === numberPadKeysKanji || keys.some(({ char }) => KANJI_CHAR_RE.test(char)) ? "ja" : undefined)
   const hydrated = useHydrated()
   const [seed] = useState(createRandomSeed)
   const signature = JSON.stringify(keys)
@@ -63,13 +71,14 @@ export function NumberPad({
         </label>
       )}
 
-      <div id="number-pad" className="grid grid-cols-5 gap-2">
-        {renderedKeys.map(({ char, value }) => (
+      <div id="number-pad" className="grid grid-cols-5 gap-1.5 sm:gap-2">
+        {renderedKeys.map(({ char, value }, index) => (
           <Button
             key={char}
+            ref={index === 0 ? firstKeyRef : undefined}
             variant="secondary"
-            lang="ja"
-            className="pad-key pad-key-glyph h-14 text-2xl font-bold hover:bg-primary/20 hover:text-primary transition-all active:scale-95 disabled:opacity-50"
+            lang={resolvedKeyLang}
+            className="pad-key pad-key-glyph h-11 text-xl font-bold hover:bg-primary/20 hover:text-primary transition-all active:scale-95 disabled:opacity-50 sm:h-12 sm:text-2xl"
             onClick={() => onKeyPress(value)}
             disabled={disabled}
           >
@@ -81,10 +90,10 @@ export function NumberPad({
       {/* On phones the backspace key shrinks to its icon, leaving Clear and Check room for their
           labels: in equal thirds "Comprobar" overflows its button below about 400px. On the
           narrowest pads (320px phones) Check also drops its icon to fit. */}
-      <div className="grid grid-cols-[1fr_auto_1fr] gap-2 mt-3 sm:grid-cols-3">
+      <div className="grid grid-cols-[1fr_auto_1fr] gap-2 mt-2.5 sm:mt-3 sm:grid-cols-3">
         <Button
           variant="outline"
-          className="pad-key h-12 text-sm font-medium hover:bg-destructive/20 hover:text-destructive hover:border-destructive/50 transition-all bg-transparent"
+          className="pad-key h-11 text-sm font-medium hover:bg-destructive/20 hover:text-destructive hover:border-destructive/50 transition-all bg-transparent"
           onClick={onClear}
           disabled={disabled}
         >
@@ -92,7 +101,7 @@ export function NumberPad({
         </Button>
         <Button
           variant="outline"
-          className="pad-key h-12 text-sm font-medium hover:bg-muted transition-all bg-transparent"
+          className="pad-key h-11 text-sm font-medium hover:bg-muted transition-all bg-transparent"
           onClick={onDelete}
           disabled={disabled}
           aria-label={t("practice.deleteLast")}
@@ -100,7 +109,7 @@ export function NumberPad({
           <Delete className="h-5 w-5" />
         </Button>
         <Button
-          className="pad-key h-12 text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 transition-all"
+          className="pad-key h-11 text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 transition-all"
           onClick={onSubmit}
           disabled={disabled || submitDisabled}
         >

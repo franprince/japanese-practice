@@ -35,8 +35,12 @@ test('mobile downloads the real payload only after consent and saves it', async 
     test.setTimeout(60_000)
     await page.setViewportSize({ width: 390, height: 844 })
     let downloads = 0
+    let fullDownloads = 0
     page.on('request', request => {
-        if (/\/wordsets\/(en|es)-[a-f0-9]{64}\.json$/.test(new URL(request.url()).pathname) && request.method() === 'GET') downloads++
+        if (request.method() !== 'GET') return
+        const pathname = new URL(request.url()).pathname
+        if (/\/wordsets\/(en|es)-mobile-[a-f0-9]{64}\.json$/.test(pathname)) downloads++
+        if (/\/wordsets\/(en|es)-[a-f0-9]{64}\.json$/.test(pathname)) fullDownloads++
     })
     await page.goto('/words')
     await expect(page.getByRole('textbox')).toBeEditable()
@@ -44,12 +48,14 @@ test('mobile downloads the real payload only after consent and saves it', async 
     const modal = page.getByTestId('mobile-wordset-modal')
     await expect(modal).toBeVisible()
     expect(downloads).toBe(0)
+    expect(fullDownloads).toBe(0)
     await modal.getByRole('button', { name: 'Download', exact: true }).click()
     await expect(modal).toBeHidden({ timeout: 30_000 })
     await expect(page.getByRole('textbox')).toBeEditable()
     const saved = await readWordset(page) as { hiraganaWords: unknown[] }
     expect(saved.hiraganaWords.length).toBeGreaterThan(100)
     expect(downloads).toBe(1)
+    expect(fullDownloads).toBe(0)
 })
 
 test('Guess mode offers three choices and locks them after an answer', async ({ wordsPage, page }) => {
@@ -57,7 +63,7 @@ test('Guess mode offers three choices and locks them after an answer', async ({ 
     await wordsPage.goto()
     await page.getByTestId('settings-trigger').filter({ visible: true }).click()
     const settings = page.getByRole('dialog', { name: 'Practice Settings', exact: true })
-    await settings.getByRole('button', { name: 'Guess the Char Multiple choice', exact: true }).click()
+    await settings.getByRole('radio', { name: 'Guess the Char Multiple choice', exact: true }).click()
     await settings.getByRole('button', { name: 'Save Settings', exact: true }).click()
     await expect(settings).toBeHidden()
     await expect(page.getByRole('textbox')).toBeHidden()
@@ -108,7 +114,7 @@ test('settings cancel and unchanged Apply preserve the question; Custom has load
     await expect(input).toHaveValue('partial')
     await expect(page.getByTestId('stats-display')).toContainText('10 rounds left')
     await trigger.click()
-    await dialog.getByRole('button', { name: /Custom/ }).click()
+    await dialog.getByRole('radio', { name: /Custom/ }).click()
     await dialog.getByRole('button', { name: 'Deselect all', exact: true }).click()
     await expect(dialog.getByRole('button', { name: 'Save Settings', exact: true })).toBeDisabled()
     await dialog.getByRole('button', { name: 'Select all', exact: true }).click()

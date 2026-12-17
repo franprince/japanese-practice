@@ -1,4 +1,6 @@
 "use client"
+import Link from "next/link"
+import { useRef } from "react"
 import type { PracticeReviewProps } from "@/hooks/use-mistake-review"
 import type { KanjiEntry } from "@/lib/japanese/kanji"
 
@@ -7,18 +9,20 @@ import type { GameSessionProps } from "@/lib/core/game-session"
 import { KanjiOptionCard } from "./kanji-option-card"
 import type { KanjiDifficulty } from "@/lib/japanese/kanji"
 import { Button } from "@/components/ui/button"
-import { ArrowRight, Info } from "lucide-react"
-import { useI18n } from "@/lib/i18n"
+import { SpeakButton } from "@/components/ui/speak-button"
+import { BookOpen, Info } from "lucide-react"
+import { useI18n, type Language } from "@/lib/i18n"
 import { useKanjiGame } from "@/hooks/use-kanji-game"
-import { ResultDisplay } from "@/components/game/primitives"
+import { ActionBar, GameCardContainer, QuestionDisplay, ResultDisplay } from "@/components/game/primitives"
 
 interface KanjiGameCardProps extends GameSessionProps, PracticeReviewProps<KanjiEntry> {
   difficulty: KanjiDifficulty
   disableNext?: boolean
 }
 
-export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNext = false, reviewQuestions, onQuestionMissed }: KanjiGameCardProps) {
+export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNext = false, reviewQuestions, onQuestionMissed, onQuestionCorrect }: KanjiGameCardProps) {
   const { t, lang } = useI18n()
+  const firstOptionRef = useRef<HTMLButtonElement>(null)
   const {
     currentKanji, error, retry,
     options,
@@ -27,69 +31,48 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
     isCorrect,
     handleOptionClick,
     handleNext,
-  } = useKanjiGame({ difficulty, sessionId, onSessionEvent, disableNext, reviewQuestions, onQuestionMissed })
+    handleSkip,
+  } = useKanjiGame({ difficulty, sessionId, onSessionEvent, disableNext, reviewQuestions, onQuestionMissed, onQuestionCorrect })
 
   if (error) return <div role="alert" className="space-y-3 rounded-xl border bg-card p-5"><p>{t("practice.loadingError")}</p><Button onClick={retry} className="min-h-11">{t("practice.retry")}</Button></div>
   if (!currentKanji) return <p role="status" className="rounded-xl border bg-card p-8 text-center">{t("loading")}</p>
 
-  const meaning = lang === "es" ? currentKanji.meaning_es ?? currentKanji.meaning_en : currentKanji.meaning_en ?? currentKanji.meaning_es
+  const resolveMeaning = (entry: KanjiEntry): { text?: string; lang?: Language } => {
+    if (lang === "es") {
+      if (entry.meaning_es) return { text: entry.meaning_es }
+      if (entry.meaning_en) return { text: entry.meaning_en, lang: "en" }
+      return {}
+    }
+    if (entry.meaning_en) {
+      return { text: entry.meaning_en, lang: lang === "en" ? undefined : "en" }
+    }
+    if (entry.meaning_es) {
+      return { text: entry.meaning_es, lang: "es" }
+    }
+    return {}
+  }
+
+  const expectedMeaning = resolveMeaning(currentKanji)
+  const selectedMeaning = selectedOption ? resolveMeaning(selectedOption) : undefined
+  const meaning = expectedMeaning.text
   const usedEnglishMeaning = lang === "es" && !currentKanji.meaning_es && !!currentKanji.meaning_en
   const levelLabel = currentKanji.jlpt ? currentKanji.jlpt.toUpperCase().replace("JLPT-", "JLPT ") : null
   const promptLabel = t("practice.choosePrompt")
+  const feedback = isRevealed ? (isCorrect ? "correct" : "incorrect") : null
 
   return (
-    <div className="space-y-3">
-      <div className="ink-card relative overflow-hidden p-4 text-center sm:p-5">
-        <div className="theme-wash absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-accent/5 pointer-events-none" />
+    <GameCardContainer feedback={feedback}>
+      <QuestionDisplay
+        value={currentKanji.char}
+        prompt={promptLabel}
+        lang="ja"
+      />
 
-        <p className="text-xs uppercase tracking-widest text-muted-foreground mb-4">{promptLabel}</p>
-
-        <div data-testid="question-display" lang="ja" className="question-cells relative mb-4 flex justify-center font-hand text-6xl font-semibold sm:text-7xl"><span className="genko-cell flex size-24 items-center justify-center sm:size-28">{currentKanji.char}</span></div>
-
-        {isRevealed && (
-          <div className="mt-4">
-            <ResultDisplay
-              isCorrect={isCorrect}
-              expectedAnswer={meaning ?? t("meaning")}
-              userAnswer={selectedOption ? (lang === "es" ? selectedOption.meaning_es ?? selectedOption.meaning_en : selectedOption.meaning_en ?? selectedOption.meaning_es) ?? "" : ""}
-              romaji={currentKanji.reading ?? t("reading")}
-              t={t}
-              additionalInfo={
-                <div className="flex items-center justify-between">
-                  {usedEnglishMeaning && (
-                    <span
-                      className="inline-flex items-center gap-1 text-[11px] text-muted-foreground/80 border border-border/50 rounded-full px-2 py-[2px]"
-                      title="Meaning shown in English (missing Spanish translation)"
-                    >
-                      <Info className="w-3 h-3" />
-                      <span>EN</span>
-                    </span>
-                  )}
-                  {levelLabel && (
-                    <span className="text-[10px] px-2 py-1 rounded-full border border-border/50 text-muted-foreground uppercase tracking-wide ml-auto">
-                      {levelLabel}
-                    </span>
-                  )}
-                </div>
-              }
-            />
-          </div>
-        )}
-      </div>
-
-      <div className="flex justify-center">
-        {isRevealed && (
-          <Button onClick={handleNext} size="lg" className="ink-button min-h-11 w-full gap-2" disabled={disableNext}>
-            {t("nextKanji")}
-            <ArrowRight className="w-4 h-4" />
-          </Button>
-        )}
-      </div>
-
-      <div id="kanji-options" className="grid grid-cols-1 gap-3">
-        {options.map((option) => (
+      <div id="kanji-options" className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
+        {options.map((option, index) => (
           <KanjiOptionCard
             key={option.char}
+            ref={index === 0 ? firstOptionRef : undefined}
             kanji={option}
             difficulty={difficulty}
             language={lang}
@@ -102,6 +85,70 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
         ))}
       </div>
 
-    </div>
+      {isRevealed && (
+        <div className="mt-4">
+          <ResultDisplay
+            isCorrect={isCorrect}
+            expectedAnswer={meaning ?? t("meaning")}
+            expectedAnswerLang={expectedMeaning.lang}
+            userAnswer={selectedMeaning?.text ?? ""}
+            userAnswerLang={selectedMeaning?.lang}
+            romaji={currentKanji.reading ?? t("reading")}
+            romajiLang={currentKanji.reading ? "ja" : undefined}
+            t={t}
+            additionalInfo={
+              <div className="space-y-2.5">
+                {(usedEnglishMeaning || levelLabel) && (
+                  <div className="flex items-center justify-between">
+                    {usedEnglishMeaning && (
+                      <span
+                        className="inline-flex items-center gap-1 text-[11px] text-muted-foreground border border-border/50 rounded-full px-2 py-[2px]"
+                        title={t("kanji.fallback.englishMeaning")}
+                      >
+                        <Info className="w-3 h-3" />
+                        <span>EN</span>
+                      </span>
+                    )}
+                    {levelLabel && (
+                      <span className="text-[10px] px-2 py-1 rounded-full border border-border/50 text-muted-foreground uppercase tracking-wide ml-auto">
+                        {levelLabel}
+                      </span>
+                    )}
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <SpeakButton
+                    text={currentKanji.reading || currentKanji.char}
+                    showLabel
+                    className="border border-border bg-card/80"
+                  />
+                  <Link
+                    href={`/analyzer?q=${encodeURIComponent(currentKanji.char)}&kanji=${encodeURIComponent(currentKanji.char)}&from=kanji`}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary/35 bg-primary-soft px-3 text-xs font-semibold text-primary-soft-foreground transition hover:bg-primary-soft"
+                  >
+                    <BookOpen className="size-3.5" aria-hidden="true" />
+                    <span>{t("studyBridge.inspectInAnalyzer")}</span>
+                  </Link>
+                </div>
+              </div>
+            }
+          />
+        </div>
+      )}
+
+      <div className="mt-4 border-t border-border/50 pt-2">
+        <ActionBar
+          showResult={isRevealed}
+          onNext={handleNext}
+          onSkip={handleSkip}
+          skipDisabled={disableNext}
+          nextDisabled={disableNext}
+          returnFocusTarget={firstOptionRef}
+          isReady={Boolean(currentKanji && options.length > 0)}
+          nextLabel={t("nextKanji")}
+          t={t}
+        />
+      </div>
+    </GameCardContainer>
   )
 }

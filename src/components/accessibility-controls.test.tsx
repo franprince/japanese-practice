@@ -1,0 +1,106 @@
+import { describe, expect, it, mock } from "bun:test"
+import { fireEvent, render, screen } from "@testing-library/react"
+import { I18nProvider } from "@/lib/i18n"
+import { ThemeProvider } from "@/lib/theme"
+import { DateGameCard } from "@/components/dates/date-game-card"
+import { DateModeSelector } from "@/components/dates/date-mode-selector"
+import { KanjiDifficultySelector } from "@/components/kanji/kanji-difficulty-selector"
+import { DifficultySelector } from "@/components/numbers/difficulty-selector"
+import { LanguageSwitcher } from "@/components/language-switcher"
+import { ThemeSwitcher } from "@/components/theme-switcher"
+
+const wrap = (children: React.ReactNode, lang: "en" | "es" = "en") => (
+  <ThemeProvider>
+    <I18nProvider initialLang={lang}>{children}</I18nProvider>
+  </ThemeProvider>
+)
+
+describe("Accessible practice controls", () => {
+  it("labels the DateGameCard toggle with the action it performs, without a conflicting pressed state", () => {
+    render(wrap(<DateGameCard mode="months" sessionId={1} onSessionEvent={mock()} />))
+
+    const toggle = screen.getByRole("button", { name: "Show Number" })
+    expect(toggle).toHaveAttribute("type", "button")
+    expect(toggle).not.toHaveAttribute("aria-pressed")
+
+    fireEvent.click(toggle)
+    expect(screen.getByRole("button", { name: "Show Name" })).toBe(toggle)
+    expect(toggle).not.toHaveAttribute("aria-pressed")
+  })
+
+  it("exposes theme control purpose and active theme name on ThemeSwitcher trigger", () => {
+    render(wrap(<ThemeSwitcher />))
+    const trigger = screen.getByRole("button", { name: "Theme: Notebook" })
+    expect(trigger).toBeTruthy()
+  })
+
+  it("exposes radiogroup semantics, group label, and full language names on LanguageSwitcher", () => {
+    render(wrap(<LanguageSwitcher />))
+    expect(screen.getByRole("radiogroup", { name: "Language" })).toBeTruthy()
+
+    const en = screen.getByRole("radio", { name: "English" })
+    const ja = screen.getByRole("radio", { name: "Japanese" })
+    const es = screen.getByRole("radio", { name: "Spanish" })
+
+    expect(en).toHaveAttribute("aria-checked", "true")
+    expect(en).toHaveAttribute("tabindex", "0")
+    expect(ja).toHaveAttribute("aria-checked", "false")
+    expect(ja).toHaveAttribute("tabindex", "-1")
+    expect(es).toHaveAttribute("aria-checked", "false")
+    expect(es).toHaveAttribute("tabindex", "-1")
+    expect(en.textContent).toBe("EN")
+    expect(ja.textContent).toBe("JA")
+    expect(es.textContent).toBe("ES")
+  })
+
+  it("migrates DateModeSelector, KanjiDifficultySelector, and numbers DifficultySelector to radiogroup", () => {
+    const onDateMode = mock()
+    const onKanjiDiff = mock()
+    const onNumDiff = mock()
+
+    render(
+      wrap(
+        <>
+          <DateModeSelector mode="months" onModeChange={onDateMode} />
+          <KanjiDifficultySelector difficulty="medium" onDifficultyChange={onKanjiDiff} />
+          <DifficultySelector difficulty="hard" onDifficultyChange={onNumDiff} />
+        </>,
+      ),
+    )
+
+    expect(screen.getByRole("radiogroup", { name: "Mode" })).toBeTruthy()
+    expect(screen.getAllByRole("radiogroup", { name: "Select Difficulty" })).toHaveLength(2)
+
+    const monthsRadio = screen.getByRole("radio", { name: "Months" })
+    expect(monthsRadio).toHaveAttribute("aria-checked", "true")
+    monthsRadio.focus()
+    fireEvent.keyDown(monthsRadio, { key: "ArrowRight" })
+    expect(onDateMode).toHaveBeenCalledWith("full")
+
+    const kanjiMedium = screen.getByRole("radio", { name: /Medium.*N5–N3/ })
+    expect(kanjiMedium).toHaveAttribute("aria-checked", "true")
+    kanjiMedium.focus()
+    fireEvent.keyDown(kanjiMedium, { key: "ArrowRight" })
+    expect(onKanjiDiff).toHaveBeenCalledWith("hard")
+
+    const numHard = screen.getByRole("radio", { name: /Hard.*1-999/ })
+    expect(numHard).toHaveAttribute("aria-checked", "true")
+    numHard.focus()
+    fireEvent.keyDown(numHard, { key: "ArrowRight" })
+    expect(onNumDiff).toHaveBeenCalledWith("expert")
+  })
+
+  it("renders the active difficulty hint below KanjiDifficultySelector", () => {
+    const onChange = mock()
+    const { rerender } = render(wrap(<KanjiDifficultySelector difficulty="easy" onDifficultyChange={onChange} />))
+    expect(screen.getByText("Reading + Romaji + Meaning")).toBeTruthy()
+
+    rerender(wrap(<KanjiDifficultySelector difficulty="medium" onDifficultyChange={onChange} />))
+    expect(screen.getByText("Reading + Meaning")).toBeTruthy()
+
+    rerender(wrap(<KanjiDifficultySelector difficulty="hard" onDifficultyChange={onChange} />))
+    const hint = screen.getByText("Reading only")
+    expect(hint.id).toBeTruthy()
+    expect(screen.getByRole("radiogroup").getAttribute("aria-describedby")).toBe(hint.id)
+  })
+})

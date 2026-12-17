@@ -1,20 +1,28 @@
 import { Languages } from 'lucide-react'
 import { useId, useState } from 'react'
+import { useI18n, type Language as AppLanguage } from '@/lib/i18n'
 import { ENGLISH, filterLanguages, nativeName, type Language } from '../lib/languages'
 
 export type LanguageChoice = { mode: 'auto' } | { mode: 'en' } | { mode: 'custom'; lang: string }
 
 const isEnglish = (code?: string) => !!code?.startsWith('EN')
 
-/** The language a choice translates into; undefined while the visitor's language is still being detected. */
-export function targetOf(choice: LanguageChoice, detected?: string): string | undefined {
-  if (choice.mode === 'en') return ENGLISH
-  if (choice.mode === 'custom') return choice.lang
+/** Aligns the automatic translation target with the active app locale while keeping regional variants. */
+function defaultTargetForLocale(appLang?: AppLanguage, detected?: string): string | undefined {
+  if (appLang === 'es') return detected?.startsWith('ES') ? detected : 'ES'
+  if (appLang === 'en') return detected?.startsWith('EN') ? detected : ENGLISH
   return detected
 }
 
+/** The language a choice translates into; undefined while the visitor's language is still being detected. */
+export function targetOf(choice: LanguageChoice, detected?: string, appLang?: AppLanguage): string | undefined {
+  if (choice.mode === 'en') return ENGLISH
+  if (choice.mode === 'custom') return choice.lang
+  return defaultTargetForLocale(appLang, detected)
+}
+
 const CHIP = 'inline-flex h-8 items-center rounded-lg px-2.5 text-sm font-medium transition'
-const ON = 'bg-primary/10 text-primary'
+const ON = 'bg-primary-soft text-primary-soft-foreground'
 const OFF = 'text-muted-foreground hover:bg-secondary hover:text-foreground'
 
 /** "*" after a non-English target: word meanings and kanji stay in English (see the card's footnote). */
@@ -35,45 +43,49 @@ export function LanguagePicker({
   choice: LanguageChoice
   onChoice: (c: LanguageChoice) => void
 }) {
+  const { t, lang } = useI18n()
   const [editing, setEditing] = useState(false)
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const listId = useId()
   const results = editing ? filterLanguages(query, languages) : []
-  const englishOn = choice.mode === 'en' || (choice.mode === 'auto' && isEnglish(detected))
+  const autoTarget = defaultTargetForLocale(lang, detected)
+  const englishOn = choice.mode === 'en' || (choice.mode === 'auto' && isEnglish(autoTarget))
 
   const pick = (l: Language) => {
     onChoice({ mode: 'custom', lang: l.code })
     setEditing(false)
-    ;(document.activeElement as HTMLElement | null)?.blur()
+    setQuery('')
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Translation language">
-      {detected && !isEnglish(detected) && (
+    <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t('reader.language.groupLabel')}>
+      {autoTarget && !isEnglish(autoTarget) && (
         <button
           type="button"
           aria-pressed={choice.mode === 'auto'}
           onClick={() => onChoice({ mode: 'auto' })}
           className={`${CHIP} ${choice.mode === 'auto' ? ON : OFF}`}
         >
-          {nativeName(detected)}
+          {nativeName(autoTarget)}
           {choice.mode === 'auto' && <Star />}
         </button>
       )}
       <button type="button" aria-pressed={englishOn} onClick={() => onChoice({ mode: 'en' })} className={`${CHIP} ${englishOn ? ON : OFF}`}>
-        English
+        {t('reader.language.english')}
       </button>
       <div className="relative">
         <Languages className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
         <input
           role="combobox"
-          aria-label="Other language"
+          aria-label={t('reader.language.other')}
+          aria-autocomplete="list"
           aria-expanded={results.length > 0}
-          aria-controls={listId}
+          aria-controls={results.length > 0 ? listId : undefined}
           aria-activedescendant={results.length ? `${listId}-${active}` : undefined}
           autoComplete="off"
           spellCheck={false}
+          placeholder={t("reader.otherPlaceholder")}
           value={editing ? query : choice.mode === 'custom' ? nativeName(choice.lang) : ''}
           onFocus={() => {
             setEditing(true)
@@ -82,6 +94,7 @@ export function LanguagePicker({
           }}
           onBlur={() => setEditing(false)}
           onChange={(e) => {
+            setEditing(true)
             setQuery(e.target.value)
             setActive(0)
           }}
@@ -93,11 +106,14 @@ export function LanguagePicker({
               e.preventDefault()
               pick(results[active])
             } else if (e.key === 'Escape') {
-              e.currentTarget.blur()
+              setEditing(false)
+              setQuery('')
             }
           }}
-          className={`${CHIP} w-28 pl-7 focus:w-44 focus:bg-secondary focus:text-foreground focus:outline-none ${
-            choice.mode === 'custom' && !editing ? ON : 'text-muted-foreground'
+          className={`${CHIP} w-28 pl-7 placeholder:text-muted-foreground focus:w-44 focus:border-primary/40 focus:bg-secondary focus:text-foreground focus:outline-none ${
+            choice.mode === 'custom' && !editing
+              ? ON
+              : 'border border-border/70 bg-background/60 text-muted-foreground hover:border-border hover:text-foreground'
           }`}
         />
         {choice.mode === 'custom' && !editing && !isEnglish(choice.lang) && (
@@ -109,6 +125,7 @@ export function LanguagePicker({
           <ul
             id={listId}
             role="listbox"
+            aria-label={t('reader.language.options')}
             className="absolute top-full left-0 z-20 mt-1 max-h-72 w-60 overflow-y-auto rounded-xl border border-border bg-card p-1 shadow-lg"
           >
             {results.map((l, i) => {
@@ -126,7 +143,7 @@ export function LanguagePicker({
                   }}
                   onMouseEnter={() => setActive(i)}
                   className={`flex cursor-pointer items-baseline justify-between gap-3 rounded-lg px-2.5 py-1.5 text-sm ${
-                    i === active ? 'bg-primary/10 text-primary' : ''
+                    i === active ? 'bg-primary-soft text-primary-soft-foreground' : ''
                   }`}
                 >
                   <span>{own}</span>

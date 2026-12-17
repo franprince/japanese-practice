@@ -3,16 +3,20 @@
 // Space converts the kana to kanji, and ↓/↑ (or Space) step through the other spellings of a phrase.
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type RefObject, type TextareaHTMLAttributes } from 'react'
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
 import { createPortal } from 'react-dom'
 import { toKana } from 'wanakana'
+import { useI18n } from '@/lib/i18n'
+import { writeJson } from '@/lib/safe-storage'
 import type { Phrase } from '../lib/convert'
 import { convertible, imeInput, type Pending } from '../lib/ime'
 import { hasJapanese } from '../lib/japanese'
+import { READER_STORAGE_KEYS, readImePicks } from '../lib/storage'
 import { convertKana, prepareConversion } from '../lib/tokenizer'
 
 const PAGE = 9
 const POPUP_WIDTH = 176
-const PICKS_KEY = 'reader-ime-picks'
+const PICKS_KEY = READER_STORAGE_KEYS.imePicks
 const MAX_PICKS = 500
 
 type Range = { start: number; end: number }
@@ -22,11 +26,7 @@ const spelling = (c: Conversion) => c.phrases.map((p) => p.candidates[p.chosen])
 
 // The spellings a visitor picked, by phrase reading, so the next conversion offers them first.
 function loadPicks(): Record<string, string> {
-  try {
-    return JSON.parse(localStorage.getItem(PICKS_KEY) ?? '{}') as Record<string, string>
-  } catch {
-    return {}
-  }
+  return readImePicks()
 }
 
 function savePicks(c: Conversion) {
@@ -38,11 +38,7 @@ function savePicks(c: Conversion) {
     picks[p.reading] = pick
   }
   const entries = Object.entries(picks)
-  try {
-    localStorage.setItem(PICKS_KEY, JSON.stringify(Object.fromEntries(entries.slice(-MAX_PICKS))))
-  } catch {
-    /* storage unavailable */
-  }
+  writeJson(PICKS_KEY, Object.fromEntries(entries.slice(-MAX_PICKS)))
 }
 
 /** Finishes the romaji still waiting for a letter: a final n becomes ん. */
@@ -62,6 +58,7 @@ export function JapaneseTextarea({
   textareaRef: RefObject<HTMLTextAreaElement | null>
   className?: string
 } & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'>) {
+  const { t } = useI18n()
   const pending = useRef<Pending | undefined>(undefined)
   const caret = useRef<number | undefined>(undefined)
   // The kana typed with the input method and not yet committed, then its conversion.
@@ -83,7 +80,7 @@ export function JapaneseTextarea({
   }
 
   // A rewritten value sends the caret to the end; put it back where the input method left it.
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (caret.current === undefined) return
     textareaRef.current?.setSelectionRange(caret.current, caret.current)
     caret.current = undefined
@@ -133,7 +130,11 @@ export function JapaneseTextarea({
     setConverting(true)
     convertKana(kana).then(
       (phrases) => {
-        if (id !== request.current || !on.current || !phrases.length) return
+        if (id !== request.current) return
+        if (!on.current || !phrases.length) {
+          setConverting(false)
+          return
+        }
         const picks = loadPicks()
         const c: Conversion = {
           start: range.start,
@@ -146,7 +147,11 @@ export function JapaneseTextarea({
         caret.current = range.start + text.length
         onValueChange(base.slice(0, range.start) + text + base.slice(range.end))
       },
-      () => id === request.current && setConverting(false),
+      () => {
+        if (id !== request.current) return
+        setConverting(false)
+        setConversion(undefined)
+      },
     )
   }
 
@@ -253,7 +258,7 @@ export function JapaneseTextarea({
   const composed = composition && !conversion ? value.slice(composition.start, composition.end) : ''
   const hint = !converting && hasJapanese(composed)
   const open = !!conversion || converting || hint
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!open) return
     const place = () => {
       const span = marked.current
@@ -275,11 +280,12 @@ export function JapaneseTextarea({
   const syncScroll = () => {
     if (overlay.current && textareaRef.current) overlay.current.scrollTop = textareaRef.current.scrollTop
   }
-  useLayoutEffect(syncScroll)
+  useIsomorphicLayoutEffect(syncScroll)
 
   const phrase = conversion?.phrases[conversion.active]
   const page = phrase ? Math.floor(phrase.chosen / PAGE) : 0
   const optionId = (i: number) => `ime-candidate-${i}`
+  const hasListbox = Boolean(ime && open && popup && !hint && phrase)
 
   return (
     <div className="relative">
@@ -314,10 +320,14 @@ export function JapaneseTextarea({
           props.onBlur?.(e)
           if (conversion || composition) commit()
         }}
+        role={ime ? 'combobox' : props.role}
+        aria-haspopup={ime ? 'listbox' : props['aria-haspopup']}
+        aria-autocomplete={ime ? 'list' : props['aria-autocomplete']}
+        aria-expanded={ime ? hasListbox : props['aria-expanded']}
         autoCapitalize={ime ? 'off' : props.autoCapitalize}
         autoComplete={ime ? 'off' : props.autoComplete}
-        aria-activedescendant={phrase ? optionId(phrase.chosen) : undefined}
-        aria-controls={phrase ? 'ime-candidates' : undefined}
+        aria-activedescendant={hasListbox && phrase ? optionId(phrase.chosen) : undefined}
+        aria-controls={hasListbox ? 'ime-candidates' : undefined}
         className={className}
       />
       {open && popup && hint && createPortal(
@@ -330,48 +340,59 @@ export function JapaneseTextarea({
           onMouseDown={(e) => e.preventDefault()}
           onClick={startConversion}
         >
-          <kbd>↓</kbd> or <kbd>Space</kbd> for kanji
+          <kbd>↓</kbd>{t('reader.ime.hintBetween')}<kbd>{t('reader.ime.spaceKey')}</kbd>{t('reader.ime.hintSuffix')}
         </button>,
         document.body,
       )}
       {open && popup && !hint && createPortal(
         <div
-          id="ime-candidates"
-          role="listbox"
-          aria-label="Conversions"
           className="ime-candidates"
           style={{ left: popup.left, top: popup.top }}
           // Clicks in the list must not take the focus from the text.
           onMouseDown={(e) => e.preventDefault()}
         >
           {!phrase ? (
-            <p role="status" className="px-2 py-1 text-sm text-muted-foreground">Converting…</p>
+            <p role="status" className="px-2 py-1 text-sm text-muted-foreground">{t('reader.ime.converting')}</p>
           ) : (
             <>
-              {phrase.candidates.slice(page * PAGE, page * PAGE + PAGE).map((c, i) => {
-                const index = page * PAGE + i
-                return (
-                  <div
-                    key={index}
-                    id={optionId(index)}
-                    role="option"
-                    aria-selected={index === phrase.chosen}
-                    onClick={() => choose(index)}
-                    className="ime-candidate"
-                  >
-                    <span className="ime-candidate-number">{i + 1}.</span>
-                    <span lang="ja">{c}</span>
-                  </div>
-                )
-              })}
+              <div id="ime-candidates" role="listbox" aria-label={t('reader.ime.conversions')}>
+                {phrase.candidates.slice(page * PAGE, page * PAGE + PAGE).map((c, i) => {
+                  const index = page * PAGE + i
+                  return (
+                    <div
+                      key={index}
+                      id={optionId(index)}
+                      role="option"
+                      aria-selected={index === phrase.chosen}
+                      onClick={() => choose(index)}
+                      className="ime-candidate"
+                    >
+                      <span className="ime-candidate-number">{i + 1}.</span>
+                      <span lang="ja">{c}</span>
+                    </div>
+                  )
+                })}
+              </div>
               <div className="mt-1 flex items-center justify-between gap-2 border-t border-border px-1 pt-1 text-xs text-muted-foreground">
                 <span>{phrase.chosen + 1}/{phrase.candidates.length}</span>
-                <span className="flex">
-                  <button type="button" tabIndex={-1} aria-label="Previous" onClick={() => step(-1)} className="rounded p-0.5 hover:bg-secondary">
-                    <ChevronUp className="size-3.5" />
+                <span className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    aria-label={t('reader.ime.previous')}
+                    onClick={() => step(-1)}
+                    className="inline-flex size-6 items-center justify-center rounded hover:bg-secondary"
+                  >
+                    <ChevronUp aria-hidden="true" className="size-3.5" />
                   </button>
-                  <button type="button" tabIndex={-1} aria-label="Next" onClick={() => step(1)} className="rounded p-0.5 hover:bg-secondary">
-                    <ChevronDown className="size-3.5" />
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    aria-label={t('reader.ime.next')}
+                    onClick={() => step(1)}
+                    className="inline-flex size-6 items-center justify-center rounded hover:bg-secondary"
+                  >
+                    <ChevronDown aria-hidden="true" className="size-3.5" />
                   </button>
                 </span>
               </div>

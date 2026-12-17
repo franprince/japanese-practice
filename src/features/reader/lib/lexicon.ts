@@ -51,74 +51,293 @@ export function commonWords(raw: RawWord[]): CommonWords {
 // plain nouns at this cost.
 const ADDED_NOUN_COST = 6000
 
-export function kuromojiLexicon(tokenizer: Tokenizer<IpadicFeatures>, common: CommonWords = new Map()): Lexicon {
+const COMMA = 0x2c
+const ASTERISK = 0x2a
+const DEFAULT_CHUNK_SIZE = 16_384
+
+const utf8Encoder = new TextEncoder()
+const NOUN_POS_BYTES = utf8Encoder.encode('名詞')
+const GENERAL_SUB_BYTES = utf8Encoder.encode('一般')
+const PROPER_NOUN_BYTES = utf8Encoder.encode('固有名詞')
+
+function bytesEqual(bytes: Uint8Array, start: number, end: number, target: Uint8Array): boolean {
+  const len = target.length
+  if (end - start !== len) return false
+  for (let i = 0; i < len; i++) {
+    if (bytes[start + i] !== target[i]) return false
+  }
+  return true
+}
+
+const MAX_DIRECT_CODE_UNITS = 64
+
+/** Decodes a UTF-8 reading slice directly into hiragana, falling back to TextDecoder for 4-byte, long, or invalid UTF-8. */
+function decodeReadingAsHira(bytes: Uint8Array, start: number, end: number, utf8: TextDecoder, codes: number[]): string {
+  let n = 0
+  let i = start
+  while (i < end) {
+    if (n >= MAX_DIRECT_CODE_UNITS) return kataToHira(utf8.decode(bytes.subarray(start, end)))
+    const b1 = bytes[i]!
+    if (b1 < 0x80) {
+      codes[n++] = b1
+      i++
+    } else if (b1 >= 0xc2 && b1 <= 0xdf && i + 1 < end) {
+      const b2 = bytes[i + 1]!
+      if ((b2 & 0xc0) !== 0x80) return kataToHira(utf8.decode(bytes.subarray(start, end)))
+      codes[n++] = ((b1 & 0x1f) << 6) | (b2 & 0x3f)
+      i += 2
+    } else if (b1 >= 0xe0 && b1 <= 0xef && i + 2 < end) {
+      const b2 = bytes[i + 1]!
+      const b3 = bytes[i + 2]!
+      if ((b2 & 0xc0) !== 0x80 || (b3 & 0xc0) !== 0x80) {
+        return kataToHira(utf8.decode(bytes.subarray(start, end)))
+      }
+      let cp = ((b1 & 0x0f) << 12) | ((b2 & 0x3f) << 6) | (b3 & 0x3f)
+      if (cp < 0x800 || (cp >= 0xd800 && cp <= 0xdfff)) {
+        return kataToHira(utf8.decode(bytes.subarray(start, end)))
+      }
+      if (cp >= 0x30a1 && cp <= 0x30f6) cp -= 0x60
+      codes[n++] = cp
+      i += 3
+    } else {
+      return kataToHira(utf8.decode(bytes.subarray(start, end)))
+    }
+  }
+  switch (n) {
+    case 0:
+      return ''
+    case 1:
+      return String.fromCharCode(codes[0]!)
+    case 2:
+      return String.fromCharCode(codes[0]!, codes[1]!)
+    case 3:
+      return String.fromCharCode(codes[0]!, codes[1]!, codes[2]!)
+    case 4:
+      return String.fromCharCode(codes[0]!, codes[1]!, codes[2]!, codes[3]!)
+    case 5:
+      return String.fromCharCode(codes[0]!, codes[1]!, codes[2]!, codes[3]!, codes[4]!)
+    case 6:
+      return String.fromCharCode(codes[0]!, codes[1]!, codes[2]!, codes[3]!, codes[4]!, codes[5]!)
+    case 7:
+      return String.fromCharCode(codes[0]!, codes[1]!, codes[2]!, codes[3]!, codes[4]!, codes[5]!, codes[6]!)
+    case 8:
+      return String.fromCharCode(codes[0]!, codes[1]!, codes[2]!, codes[3]!, codes[4]!, codes[5]!, codes[6]!, codes[7]!)
+    default:
+      codes.length = n
+      return String.fromCharCode(...codes)
+  }
+}
+
+export type AsyncLexiconOptions = {
+  /** Number of dictionary records to index per event-loop turn. */
+  chunkSize?: number
+  /** Custom yield function between chunks (defaults to a macrotask turn). */
+  yieldToEventLoop?: () => Promise<void>
+}
+
+function createYielder(): { yieldTurn: () => Promise<void>; close: () => void } {
+  if (typeof MessageChannel !== 'undefined') {
+    const channel = new MessageChannel()
+    return {
+      yieldTurn: () =>
+        new Promise<void>((resolve) => {
+          channel.port1.onmessage = () => resolve()
+          channel.port2.postMessage(undefined)
+        }),
+      close: () => {
+        channel.port1.onmessage = null
+        channel.port1.close()
+        channel.port2.close()
+      },
+    }
+  }
+  return {
+    yieldTurn: () => new Promise<void>((resolve) => setTimeout(resolve, 0)),
+    close: () => undefined,
+  }
+}
+
+function createLexiconBuilder(tokenizer: Tokenizer<IpadicFeatures>, common: CommonWords) {
   const { token_info_dictionary: info, viterbi_searcher: searcher } = tokenizer as unknown as Internals
   const { dictionary, pos_buffer: features } = info
-  // Feature strings are UTF-8 ending in a 0 byte; the native decoder reads them far faster than
-  // kuromoji's getString, which matters with a million of them to index.
+  // Feature strings are UTF-8 ending in a 0 byte; scanning bytes directly avoids decoding the
+  // entire 40 MB buffer or allocating per-record field arrays during indexing.
   const bytes = features.buffer
+  const bytesLen = bytes.length
   const utf8 = new TextDecoder()
   const featuresAt = (id: number) => {
     const start = dictionary.getInt(id + 6)
-    return utf8.decode(bytes.subarray(start, bytes.indexOf(0, start)))
+    const end = bytes.indexOf(0, start)
+    return utf8.decode(bytes.subarray(start, end === -1 ? bytesLen : end))
   }
-  // Reading → record offsets. Records are decoded once they are looked up.
-  const byReading = new Map<string, number[]>()
+
+  const totalLimit = Math.floor(dictionary.buffer.length / RECORD) * RECORD
+  // Precompute readings of common nouns so surface/SUB extraction only runs for matching records.
+  const commonNounReadings = new Set<string>()
+  for (const [k, word] of common) {
+    if (!word.noun) continue
+    const tab = k.indexOf('\t')
+    if (tab !== -1) commonNounReadings.add(k.slice(tab + 1))
+  }
+  const hasCommonNouns = commonNounReadings.size > 0
+
+  // Reading → single record offset or array of offsets. Records are decoded once they are looked up.
+  const byReading = new Map<string, number | number[]>()
   const known = new Set<string>()
+  const codes = new Array<number>(MAX_DIRECT_CODE_UNITS)
   let noun: number | undefined
-  for (let id = 0; id + RECORD <= dictionary.buffer.length; id += RECORD) {
-    const f = featuresAt(id).split(',', READING + 1)
-    const reading = f[READING]
-    if (!reading || reading === '*') continue
-    const hira = kataToHira(reading)
-    const ids = byReading.get(hira)
-    if (ids) ids.push(id)
-    else byReading.set(hira, [id])
-    if (f[SUB] !== '固有名詞') known.add(key(f[0]!, hira))
-    if (noun === undefined && f[POS] === '名詞' && f[SUB] === '一般') noun = id
+
+  function indexRange(startId: number, endId: number): boolean {
+    for (let id = startId; id < endId; id += RECORD) {
+      const start = dictionary.getInt(id + 6)
+      // kuromoji's dictionary buffer is zero-padded; only record 0 uses offset 0.
+      if (id > 0 && start === 0) return false
+      if (start < 0 || start >= bytesLen) continue
+
+      let p = start
+      let commas = 0
+      let surfaceEnd = -1
+      let posEnd = -1
+      let subEnd = -1
+      let readingStart = -1
+      let readingEnd = -1
+
+      while (p < bytesLen) {
+        const b = bytes[p]!
+        if (b === 0) break
+        if (b === COMMA) {
+          commas++
+          if (commas === 1) surfaceEnd = p
+          else if (commas === 2) posEnd = p
+          else if (commas === 3) subEnd = p
+          else if (commas === READING) readingStart = p + 1
+          else if (commas === READING + 1) {
+            readingEnd = p
+            break
+          }
+        }
+        p++
+      }
+      if (readingStart === -1) continue
+      if (readingEnd === -1) readingEnd = p
+      if (readingEnd <= readingStart) continue
+      if (readingEnd - readingStart === 1 && bytes[readingStart] === ASTERISK) continue
+
+      const hira = decodeReadingAsHira(bytes, readingStart, readingEnd, utf8, codes)
+      const existing = byReading.get(hira)
+      if (existing === undefined) {
+        byReading.set(hira, id)
+      } else if (typeof existing === 'number') {
+        byReading.set(hira, [existing, id])
+      } else {
+        existing.push(id)
+      }
+
+      if (hasCommonNouns && commonNounReadings.has(hira)) {
+        if (!bytesEqual(bytes, posEnd + 1, subEnd, PROPER_NOUN_BYTES)) {
+          const surface = utf8.decode(bytes.subarray(start, surfaceEnd))
+          const k = key(surface, hira)
+          if (common.get(k)?.noun) known.add(k)
+        }
+      }
+
+      if (
+        noun === undefined &&
+        bytesEqual(bytes, surfaceEnd + 1, posEnd, NOUN_POS_BYTES) &&
+        bytesEqual(bytes, posEnd + 1, subEnd, GENERAL_SUB_BYTES)
+      ) {
+        noun = id
+      }
+    }
+    return true
   }
-  const added = new Map<string, Entry[]>()
-  if (noun !== undefined) {
-    for (const [k, word] of common) {
-      if (!word.noun || known.has(k)) continue
-      const [surface, reading] = k.split('\t') as [string, string]
-      const entry = { surface, left: dictionary.getShort(noun), right: dictionary.getShort(noun + 2), cost: ADDED_NOUN_COST, pos: '名詞', sub: '一般', base: surface }
-      added.set(reading, [...(added.get(reading) ?? []), entry])
+
+  function finalize(): Lexicon {
+    const added = new Map<string, Entry[]>()
+    if (noun !== undefined) {
+      const nounLeft = dictionary.getShort(noun)
+      const nounRight = dictionary.getShort(noun + 2)
+      for (const [k, word] of common) {
+        if (!word.noun || known.has(k)) continue
+        const [surface, reading] = k.split('\t') as [string, string]
+        const entry = { surface, left: nounLeft, right: nounRight, cost: ADDED_NOUN_COST, pos: '名詞', sub: '一般', base: surface }
+        const list = added.get(reading)
+        if (list) list.push(entry)
+        else added.set(reading, [entry])
+      }
+    }
+    const decoded = new Map<string, Entry[]>()
+    const costs = searcher.connection_costs
+    const bonusOf = (surface: string, reading: string) => common.get(key(surface, reading))?.bonus ?? 0
+    const decodeEntry = (id: number): Entry => {
+      const f = featuresAt(id).split(',')
+      return {
+        surface: f[0]!,
+        left: dictionary.getShort(id),
+        right: dictionary.getShort(id + 2),
+        cost: dictionary.getShort(id + 4),
+        pos: f[POS]!,
+        sub: f[SUB]!,
+        base: f[BASE]!,
+      }
+    }
+    return {
+      lookup(reading) {
+        let entries = decoded.get(reading)
+        if (!entries) {
+          const stored = byReading.get(reading)
+          entries = []
+          if (typeof stored === 'number') {
+            entries.push(decodeEntry(stored))
+          } else if (stored !== undefined) {
+            for (let i = 0; i < stored.length; i++) entries.push(decodeEntry(stored[i]!))
+          }
+          const extra = added.get(reading)
+          if (extra) entries.push(...extra)
+          decoded.set(reading, entries)
+        }
+        return entries
+      },
+      connect: (right, left) => costs.get(right, left),
+      bonus: (entry, reading) => bonusOf(entry.surface, reading),
+      // JMdict lists dictionary forms, so a conjugated verb is looked up as one: 弾き/ひき as 弾く/ひく.
+      verbBonus({ surface, base }, reading) {
+        const read = baseReading(surface, base, reading)
+        const bonus = bonusOf(base, read)
+        const u = POTENTIAL[base.at(-2) ?? '']
+        if (!u || !base.endsWith('る') || read.at(-2) !== base.at(-2)) return bonus
+        return Math.max(bonus, bonusOf(base.slice(0, -2) + u, read.slice(0, -2) + u))
+      },
     }
   }
-  const decoded = new Map<string, Entry[]>()
-  const costs = searcher.connection_costs
-  const bonusOf = (surface: string, reading: string) => common.get(key(surface, reading))?.bonus ?? 0
-  return {
-    lookup(reading) {
-      let entries = decoded.get(reading)
-      if (!entries) {
-        entries = (byReading.get(reading) ?? []).map((id) => {
-          const f = featuresAt(id).split(',')
-          return {
-            surface: f[0]!,
-            left: dictionary.getShort(id),
-            right: dictionary.getShort(id + 2),
-            cost: dictionary.getShort(id + 4),
-            pos: f[POS]!,
-            sub: f[SUB]!,
-            base: f[BASE]!,
-          }
-        })
-        entries.push(...(added.get(reading) ?? []))
-        decoded.set(reading, entries)
-      }
-      return entries
-    },
-    connect: (right, left) => costs.get(right, left),
-    bonus: (entry, reading) => bonusOf(entry.surface, reading),
-    // JMdict lists dictionary forms, so a conjugated verb is looked up as one: 弾き/ひき as 弾く/ひく.
-    verbBonus({ surface, base }, reading) {
-      const read = baseReading(surface, base, reading)
-      const bonus = bonusOf(base, read)
-      const u = POTENTIAL[base.at(-2) ?? '']
-      if (!u || !base.endsWith('る') || read.at(-2) !== base.at(-2)) return bonus
-      return Math.max(bonus, bonusOf(base.slice(0, -2) + u, read.slice(0, -2) + u))
-    },
+
+  return { totalLimit, indexRange, finalize }
+}
+
+export function kuromojiLexicon(tokenizer: Tokenizer<IpadicFeatures>, common: CommonWords = new Map()): Lexicon {
+  const builder = createLexiconBuilder(tokenizer, common)
+  builder.indexRange(0, builder.totalLimit)
+  return builder.finalize()
+}
+
+/** Builds the conversion lexicon in cooperative chunks so worker messages can interleave. */
+export async function kuromojiLexiconAsync(
+  tokenizer: Tokenizer<IpadicFeatures>,
+  common: CommonWords = new Map(),
+  options: AsyncLexiconOptions = {},
+): Promise<Lexicon> {
+  const builder = createLexiconBuilder(tokenizer, common)
+  const chunkBytes = Math.max(1, Math.floor(options.chunkSize ?? DEFAULT_CHUNK_SIZE)) * RECORD
+  const yielder = options.yieldToEventLoop ? undefined : createYielder()
+  const yieldTurn = options.yieldToEventLoop ?? yielder!.yieldTurn
+  try {
+    for (let id = 0; id < builder.totalLimit; id += chunkBytes) {
+      const more = builder.indexRange(id, Math.min(id + chunkBytes, builder.totalLimit))
+      if (!more) break
+      if (id + chunkBytes < builder.totalLimit) await yieldTurn()
+    }
+  } finally {
+    yielder?.close()
   }
+  return builder.finalize()
 }

@@ -1,4 +1,5 @@
 "use client"
+import { useEffect, useRef } from "react"
 import type { PracticeReviewProps } from "@/hooks/use-mistake-review"
 
 import type { GameSessionProps } from "@/lib/core/game-session"
@@ -12,7 +13,9 @@ import {
 } from "@/lib/japanese/numbers"
 import { useI18n } from "@/lib/i18n"
 import { useNumberGame } from "@/hooks/use-number-game"
+import { useGameFocusHandoff } from "@/hooks/use-game-focus-handoff"
 import { GameCardContainer, QuestionDisplay, ResultDisplay } from "@/components/game/primitives"
+import { useAnnounce } from "@/components/ui/live-region"
 
 interface NumberGameCardProps extends GameSessionProps, PracticeReviewProps<number> {
   difficulty: Difficulty
@@ -22,12 +25,16 @@ interface NumberGameCardProps extends GameSessionProps, PracticeReviewProps<numb
 
 export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, disableNext = false, reviewQuestions, onQuestionMissed }: NumberGameCardProps) {
   const { t } = useI18n()
+  const announce = useAnnounce()
+  const nextButtonRef = useRef<HTMLButtonElement>(null)
+  const firstPadKeyRef = useRef<HTMLButtonElement>(null)
   const {
     isReady,
     userAnswer,
     showResult,
     isCorrect,
     shuffleNumbers,
+    setShuffleNumbers,
     questionText,
     correctAnswerDisplay,
     correctAnswerRomaji,
@@ -38,6 +45,32 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
     handleNext,
     handleSkip,
   } = useNumberGame({ difficulty, mode, sessionId, onSessionEvent, disableNext, reviewQuestions, onQuestionMissed })
+
+  const previousStateRef = useRef({
+    initialized: false,
+    questionText,
+    showResult,
+    userAnswer,
+  })
+
+  useEffect(() => {
+    const previous = previousStateRef.current
+    previousStateRef.current = { initialized: true, questionText, showResult, userAnswer }
+
+    if (!isReady || !previous.initialized) return
+    if (showResult || previous.showResult || previous.questionText !== questionText) return
+    if (previous.userAnswer === userAnswer) return
+
+    announce(userAnswer || t("clear"))
+  }, [announce, isReady, questionText, showResult, t, userAnswer])
+
+  useGameFocusHandoff({
+    showResult,
+    nextDisabled: disableNext,
+    nextButtonRef,
+    returnFocusTarget: firstPadKeyRef,
+    isReady,
+  })
 
   if (!isReady) return null
 
@@ -56,7 +89,7 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
         />
 
         <div role="group" aria-label={t("practice.answerLabel")}
-          className="notebook-answer-line min-h-12 flex items-center justify-center rounded-xl bg-secondary/30 border border-border/50 mb-4">
+          className="notebook-answer-line min-h-10 sm:min-h-11 flex items-center justify-center rounded-xl bg-secondary/30 border border-border/50 mb-3">
           {userAnswer ? (
             <span
               lang={mode === "arabicToKanji" ? "ja" : undefined}
@@ -65,7 +98,7 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
               {userAnswer}
             </span>
           ) : (
-            <span className="text-muted-foreground text-lg">{t("useKeypadBelow")}</span>
+            <span className="text-muted-foreground text-sm sm:text-base">{t("useKeypadBelow")}</span>
           )}
         </div>
 
@@ -73,17 +106,20 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
           <ResultDisplay
             isCorrect={isCorrect}
             expectedAnswer={correctAnswerDisplay}
+            expectedAnswerLang={mode === "arabicToKanji" ? "ja" : undefined}
             userAnswer={userAnswer || "—"}
+            userAnswerLang={mode === "arabicToKanji" ? "ja" : undefined}
             romaji={correctAnswerRomaji}
             t={t}
           />
         )}
-      <div className="mt-5 space-y-3">
+      <div className="mt-3 space-y-1.5 sm:mt-4 sm:space-y-2">
         {showResult ? (
           <div className="flex justify-center">
             <Button
+              ref={nextButtonRef}
               onClick={handleNext}
-              className="ink-button w-full h-14 text-lg font-medium bg-primary text-primary-foreground hover:bg-primary/90"
+              className="ink-button w-full min-h-11 h-12 text-base font-medium bg-primary text-primary-foreground hover:bg-primary/90 sm:h-14 sm:text-lg"
               disabled={disableNext}
             >
               {t("nextNumber")}
@@ -93,6 +129,7 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
         ) : (
           <>
             <NumberPad
+              firstKeyRef={firstPadKeyRef}
               submitDisabled={!userAnswer.trim()}
               onKeyPress={handleKeyPress}
               onDelete={handleDelete}
@@ -100,11 +137,13 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
               onSubmit={handleSubmit}
               disabled={showResult || disableNext}
               shuffleNumbers={shuffleNumbers}
+              onShuffleChange={mode === "arabicToKanji" ? setShuffleNumbers : undefined}
               keys={mode === "arabicToKanji" ? undefined : numberPadKeysArabic}
+              keyLang={mode === "arabicToKanji" ? "ja" : undefined}
               disableShuffle={mode === "kanjiToArabic"}
             />
             <div className="flex justify-center">
-              <Button variant="ghost" onClick={handleSkip} disabled={disableNext} className="text-muted-foreground hover:text-foreground">
+              <Button variant="ghost" onClick={handleSkip} disabled={disableNext} className="min-h-11 text-muted-foreground hover:text-foreground">
                 <SkipForward className="h-4 w-4 mr-1" />
                 {t("skip")}
               </Button>

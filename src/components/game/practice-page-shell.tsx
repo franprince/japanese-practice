@@ -1,0 +1,120 @@
+"use client"
+
+import { useCallback, useEffect, useRef, type ReactNode } from "react"
+import { GamePageLayout } from "@/components/layouts/game-page-layout"
+import { practiceHeaderPlaceholders } from "@/components/game/practice-ready"
+import { PracticeSettings } from "@/components/game/practice-settings"
+import { ReviewDeckBanner } from "@/components/game/review-deck-banner"
+import { SessionProgress } from "@/components/game/session-progress"
+import { SessionSummaryCard } from "@/components/game/session-summary-card"
+import { StatsDisplay } from "@/components/game/stats-display"
+import { useAnnounce } from "@/components/ui/live-region"
+import { useHydrated } from "@/hooks/use-hydrated"
+import { usePracticePreferences } from "@/hooks/use-practice-preferences"
+import { useReviewDeck, type ReviewDeckKindFor } from "@/hooks/use-review-deck"
+import { useSessionProgress } from "@/hooks/use-session-progress"
+import type { PracticeReviewProps } from "@/hooks/use-mistake-review"
+import type { GameSessionProps } from "@/lib/core/game-session"
+import { useI18n, type TranslationKey } from "@/lib/i18n"
+import { hasSubjectSettingsChanged, type PracticeKind, type PracticeSettingsByKind } from "@/lib/practice-preferences"
+
+type PracticeCardSessionProps<Question> = GameSessionProps & PracticeReviewProps<Question> & { disableNext: boolean }
+
+export interface PracticePageShellProps<Kind extends PracticeKind, Question> {
+  kind: Kind
+  kicker: string
+  titleKey: TranslationKey
+  subtitleKey: TranslationKey
+  /** Persists misses to this saved review deck and offers to practice it. */
+  reviewDeck?: ReviewDeckKindFor<Question>
+  formatConfiguration: (settings: PracticeSettingsByKind[Kind], t: (key: TranslationKey) => string) => ReactNode
+  renderSubjectSettings: (draft: PracticeSettingsByKind[Kind], update: (next: Partial<PracticeSettingsByKind[Kind]>) => void, t: (key: TranslationKey) => string) => ReactNode
+  renderGameCard: (sessionProps: PracticeCardSessionProps<Question>, settings: PracticeSettingsByKind[Kind]) => ReactNode
+}
+
+export function PracticePageShell<Kind extends PracticeKind, Question>(props: PracticePageShellProps<Kind, Question>) {
+  const ready = useHydrated()
+  const { t } = useI18n()
+  if (!ready) {
+    return (
+      <GamePageLayout
+        kicker={props.kicker}
+        title={t(props.titleKey)}
+        subtitle={t(props.subtitleKey)}
+        {...practiceHeaderPlaceholders}
+      >
+        {null}
+      </GamePageLayout>
+    )
+  }
+  return <PracticePageContent<Kind, Question> {...props} />
+}
+
+function PracticePageContent<Kind extends PracticeKind, Question>({ kind, kicker, titleKey, subtitleKey, reviewDeck, formatConfiguration, renderSubjectSettings, renderGameCard }: PracticePageShellProps<Kind, Question>) {
+  const { t } = useI18n()
+  const announce = useAnnounce()
+  const [settings, saveSettings] = usePracticePreferences(kind)
+  const deck = useReviewDeck<Question>(reviewDeck)
+  const { keyOf, save: saveToDeck, removeMissed: removeMissedFromDeck, questions: deckQuestions } = deck
+  const onPersistMissed = useCallback((question: Question) => saveToDeck(question, "missed"), [saveToDeck])
+  const session = useSessionProgress<Question>({
+    t,
+    defaultTargetCount: settings.targetCount,
+    defaultPlayMode: settings.playMode,
+    ...(reviewDeck && { questionKey: keyOf, onPersistMissed, onPersistMastered: removeMissedFromDeck }),
+  })
+  const { startReviewWith } = session
+  const startDeckReview = useCallback(() => {
+    if (!deckQuestions.length) return
+    startReviewWith(deckQuestions)
+    announce(t("reviewDeck.reviewStarted", { count: deckQuestions.length }))
+  }, [deckQuestions, startReviewWith, announce, t])
+  const autoReviewedRef = useRef(false)
+  useEffect(() => {
+    if (!reviewDeck || autoReviewedRef.current) return
+    const params = new URLSearchParams(window.location.search)
+    if (params.get("review") !== "1") return
+    autoReviewedRef.current = true
+    startDeckReview()
+    params.delete("review")
+    const qs = params.toString()
+    window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname)
+  }, [reviewDeck, startDeckReview])
+  const restart = () => session.resetSession(settings.playMode, settings.targetCount)
+  const cardSessionProps: PracticeCardSessionProps<Question> = { sessionId: session.sessionId, onSessionEvent: session.handleSessionEvent, reviewQuestions: session.reviewQuestions, onQuestionMissed: session.onQuestionMissed, onQuestionCorrect: session.onQuestionCorrect, disableNext: session.sessionComplete }
+  return <GamePageLayout
+    kicker={kicker}
+    title={t(titleKey)}
+    subtitle={t(subtitleKey)}
+    configuration={formatConfiguration(settings, t)}
+    progress={<SessionProgress {...session} />}
+    topbarContent={reviewDeck && (
+      <ReviewDeckBanner
+        count={deck.count}
+        reviewing={session.reviewing}
+        inProgress={session.answeredCount > 0 && !session.sessionComplete}
+        onStartReview={startDeckReview}
+        onExitReview={restart}
+      />
+    )}
+    settingsTrigger={<PracticeSettings
+      settings={settings}
+      hasActiveSession={session.answeredCount > 0 && !session.sessionComplete}
+      reviewing={session.reviewing}
+      onApply={next => {
+        saveSettings(next)
+        if (hasSubjectSettingsChanged(settings, next)) session.resetSession(next.playMode, next.targetCount)
+        else session.updatePacing(next.playMode, next.targetCount)
+      }}
+    >
+      {(draft, update) => <div className="space-y-3">
+        <h3 className="text-sm font-medium">{t("practice.subject")}</h3>
+        {renderSubjectSettings(draft, update, t)}
+      </div>}
+    </PracticeSettings>}
+    stats={<StatsDisplay {...session} />}
+  >
+    {session.sessionComplete && <SessionSummaryCard {...session.sessionSummaryProps} onRestart={restart} onSwitchToInfinite={() => { saveSettings({ ...settings, playMode: "infinite" }); session.resetSession("infinite") }} />}
+    {renderGameCard(cardSessionProps, settings)}
+  </GamePageLayout>
+}

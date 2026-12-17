@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { fixtureManifest } from "../../src/test/wordset-fixture"
+import { validateWordset } from "../../src/lib/japanese/wordsets/build"
 import type { WordSets } from '../../src/types/api'
 
 export const wordset: WordSets = {
@@ -22,7 +23,7 @@ export async function mockWordset(page: Page) {
 export async function selectWords(page: Page) {
     await page.getByTestId('settings-trigger').click()
     const settings = page.getByRole('dialog', { name: 'Practice Settings', exact: true })
-    await settings.getByRole('button', { name: 'Words Vocabulary practice', exact: true }).click()
+    await settings.getByRole('radio', { name: 'Words Vocabulary practice', exact: true }).click()
     await settings.getByRole('button', { name: 'Save Settings', exact: true }).click()
     await expect(settings).toBeHidden()
 }
@@ -54,7 +55,7 @@ export async function finishSession(page: Page, answer: () => Promise<void>, nex
     await expect(page.getByTestId('stats-display')).toContainText('5 rounds left')
 }
 export async function readWordset(page: Page, lang = 'en') {
-    return page.evaluate(language => new Promise((resolve, reject) => {
+    const raw = await page.evaluate(language => new Promise((resolve, reject) => {
         const open = indexedDB.open('kana-words', 3)
         open.onerror = () => reject(open.error)
         open.onblocked = () => reject(new Error('Cache read blocked'))
@@ -62,8 +63,28 @@ export async function readWordset(page: Page, lang = 'en') {
             const db = open.result
             const tx = db.transaction('wordSets', 'readonly')
             const read = tx.objectStore('wordSets').get(`prod-${language}`)
-            tx.oncomplete = () => { resolve(read.result ?? null); db.close() }
+            tx.oncomplete = () => {
+                const value = read.result ?? null
+                if (value && typeof value === 'object' && value.format === 'compact-v1-bytes' && value.bytes instanceof Uint8Array) {
+                    resolve({
+                        format: value.format,
+                        version: value.version,
+                        assetChecksum: value.assetChecksum,
+                        text: new TextDecoder().decode(value.bytes),
+                    })
+                } else {
+                    resolve(value)
+                }
+                db.close()
+            }
             tx.onerror = tx.onabort = () => { reject(tx.error); db.close() }
         }
     }), lang)
+    if (raw && typeof raw === 'object' && 'format' in raw && (raw as { format?: unknown }).format === 'compact-v1-bytes') {
+        const envelope = raw as unknown as { assetChecksum?: string; text: string }
+        const parsed: unknown = JSON.parse(envelope.text)
+        const decoded = validateWordset(parsed)
+        return envelope.assetChecksum !== undefined ? { ...decoded, assetChecksum: envelope.assetChecksum } : decoded
+    }
+    return raw
 }

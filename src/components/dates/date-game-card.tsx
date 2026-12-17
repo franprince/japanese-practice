@@ -4,7 +4,6 @@ import type { DateQuestion } from "@/lib/japanese/dates"
 
 import type { GameSessionProps } from "@/lib/core/game-session"
 
-import type React from "react"
 import { Calendar, CalendarDays, Hash, Type } from "lucide-react"
 import type { DateMode } from "@/lib/japanese/dates"
 import { useI18n } from "@/lib/i18n"
@@ -27,6 +26,7 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
     showNumbers,
     setShowNumbers,
     inputRef,
+    roundId,
     handleSubmit,
     handleSkip,
     generateNewQuestion,
@@ -59,24 +59,27 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
     setUserInput(value)
   }
 
-  const usesNumberToggle = mode === "months" || mode === "week_days"
-  const displayValue = usesNumberToggle && showNumbers ? question.displayNumber : question.display
-  const displayLang = usesNumberToggle && showNumbers ? undefined : "ja"
+  const usesNumberToggle = mode === "months"
+  const toggleLabel = showNumbers ? t("showName") : t("showNumber")
+  const displayValue = usesNumberToggle && showNumbers ? question.displayNumber : question.displayName || question.display
+  const displayLang = /[\u3040-\u30ff\u3400-\u9fff]/.test(displayValue || "") ? "ja" : undefined
+  const userAnswerLang = /[ぁ-ヿ一-龯]/.test(userInput) ? "ja" : undefined
 
-  
   const feedback = showResult ? (isCorrect ? "correct" : "incorrect") : null
 
   return (
     <GameCardContainer feedback={feedback}>
-      {(mode === "months" || mode === "week_days") && (
+      {usesNumberToggle && (
         <div className="mb-2 flex justify-end">
           <button
+            type="button"
             onClick={() => setShowNumbers(!showNumbers)}
-            aria-pressed={showNumbers}
-            className="min-h-11 min-w-11 p-2 rounded-full hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
-            title={showNumbers ? t("showName") || "Show Name" : t("showNumber") || "Show Number"}
+            aria-label={toggleLabel}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border/60 bg-secondary/50 px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            title={toggleLabel}
           >
-            {showNumbers ? <Type className="w-5 h-5" /> : <Hash className="w-5 h-5" />}
+            {showNumbers ? <Type className="h-4 w-4 shrink-0" aria-hidden="true" /> : <Hash className="h-4 w-4 shrink-0" aria-hidden="true" />}
+            <span>{toggleLabel}</span>
           </button>
         </div>
       )}
@@ -88,8 +91,8 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
         icon={getModeIcon()}
       />
 
-      <div className="mb-4">
-        <label htmlFor="date-answer" className="mb-2 block text-sm font-medium">{t("practice.dateLabel")}</label>
+      <div className="mb-3 sm:mb-4">
+        <label htmlFor="date-answer" className="mb-1.5 block text-sm font-medium">{t("practice.dateLabel")}</label>
         <input
           id="date-answer"
           aria-invalid={showResult && !isCorrect}
@@ -102,9 +105,9 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
           aria-disabled={showResult || disableNext}
           placeholder={t("typeHiraganaOrRomaji")}
           className={`
-            notebook-answer w-full px-4 py-3 text-lg text-center rounded-xl border-2 bg-background
-            placeholder:text-muted-foreground/50 focus:outline-none transition-all
-            ${showResult || disableNext ? "border-border opacity-60" : "border-border focus:border-primary"}
+            notebook-answer w-full px-2 sm:px-4 py-2.5 text-base sm:text-lg text-center rounded-xl border-2 bg-background
+            placeholder:text-muted-foreground placeholder:text-sm sm:placeholder:text-base focus:outline-none transition-all
+            ${showResult || disableNext ? "border-border text-muted-foreground" : "border-border focus:border-primary"}
           `}
         />
       </div>
@@ -114,7 +117,9 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
           <ResultDisplay
             isCorrect={isCorrect}
             expectedAnswer={question.answer}
+            expectedAnswerLang="ja"
             userAnswer={userInput}
+            userAnswerLang={userAnswerLang}
             romaji={question.romaji}
             additionalInfo={question.kanji && <p lang="ja" className="text-lg text-primary">{question.kanji}</p>}
             t={t}
@@ -130,6 +135,8 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
         submitDisabled={disableNext || !userInput.trim()}
         skipDisabled={disableNext}
         nextDisabled={disableNext}
+        returnFocusTarget={inputRef}
+        roundKey={roundId}
         nextLabel={t("nextDate")}
         t={t}
       />

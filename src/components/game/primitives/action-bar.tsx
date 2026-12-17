@@ -1,8 +1,10 @@
 "use client"
 
+import { useRef, type RefObject } from "react"
 import { Button } from "@/components/ui/button"
 import { ArrowRight, Check, SkipForward } from "lucide-react"
 import type { TranslationKey } from "@/lib/i18n"
+import { useGameFocusHandoff, type FocusTarget } from "@/hooks/use-game-focus-handoff"
 
 interface ActionBarProps {
     showResult: boolean
@@ -12,6 +14,12 @@ interface ActionBarProps {
     submitDisabled?: boolean
     nextDisabled?: boolean
     skipDisabled?: boolean
+    suppressFocus?: boolean
+    returnFocusTarget?: FocusTarget
+    isReady?: boolean
+    roundKey?: string | number | null
+    nextButtonRef?: RefObject<HTMLButtonElement | null>
+    manageFocus?: boolean
     submitLabel?: string
     nextLabel?: string
     skipLabel?: string
@@ -27,16 +35,36 @@ export function ActionBar({
     submitDisabled = false,
     nextDisabled = false,
     skipDisabled = false,
+    suppressFocus = false,
+    returnFocusTarget,
+    isReady = true,
+    roundKey,
+    nextButtonRef,
+    manageFocus = true,
     submitLabel,
     nextLabel,
     skipLabel,
     t,
 }: ActionBarProps) {
+    const internalNextButtonRef = useRef<HTMLButtonElement>(null)
+    const resolvedNextButtonRef = nextButtonRef ?? internalNextButtonRef
+
+    useGameFocusHandoff({
+        showResult,
+        nextDisabled,
+        suppressFocus: suppressFocus || !manageFocus,
+        nextButtonRef: resolvedNextButtonRef,
+        returnFocusTarget,
+        isReady,
+        roundKey,
+    })
+
     if (showResult) {
         
         return (
             <div className="flex justify-center pt-2">
                 <Button
+                    ref={resolvedNextButtonRef}
                     onClick={onNext}
                     className="ink-button min-h-11 w-full bg-primary hover:bg-primary/90"
                     disabled={nextDisabled}

@@ -2,7 +2,7 @@
 import type { WordSets } from "@/types/api"
 import type { WordsetError } from "./errors"
 
-export type { WordSets, LoaderDeps } from "@/types/api"
+export type { WordSets } from "@/types/api"
 export type DatasetLanguage = "en" | "es"
 export type WordsetFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 export type AcquisitionState = { lang: DatasetLanguage } & (
@@ -15,18 +15,29 @@ export type WordsetEvent = { lang: DatasetLanguage } & (
   | { type: "update-available" | "updated" }
   | { type: "revalidation-failed" | "diagnostic"; error: WordsetError }
 )
+export interface StoredWordsetEnvelope {
+  format: "compact-v1-bytes"
+  version: number
+  assetChecksum?: string
+  bytes: Uint8Array
+}
+type StoredWordsetRecord = WordSets | StoredWordsetEnvelope
 export interface WordsetStorage {
   read(lang: DatasetLanguage): Promise<unknown>
-  write(lang: DatasetLanguage, data: WordSets, signal?: AbortSignal): Promise<void>
+  write(lang: DatasetLanguage, data: StoredWordsetRecord, signal?: AbortSignal): Promise<void>
   remove(lang: DatasetLanguage): Promise<void>
 }
 
-export type WordsetMetadata = {
-  language: DatasetLanguage
+export type WordsetTier = "full" | "mobile"
+export type WordsetAssetMetadata = {
   version: number
   bytes: number
   checksum: string
   url: string
+}
+export type WordsetMetadata = WordsetAssetMetadata & {
+  language: DatasetLanguage
+  mobile?: WordsetAssetMetadata
 }
 export type WordsetManifest = {
   schemaVersion: 1

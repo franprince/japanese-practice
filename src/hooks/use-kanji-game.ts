@@ -25,6 +25,7 @@ export interface UseKanjiGameReturn {
     
     handleOptionClick: (option: KanjiEntry) => void
     handleNext: () => void
+    handleSkip: () => void
 }
 
 export function useKanjiGame({
@@ -34,6 +35,7 @@ export function useKanjiGame({
     disableNext = false,
     reviewQuestions,
     onQuestionMissed,
+    onQuestionCorrect,
 }: UseKanjiGameProps): UseKanjiGameReturn {
     const [failed, setFailed] = useState(false)
     const [attempt, setAttempt] = useState(0)
@@ -52,7 +54,8 @@ export function useKanjiGame({
     const {
         feedback,
         isCurrentQuestion,
-        submitAnswer
+        submitAnswer,
+        skipQuestion
     } = useBaseGame({ sessionId, questionId: loaded?.id ?? 0, onSessionEvent, disabled: disableNext || !ready })
 
     const isRevealed = ready && feedback !== null
@@ -119,10 +122,11 @@ export function useKanjiGame({
             const correct = choice.char === currentKanji.char
             if (submitAnswer(correct)) {
                 setSelectedOption(choice)
-                if (!correct) onQuestionMissed?.(currentKanji)
+                if (correct) onQuestionCorrect?.(currentKanji)
+                else onQuestionMissed?.(currentKanji)
             }
         },
-        [selectedOption, currentKanji, disableNext, submitAnswer, onQuestionMissed],
+        [selectedOption, currentKanji, disableNext, submitAnswer, onQuestionMissed, onQuestionCorrect],
     )
 
     const handleOptionClick = useCallback((option: KanjiEntry) => {
@@ -135,9 +139,24 @@ export function useKanjiGame({
         loadNewKanji(currentKanji)
     }, [loadNewKanji, currentKanji, disableNext])
 
+    const handleSkip = useCallback(() => {
+        if (disableNext || !currentKanji || !skipQuestion()) return
+        onQuestionMissed?.(currentKanji)
+        loadNewKanji(currentKanji)
+    }, [disableNext, currentKanji, skipQuestion, onQuestionMissed, loadNewKanji])
+
+    const handleDigit = useCallback((digit: string) => {
+        if (isRevealed || disableNext) return
+        const index = Number(digit) - 1
+        if (index < 0 || index >= options.length) return
+        const option = options[index]
+        if (option) handleOptionClick(option)
+    }, [isRevealed, disableNext, options, handleOptionClick])
+
     useKeyboardNavigation(
         {
             onEnter: isRevealed && !disableNext ? handleNext : undefined,
+            onDigit: !isRevealed && !disableNext && options.length > 0 ? handleDigit : undefined,
         },
         !disableNext
     )
@@ -154,5 +173,6 @@ export function useKanjiGame({
         
         handleOptionClick,
         handleNext,
+        handleSkip,
     }
 }

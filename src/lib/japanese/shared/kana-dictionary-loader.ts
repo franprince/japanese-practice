@@ -58,7 +58,7 @@ function buildCharacterGroups(dictionary: KanaDictionary): CharacterGroup[] {
 }
 
 
-function buildKanaRomajiMap(dictionary: KanaDictionary): Record<string, string> {
+export function buildKanaRomajiMap(dictionary: KanaDictionary): Record<string, string> {
     const map: Record<string, string> = {}
         ; (Object.values(dictionary) as Record<string, KanaGroup>[]).forEach(groups => {
             Object.values(groups).forEach((group: KanaGroup) => {
@@ -92,11 +92,6 @@ export async function getKanaRomajiMap(): Promise<Record<string, string>> {
     const dictionary = await loadKanaDictionary()
     kanaRomajiMapCache = buildKanaRomajiMap(dictionary)
     return kanaRomajiMapCache
-}
-
-
-export function getCharacterGroupsSync(): CharacterGroup[] {
-    return characterGroupsCache ?? []
 }
 
 

@@ -3,15 +3,17 @@ import { afterEach, describe, expect, it} from 'bun:test'
 import { vi } from './vi'
 import { GET as languages } from '../../../../app/api/reader/languages/route'
 import { GET as locale } from '../../../../app/api/reader/locale/route'
+import { resetRateLimiters } from '../../../../app/api/reader/rateLimit'
 import { GET as spotify } from '../../../../app/api/reader/spotify/route'
 import { GET as translate } from '../../../../app/api/reader/translate/route'
 
-const call = (handler: (r: Request) => Promise<Response>, path: string) =>
-  handler(new Request(`https://site.example${path}`)).then(async (r) => ({ status: r.status, body: await r.json() }))
+const call = (handler: (r: Request) => Promise<Response>, path: string, headers?: HeadersInit) =>
+  handler(new Request(`https://site.example${path}`, { headers })).then(async (r) => ({ status: r.status, body: await r.json() }))
 
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
+  resetRateLimiters()
 })
 
 describe('api/translate', () => {
@@ -121,7 +123,10 @@ describe('api/translate', () => {
     vi.stubEnv('DEEPL_API_KEY', 'key:fx')
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ translations: [{ text: '  \n' }] })))
     expect(await call(translate, '/api/translate?text=猫&format=lines'))
-      .toEqual({ status: 502, body: { error: 'DeepL sent no translation' } })
+      .toEqual({
+        status: 502,
+        body: { error: 'No translation was returned. Please try again.', code: 'empty_response', retryable: true },
+      })
   })
 
   it('rejects unknown or Japanese targets', async () => {
@@ -152,12 +157,33 @@ describe('api/translate', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('explains DeepL errors', async () => {
+  it('maps DeepL status codes to plain-language messages and typed error codes', async () => {
     vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 456 })))
     expect(await call(translate, '/api/translate?text=花鬘')).toEqual({
       status: 502,
-      body: { error: 'the DeepL monthly quota is used up' },
+      body: { error: 'The monthly translation limit has been reached.', code: 'quota_exceeded', retryable: false },
+    })
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 429 })))
+    expect(await call(translate, '/api/translate?text=花鬘')).toEqual({
+      status: 429,
+      body: { error: 'Too many translation requests right now. Please try again in a moment.', code: 'rate_limited', retryable: true },
+    })
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 403 })))
+    const authRes = await call(translate, '/api/translate?text=花鬘')
+    expect(authRes).toEqual({
+      status: 502,
+      body: { error: 'Automatic translation is temporarily unavailable.', code: 'auth_failed', retryable: false },
+    })
+    expect(authRes.body.error).not.toMatch(/API key|403/i)
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 503 })))
+    expect(await call(translate, '/api/translate?text=花鬘')).toEqual({
+      status: 502,
+      body: { error: 'The translation service returned an error. Please try again.', code: 'upstream_error', retryable: true },
     })
   })
 
@@ -167,7 +193,7 @@ describe('api/translate', () => {
     vi.stubGlobal('fetch', fetch)
     expect(await call(translate, '/api/translate?text=花鬘')).toEqual({
       status: 504,
-      body: { error: 'DeepL took too long to answer' },
+      body: { error: 'Translation timed out. Please try again.', code: 'timeout', retryable: true },
     })
     expect(fetch.mock.calls[0]![1].signal).toBeInstanceOf(AbortSignal)
   })
@@ -177,7 +203,7 @@ describe('api/translate', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')))
     expect(await call(translate, '/api/translate?text=花鬘')).toEqual({
       status: 502,
-      body: { error: "DeepL couldn't be reached" },
+      body: { error: 'Could not reach the translation service. Please try again.', code: 'unreachable', retryable: true },
     })
   })
 
@@ -186,8 +212,103 @@ describe('api/translate', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html>busy</html>')))
     expect(await call(translate, '/api/translate?text=花鬘')).toEqual({
       status: 502,
-      body: { error: 'DeepL sent no translation' },
+      body: { error: 'No translation was returned. Please try again.', code: 'empty_response', retryable: true },
     })
+  })
+
+  it('rejects unknown, duplicate, or invalid query parameters before calling DeepL', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    for (const path of [
+      '/api/translate?text=花鬘&to=EN-US&cb=1',
+      '/api/translate?text=花鬘&v=2&v=2',
+      '/api/translate?text=花鬘&v=3',
+      '/api/translate?text=花鬘&v=',
+      '/api/translate?text=花鬘&format=plain',
+      '/api/translate?text=花鬘&format=',
+      '/api/translate?text=花鬘&to=',
+    ]) {
+      expect((await call(translate, path)).status).toBe(400)
+    }
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('accepts known client version parameters (v=2 and v=5 with format=lines)', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    const fetch = vi.fn().mockImplementation(() => Promise.resolve(Response.json({ translations: [{ text: 'Flower garland' }] })))
+    vi.stubGlobal('fetch', fetch)
+    expect((await call(translate, '/api/translate?text=花鬘&to=EN-US&v=2')).status).toBe(200)
+    expect((await call(translate, '/api/translate?text=花鬘&to=EN-US&v=5&format=lines')).status).toBe(200)
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('rejects ASCII-padded payloads while allowing mixed-language Japanese lyrics', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    const fetch = vi.fn().mockResolvedValue(Response.json({ translations: [{ text: 'Baby I love you I like you' }] }))
+    vi.stubGlobal('fetch', fetch)
+
+    const padded = 'あm0001' + 'x'.repeat(994)
+    expect((await call(translate, `/api/translate?text=${encodeURIComponent(padded)}&to=EN-US`)).status).toBe(400)
+    expect((await call(translate, `/api/translate?text=${encodeURIComponent('あ' + 'a'.repeat(99))}&to=EN-US`)).status).toBe(400)
+    expect(fetch).not.toHaveBeenCalled()
+
+    const mixedLyrics = "Baby I love you 君が好きだよ\nDon't stop the music 今夜踊ろう"
+    expect((await call(translate, `/api/translate?text=${encodeURIComponent(mixedLyrics)}&to=EN-US&v=5&format=lines`)).status).toBe(200)
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('throttles burst requests with HTTP 429 and Retry-After, ignoring spoofed X-Forwarded-For', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    const fetch = vi.fn().mockImplementation(() => Promise.resolve(Response.json({ translations: [{ text: 'Cat' }] })))
+    vi.stubGlobal('fetch', fetch)
+
+    for (let i = 0; i < 15; i += 1) {
+      const res = await translate(new Request(`https://site.example/api/translate?text=猫&to=EN-US&v=2`, {
+        headers: { 'x-forwarded-for': `203.0.113.${i + 1}` },
+      }))
+      expect(res.status).toBe(200)
+    }
+
+    const blocked = await translate(new Request('https://site.example/api/translate?text=猫&to=EN-US&v=2', {
+      headers: { 'x-forwarded-for': '198.51.100.99' },
+    }))
+    expect(blocked.status).toBe(429)
+    expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThanOrEqual(1)
+    expect(blocked.headers.get('cache-control')).toBe('no-store')
+    expect(await blocked.json()).toEqual({
+      error: 'Too many requests, please try again later',
+      code: 'rate_limited',
+    })
+    expect(fetch).toHaveBeenCalledTimes(15)
+
+    // A distinct client identified by Vercel's trusted IP header is not blocked by another client's bucket.
+    vi.stubEnv('VERCEL', '1')
+    const otherClient = await translate(new Request('https://site.example/api/translate?text=猫&to=EN-US&v=2', {
+      headers: { 'x-vercel-forwarded-for': '198.51.100.42' },
+    }))
+    expect(otherClient.status).toBe(200)
+  })
+
+  it('enforces the per-IP character budget across large valid Japanese requests', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    const fetch = vi.fn().mockImplementation(() => Promise.resolve(Response.json({ translations: [{ text: 'ok' }] })))
+    vi.stubGlobal('fetch', fetch)
+    const chunk = 'あ'.repeat(1000)
+
+    for (let i = 0; i < 8; i += 1) {
+      const res = await translate(new Request(`https://site.example/api/translate?text=${encodeURIComponent(chunk)}&to=EN-US&v=2`, {
+        headers: { 'x-vercel-forwarded-for': '203.0.113.10' },
+      }))
+      expect(res.status).toBe(200)
+    }
+
+    const overBudget = await translate(new Request(`https://site.example/api/translate?text=${encodeURIComponent(chunk)}&to=EN-US&v=2`, {
+      headers: { 'x-vercel-forwarded-for': '203.0.113.10' },
+    }))
+    expect(overBudget.status).toBe(429)
+    expect(Number(overBudget.headers.get('retry-after'))).toBeGreaterThanOrEqual(1)
+    expect(fetch).toHaveBeenCalledTimes(8)
   })
 })
 
@@ -343,11 +464,46 @@ describe('api/spotify', () => {
     expect(await call(spotify, `/api/spotify?url=${yoasobiUrl}&lyrics=1`)).toEqual({ status: 200, body: { lyrics: '沈むように' } })
   })
 
+  it('returns HTTP 502 with parse_failed when Spotify oEmbed returns invalid JSON', async () => {
+    vi.stubGlobal('fetch', upstream({
+      'https://open.spotify.com/oembed': () => new Response('<html>oops</html>', { status: 200 }),
+    }))
+    expect(await call(spotify, `/api/spotify?url=${yoasobiUrl}`)).toEqual({
+      status: 502,
+      body: { error: 'Could not read Spotify details', code: 'parse_failed' },
+    })
+    expect(await call(spotify, `/api/spotify?url=${yoasobiUrl}&lyrics=1`)).toEqual({
+      status: 502,
+      body: { error: 'Could not read Spotify details', code: 'parse_failed' },
+    })
+  })
+
+  it('returns typed error codes for not_found and load_failed Spotify oEmbed responses', async () => {
+    vi.stubGlobal('fetch', upstream({
+      'https://open.spotify.com/oembed': () => new Response('', { status: 404 }),
+    }))
+    expect(await call(spotify, `/api/spotify?url=${yoasobiUrl}`)).toEqual({
+      status: 404,
+      body: { error: 'Spotify has nothing at this link', code: 'not_found' },
+    })
+
+    vi.stubGlobal('fetch', upstream({
+      'https://open.spotify.com/oembed': () => new Response('', { status: 500 }),
+    }))
+    expect(await call(spotify, `/api/spotify?url=${yoasobiUrl}`)).toEqual({
+      status: 502,
+      body: { error: 'Could not load Spotify details', code: 'load_failed' },
+    })
+  })
+
   it('only looks up lyrics for songs', async () => {
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)
     const url = encodeURIComponent('https://open.spotify.com/album/2hoKhipu6bG2FpYDXLUk7v')
-    expect((await call(spotify, `/api/spotify?url=${url}&lyrics=1`)).status).toBe(400)
+    expect(await call(spotify, `/api/spotify?url=${url}&lyrics=1`)).toEqual({
+      status: 400,
+      body: { error: 'Only songs have lyrics', code: 'lyrics_unsupported' },
+    })
     expect(fetch).not.toHaveBeenCalled()
   })
 
@@ -359,9 +515,397 @@ describe('api/spotify', () => {
       'https://open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v@evil.example',
       'https://open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v?si=1',
     ]) {
-      expect((await call(spotify, `/api/spotify?url=${encodeURIComponent(url)}`)).status).toBe(400)
+      expect(await call(spotify, `/api/spotify?url=${encodeURIComponent(url)}`)).toEqual({
+        status: 400,
+        body: { error: 'Not a Spotify link', code: 'invalid_link' },
+      })
     }
     expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('rejects unknown query parameters and invalid lyrics values', async () => {
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    for (const path of [
+      `/api/spotify?url=${yoasobiUrl}&cb=1`,
+      `/api/spotify?url=${yoasobiUrl}&lyrics=1&cb=1`,
+      `/api/spotify?url=${yoasobiUrl}&lyrics=2`,
+      `/api/spotify?url=${yoasobiUrl}&lyrics=`,
+      `/api/spotify?url=${yoasobiUrl}&url=${yoasobiUrl}`,
+    ]) {
+      expect((await call(spotify, path)).status).toBe(400)
+    }
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('throttles burst Spotify requests with HTTP 429 and Retry-After', async () => {
+    const fetch = vi.fn().mockImplementation(() =>
+      Promise.resolve(Response.json({ title: '夜に駆ける', thumbnail_url: 'https://i.scdn.co/y' })),
+    )
+    vi.stubGlobal('fetch', fetch)
+    for (let i = 0; i < 15; i += 1) {
+      const res = await spotify(new Request(`https://site.example/api/spotify?url=${yoasobiUrl}`, {
+        headers: { 'x-vercel-forwarded-for': '203.0.113.55' },
+      }))
+      expect(res.status).toBe(200)
+    }
+    const blocked = await spotify(new Request(`https://site.example/api/spotify?url=${yoasobiUrl}`, {
+      headers: { 'x-vercel-forwarded-for': '203.0.113.55' },
+    }))
+    expect(blocked.status).toBe(429)
+    expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThanOrEqual(1)
+    expect(await blocked.json()).toEqual({
+      error: 'Too many requests, please try again later',
+      code: 'rate_limited',
+    })
+  })
+
+  it('fetches oEmbed and Japanese track metadata concurrently within one RTT', async () => {
+    const delay = (ms: number, res: Response) => new Promise<Response>((resolve) => setTimeout(() => resolve(res), ms))
+    let inFlight = 0
+    let maxInFlight = 0
+    const fetch = vi.fn().mockImplementation(async (input: string) => {
+      inFlight++
+      maxInFlight = Math.max(maxInFlight, inFlight)
+      try {
+        if (input.startsWith('https://open.spotify.com/oembed')) {
+          return await delay(100, Response.json({ title: 'Racing into the Night', thumbnail_url: 'https://i.scdn.co/y' }))
+        }
+        if (input.startsWith('https://open.spotify.com/embed/track/')) {
+          return await delay(100, embed(yoasobi))
+        }
+        return new Response('', { status: 404 })
+      } finally {
+        inFlight--
+      }
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const started = performance.now()
+    const result = await call(spotify, `/api/spotify?url=${yoasobiUrl}`)
+    const elapsed = performance.now() - started
+
+    expect(result).toEqual({
+      status: 200,
+      body: { title: '夜に駆ける', artist: 'YOASOBI', thumbnail: 'https://i.scdn.co/y' },
+    })
+    expect(fetch.mock.calls[0]![0]).toBe(`https://open.spotify.com/oembed?url=${yoasobiUrl}`)
+    expect(maxInFlight).toBe(2)
+    expect(elapsed).toBeLessThan(180)
+  })
+
+  it('skips track embed metadata for non-track Spotify links', async () => {
+    const fetch = upstream({
+      'https://open.spotify.com/oembed': () => Response.json({ title: 'THE BOOK', thumbnail_url: 'https://i.scdn.co/a' }),
+    })
+    vi.stubGlobal('fetch', fetch)
+    const albumUrl = encodeURIComponent('https://open.spotify.com/album/2hoKhipu6bG2FpYDXLUk7v')
+    expect(await call(spotify, `/api/spotify?url=${albumUrl}`)).toEqual({
+      status: 200,
+      body: { title: 'THE BOOK', thumbnail: 'https://i.scdn.co/a' },
+    })
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(fetch.mock.calls[0]![0]).toBe(`https://open.spotify.com/oembed?url=${albumUrl}`)
+  })
+
+  it('fetches up to 3 NetEase lyric candidates concurrently and preserves candidate order', async () => {
+    const delay = (ms: number, res: Response) => new Promise<Response>((resolve) => setTimeout(() => resolve(res), ms))
+    let lyricInFlight = 0
+    let maxLyricInFlight = 0
+    let lyricStageStart: number | undefined
+    const lyricIds: string[] = []
+
+    const fetch = vi.fn().mockImplementation(async (input: string) => {
+      if (input.startsWith('https://open.spotify.com/embed/track/')) return embed(yoasobi)
+      if (input.startsWith('https://lrclib.net/')) return new Response('', { status: 404 })
+      if (input.startsWith('https://music.163.com/api/search/get')) {
+        return Response.json({
+          result: {
+            songs: [
+              { id: 101, name: '夜に駆ける', artists: [{ name: 'YOASOBI' }] },
+              { id: 102, name: '夜に駆ける', artists: [{ name: 'YOASOBI' }] },
+              { id: 103, name: '夜に駆ける', artists: [{ name: 'YOASOBI' }] },
+              { id: 104, name: '夜に駆ける', artists: [{ name: 'YOASOBI' }] },
+            ],
+          },
+        })
+      }
+      if (input.startsWith('https://music.163.com/api/song/lyric?')) {
+        lyricStageStart ??= performance.now()
+        const id = new URL(input).searchParams.get('id') ?? ''
+        lyricIds.push(id)
+        lyricInFlight++
+        maxLyricInFlight = Math.max(maxLyricInFlight, lyricInFlight)
+        try {
+          if (id === '101') {
+            await new Promise((resolve) => setTimeout(resolve, 100))
+            throw new DOMException('timed out', 'TimeoutError')
+          }
+          if (id === '102') {
+            return await delay(100, Response.json({ lrc: { lyric: '[00:01.00]二番目の候補の歌詞' } }))
+          }
+          if (id === '103') {
+            // Resolves faster than candidate 102, but candidate 102 must still win in original order.
+            return await delay(20, Response.json({ lrc: { lyric: '[00:01.00]三番目の候補の歌詞' } }))
+          }
+          return Response.json({ lrc: { lyric: '[00:01.00]四番目の候補の歌詞' } })
+        } finally {
+          lyricInFlight--
+        }
+      }
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const result = await call(spotify, `/api/spotify?url=${yoasobiUrl}&lyrics=1`)
+    const lyricStageElapsed = performance.now() - (lyricStageStart ?? performance.now())
+
+    expect(result).toEqual({
+      status: 200,
+      body: { lyrics: '二番目の候補の歌詞' },
+    })
+    expect(lyricIds).toEqual(['101', '102', '103'])
+    expect(maxLyricInFlight).toBe(3)
+    expect(lyricStageElapsed).toBeLessThan(180)
+  })
+
+  const abortableDelay = (ms: number, signal?: AbortSignal | null) =>
+    new Promise<void>((resolve, reject) => {
+      if (signal?.aborted) {
+        reject(signal.reason ?? new DOMException('Aborted', 'AbortError'))
+        return
+      }
+      const timer = setTimeout(resolve, ms)
+      signal?.addEventListener(
+        'abort',
+        () => {
+          clearTimeout(timer)
+          reject(signal.reason ?? new DOMException('Aborted', 'AbortError'))
+        },
+        { once: true },
+      )
+    })
+
+  it('short-circuits on a fast primary LRCLIB hit, aborts slow lower-priority siblings, and makes zero NetEase calls', async () => {
+    const siblingSignals: AbortSignal[] = []
+    let netEaseCalls = 0
+    const fetch = vi.fn().mockImplementation(async (input: string, init?: RequestInit) => {
+      if (input.startsWith('https://open.spotify.com/embed/track/')) return embed(yoasobi)
+      if (input.startsWith('https://lrclib.net/api/get?')) {
+        await abortableDelay(80, init?.signal)
+        return Response.json({ trackName: '夜に駆ける', artistName: 'YOASOBI', plainLyrics: '沈むように溶けてゆくように' })
+      }
+      if (input.startsWith('https://lrclib.net/api/search?')) {
+        if (init?.signal) siblingSignals.push(init.signal)
+        await abortableDelay(1500, init?.signal)
+        return Response.json([])
+      }
+      if (input.startsWith('https://music.163.com/')) {
+        netEaseCalls++
+        return new Response('', { status: 404 })
+      }
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const started = performance.now()
+    const res = await spotify(new Request(`https://site.example/api/spotify?url=${yoasobiUrl}&lyrics=1`))
+    const elapsed = performance.now() - started
+
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ lyrics: '沈むように溶けてゆくように' })
+    expect(res.headers.get('cache-control')).toContain('s-maxage=86400')
+    expect(elapsed).toBeLessThan(200)
+    expect(siblingSignals.length).toBe(1)
+    expect(siblingSignals[0]!.aborted).toBe(true)
+    expect(netEaseCalls).toBe(0)
+  })
+
+  it('holds a lower-priority LRCLIB hit while a higher-priority lookup is pending and aborts candidates ranked below it', async () => {
+    const lowerPrioritySignals: AbortSignal[] = []
+    let lowerPriorityAbortedAt: number | undefined
+    let higherPrioritySettledAt: number | undefined
+
+    const fetch = vi.fn().mockImplementation(async (input: string, init?: RequestInit) => {
+      if (input.startsWith('https://open.spotify.com/embed/track/6KcVn17IwE2D4HqZ70yYUL?locale=ja')) {
+        return embed({ title: 'Pain', artists: [{ name: '家入レオ' }], duration: 236000 })
+      }
+      if (input.startsWith('https://open.spotify.com/embed/track/')) {
+        return embed({ title: 'Pain', artists: [{ name: 'Leo Ieiri' }], duration: 236000 })
+      }
+      if (input.startsWith('https://lrclib.net/')) {
+        const artist = new URL(input).searchParams.get('artist_name')
+        const isGet = input.startsWith('https://lrclib.net/api/get?')
+        if (artist === '家入レオ' && isGet) {
+          // Priority 0: slower miss
+          await abortableDelay(120, init?.signal)
+          higherPrioritySettledAt = performance.now()
+          return new Response('', { status: 404 })
+        }
+        if (artist === '家入レオ' && !isGet) {
+          // Priority 1: fast hit while priority 0 is still pending
+          await abortableDelay(30, init?.signal)
+          return Response.json([{ trackName: 'Pain', artistName: '家入レオ', plainLyrics: '痛みを抱えて' }])
+        }
+        // Priorities 2 & 3 (Leo Ieiri get/search): slow siblings that should be aborted when priority 1 hits
+        if (init?.signal) {
+          lowerPrioritySignals.push(init.signal)
+          init.signal.addEventListener('abort', () => {
+            lowerPriorityAbortedAt ??= performance.now()
+          }, { once: true })
+        }
+        await abortableDelay(1500, init?.signal)
+        return new Response('', { status: 404 })
+      }
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const url = encodeURIComponent('https://open.spotify.com/track/6KcVn17IwE2D4HqZ70yYUL')
+    const started = performance.now()
+    const result = await call(spotify, `/api/spotify?url=${url}&lyrics=1`)
+    const elapsed = performance.now() - started
+
+    expect(result).toEqual({ status: 200, body: { lyrics: '痛みを抱えて' } })
+    expect(elapsed).toBeLessThan(250)
+    expect(lowerPrioritySignals.length).toBe(2)
+    expect(lowerPrioritySignals.every((s) => s.aborted)).toBe(true)
+    expect(lowerPriorityAbortedAt).toBeDefined()
+    expect(higherPrioritySettledAt).toBeDefined()
+    expect(lowerPriorityAbortedAt!).toBeLessThan(higherPrioritySettledAt!)
+  })
+
+  it('starts NetEase immediately when LRCLIB misses before the hedge delay', async () => {
+    const fetch = vi.fn().mockImplementation(async (input: string) => {
+      if (input.startsWith('https://open.spotify.com/embed/track/')) return embed(yoasobi)
+      if (input.startsWith('https://lrclib.net/')) return new Response('', { status: 404 })
+      if (input.startsWith('https://music.163.com/api/search/get')) {
+        return Response.json({
+          result: { songs: [{ id: 101, name: '夜に駆ける', artists: [{ name: 'YOASOBI' }] }] },
+        })
+      }
+      if (input.startsWith('https://music.163.com/api/song/lyric?id=101')) {
+        return Response.json({ lrc: { lyric: '[00:01.00]沈むように' } })
+      }
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const started = performance.now()
+    const result = await call(spotify, `/api/spotify?url=${yoasobiUrl}&lyrics=1`)
+    const elapsed = performance.now() - started
+
+    expect(result).toEqual({ status: 200, body: { lyrics: '沈むように' } })
+    // Must not wait for the 350ms hedge timer when LRCLIB misses immediately.
+    expect(elapsed).toBeLessThan(150)
+  })
+
+  it('hedges NetEase during a 1200ms LRCLIB stall, completes under 900ms, and aborts stalled LRCLIB and slower NetEase siblings', async () => {
+    const lrcSignals: AbortSignal[] = []
+    let slowNetEaseSignal: AbortSignal | undefined
+    const fetch = vi.fn().mockImplementation(async (input: string, init?: RequestInit) => {
+      if (input.startsWith('https://open.spotify.com/embed/track/')) return embed(yoasobi)
+      if (input.startsWith('https://lrclib.net/')) {
+        if (init?.signal) lrcSignals.push(init.signal)
+        await abortableDelay(1200, init?.signal)
+        return new Response('', { status: 404 })
+      }
+      if (input.startsWith('https://music.163.com/api/search/get')) {
+        await abortableDelay(120, init?.signal)
+        return Response.json({
+          result: {
+            songs: [
+              { id: 101, name: '夜に駆ける', artists: [{ name: 'YOASOBI' }] },
+              { id: 102, name: '夜に駆ける', artists: [{ name: 'YOASOBI' }] },
+            ],
+          },
+        })
+      }
+      if (input.startsWith('https://music.163.com/api/song/lyric?id=101')) {
+        await abortableDelay(120, init?.signal)
+        return Response.json({ lrc: { lyric: '[00:01.00]沈むように溶けてゆくように' } })
+      }
+      if (input.startsWith('https://music.163.com/api/song/lyric?id=102')) {
+        slowNetEaseSignal = init?.signal ?? undefined
+        await abortableDelay(1200, init?.signal)
+        return Response.json({ lrc: { lyric: '[00:01.00]遅いコピー' } })
+      }
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const started = performance.now()
+    const result = await call(spotify, `/api/spotify?url=${yoasobiUrl}&lyrics=1`)
+    const elapsed = performance.now() - started
+
+    expect(result).toEqual({ status: 200, body: { lyrics: '沈むように溶けてゆくように' } })
+    expect(elapsed).toBeLessThan(900)
+    expect(lrcSignals.length).toBeGreaterThan(0)
+    expect(lrcSignals.every((s) => s.aborted)).toBe(true)
+    expect(slowNetEaseSignal?.aborted).toBe(true)
+  })
+
+  it('cancels the hedged NetEase fallback immediately if LRCLIB returns lyrics after the hedge timer fires', async () => {
+    let netEaseSignal: AbortSignal | undefined
+    const fetch = vi.fn().mockImplementation(async (input: string, init?: RequestInit) => {
+      if (input.startsWith('https://open.spotify.com/embed/track/')) return embed(yoasobi)
+      if (input.startsWith('https://lrclib.net/api/get?')) {
+        await abortableDelay(420, init?.signal)
+        return Response.json({ trackName: '夜に駆ける', artistName: 'YOASOBI', plainLyrics: '沈むように溶けてゆくように' })
+      }
+      if (input.startsWith('https://lrclib.net/api/search?')) {
+        await abortableDelay(1500, init?.signal)
+        return Response.json([])
+      }
+      if (input.startsWith('https://music.163.com/api/search/get')) {
+        netEaseSignal = init?.signal ?? undefined
+        await abortableDelay(1000, init?.signal)
+        return Response.json({ result: { songs: [] } })
+      }
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const result = await call(spotify, `/api/spotify?url=${yoasobiUrl}&lyrics=1`)
+    expect(result).toEqual({ status: 200, body: { lyrics: '沈むように溶けてゆくように' } })
+    expect(netEaseSignal).toBeDefined()
+    expect(netEaseSignal!.aborted).toBe(true)
+  })
+
+  it('aborts all pending upstream requests immediately when the client request aborts', async () => {
+    const upstreamSignals: AbortSignal[] = []
+    let lrcStarted!: () => void
+    const lrcStartedPromise = new Promise<void>((resolve) => {
+      lrcStarted = resolve
+    })
+
+    const fetch = vi.fn().mockImplementation(async (input: string, init?: RequestInit) => {
+      if (input.startsWith('https://open.spotify.com/embed/track/')) return embed(yoasobi)
+      if (input.startsWith('https://lrclib.net/')) {
+        if (init?.signal) upstreamSignals.push(init.signal)
+        if (upstreamSignals.length >= 2) lrcStarted()
+        return await new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+        })
+      }
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const clientController = new AbortController()
+    const requestPromise = spotify(
+      new Request(`https://site.example/api/spotify?url=${yoasobiUrl}&lyrics=1`, { signal: clientController.signal }),
+    )
+
+    await lrcStartedPromise
+    clientController.abort()
+
+    const res = await requestPromise
+    expect(res.headers.get('Cache-Control')).toBe('no-store')
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({})
+    expect(upstreamSignals.length).toBe(2)
+    expect(upstreamSignals.every((s) => s.aborted)).toBe(true)
   })
 })
 
@@ -375,7 +919,7 @@ describe('api/locale', () => {
 })
 
 describe('api/languages', () => {
-  it("returns DeepL's target languages", async () => {
+  it("returns DeepL's target languages with configured: true", async () => {
     vi.stubEnv('DEEPL_API_KEY', 'key:fx')
     const fetch = vi.fn().mockResolvedValue(
       Response.json([
@@ -385,7 +929,9 @@ describe('api/languages', () => {
     )
     vi.stubGlobal('fetch', fetch)
     const res = await languages()
+    expect(res.status).toBe(200)
     expect(await res.json()).toEqual({
+      configured: true,
       languages: [
         { code: 'ES', name: 'Spanish' },
         { code: 'ES-419', name: 'Spanish (Latin American)' },
@@ -394,9 +940,14 @@ describe('api/languages', () => {
     expect(fetch.mock.calls[0]![0]).toBe('https://api-free.deepl.com/v2/languages?type=target')
   })
 
-  it('needs the DEEPL_API_KEY variable', async () => {
+  it('returns HTTP 200 with configured: false and fallback languages when DEEPL_API_KEY is unset', async () => {
     vi.stubEnv('DEEPL_API_KEY', '')
-    expect((await languages()).status).toBe(501)
+    const res = await languages()
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.configured).toBe(false)
+    expect(Array.isArray(body.languages)).toBe(true)
+    expect(body.languages.length).toBeGreaterThan(0)
   })
 
   it('gives up on DeepL after a few seconds', async () => {
@@ -406,7 +957,7 @@ describe('api/languages', () => {
     const res = await languages()
     expect({ status: res.status, body: await res.json() }).toEqual({
       status: 504,
-      body: { error: 'DeepL took too long to answer' },
+      body: { error: 'Translation timed out. Please try again.', code: 'timeout', retryable: true },
     })
     expect(fetch.mock.calls[0]![1].signal).toBeInstanceOf(AbortSignal)
   })
@@ -417,7 +968,36 @@ describe('api/languages', () => {
     const res = await languages()
     expect({ status: res.status, body: await res.json() }).toEqual({
       status: 502,
-      body: { error: 'DeepL sent no languages' },
+      body: { error: 'Could not load translation languages.', code: 'empty_response', retryable: true },
     })
+  })
+
+  it('rejects unexpected query parameters on /api/reader/languages', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    const res = await languages(new Request('https://site.example/api/reader/languages?cb=1'))
+    expect(res.status).toBe(400)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('throttles burst /api/reader/languages requests with HTTP 429 and Retry-After', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    const fetch = vi.fn().mockImplementation(() =>
+      Promise.resolve(Response.json([{ language: 'ES', name: 'Spanish' }])),
+    )
+    vi.stubGlobal('fetch', fetch)
+    for (let i = 0; i < 10; i += 1) {
+      const res = await languages(new Request('https://site.example/api/reader/languages', {
+        headers: { 'x-vercel-forwarded-for': '203.0.113.77' },
+      }))
+      expect(res.status).toBe(200)
+    }
+    const blocked = await languages(new Request('https://site.example/api/reader/languages', {
+      headers: { 'x-vercel-forwarded-for': '203.0.113.77' },
+    }))
+    expect(blocked.status).toBe(429)
+    expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThanOrEqual(1)
+    expect(fetch).toHaveBeenCalledTimes(10)
   })
 })

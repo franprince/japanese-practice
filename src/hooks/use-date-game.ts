@@ -1,7 +1,7 @@
 "use client"
 import type { PracticeReviewProps } from "./use-mistake-review"
 
-import { useState, useEffect, useCallback, useRef, useMemo } from "react"
+import { useState, useCallback, useRef, useMemo } from "react"
 import { generateDateQuestion, type DateMode, type DateQuestion } from "@/lib/japanese/dates"
 import { createRandomSeed, createSeededRandom } from "@/lib/core/random"
 import { useHydrated } from "./use-hydrated"
@@ -26,6 +26,7 @@ export interface UseDateGameReturn {
     showNumbers: boolean
     setShowNumbers: (value: boolean) => void
     inputRef: React.RefObject<HTMLInputElement | null>
+    roundId: number
 
     
     handleSubmit: () => void
@@ -43,20 +44,23 @@ export function useDateGame({
     t,
 }: UseDateGameProps): UseDateGameReturn {
     const hydrated = useHydrated()
-    const [round, setRound] = useState(() => ({ sessionId, mode, translate: t, index: 0, id: 1, seed: createRandomSeed(), input: "" }))
-    if (round.sessionId !== sessionId || (!disableNext && (round.mode !== mode || round.translate !== t))) {
-        setRound({ sessionId, mode, translate: t, index: 0, id: round.id + 1, seed: round.seed + 1, input: "" })
+    const [round, setRound] = useState(() => ({ sessionId, mode, index: 0, id: 1, seed: createRandomSeed(), input: "" }))
+    if (round.sessionId !== sessionId || (!disableNext && round.mode !== mode)) {
+        setRound({ sessionId, mode, index: 0, id: round.id + 1, seed: round.seed + 1, input: "" })
     }
-    const generated = useMemo(() => generateDateQuestion(round.mode, round.translate, createSeededRandom(round.seed)),
-        [round.mode, round.translate, round.seed])
+    const generated = useMemo(() => generateDateQuestion(round.mode, t, createSeededRandom(round.seed)),
+        [round.mode, t, round.seed])
     const question = hydrated ? (reviewQuestions?.length ? reviewQuestions[round.index % reviewQuestions.length]! : generated) : null
     const userInput = round.input
     const setUserInput = useCallback((input: string) => setRound(previous => ({ ...previous, input })), [])
-    const [numberDisplay, setNumberDisplay] = useState({ sessionId, visible: false })
-    const showNumbers = numberDisplay.sessionId === sessionId && numberDisplay.visible
+    const [numberDisplay, setNumberDisplay] = useState({ sessionId, mode, visible: false })
+    if (numberDisplay.sessionId !== sessionId || numberDisplay.mode !== mode) {
+        setNumberDisplay({ sessionId, mode, visible: false })
+    }
+    const showNumbers = mode === "months" && numberDisplay.sessionId === sessionId && numberDisplay.mode === mode && numberDisplay.visible
     const setShowNumbers = useCallback((visible: boolean) => {
-        setNumberDisplay({ sessionId, visible })
-    }, [sessionId])
+        setNumberDisplay({ sessionId, mode, visible: mode === "months" ? visible : false })
+    }, [sessionId, mode])
     const inputRef = useRef<HTMLInputElement>(null)
 
     
@@ -72,14 +76,8 @@ export function useDateGame({
 
     const generateNewQuestion = useCallback(() => {
         if (!isCurrentQuestion()) return
-        setRound({ sessionId, mode, translate: t, index: round.index + 1, id: round.id + 1, seed: createRandomSeed(), input: "" })
-    }, [sessionId, mode, t, round.index, round.id, isCurrentQuestion])
-
-    useEffect(() => {
-        if (!showResult && !disableNext && inputRef.current) {
-            inputRef.current.focus()
-        }
-    }, [showResult, question, disableNext])
+        setRound({ sessionId, mode, index: round.index + 1, id: round.id + 1, seed: createRandomSeed(), input: "" })
+    }, [sessionId, mode, round.index, round.id, isCurrentQuestion])
 
     const handleSubmit = useCallback(() => {
         if (!question || showResult || disableNext || !userInput.trim()) return
@@ -134,6 +132,7 @@ export function useDateGame({
         showNumbers,
         setShowNumbers,
         inputRef,
+        roundId: round.id,
 
         
         handleSubmit,

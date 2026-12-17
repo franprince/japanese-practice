@@ -1,85 +1,240 @@
-/** Lossless compact wire encoding for published static wordset assets. */
+/** Lossless compact wire encoding (v2 with v1 decode compatibility) for published static wordset assets. */
 import type { JapaneseWord } from "@/types/japanese"
+import type { KanaDictionary, KanaGroup } from "@/types/kana"
+import kanaDictionaryData from "../shared/kanaDictionary.json"
+import { buildKanaRomajiMap } from "../shared/kana-dictionary-loader"
+import { buildKanaRomajiTables, convertKanaWithTables, hasRomajiWithTables } from "../shared/romaji"
 import type { WordSets } from "./contracts"
 import { WordsetError } from "./errors"
 
-export const COMPACT_WORDSET_FORMAT = "compact-v1" as const
+export const COMPACT_WORDSET_V1_FORMAT = "compact-v1" as const
+export const COMPACT_WORDSET_V2_FORMAT = "compact-v2" as const
+export const EMPTY_ROMAJI_KANA_RE = /^[ゝゞゐゑヽヾヰヱー]$/
 
-export type CompactWordTuple =
-  | [string, string, number[]]
-  | [string, string, number[], string | null]
-  | [string, string, number[], string | null, string | null]
-  | [string, string, number[], string | null, string | null, 0 | 1]
+type CompactV2WordTuple =
+  | [string]
+  | [string, string | null]
+  | [string, string | null, string | null]
+  | [string, string | null, string | null, string | null]
+  | [string, string | null, string | null, string | null, 0 | 1 | null]
+  | [string, string | null, string | null, string | null, 0 | 1 | null, string[], number?]
 
-export interface CompactWordsetPayload {
-  format: typeof COMPACT_WORDSET_FORMAT
+export interface CompactV2WordsetPayload {
+  format: typeof COMPACT_WORDSET_V2_FORMAT
   version: number
-  groupTable: string[]
-  hiraganaWords: CompactWordTuple[]
-  katakanaWords: CompactWordTuple[]
-  bothForms?: CompactWordTuple[]
+  hiraganaWords: CompactV2WordTuple[]
+  katakanaWords: CompactV2WordTuple[]
+  deriveBothForms?: true
+  bothForms?: CompactV2WordTuple[]
+}
+
+const KANA_START = 0x3040
+const KANA_RANGE = 0xc0 // 0x3040..0x30ff
+
+const groupIds: string[] = []
+const singleGroupLo = new Uint32Array(KANA_RANGE)
+const singleGroupHi = new Uint32Array(KANA_RANGE)
+const isSecondKanaChar = new Uint8Array(KANA_RANGE)
+const multiGroupMap = new Map<number, [number, number]>()
+
+const dictionary = kanaDictionaryData as unknown as KanaDictionary
+for (const groups of Object.values(dictionary) as Record<string, KanaGroup>[]) {
+  for (const [groupId, group] of Object.entries(groups)) {
+    const idx = groupIds.length
+    groupIds.push(groupId)
+    const loBit = idx < 32 ? (1 << idx) >>> 0 : 0
+    const hiBit = idx >= 32 ? (1 << (idx - 32)) >>> 0 : 0
+    for (const ch of Object.keys(group.characters)) {
+      if (ch.length === 1) {
+        const off = ch.charCodeAt(0) - KANA_START
+        if (off >= 0 && off < KANA_RANGE) {
+          singleGroupLo[off] = (singleGroupLo[off]! | loBit) >>> 0
+          singleGroupHi[off] = (singleGroupHi[off]! | hiBit) >>> 0
+        }
+      } else if (ch.length === 2) {
+        const c1 = ch.charCodeAt(0)
+        const c2 = ch.charCodeAt(1)
+        const off2 = c2 - KANA_START
+        if (off2 >= 0 && off2 < KANA_RANGE) isSecondKanaChar[off2] = 1
+        const key = (c1 << 16) | c2
+        const prev = multiGroupMap.get(key)
+        if (prev) {
+          prev[0] = (prev[0] | loBit) >>> 0
+          prev[1] = (prev[1] | hiBit) >>> 0
+        } else {
+          multiGroupMap.set(key, [loBit, hiBit])
+        }
+      }
+    }
+  }
+}
+
+const romajiTables = buildKanaRomajiTables(buildKanaRomajiMap(dictionary))
+
+function hasDerivedRomaji(text: string): boolean {
+  return hasRomajiWithTables(text, romajiTables)
+}
+
+export function deriveWordGroups(kana: string): string[] {
+  let lo = 0
+  let hi = 0
+  const len = kana.length
+  for (let i = 0; i < len; i += 1) {
+    const c1 = kana.charCodeAt(i)
+    const off1 = c1 - KANA_START
+    if (off1 >= 0 && off1 < KANA_RANGE) {
+      lo |= singleGroupLo[off1]!
+      hi |= singleGroupHi[off1]!
+      if (i + 1 < len) {
+        const c2 = kana.charCodeAt(i + 1)
+        const off2 = c2 - KANA_START
+        if (off2 >= 0 && off2 < KANA_RANGE && isSecondKanaChar[off2]) {
+          const m = multiGroupMap.get((c1 << 16) | c2)
+          if (m) {
+            lo |= m[0]
+            hi |= m[1]
+          }
+        }
+      }
+    }
+  }
+  const out: string[] = []
+  while (lo !== 0) {
+    const lsb = lo & -lo
+    out.push(groupIds[31 - Math.clz32(lsb)]!)
+    lo ^= lsb
+  }
+  while (hi !== 0) {
+    const lsb = hi & -hi
+    out.push(groupIds[32 + (31 - Math.clz32(lsb))]!)
+    hi ^= lsb
+  }
+  return out
+}
+
+export function deriveWordRomaji(text: string): string {
+  return convertKanaWithTables(text, romajiTables)
+}
+
+function kataToHira(text: string): string {
+  let out = ""
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i)
+    out += code >= 0x30a0 && code <= 0x30ff ? String.fromCharCode(code - 0x60) : text[i]
+  }
+  return out
+}
+
+export function deriveBothForms(hiraganaWords: JapaneseWord[], katakanaWords: JapaneseWord[]): JapaneseWord[] {
+  const hiraSet = new Set<string>()
+  for (let i = 0; i < hiraganaWords.length; i += 1) {
+    hiraSet.add(hiraganaWords[i]!.kana)
+  }
+  const result: JapaneseWord[] = []
+  for (let i = 0; i < katakanaWords.length; i += 1) {
+    const word = katakanaWords[i]!
+    if (hiraSet.has(kataToHira(word.kana))) {
+      result.push(word)
+    }
+  }
+  return result
+}
+
+const arraysEqual = (a: readonly string[], b: readonly string[]): boolean => {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false
+  }
+  return true
+}
+
+const wordsEqual = (a: JapaneseWord, b: JapaneseWord): boolean =>
+  a.kana === b.kana &&
+  a.romaji === b.romaji &&
+  a.type === b.type &&
+  a.meaning === b.meaning &&
+  a.kanji === b.kanji &&
+  a.length === b.length &&
+  arraysEqual(a.groups, b.groups)
+
+const wordListsEqual = (a: JapaneseWord[], b: JapaneseWord[]): boolean => {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i += 1) {
+    if (!wordsEqual(a[i]!, b[i]!)) return false
+  }
+  return true
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
 export const isCompactWordset = (value: unknown): boolean =>
-  isRecord(value) && value.format === COMPACT_WORDSET_FORMAT
+  isRecord(value) && (value.format === COMPACT_WORDSET_V2_FORMAT || value.format === COMPACT_WORDSET_V1_FORMAT)
 
-export function encodeCompactWordset(data: WordSets): CompactWordsetPayload {
-  const groupTable: string[] = []
-  const groupIndex = new Map<string, number>()
-
-  const resolveGroupIndex = (group: string): number => {
-    const existing = groupIndex.get(group)
-    if (existing !== undefined) return existing
-    const next = groupTable.length
-    groupTable.push(group)
-    groupIndex.set(group, next)
-    return next
-  }
-
-  const encodeEntry = (word: JapaneseWord, defaultType: "hiragana" | "katakana"): CompactWordTuple => {
-    const groups = word.groups.map(resolveGroupIndex)
+export function encodeCompactWordset(data: WordSets): CompactV2WordsetPayload {
+  const encodeEntry = (word: JapaneseWord, defaultType: "hiragana" | "katakana"): CompactV2WordTuple => {
+    const derivedRomaji = deriveWordRomaji(word.kana)
+    const derivedGroups = deriveWordGroups(word.kana)
+    const hasRomajiOverride = word.romaji !== derivedRomaji
     const hasTypeOverride = word.type !== defaultType
+    const hasGroupsOverride = !arraysEqual(word.groups, derivedGroups)
     const hasKanji = word.kanji !== undefined
     const hasMeaning = word.meaning !== undefined
 
+    if (word.length !== undefined) {
+      return [word.kana, word.meaning ?? null, word.kanji ?? null, word.romaji, word.type === "katakana" ? 1 : 0, word.groups, word.length]
+    }
+    if (hasGroupsOverride) {
+      return [
+        word.kana,
+        word.meaning ?? null,
+        word.kanji ?? null,
+        hasRomajiOverride ? word.romaji : null,
+        hasTypeOverride ? (word.type === "katakana" ? 1 : 0) : null,
+        word.groups,
+      ]
+    }
     if (hasTypeOverride) {
       return [
         word.kana,
-        word.romaji,
-        groups,
         word.meaning ?? null,
         word.kanji ?? null,
+        hasRomajiOverride ? word.romaji : null,
         word.type === "katakana" ? 1 : 0,
       ]
     }
+    if (hasRomajiOverride) {
+      return [word.kana, word.meaning ?? null, word.kanji ?? null, word.romaji]
+    }
     if (hasKanji) {
-      return [word.kana, word.romaji, groups, word.meaning ?? null, word.kanji ?? null]
+      return [word.kana, word.meaning ?? null, word.kanji ?? null]
     }
     if (hasMeaning) {
-      return [word.kana, word.romaji, groups, word.meaning ?? null]
+      return [word.kana, word.meaning ?? null]
     }
-    return [word.kana, word.romaji, groups]
+    return [word.kana]
   }
 
-  const payload: CompactWordsetPayload = {
-    format: COMPACT_WORDSET_FORMAT,
+  const payload: CompactV2WordsetPayload = {
+    format: COMPACT_WORDSET_V2_FORMAT,
     version: data.version,
-    groupTable,
     hiraganaWords: data.hiraganaWords.map(word => encodeEntry(word, "hiragana")),
     katakanaWords: data.katakanaWords.map(word => encodeEntry(word, "katakana")),
   }
 
   if (data.bothForms !== undefined) {
-    payload.bothForms = data.bothForms.map(word => encodeEntry(word, "katakana"))
+    const derived = deriveBothForms(data.hiraganaWords, data.katakanaWords)
+    if (wordListsEqual(data.bothForms, derived)) {
+      payload.deriveBothForms = true
+    } else {
+      payload.bothForms = data.bothForms.map(word => encodeEntry(word, "katakana"))
+    }
   }
 
   return payload
 }
 
-function decodeWordList(
+function decodeV1WordList(
   rawList: unknown,
   groupTable: string[],
   defaultType: "hiragana" | "katakana",
@@ -94,7 +249,13 @@ function decodeWordList(
     }
 
     const [kana, romaji, groupIndexes, meaning, kanji, typeFlag] = tuple
-    if (typeof kana !== "string" || typeof romaji !== "string" || !Array.isArray(groupIndexes)) {
+    if (
+      typeof kana !== "string" ||
+      !kana.trim() ||
+      typeof romaji !== "string" ||
+      !Array.isArray(groupIndexes) ||
+      (!romaji.trim() && !(romaji === "" && EMPTY_ROMAJI_KANA_RE.test(kana) && groupIndexes.length === 0))
+    ) {
       throw new WordsetError("validation")
     }
 
@@ -129,27 +290,197 @@ function decodeWordList(
   return words
 }
 
+// Share descriptors across the corpus so unaccessed entries do not allocate closures.
+function lazyField<T>(key: string, derive: (kana: string) => T): PropertyDescriptor {
+  return {
+    configurable: true,
+    enumerable: true,
+    get(this: JapaneseWord) {
+      const value = derive(this.kana)
+      Object.defineProperty(this, key, { value, writable: true, enumerable: true, configurable: true })
+      return value
+    },
+  }
+}
+
+const lazyRomaji = lazyField("romaji", deriveWordRomaji)
+const lazyGroups = lazyField("groups", deriveWordGroups)
+
+function createCompactWord(kana: string, type: JapaneseWord["type"], romaji?: string, groups?: string[]): JapaneseWord {
+  const word = { kana, type } as JapaneseWord
+  if (romaji === undefined) Object.defineProperty(word, "romaji", lazyRomaji)
+  else word.romaji = romaji
+  if (groups === undefined) Object.defineProperty(word, "groups", lazyGroups)
+  else word.groups = groups
+  return word
+}
+
+function decodeV2WordList(
+  rawList: unknown,
+  defaultType: "hiragana" | "katakana",
+): JapaneseWord[] {
+  if (!Array.isArray(rawList)) throw new WordsetError("validation")
+
+  const words: JapaneseWord[] = new Array(rawList.length)
+  for (let i = 0; i < rawList.length; i += 1) {
+    const tuple = rawList[i]
+    if (!Array.isArray(tuple) || tuple.length < 1 || tuple.length > 7) {
+      throw new WordsetError("validation")
+    }
+
+    const [kana, meaning, kanji, romajiOverride, typeFlag, groupsOverride] = tuple
+    if (typeof kana !== "string" || !kana.trim()) {
+      throw new WordsetError("validation")
+    }
+    if (meaning !== undefined && meaning !== null && typeof meaning !== "string") {
+      throw new WordsetError("validation")
+    }
+    if (kanji !== undefined && kanji !== null && typeof kanji !== "string") {
+      throw new WordsetError("validation")
+    }
+    if (romajiOverride !== undefined && romajiOverride !== null && typeof romajiOverride !== "string") {
+      throw new WordsetError("validation")
+    }
+
+    let type: "hiragana" | "katakana" = defaultType
+    if (typeFlag !== undefined && typeFlag !== null) {
+      if (typeFlag !== 0 && typeFlag !== 1) throw new WordsetError("validation")
+      type = typeFlag === 1 ? "katakana" : "hiragana"
+    }
+
+    let explicitGroups: string[] | undefined
+    if (groupsOverride !== undefined) {
+      if (!Array.isArray(groupsOverride)) {
+        throw new WordsetError("validation")
+      }
+      for (let g = 0; g < groupsOverride.length; g += 1) {
+        if (typeof groupsOverride[g] !== "string") {
+          throw new WordsetError("validation")
+        }
+      }
+      explicitGroups = groupsOverride as string[]
+    }
+
+    let explicitRomaji: string | undefined
+    if (typeof romajiOverride === "string") {
+      if (
+        !romajiOverride.trim() &&
+        !(
+          romajiOverride === "" &&
+          EMPTY_ROMAJI_KANA_RE.test(kana) &&
+          (explicitGroups !== undefined ? explicitGroups.length === 0 : deriveWordGroups(kana).length === 0)
+        )
+      ) {
+        throw new WordsetError("validation")
+      }
+      explicitRomaji = romajiOverride
+    } else if (!hasDerivedRomaji(kana)) {
+      const derivedGroups = explicitGroups ?? deriveWordGroups(kana)
+      if (!(EMPTY_ROMAJI_KANA_RE.test(kana) && derivedGroups.length === 0)) {
+        throw new WordsetError("validation")
+      }
+      explicitRomaji = ""
+      explicitGroups = derivedGroups
+    }
+
+    const word = createCompactWord(kana, type, explicitRomaji, explicitGroups)
+
+    if (tuple.length === 7) {
+      if (!Number.isSafeInteger(tuple[6]) || tuple[6] < 0) throw new WordsetError("validation")
+      word.length = tuple[6]
+    }
+    if (typeof meaning === "string") word.meaning = meaning
+    if (typeof kanji === "string") word.kanji = kanji
+    words[i] = word
+  }
+
+  return words
+}
+
 export function decodeCompactWordset(value: unknown): WordSets {
-  if (!isRecord(value) || value.format !== COMPACT_WORDSET_FORMAT) {
+  if (!isRecord(value)) {
     throw new WordsetError("validation")
   }
   if (!Number.isSafeInteger(value.version) || Number(value.version) <= 0) {
     throw new WordsetError("validation")
   }
-  if (!Array.isArray(value.groupTable) || !value.groupTable.every(group => typeof group === "string")) {
-    throw new WordsetError("validation")
+  if (value.format === COMPACT_WORDSET_V1_FORMAT) {
+    if (!Array.isArray(value.groupTable)) {
+      throw new WordsetError("validation")
+    }
+    for (let i = 0; i < value.groupTable.length; i += 1) {
+      if (typeof value.groupTable[i] !== "string") {
+        throw new WordsetError("validation")
+      }
+    }
+    const groupTable = value.groupTable as string[]
+    const decoded: WordSets = {
+      version: value.version as number,
+      hiraganaWords: decodeV1WordList(value.hiraganaWords, groupTable, "hiragana"),
+      katakanaWords: decodeV1WordList(value.katakanaWords, groupTable, "katakana"),
+    }
+    if (value.bothForms !== undefined) {
+      decoded.bothForms = decodeV1WordList(value.bothForms, groupTable, "katakana")
+    }
+    return decoded
   }
 
-  const groupTable = value.groupTable as string[]
-  const decoded: WordSets = {
-    version: value.version as number,
-    hiraganaWords: decodeWordList(value.hiraganaWords, groupTable, "hiragana"),
-    katakanaWords: decodeWordList(value.katakanaWords, groupTable, "katakana"),
+  if (value.format === COMPACT_WORDSET_V2_FORMAT) {
+    if (value.groupTable !== undefined) {
+      throw new WordsetError("validation")
+    }
+    if (value.deriveBothForms !== undefined && value.deriveBothForms !== true) {
+      throw new WordsetError("validation")
+    }
+    const hiraganaWords = decodeV2WordList(value.hiraganaWords, "hiragana")
+    const katakanaWords = decodeV2WordList(value.katakanaWords, "katakana")
+    const decoded: WordSets = {
+      version: value.version as number,
+      hiraganaWords,
+      katakanaWords,
+    }
+    if (value.bothForms !== undefined) {
+      decoded.bothForms = decodeV2WordList(value.bothForms, "katakana")
+    } else if (value.deriveBothForms === true) {
+      installLazyBothForms(decoded)
+    }
+    return decoded
   }
 
-  if (value.bothForms !== undefined) {
-    decoded.bothForms = decodeWordList(value.bothForms, groupTable, "katakana")
-  }
+  throw new WordsetError("validation")
+}
 
-  return decoded
+
+export function installLazyBothForms(decoded: WordSets) {
+  Object.defineProperty(decoded, "bothForms", {
+    enumerable: true,
+    configurable: true,
+    get() {
+      const derived = deriveBothForms(decoded.hiraganaWords, decoded.katakanaWords)
+      Object.defineProperty(this, "bothForms", {
+        value: derived,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      })
+      return derived
+    },
+  })
+}
+
+// Structured cloning invokes enumerable getters. Send only stored fields and
+// restore shared accessors on the receiving side, one bounded chunk at a time.
+export type TransferWord = Omit<JapaneseWord, "romaji" | "groups"> & Partial<Pick<JapaneseWord, "romaji" | "groups">>
+
+export function prepareTransferWord(word: JapaneseWord): TransferWord {
+  const stored: TransferWord = word
+  if (Object.getOwnPropertyDescriptor(word, "romaji")?.get) delete stored.romaji
+  if (Object.getOwnPropertyDescriptor(word, "groups")?.get) delete stored.groups
+  return stored
+}
+
+export function restoreTransferWord(word: TransferWord): JapaneseWord {
+  if (word.romaji === undefined) Object.defineProperty(word, "romaji", lazyRomaji)
+  if (word.groups === undefined) Object.defineProperty(word, "groups", lazyGroups)
+  return word as JapaneseWord
 }

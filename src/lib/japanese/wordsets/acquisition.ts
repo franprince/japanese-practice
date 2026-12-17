@@ -1,12 +1,15 @@
 /** Own acquisition state, shared requests, memory and background refreshes. */
-import type { AcquisitionState, DatasetLanguage, WordsetEvent, WordsetFetch, WordsetStorage, WordSets } from "./contracts"
+import type { AcquisitionState, DatasetLanguage, StoredWordsetEnvelope, WordsetEvent, WordsetFetch, WordsetStorage, WordSets } from "./contracts"
 import { ConsentRequired, wordsetFailure as failure, WordsetError } from "./errors"
 import { normalizeLang, isMobileDevice, recordConfirmation } from "./policy"
-import { indexedDbStorage } from "./storage"
-import { downloadWordset } from "./transport"
+import { createWordsetEnvelope, hasValidEnvelopeShape, indexedDbStorage, isStoredWordsetEnvelope } from "./storage"
+import { downloadWordsetWithEnvelope } from "./transport"
 import { validateWordset } from "./validation"
+import { defaultWordsetDecoder, type WordsetDecoder } from "./worker-client"
 
 const checkAbort = (signal?: AbortSignal) => { signal?.throwIfAborted() }
+const downloadingPercent = (received: number, total: number | null) =>
+  total && total > 0 ? Math.max(0, Math.min(99, Math.floor((received / total) * 100))) : 0
 
 type Options = { consent?: boolean; signal?: AbortSignal; verifyCache?: boolean }
 type Operation = { controller: AbortController; promise: Promise<WordSets>; users: number }
@@ -24,7 +27,11 @@ export class WordsetAcquisition {
   constructor(private deps: {
     storage: WordsetStorage; fetch: WordsetFetch; mobile: () => boolean
     confirmation: (lang: string, confirmed: boolean) => void
+    decoder?: WordsetDecoder
   }) {}
+  private get decoder(): WordsetDecoder {
+    return this.deps.decoder ?? defaultWordsetDecoder
+  }
   state(lang: string): AcquisitionState {
     const normalized = normalizeLang(lang)
     return this.states.get(normalized) ?? this.idleStates[normalized]
@@ -44,6 +51,14 @@ export class WordsetAcquisition {
     }
   }
   private publish(state: AcquisitionState) {
+    const previous = this.states.get(state.lang)
+    if (
+      state.status === "downloading" &&
+      previous?.status === "downloading" &&
+      downloadingPercent(state.received, state.total) === downloadingPercent(previous.received, previous.total)
+    ) {
+      return
+    }
     this.states.set(state.lang, state)
     this.notify(this.stateListeners, state)
   }
@@ -52,18 +67,25 @@ export class WordsetAcquisition {
     try { this.deps.confirmation(lang, confirmed) }
     catch (error) { this.emit({ type: "diagnostic", lang, error: failure(error, "storage") }) }
   }
-  async readCache(language: string): Promise<WordSets | null> {
+  async readCache(language: string, signal?: AbortSignal): Promise<WordSets | null> {
     const lang = normalizeLang(language)
+    checkAbort(signal)
     let raw: unknown
     try { raw = await this.deps.storage.read(lang) }
-    catch (error) { throw failure(error, "storage") }
+    catch (error) { checkAbort(signal); throw failure(error, "storage") }
+    checkAbort(signal)
     if (raw === null || raw === undefined) {
       this.memory.delete(lang)
       this.confirm(lang, false)
       return null
     }
-    try { return validateWordset(raw) }
+    try {
+      return isStoredWordsetEnvelope(raw)
+        ? await this.decoder.decodeEnvelope(raw, signal)
+        : validateWordset(raw)
+    }
     catch (error) {
+      if (signal?.aborted || (error instanceof WordsetError && error.kind === "storage")) throw error
       this.memory.delete(lang)
       this.emit({ type: "diagnostic", lang, error: failure(error, "validation") })
       this.confirm(lang, false)
@@ -72,21 +94,39 @@ export class WordsetAcquisition {
       return null
     }
   }
-  async prime(language: string, raw: unknown, signal?: AbortSignal): Promise<WordSets> {
-    const lang = normalizeLang(language)
-    const data = validateWordset(raw)
+  private async verifyMobilePersistence(lang: DatasetLanguage, envelope: StoredWordsetEnvelope, signal?: AbortSignal): Promise<void> {
+    let saved: unknown
+    try { saved = await this.deps.storage.read(lang) }
+    catch (error) { checkAbort(signal); throw failure(error, "storage") }
     checkAbort(signal)
-    try { await this.deps.storage.write(lang, data, signal) }
+    if (
+      !hasValidEnvelopeShape(saved) ||
+      saved.version !== envelope.version ||
+      saved.assetChecksum !== envelope.assetChecksum ||
+      saved.bytes.byteLength !== envelope.bytes.byteLength ||
+      !saved.bytes.every((byte, index) => byte === envelope.bytes[index])
+    ) {
+      this.memory.delete(lang)
+      this.confirm(lang, false)
+      throw new WordsetError("storage")
+    }
+  }
+  private async persistValidated(lang: DatasetLanguage, data: WordSets, envelope: StoredWordsetEnvelope, signal?: AbortSignal): Promise<WordSets> {
+    checkAbort(signal)
+    try { await this.deps.storage.write(lang, envelope, signal) }
     catch (error) { throw failure(error, "storage") }
     checkAbort(signal)
     if (this.deps.mobile()) {
-      const saved = await this.readCache(lang)
-      checkAbort(signal)
-      if (!saved || saved.version !== data.version || saved.assetChecksum !== data.assetChecksum) throw new WordsetError("storage")
+      await this.verifyMobilePersistence(lang, envelope, signal)
       this.confirm(lang, true)
     }
     this.memory.set(lang, data)
     return data
+  }
+  async prime(language: string, raw: unknown, signal?: AbortSignal): Promise<WordSets> {
+    const lang = normalizeLang(language)
+    const data = validateWordset(raw)
+    return this.persistValidated(lang, data, createWordsetEnvelope(data), signal)
   }
   acquire(language: string, options: Options = {}): Promise<WordSets> {
     const lang = normalizeLang(language)
@@ -133,8 +173,9 @@ export class WordsetAcquisition {
     try {
       publish({ lang, status: "checking-cache" })
       let cached: WordSets | null = null
-      try { cached = await this.readCache(lang) }
+      try { cached = await this.readCache(lang, signal) }
       catch (error) {
+        checkAbort(signal)
         if (this.deps.mobile()) throw error
         this.emit({ type: "diagnostic", lang, error: failure(error, "storage") })
       }
@@ -151,12 +192,13 @@ export class WordsetAcquisition {
         throw new ConsentRequired("Wordset fetch blocked until user confirms")
       }
       publish({ lang, status: "downloading", received: 0, total: null })
-      const data = await downloadWordset(this.deps.fetch, lang, {
-        signal, progress: (received, total) => publish({ lang, status: "downloading", received, total }),
+      const downloaded = await downloadWordsetWithEnvelope(this.deps.fetch, lang, {
+        signal, tier: this.deps.mobile() ? "mobile" : "full", decoder: this.decoder, progress: (received, total) => publish({ lang, status: "downloading", received, total }),
       })
-      if (typeof data === "string") throw new WordsetError("http")
+      if (typeof downloaded === "string") throw new WordsetError("http")
+      const { data, envelope } = downloaded
       publish({ lang, status: "persisting" })
-      try { await this.prime(lang, data, signal) }
+      try { await this.persistValidated(lang, data, envelope, signal) }
       catch (error) {
         checkAbort(signal)
         if (this.deps.mobile()) throw error
@@ -182,10 +224,10 @@ export class WordsetAcquisition {
     if (existing) return existing
     const pending = (async () => {
       try {
-        const result = await downloadWordset(this.deps.fetch, lang, { checksum: cached.assetChecksum, metadataOnly: this.deps.mobile() })
+        const result = await downloadWordsetWithEnvelope(this.deps.fetch, lang, { checksum: cached.assetChecksum, metadataOnly: this.deps.mobile(), tier: this.deps.mobile() ? "mobile" : "full", decoder: this.decoder })
         if (result === "not-modified") return
         if (result === "update-available") { this.emit({ type: result, lang }); return }
-        await this.prime(lang, result)
+        await this.persistValidated(lang, result.data, result.envelope)
         this.emit({ type: "updated", lang })
       } catch (error) {
         this.emit({ type: "revalidation-failed", lang, error: failure(error, "network") })
@@ -197,12 +239,13 @@ export class WordsetAcquisition {
   async update(language: string): Promise<WordSets> {
     const lang = normalizeLang(language)
     await this.refreshing.get(lang)
-    const data = await downloadWordset(this.deps.fetch, lang)
-    if (typeof data === "string") throw new WordsetError("http")
-    await this.prime(lang, data)
+    const tier = this.deps.mobile() ? "mobile" : "full"
+    const downloaded = await downloadWordsetWithEnvelope(this.deps.fetch, lang, { tier, decoder: this.decoder })
+    if (typeof downloaded === "string") throw new WordsetError("http")
+    await this.persistValidated(lang, downloaded.data, downloaded.envelope)
     this.publish({ lang, status: "ready", persistence: "durable" })
     this.emit({ type: "updated", lang })
-    return data
+    return downloaded.data
   }
 }
 

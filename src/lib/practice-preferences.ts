@@ -11,14 +11,14 @@ export interface WordsPracticeSettings extends CommonPracticeSettings {
   gameType: WordsGameType | null
   filter: WordFilter | null
 }
-export interface NumbersPracticeSettings extends CommonPracticeSettings {
+interface NumbersPracticeSettings extends CommonPracticeSettings {
   difficulty: "easy" | "medium" | "hard" | "expert"
   mode: "arabicToKanji" | "kanjiToArabic"
 }
-export interface DatesPracticeSettings extends CommonPracticeSettings {
+interface DatesPracticeSettings extends CommonPracticeSettings {
   mode: "week_days" | "months" | "full"
 }
-export interface KanjiPracticeSettings extends CommonPracticeSettings {
+interface KanjiPracticeSettings extends CommonPracticeSettings {
   difficulty: "easy" | "medium" | "hard"
 }
 export interface PracticeSettingsByKind {
@@ -42,6 +42,17 @@ export const beginnerSettings: WordsPracticeSettings = {
   filter: null,
 }
 export const practiceKey = (kind: PracticeKind) => `practice-settings-${kind}-v1`
+const pacingSettingKeys = new Set(["version", "playMode", "targetCount"])
+export function hasSubjectSettingsChanged<Settings extends CommonPracticeSettings>(current: Settings, next: Settings): boolean {
+  const keys = new Set([...Object.keys(current), ...Object.keys(next)])
+  for (const key of keys) {
+    if (pacingSettingKeys.has(key)) continue
+    if (JSON.stringify((current as Record<string, unknown>)[key]) !== JSON.stringify((next as Record<string, unknown>)[key])) {
+      return true
+    }
+  }
+  return false
+}
 export function isPracticeSettings(kind: PracticeKind, value: unknown): boolean {
   if (!value || typeof value !== "object") return false
   const v = value as Record<string, unknown>

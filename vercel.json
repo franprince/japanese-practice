@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "ignoreCommand": "sh scripts/ci/vercel-ignore-build.sh",
+  "ignoreCommand": "case \"$VERCEL_GIT_COMMIT_REF\" in main|demo/*|release/*) exit 1 ;; *) exit 0 ;; esac",
   "ci": {
     "bootstrapping": {
       "installCommand": "sh scripts/ci/vercel-ci-install.sh",

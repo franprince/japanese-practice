@@ -11,13 +11,17 @@ test.describe('Dates game', () => {
         for (const [label, prompt] of [['Months', 'Write the month'], ['Full Dates', 'Write the full date'], ['Days', 'Write the day']] as const) {
             await page.getByTestId('settings-trigger').click()
             const settings = page.getByRole('dialog', { name: 'Practice Settings', exact: true })
-            const button = settings.getByRole('button', { name: label, exact: true })
+            const button = settings.getByRole('radio', { name: label, exact: true })
             await button.click()
             await settings.getByRole('button', { name: 'Save Settings', exact: true }).click()
             await expect(page.locator("main header")).toContainText(label)
             await expect(page.getByTestId('question-display')).toBeVisible()
             await expect(page.getByText(new RegExp(prompt, 'i')).first()).toBeVisible()
             await expect(page.getByRole('textbox')).toBeEditable()
+            if (label === 'Days' || label === 'Full Dates') {
+                await expect(page.getByRole('button', { name: 'Show Number', exact: true })).toHaveCount(0)
+                await expect(page.getByRole('button', { name: 'Show Name', exact: true })).toHaveCount(0)
+            }
         }
     })
     test('Enter submits an incorrect answer and advances to an editable question', async ({ page }) => {
@@ -35,11 +39,18 @@ test.describe('Dates game', () => {
     test('month answer is correct and toggling its display preserves typed input', async ({ page }, testInfo) => {
         await page.getByTestId('settings-trigger').click()
         const settings = page.getByRole('dialog', { name: 'Practice Settings', exact: true })
-        await settings.getByRole('button', { name: 'Months', exact: true }).click()
+        await settings.getByRole('radio', { name: 'Months', exact: true }).click()
         await settings.getByRole('button', { name: 'Save Settings', exact: true }).click()
         const input = page.getByRole('textbox')
         await input.fill('partial')
-        await page.getByRole('button', { name: 'Show Number', exact: true }).click()
+        const toggle = page.getByRole('button', { name: 'Show Number', exact: true })
+        await expect(toggle).toContainText('Show Number')
+        await expect(toggle).toHaveAttribute('aria-label', 'Show Number')
+        await toggle.click()
+        const showNameToggle = page.getByRole('button', { name: 'Show Name', exact: true })
+        await expect(showNameToggle).not.toHaveAttribute('aria-pressed')
+        await expect(showNameToggle).toContainText('Show Name')
+        await expect(showNameToggle).toHaveAttribute('aria-label', 'Show Name')
         await expect(input).toHaveValue('partial')
         const month = Number((await page.getByTestId('question-display').textContent())?.trim())
         expect(month).toBeGreaterThanOrEqual(1)
@@ -61,7 +72,7 @@ test.describe('Dates game', () => {
     test('accepts the spaced romaji form of a full date', async ({ page }) => {
         await page.getByTestId('settings-trigger').click()
         const settings = page.getByRole('dialog', { name: 'Practice Settings', exact: true })
-        await settings.getByRole('button', { name: 'Full Dates', exact: true }).click()
+        await settings.getByRole('radio', { name: 'Full Dates', exact: true }).click()
         await settings.getByRole('button', { name: 'Save Settings', exact: true }).click()
         await expect(page.getByTestId('question-display')).toHaveText(/^\d+\/\d+$/)
         const [month, day] = (await page.getByTestId('question-display').textContent())!.trim().split('/').map(Number)

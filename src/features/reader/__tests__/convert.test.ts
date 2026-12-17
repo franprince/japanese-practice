@@ -1,8 +1,10 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import kuromoji from 'kuromoji'
 import { convert, type Entry, type Lexicon } from '../lib/convert'
-import { commonWords, kuromojiLexicon } from '../lib/lexicon'
+import { commonWords, kuromojiLexicon, kuromojiLexiconAsync } from '../lib/lexicon'
 
 // A tiny hand-made lexicon: costs decide the path, connection ids model grammar.
 const NOUN = 1, PARTICLE = 2
@@ -51,19 +53,208 @@ describe('convert', () => {
   })
 })
 
+function mockTokenizer(
+  records: Array<{ left: number; right: number; cost: number; offset: number }>,
+  posBytes: Uint8Array,
+  trailingZeroSlots = 0,
+): kuromoji.Tokenizer<kuromoji.IpadicFeatures> {
+  const buf = new Uint8Array((records.length + trailingZeroSlots) * 10)
+  const view = new DataView(buf.buffer)
+  records.forEach((r, i) => {
+    const base = i * 10
+    view.setInt16(base, r.left, false)
+    view.setInt16(base + 2, r.right, false)
+    view.setInt16(base + 4, r.cost, false)
+    view.setInt32(base + 6, r.offset, false)
+  })
+  const makeBuffer = (buffer: Uint8Array) => {
+    const dv = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength)
+    return {
+      buffer,
+      getShort: (i: number) => dv.getInt16(i, false),
+      getInt: (i: number) => dv.getInt32(i, false),
+    }
+  }
+  return {
+    token_info_dictionary: {
+      dictionary: makeBuffer(buf),
+      pos_buffer: makeBuffer(posBytes),
+    },
+    viterbi_searcher: {
+      connection_costs: { get: () => 0 },
+    },
+  } as unknown as kuromoji.Tokenizer<kuromoji.IpadicFeatures>
+}
+
+function encodePos(features: string[]): { bytes: Uint8Array; offsets: number[] } {
+  const encoder = new TextEncoder()
+  const chunks: Uint8Array[] = []
+  const offsets: number[] = []
+  let offset = 0
+  for (const feature of features) {
+    offsets.push(offset)
+    const encoded = encoder.encode(feature)
+    chunks.push(encoded, new Uint8Array([0]))
+    offset += encoded.length + 1
+  }
+  const bytes = new Uint8Array(offset)
+  let cursor = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, cursor)
+    cursor += chunk.length
+  }
+  return { bytes, offsets }
+}
+
+describe('kuromojiLexicon', () => {
+  it('stops indexing at trailing zero-padded dictionary slots', () => {
+    const { bytes, offsets } = encodePos([
+      'やぼったい,形容詞,自立,*,*,形容詞・アウオ段,基本形,やぼったい,ヤボッタイ,ヤボッタイ',
+      '猫,名詞,一般,*,*,*,*,猫,ネコ,ネコ',
+    ])
+    const tokenizer = mockTokenizer(
+      [
+        { left: 19, right: 19, cost: 6956, offset: offsets[0]! },
+        { left: 1285, right: 1285, cost: 5000, offset: offsets[1]! },
+      ],
+      bytes,
+      100,
+    )
+    const lex = kuromojiLexicon(tokenizer)
+    expect(lex.lookup('やぼったい')).toEqual([
+      { surface: 'やぼったい', left: 19, right: 19, cost: 6956, pos: '形容詞', sub: '自立', base: 'やぼったい' },
+    ])
+    expect(lex.lookup('ねこ')).toEqual([
+      { surface: '猫', left: 1285, right: 1285, cost: 5000, pos: '名詞', sub: '一般', base: '猫' },
+    ])
+  })
+
+  it('handles empty and non-contiguous buffers cleanly', () => {
+    const emptyLex = kuromojiLexicon(mockTokenizer([], new Uint8Array(0)))
+    expect(emptyLex.lookup('ねこ')).toEqual([])
+
+    const { bytes, offsets } = encodePos([
+      '鳥,名詞,一般,*,*,*,*,鳥,トリ,トリ',
+      '猫,名詞,一般,*,*,*,*,猫,ネコ,ネコ',
+      '犬,名詞,一般,*,*,*,*,犬,イヌ,イヌ',
+    ])
+    // Swap offsets 1 and 2 so pos_buffer is non-contiguous and forces the fallback path.
+    const nonContiguous = mockTokenizer(
+      [
+        { left: 5, right: 5, cost: 3000, offset: offsets[0]! },
+        { left: 10, right: 10, cost: 4000, offset: offsets[2]! },
+        { left: 20, right: 20, cost: 5000, offset: offsets[1]! },
+      ],
+      bytes,
+    )
+    const lex = kuromojiLexicon(nonContiguous)
+    expect(lex.lookup('とり').map((e) => e.surface)).toEqual(['鳥'])
+    expect(lex.lookup('いぬ').map((e) => e.surface)).toEqual(['犬'])
+    expect(lex.lookup('ねこ').map((e) => e.surface)).toEqual(['猫'])
+  })
+
+  it('matches synchronous results for kuromojiLexiconAsync on zero-padded, empty, and non-contiguous buffers', async () => {
+    const emptyAsync = await kuromojiLexiconAsync(mockTokenizer([], new Uint8Array(0)), new Map(), { chunkSize: 1 })
+    expect(emptyAsync.lookup('ねこ')).toEqual([])
+
+    const { bytes, offsets } = encodePos([
+      'やぼったい,形容詞,自立,*,*,形容詞・アウオ段,基本形,やぼったい,ヤボッタイ,ヤボッタイ',
+      '鳥,名詞,一般,*,*,*,*,鳥,トリ,トリ',
+      '猫,名詞,一般,*,*,*,*,猫,ネコ,ネコ',
+      '犬,名詞,一般,*,*,*,*,犬,イヌ,イヌ',
+    ])
+    const padded = mockTokenizer(
+      [
+        { left: 19, right: 19, cost: 6956, offset: offsets[0]! },
+        { left: 5, right: 5, cost: 3000, offset: offsets[1]! },
+        { left: 20, right: 20, cost: 5000, offset: offsets[3]! },
+        { left: 10, right: 10, cost: 4000, offset: offsets[2]! },
+      ],
+      bytes,
+      50,
+    )
+    const syncLex = kuromojiLexicon(padded)
+    let yields = 0
+    const asyncLex = await kuromojiLexiconAsync(padded, new Map(), {
+      chunkSize: 2,
+      yieldToEventLoop: async () => {
+        yields++
+        await Promise.resolve()
+      },
+    })
+    expect(yields).toBeGreaterThanOrEqual(1)
+    for (const reading of ['やぼったい', 'とり', 'いぬ', 'ねこ', 'なし']) {
+      expect(asyncLex.lookup(reading)).toEqual(syncLex.lookup(reading))
+    }
+  })
+
+  it('returns identical Entry lists for single-record and multi-record readings including added common nouns', async () => {
+    const { bytes, offsets } = encodePos([
+      '猫,名詞,一般,*,*,*,*,猫,ネコ,ネコ',
+      '箸,名詞,一般,*,*,*,*,箸,ハシ,ハシ',
+      '橋,名詞,一般,*,*,*,*,橋,ハシ,ハシ',
+      '日本,名詞,固有名詞,地域,一般,*,*,日本,ニホン,ニホン',
+      '記号,記号,一般,*,*,*,*,記号,*,*',
+    ])
+    const tokenizer = mockTokenizer(
+      [
+        { left: 1285, right: 1285, cost: 5000, offset: offsets[0]! },
+        { left: 1285, right: 1285, cost: 4000, offset: offsets[1]! },
+        { left: 1285, right: 1285, cost: 4500, offset: offsets[2]! },
+        { left: 1293, right: 1293, cost: 3000, offset: offsets[3]! },
+        { left: 4, right: 4, cost: 1000, offset: offsets[4]! },
+      ],
+      bytes,
+    )
+    const common = new Map([
+      ['猫\tねこ', { bonus: 4000, noun: true }],
+      ['日本\tにほん', { bonus: 4000, noun: true }],
+      ['新語\tしんご', { bonus: 1200, noun: true }],
+    ])
+    const syncLex = kuromojiLexicon(tokenizer, common)
+    const asyncLex = await kuromojiLexiconAsync(tokenizer, common, { chunkSize: 2 })
+
+    // Single-record reading (stored without wrapper array)
+    expect(syncLex.lookup('ねこ')).toEqual([
+      { surface: '猫', left: 1285, right: 1285, cost: 5000, pos: '名詞', sub: '一般', base: '猫' },
+    ])
+    // Multi-record reading (upgraded to array)
+    expect(syncLex.lookup('はし')).toEqual([
+      { surface: '箸', left: 1285, right: 1285, cost: 4000, pos: '名詞', sub: '一般', base: '箸' },
+      { surface: '橋', left: 1285, right: 1285, cost: 4500, pos: '名詞', sub: '一般', base: '橋' },
+    ])
+    // Single-record proper noun still gets an added common noun entry
+    expect(syncLex.lookup('にほん')).toEqual([
+      { surface: '日本', left: 1293, right: 1293, cost: 3000, pos: '名詞', sub: '固有名詞', base: '日本' },
+      { surface: '日本', left: 1285, right: 1285, cost: 6000, pos: '名詞', sub: '一般', base: '日本' },
+    ])
+    // Reading present only in common nouns
+    expect(syncLex.lookup('しんご')).toEqual([
+      { surface: '新語', left: 1285, right: 1285, cost: 6000, pos: '名詞', sub: '一般', base: '新語' },
+    ])
+    // Exact parity between sync and async builders
+    for (const reading of ['ねこ', 'はし', 'にほん', 'しんご', '*']) {
+      expect(asyncLex.lookup(reading)).toEqual(syncLex.lookup(reading))
+    }
+  })
+})
+
 // The real dictionary is generated by `bun run reader:data`, which CI runs before the unit tests.
 const DICT = 'public/reader/dict/'
 const COMMON = 'public/reader/data/words-common.json'
 describe.skipIf(!existsSync(`${DICT}base.dat.gz`) || !existsSync(COMMON))('convert with IPADIC', () => {
   let lexicon: Lexicon
+  let asyncLexicon: Lexicon
   beforeAll(async () => {
     const tokenizer = await new Promise<kuromoji.Tokenizer<kuromoji.IpadicFeatures>>((resolve, reject) =>
       kuromoji.builder({ dicPath: DICT }).build((err, t) => (err ? reject(err) : resolve(t))),
     )
-    lexicon = kuromojiLexicon(tokenizer, commonWords(JSON.parse(readFileSync(COMMON, 'utf8'))))
+    const common = commonWords(JSON.parse(readFileSync(COMMON, 'utf8')))
+    lexicon = kuromojiLexicon(tokenizer, common)
+    asyncLexicon = await kuromojiLexiconAsync(tokenizer, common)
   }, 60_000)
 
-  const best = (kana: string) => convert(kana, lexicon).map((p) => p.candidates[0]).join('|')
+  const best = (kana: string, lex = lexicon) => convert(kana, lex).map((p) => p.candidates[0]).join('|')
 
   it.each([
     ['わたしはにほんごがすきです', '私は|日本語が|好きです'],
@@ -79,6 +270,7 @@ describe.skipIf(!existsSync(`${DICT}base.dat.gz`) || !existsSync(COMMON))('conve
     ['らーめん', 'ラーメン'],
   ])('%s → %s', (kana, expected) => {
     expect(best(kana)).toBe(expected)
+    expect(best(kana, asyncLexicon)).toBe(expected)
   })
 
   it('lists the other spellings of a phrase', () => {
@@ -98,4 +290,63 @@ describe.skipIf(!existsSync(`${DICT}base.dat.gz`) || !existsSync(COMMON))('conve
     const [phrase] = convert(kana, lexicon)
     expect(phrase!.candidates.slice(0, 2).map((c) => c[0]).sort()).toEqual(['弾', '引'].sort())
   })
+
+  it('does not duplicate record 0 across trailing zero-padded dictionary slots', () => {
+    const entries = lexicon.lookup('やぼったい')
+    expect(entries).toHaveLength(2)
+    expect(entries.map((e) => e.surface).sort()).toEqual(['やぼったい', '野暮ったい'].sort())
+  })
+
+  it('allows tokenize requests to resolve before an in-progress worker lexicon build finishes and retries after failure', async () => {
+    const commonBody = readFileSync(COMMON, 'utf8')
+    const server = createServer((req, res) => {
+      if (req.url === '/broken') {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end('{invalid-json')
+        return
+      }
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(commonBody)
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    const worker = new Worker(new URL('../lib/tokenizer.worker.ts', import.meta.url), { type: 'module' })
+    try {
+      type WorkerReply = { id: number; tokens?: unknown[]; phrases?: Array<{ candidates: string[] }>; error?: string }
+      const replies = new Map<number, (reply: WorkerReply) => void>()
+      const completionOrder: number[] = []
+      worker.onmessage = (e: MessageEvent<WorkerReply>) => {
+        completionOrder.push(e.data.id)
+        replies.get(e.data.id)?.(e.data)
+      }
+      const send = (id: number, msg: { text?: string; convert?: string; commonUrl?: string }) =>
+        new Promise<WorkerReply>((resolve) => {
+          replies.set(id, resolve)
+          worker.postMessage({ id, dicPath: DICT, ...msg })
+        })
+
+      // Warm up tokenizer so kuromoji.build is cached before testing buildLexicon interleaving.
+      const warm = await send(1, {})
+      expect(warm.error).toBeUndefined()
+
+      // A failed lexicon build resets the cached lexicon promise so later requests can retry.
+      const failed = await send(2, { commonUrl: `${baseUrl}/broken` })
+      expect(failed.error).toBeDefined()
+
+      // Start chunked buildLexicon and dispatch tokenize while indexing is in progress.
+      const lexPromise = send(3, { convert: 'かんじ', commonUrl: `${baseUrl}/common.json` })
+      await new Promise((resolve) => setTimeout(resolve, 25))
+      const tokPromise = send(4, { text: '日本語を勉強しています' })
+
+      const [tokReply, lexReply] = await Promise.all([tokPromise, lexPromise])
+      expect(tokReply.error).toBeUndefined()
+      expect(tokReply.tokens?.length).toBeGreaterThan(0)
+      expect(lexReply.error).toBeUndefined()
+      expect(lexReply.phrases?.[0]?.candidates[0]).toBe('漢字')
+      expect(completionOrder.indexOf(4)).toBeLessThan(completionOrder.indexOf(3))
+    } finally {
+      worker.terminate()
+      server.close()
+    }
+  }, 30_000)
 })

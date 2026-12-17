@@ -20,12 +20,18 @@ export const useMobileWordset = (lang: Language, acquisition: WordsetAcquisition
     const [size, setSize] = useState<{ lang: string; mb: number } | null>(null)
     const active = useRef<AbortController | null>(null)
     const selected = useRef<WordsGameType | null>(null)
-    const subscribe = useCallback((notify: () => void) => acquisition.subscribe(next => {
-        if (next.lang === datasetLang) notify()
-    }), [acquisition, datasetLang])
-    const snapshot = useCallback(() => acquisition.state(datasetLang), [acquisition, datasetLang])
-    // The server never acquires a dataset. Its stable snapshot must stay idle.
+    // The server and desktop never acquire a mobile dataset. Their stable snapshot must stay idle.
     const serverState = idleStates[datasetLang]
+    const subscribe = useCallback((notify: () => void) => {
+        if (mobile !== true) return () => {}
+        return acquisition.subscribe(next => {
+            if (next.lang === datasetLang) notify()
+        })
+    }, [acquisition, datasetLang, mobile])
+    const snapshot = useCallback(
+        () => (mobile === true ? acquisition.state(datasetLang) : serverState),
+        [acquisition, datasetLang, mobile, serverState],
+    )
     const serverSnapshot = useCallback(() => serverState, [serverState])
     const currentState = useSyncExternalStore(subscribe, snapshot, serverSnapshot)
 
@@ -42,8 +48,9 @@ export const useMobileWordset = (lang: Language, acquisition: WordsetAcquisition
     }, [acquisition, datasetLang, mobile, preferredType])
 
     useEffect(() => {
+        if (mobile !== true) return
         const controller = new AbortController()
-        fetchWordsetMetadata(fetch, datasetLang, controller.signal)
+        fetchWordsetMetadata(fetch, datasetLang, controller.signal, "mobile")
             .then(metadata => {
                 if (!controller.signal.aborted) {
                     setSize({ lang: datasetLang, mb: Math.round(metadata.bytes / 1024 / 1024 * 10) / 10 })
@@ -52,7 +59,7 @@ export const useMobileWordset = (lang: Language, acquisition: WordsetAcquisition
                 if (!controller.signal.aborted) console.warn("Wordset size unavailable; using estimate", error)
             })
         return () => controller.abort()
-    }, [datasetLang])
+    }, [datasetLang, mobile])
 
     const requestWords = useCallback(async (consent: boolean) => {
         active.current?.abort()
@@ -101,8 +108,7 @@ export const useMobileWordset = (lang: Language, acquisition: WordsetAcquisition
         isMobile, mobileConfirmOpen, downloadProgress, busy,
         downloadError: !dismissed && currentState.status === "failed" ? currentState.error.messageKey : null,
         persisting: currentState.status === "persisting",
-        wordsetSizeMB: size?.lang === datasetLang ? size.mb : datasetLang === "es" ? 5 : 33,
+        wordsetSizeMB: size?.lang === datasetLang ? size.mb : isMobile ? 0.2 : datasetLang === "es" ? 2.5 : 13,
         setGameType, confirmWordMode, cancelConfirm,
     }
 }
-export type MobileWordsetState = ReturnType<typeof useMobileWordset>

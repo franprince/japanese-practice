@@ -1,70 +1,103 @@
 'use client'
 // Nihongo Rubi's reader, ported from github.com/franprince/nihongo-traductor and restyled for the notebook themes.
-import { ClipboardPaste, Clock, ExternalLink, LoaderCircle, Music, PanelRightClose, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { LiveRegion, useAnnounce } from "@/components/ui/live-region"
+import { RadioOptionGroup } from "@/components/ui/radio-option-group"
+import { BookOpen, ClipboardPaste, Clock, ExternalLink, LoaderCircle, Music, PanelRightClose, RotateCcw, X } from 'lucide-react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useHydrated } from '@/hooks/use-hydrated'
+import { useI18n, type TranslationKey } from '@/lib/i18n'
+import { writeJson } from '@/lib/safe-storage'
 import { JapaneseTextarea } from './components/JapaneseTextarea'
 import { KanjiDetails, KanjiSheet } from './components/KanjiSheet'
 import { targetOf, type LanguageChoice } from './components/LanguagePicker'
 import { LyricsView } from './components/LyricsView'
 import { SentenceView, Transcriptions, type DisplayOptions, type Translation } from './components/SentenceView'
-import { Card, IconButton, SpeakButton, ToggleChip } from './components/ui'
+import { StudyBridgeBar, type StudyBridgeSource } from './components/StudyBridgeBar'
+import { Card, IconButton, ToggleChip } from './components/ui'
 import { ActiveKanji, EntryCard, KanjiHint, SegmentCard } from './components/WordCard'
 import { analyze, readingLines, transcriptions, type Segment } from './lib/analyze'
-import { getKanji, loadCore, loadRest, searchEnglish, wordCount, type Meta, type Word } from './lib/dictionary'
+import { getKanji, loadCore, loadRest, searchEnglishAsync, wordCount, type Meta, type Word } from './lib/dictionary'
 import { hasJapanese, japaneseGlyphs, looksLikeRomaji, romajiToKana } from './lib/japanese'
 import { detectLanguages, type Language } from './lib/languages'
-import { fetchSpotifyInfo, fetchSpotifyLyrics, parseSpotifyLink, type SpotifyInfo, type SpotifyLink } from './lib/spotify'
+import {
+  classifySpotifyInput,
+  fetchSpotifyInfo,
+  fetchSpotifyLyrics,
+  parseSpotifyLink,
+  SpotifyError,
+  type SpotifyErrorCode,
+  type SpotifyInfo,
+  type SpotifyLink,
+} from './lib/spotify'
+import {
+  READER_STORAGE_KEYS,
+  readDisplayOptions,
+  readIme,
+  readKanjiOpen,
+  readLanguageChoice,
+  readReaderHistory,
+} from './lib/storage'
 import { tokenize, warmUp } from './lib/tokenizer'
-import { translate, translateLines } from './lib/translate'
+import { translate, translateLines, TranslationError } from './lib/translate'
+import type { TranslationErrorCode } from './lib/translationTypes'
+import { createDebouncedUrlSync, parseMode, type Mode } from './lib/url-sync'
 
-type Mode = 'auto' | 'japanese' | 'romaji' | 'english'
-const MODES: { id: Mode; label: string }[] = [
-  { id: 'auto', label: 'Auto' },
-  { id: 'japanese', label: 'Japanese' },
-  { id: 'romaji', label: 'Romaji' },
-  { id: 'english', label: 'English' },
+const MODES: { id: Mode; labelKey: TranslationKey }[] = [
+  { id: 'auto', labelKey: 'reader.mode.auto' },
+  { id: 'japanese', labelKey: 'reader.mode.japanese' },
+  { id: 'romaji', labelKey: 'reader.mode.romaji' },
+  { id: 'english', labelKey: 'reader.mode.english' },
 ]
 
 export type LyricsState =
   | { status: 'loading' }
   | { status: 'missing' }
-  | { status: 'error'; message: string }
+  | { status: 'error'; code: SpotifyErrorCode }
   | { status: 'done'; text: string }
 
 export type SpotifyState =
   | { status: 'loading'; link: SpotifyLink }
-  | { status: 'error'; link: SpotifyLink; message: string }
+  | { status: 'error'; link: SpotifyLink; code: SpotifyErrorCode }
   | ({ status: 'done'; link: SpotifyLink; lyrics?: LyricsState } & SpotifyInfo)
+
+const SPOTIFY_ERROR_KEYS: Record<SpotifyErrorCode, TranslationKey> = {
+  invalid_link: 'reader.spotify.errors.invalid_link',
+  not_found: 'reader.spotify.errors.not_found',
+  load_failed: 'reader.spotify.errors.load_failed',
+  parse_failed: 'reader.spotify.errors.parse_failed',
+  rate_limited: 'reader.spotify.errors.rate_limited',
+  lyrics_unsupported: 'reader.spotify.errors.lyrics_unsupported',
+  lyrics_unavailable: 'reader.spotify.errors.lyrics_unavailable',
+  lyrics_failed: 'reader.spotify.errors.lyrics_failed',
+}
 
 type Result =
   | { kind: 'analysis'; text: string; segments: Segment[] }
   | { kind: 'english'; query: string; words: Word[] }
 
-// `label` is what the chip shows when the value itself would be unreadable (a link).
-const EXAMPLES: { value: string; label?: string }[] = [
+const EXAMPLE_SONG_URL = 'https://open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v'
+const EXAMPLE_ENGLISH_QUERY = 'to remember'
+
+// `label` / `labelKey` is what the chip shows when the value itself would be unreadable or needs locale context.
+const EXAMPLES: { value: string; label?: string; labelKey?: TranslationKey }[] = [
   { value: '私は昨日、図書館で日本語の本を読んでいました。' },
-  { value: 'https://open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v', label: '花鬘' },
+  { value: EXAMPLE_SONG_URL, label: '花鬘' },
   { value: 'watashi wa sushi ga tabetai desu' },
-  { value: 'to remember' },
+  { value: EXAMPLE_ENGLISH_QUERY, labelKey: 'reader.example.english' },
 ]
 
-const store = {
-  get<T>(key: string, fallback: T): T {
-    try {
-      const v = localStorage.getItem(key)
-      return v ? (JSON.parse(v) as T) : fallback
-    } catch {
-      return fallback
-    }
-  },
-  set(key: string, value: unknown) {
-    try {
-      localStorage.setItem(key, JSON.stringify(value))
-    } catch {
-      /* storage unavailable */
-    }
-  },
+const LOADING_TRANSLATION: Translation = { status: 'loading' }
+
+const WIDE_QUERY = '(min-width: 1024px)'
+function subscribeWide(notify: () => void) {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => {}
+  const mq = window.matchMedia(WIDE_QUERY)
+  mq.addEventListener('change', notify)
+  return () => mq.removeEventListener('change', notify)
 }
+const getWideSnapshot = () =>
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(WIDE_QUERY).matches : false
+const getWideServerSnapshot = () => false
 
 function detect(text: string): Exclude<Mode, 'auto'> {
   if (hasJapanese(text)) return 'japanese'
@@ -72,51 +105,115 @@ function detect(text: string): Exclude<Mode, 'auto'> {
 }
 
 export default function ReaderApp({ title }: { title: string }) {
-  const initial = new URLSearchParams(location.search)
-  const [text, setText] = useState(initial.get('q') ?? '')
-  const [mode, setMode] = useState<Mode>((initial.get('m') as Mode) || 'auto')
+  const { t, lang } = useI18n()
+  const hydrated = useHydrated()
+  const [hydratedSynced, setHydratedSynced] = useState(false)
+  const [text, setText] = useState('')
+  const [mode, setMode] = useState<Mode>('auto')
+  const [fromModule, setFromModule] = useState<StudyBridgeSource | undefined>(undefined)
   const [meta, setMeta] = useState<Meta>()
   const [tokenizerReady, setTokenizerReady] = useState(false)
-  const [loadError, setLoadError] = useState<string>()
+  const [loadError, setLoadError] = useState<TranslationKey>()
+  const [bootAttempt, setBootAttempt] = useState(0)
   const [dictVersion, setDictVersion] = useState(0)
   const [rawResult, setResult] = useState<Result>()
+  const [analysisError, setAnalysisError] = useState<string>()
+  const [analysisRetry, setAnalysisRetry] = useState(0)
   const [rawBusy, setBusy] = useState(false)
   const [kanji, setKanji] = useState<string>()
+  const [linkKanji, setLinkKanji] = useState<string>()
   // Song mode can fold the kanji panel away to give the lyrics the full width.
-  const [kanjiOpen, setKanjiOpen] = useState(() => store.get('reader-kanjiOpen', true))
+  const [kanjiOpen, setKanjiOpen] = useState(true)
   const [selected, setSelected] = useState<number>()
-  const [options, setOptions] = useState<DisplayOptions>(() => store.get('reader-display', { furigana: true, romaji: true }))
-  const [history, setHistory] = useState<string[]>(() => store.get('reader-history', []))
+  const [options, setOptions] = useState<DisplayOptions>({ furigana: true, romaji: true })
+  const [history, setHistory] = useState<string[]>([])
+  const [chipTab, setChipTab] = useState<'examples' | 'recent'>('recent')
+  const clearHistory = () => {
+    setHistory([])
+    writeJson(READER_STORAGE_KEYS.history, [])
+  }
+  const showingRecent = history.length > 0 && chipTab === 'recent'
   const [spotify, setSpotify] = useState<SpotifyState>()
+  const [spotifyRetry, setSpotifyRetry] = useState(0)
   const [translated, setTranslated] = useState<{ source: string; target: string; value: Translation }>()
-  const [langs, setLangs] = useState<{ languages: Language[]; detected: string }>()
-  const [choice, setChoice] = useState<LanguageChoice>(() => {
-    const saved = store.get<LanguageChoice>('reader-translateTo', { mode: 'auto' })
-    return saved.mode === 'en' || (saved.mode === 'custom' && typeof saved.lang === 'string') ? saved : { mode: 'auto' }
-  })
-  const target = targetOf(choice, langs?.detected)
+  const [translationRetry, setTranslationRetry] = useState(0)
+  const [langs, setLangs] = useState<{ languages: Language[]; detected: string; translationConfigured: boolean }>()
+  const [pasteFeedback, setPasteFeedback] = useState<string>()
+  const pasteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const [choice, setChoice] = useState<LanguageChoice>({ mode: 'auto' })
+  const target = targetOf(choice, langs?.detected, lang)
   const run = useRef(0)
   // The input method turns typed romaji into kana as it is typed, like a Japanese keyboard.
-  const [ime, setIme] = useState(() => store.get('reader-ime', false))
+  const [ime, setIme] = useState(false)
   const textarea = useRef<HTMLTextAreaElement>(null)
+  const spotifyHintId = useId()
+
+  // Hydrate browser-only URL parameters and stored preferences once after hydration completes.
+  if (hydrated && !hydratedSynced) {
+    setHydratedSynced(true)
+    const initial = new URLSearchParams(window.location.search)
+    const initialQuery = initial.get('q')
+    const initialMode = parseMode(initial.get('m'))
+    const initialFrom = initial.get('from')
+    const initialKanji = initial.get('kanji')?.trim()
+    if (initialQuery) setText(initialQuery)
+    if (initialMode !== 'auto') setMode(initialMode)
+    if (initialFrom === 'words' || initialFrom === 'kanji') setFromModule(initialFrom)
+    if (initialKanji && [...initialKanji].length === 1) setLinkKanji(initialKanji)
+    setKanjiOpen(readKanjiOpen())
+    setOptions(readDisplayOptions())
+    setHistory(readReaderHistory())
+    setChoice(readLanguageChoice())
+    setIme(readIme())
+  }
+  // A ?kanji= link is only honoured once the dictionary knows the character.
+  const knownLinkKanji = useMemo(() => {
+    void dictVersion
+    return linkKanji && getKanji(linkKanji) ? linkKanji : undefined
+  }, [linkKanji, dictVersion])
+  const shownKanji = kanji ?? knownLinkKanji
 
   useEffect(() => {
+    let cancelled = false
     loadCore()
       .then((m) => {
+        if (cancelled) return
         setMeta(m)
         setDictVersion((v) => v + 1)
         return loadRest()
       })
-      .then((n) => n && setDictVersion((v) => v + 1))
-      .catch((e) => setLoadError(String(e.message ?? e)))
+      .then((n) => {
+        if (!cancelled && n) setDictVersion((v) => v + 1)
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError('reader.dictionaryFailed')
+      })
     warmUp()
-      .then(() => setTokenizerReady(true))
-      .catch((e) => setLoadError(String(e.message ?? e)))
-  }, [])
+      .then(() => {
+        if (!cancelled) setTokenizerReady(true)
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError('reader.analyzerFailed')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [bootAttempt])
 
-  useEffect(() => store.set('reader-display', options), [options])
-  useEffect(() => store.set('reader-kanjiOpen', kanjiOpen), [kanjiOpen])
-  useEffect(() => store.set('reader-ime', ime), [ime])
+  const retryLoad = () => {
+    setLoadError(undefined)
+    setBootAttempt((n) => n + 1)
+  }
+
+  useEffect(() => {
+    if (hydratedSynced) writeJson(READER_STORAGE_KEYS.display, options)
+  }, [hydratedSynced, options])
+  useEffect(() => {
+    if (hydratedSynced) writeJson(READER_STORAGE_KEYS.kanjiOpen, kanjiOpen)
+  }, [hydratedSynced, kanjiOpen])
+  useEffect(() => {
+    if (hydratedSynced) writeJson(READER_STORAGE_KEYS.ime, ime)
+  }, [hydratedSynced, ime])
 
   const toggleIme = () => {
     // Kana typed with it on is Japanese, so a Romaji or English tab would read it wrongly.
@@ -125,7 +222,9 @@ export default function ReaderApp({ title }: { title: string }) {
     textarea.current?.focus()
   }
   // Only the mode is kept for "auto", so the language follows the visitor's country.
-  useEffect(() => store.set('reader-translateTo', choice), [choice])
+  useEffect(() => {
+    if (hydratedSynced) writeJson(READER_STORAGE_KEYS.translateTo, choice)
+  }, [hydratedSynced, choice])
   useEffect(() => {
     detectLanguages().then(setLangs)
   }, [])
@@ -133,9 +232,14 @@ export default function ReaderApp({ title }: { title: string }) {
 
   const resolved = mode === 'auto' ? detect(text) : mode
   const input = text.trim()
-  const spotifyLink = useMemo(() => parseSpotifyLink(input), [input])
+  const spotifyInput = useMemo(() => classifySpotifyInput(input), [input])
+  const spotifyLink = spotifyInput.status === 'valid' ? spotifyInput.link : undefined
+  const invalidSpotify =
+    spotifyInput.status === 'shortened' || spotifyInput.status === 'malformed'
+      ? spotifyInput.status
+      : undefined
   // In Auto mode, the tab of the detected input type is tinted.
-  const detected = mode === 'auto' && input && !spotifyLink ? resolved : undefined
+  const detected = mode === 'auto' && input && !spotifyLink && !invalidSpotify ? resolved : undefined
 
   // A pasted Spotify link is replaced by the title of the song, album or playlist; a song's lyrics load on request.
   useEffect(() => {
@@ -147,11 +251,15 @@ export default function ReaderApp({ title }: { title: string }) {
         setText(info.title)
       },
       (err) => {
-        if (!controller.signal.aborted) setSpotify({ status: 'error', link: spotifyLink, message: err.message })
+        if (!controller.signal.aborted) {
+          if (!(err instanceof SpotifyError)) console.error('Unexpected Spotify details error', err)
+          const code: SpotifyErrorCode = err instanceof SpotifyError ? err.code : 'load_failed'
+          setSpotify({ status: 'error', link: spotifyLink, code })
+        }
       },
     )
     return () => controller.abort()
-  }, [spotifyLink])
+  }, [spotifyLink, spotifyRetry])
 
   const lyricsRequest = useRef<AbortController | undefined>(undefined)
   useEffect(() => () => lyricsRequest.current?.abort(), [])
@@ -170,28 +278,35 @@ export default function ReaderApp({ title }: { title: string }) {
         if (text) setText((current) => (current.trim() === title ? text : current))
       },
       (err) => {
-        if (!controller.signal.aborted) update({ status: 'error', message: err.message })
+        if (!controller.signal.aborted) {
+          if (!(err instanceof SpotifyError)) console.error('Unexpected Spotify lyrics error', err)
+          const code: SpotifyErrorCode = err instanceof SpotifyError ? err.code : 'lyrics_failed'
+          update({ status: 'error', code })
+        }
       },
     )
   }
 
-  // Empty input or a pending Spotify link shows no analysis; derived here rather than reset from an effect.
-  const result = !input || spotifyLink ? undefined : rawResult
-  const busy = rawBusy && !!input && !spotifyLink
+  // Empty input or a Spotify link (valid or invalid) shows no analysis; derived here rather than reset from an effect.
+  const suppressAnalysis = !input || Boolean(spotifyLink) || Boolean(invalidSpotify)
+  const result = suppressAnalysis ? undefined : rawResult
+  const visibleAnalysisError = suppressAnalysis ? undefined : analysisError
+  const busy = rawBusy && !suppressAnalysis
   const spotifyView: SpotifyState | undefined =
     spotifyLink && spotify?.link.url !== spotifyLink.url ? { status: 'loading', link: spotifyLink } : spotify
 
   // Analyze shortly after typing stops.
   useEffect(() => {
     const id = ++run.current
-    if (!input || spotifyLink) return
+    if (suppressAnalysis) return
     if (!dictVersion || (resolved !== 'english' && !tokenizerReady)) return
     const timer = setTimeout(async () => {
       setBusy(true)
+      setAnalysisError(undefined)
       try {
         let next: Result
         if (resolved === 'english') {
-          next = { kind: 'english', query: input, words: searchEnglish(input) }
+          next = { kind: 'english', query: input, words: await searchEnglishAsync(input) }
         } else {
           const normalized = japaneseGlyphs(input.replace(/\r\n?/g, '\n'))
           const source = resolved === 'romaji' ? romajiToKana(normalized) : normalized
@@ -199,31 +314,43 @@ export default function ReaderApp({ title }: { title: string }) {
         }
         if (id === run.current) {
           setResult(next)
+          setAnalysisError(undefined)
           setSelected(undefined)
+        }
+      } catch {
+        if (id === run.current) {
+          setResult(undefined)
+          setAnalysisError('Could not analyze this text. Please try again.')
         }
       } finally {
         if (id === run.current) setBusy(false)
       }
     }, 280)
     return () => clearTimeout(timer)
-  }, [input, spotifyLink, resolved, dictVersion, tokenizerReady])
+  }, [input, suppressAnalysis, resolved, dictVersion, tokenizerReady, analysisRetry])
 
   // Translate once the text has settled for a moment; the free quota is small.
   const translateText = result?.kind === 'analysis' ? result.text : undefined
   const lines = useMemo(() => result?.kind === 'analysis' ? readingLines(result.segments) : [], [result])
   const lyrics = lines.filter((line) => line.text.trim()).length > 1
-  const translation: Translation | undefined = translated && translated.source === translateText && translated.target === target
-    ? translated.value
-    : translateText && target ? { status: 'loading' } : undefined
+  const translationConfigured = langs?.translationConfigured
+  const translation: Translation | undefined =
+    !translateText || !target
+      ? undefined
+      : translationConfigured === false
+        ? { status: 'unavailable' }
+        : translated && translated.source === translateText && translated.target === target
+          ? translated.value
+          : LOADING_TRANSLATION
   const lastTranslated = useRef<string | undefined>(undefined)
   useEffect(() => {
-    if (!translateText || !target) return
+    if (!translateText || !target || !langs || !langs.translationConfigured) return
     const controller = new AbortController()
     const publish = (value: Translation) => {
       if (controller.signal.aborted) return
       setTranslated({ source: translateText, target, value })
     }
-    // Wait only for new text; a language switch on the same text is a click, not typing.
+    // Wait only for new text; a language switch or retry on the same text is a click, not typing.
     const delay = translateText === lastTranslated.current ? 0 : 900
     lastTranslated.current = translateText
     const timer = setTimeout(() => {
@@ -232,88 +359,159 @@ export default function ReaderApp({ title }: { title: string }) {
         : translate(translateText, target, controller.signal)
       work.then(
         ({ text, provider, lines, groups }) => publish({ status: 'done', value: text, provider, lines, groups }),
-        (err) => publish({ status: 'error', message: err.message }),
+        (err) => {
+          if (err instanceof TranslationError && err.code === 'unconfigured') {
+            publish({ status: 'unavailable' })
+            return
+          }
+          if (!(err instanceof TranslationError) && !controller.signal.aborted) {
+            console.error('Unexpected translation error', err)
+          }
+          const code: TranslationErrorCode =
+            err instanceof TranslationError && err.code ? err.code : 'upstream_error'
+          const retryable = err instanceof TranslationError ? err.retryable : true
+          publish({ status: 'error', code, retryable })
+        },
       )
     }, delay)
     return () => {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [translateText, target, lines, lyrics])
+  }, [translateText, target, lines, lyrics, langs, translationRetry])
 
-  // Keep the URL shareable and remember finished queries.
+  const retryTranslation = useCallback(() => {
+    setTranslated(undefined)
+    setTranslationRetry((n) => n + 1)
+  }, [])
+
+  // Keep the URL shareable (debounced and byte-capped) and remember finished queries.
+  const urlSync = useMemo(() => createDebouncedUrlSync(), [])
   useEffect(() => {
-    const params = new URLSearchParams()
-    if (input) params.set('q', input)
-    if (mode !== 'auto') params.set('m', mode)
-    const qs = params.toString()
-    window.history.replaceState(null, '', qs ? `?${qs}` : location.pathname)
-    if (!input || spotifyLink) return
+    if (!hydratedSynced) return
+    urlSync.schedule(input, mode, { kanji: shownKanji, from: fromModule })
+    return () => urlSync.cancel()
+  }, [hydratedSynced, urlSync, input, mode, shownKanji, fromModule])
+
+  useEffect(() => {
+    if (!hydratedSynced || suppressAnalysis) return
     const timer = setTimeout(() => {
       setHistory((h) => {
         const next = [input, ...h.filter((x) => x !== input)].slice(0, 8)
-        store.set('reader-history', next)
+        writeJson(READER_STORAGE_KEYS.history, next)
         return next
       })
     }, 2500)
     return () => clearTimeout(timer)
-  }, [input, spotifyLink, mode])
+  }, [hydratedSynced, input, suppressAnalysis])
 
   const selectWord = useCallback((index: number) => {
     setSelected(index)
     document.getElementById(`word-${index}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [])
+  const toggleSelected = useCallback((index: number) => {
+    setSelected((current) => (current === index ? undefined : index))
+  }, [])
+  const openKanji = useCallback((char: string) => {
+    setKanji(char)
+    setKanjiOpen(true)
+  }, [])
+  const showKanjiPanel = useCallback(() => setKanjiOpen(true), [])
+  const closeKanji = useCallback(() => {
+    setKanji(undefined)
+    setLinkKanji(undefined)
   }, [])
 
   const words = useMemo(
     () => (result?.kind === 'analysis' ? result.segments.filter((s) => s.type === 'word') : []),
     [result],
   )
+  const sentenceTranscriptions = useMemo(
+    () => (result?.kind === 'analysis' && !lyrics ? transcriptions(result.segments) : undefined),
+    [result, lyrics],
+  )
   const loading = !loadError && (!meta || !tokenizerReady)
-  const language = { languages: langs?.languages ?? [], detected: langs?.detected, choice, onChoice: setChoice, target }
+  const announce = useAnnounce()
+  const noMatches = result?.kind === 'english' && result.words.length === 0
+  useEffect(() => {
+    if (noMatches) {
+      announce(`${t('reader.englishEmpty.title')}. ${t('reader.englishEmpty.description')}`)
+    }
+  }, [announce, noMatches, t])
+
+  const language = useMemo(
+    () => ({ languages: langs?.languages ?? [], detected: langs?.detected, choice, onChoice: setChoice, target }),
+    [langs, choice, target],
+  )
 
   // Wide screens keep the kanji in a side panel; narrow ones open it as a sheet.
-  const [wide, setWide] = useState(() => matchMedia('(min-width: 1024px)').matches)
-  useEffect(() => {
-    const mq = matchMedia('(min-width: 1024px)')
-    const on = () => setWide(mq.matches)
-    mq.addEventListener('change', on)
-    return () => mq.removeEventListener('change', on)
-  }, [])
-  // Recomputed every render: getKanji only answers once the dictionary (dictVersion) has loaded.
-  const firstKanji = result?.kind === 'analysis'
-    ? [...result.text].find((c) => getKanji(c))
-    : result?.kind === 'english' ? [...(result.words[0]?.kanji[0] ?? '')].find((c) => getKanji(c)) : undefined
-  const panelKanji = kanji ?? firstKanji
+  const wide = useSyncExternalStore(subscribeWide, getWideSnapshot, getWideServerSnapshot)
+  // Recomputed when result or dictionary version changes: getKanji only answers once the dictionary has loaded.
+  const firstKanji = useMemo(() => {
+    void dictVersion
+    return result?.kind === 'analysis'
+      ? [...result.text].find((c) => getKanji(c))
+      : result?.kind === 'english'
+        ? [...(result.words[0]?.kanji[0] ?? '')].find((c) => getKanji(c))
+        : undefined
+  }, [result, dictVersion])
+  const panelKanji = shownKanji ?? firstKanji
   const folded = lyrics && !kanjiOpen
-  const paste = () => navigator.clipboard?.readText().then((value) => value && setText(value), () => undefined)
+  useEffect(() => () => clearTimeout(pasteTimer.current), [])
+  const showPasteFeedback = (message: string) => {
+    clearTimeout(pasteTimer.current)
+    setPasteFeedback(message)
+    pasteTimer.current = setTimeout(() => setPasteFeedback(undefined), 3000)
+  }
+  const paste = () => {
+    if (!navigator.clipboard?.readText) {
+      showPasteFeedback(t("reader.pasteUnavailable"))
+      return
+    }
+    navigator.clipboard.readText().then(
+      (value) => {
+        if (value) {
+          setText(value)
+          clearTimeout(pasteTimer.current)
+          setPasteFeedback(undefined)
+        } else {
+          showPasteFeedback(t("reader.pasteEmpty"))
+        }
+      },
+      () => showPasteFeedback(t("reader.pasteBlocked")),
+    )
+  }
 
   return (
-    <div className="reader">
+    <div className="reader" lang={lang}>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p lang="ja" className="font-hand text-lg text-primary">ルビ · 読む</p>
+          {lang !== 'ja' && <p lang="ja" className="font-hand text-lg text-primary">ルビ · 読む</p>}
           <h1 className="font-hand text-3xl font-semibold leading-tight tracking-[-0.02em] sm:text-[40px]">{title}</h1>
         </div>
-        <div className="seg-switch" role="radiogroup" aria-label="Input type">
-          {MODES.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              role="radio"
-              aria-checked={mode === m.id}
-              data-detected={detected === m.id || undefined}
-              onClick={() => setMode(m.id)}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
+        <RadioOptionGroup<Mode>
+          className="seg-switch"
+          ariaLabel={t('reader.inputType')}
+          value={mode}
+          onValueChange={setMode}
+          options={MODES.map(m => ({
+            value: m.id,
+            detected: detected === m.id,
+            content: <>
+              {t(m.labelKey)}
+              {detected === m.id && <>
+                <span aria-hidden="true" className="seg-detected-dot" />
+                <span className="sr-only"> ({t('reader.detected')})</span>
+              </>}
+            </>,
+          }))}
+        />
       </div>
 
       <div className="space-y-5">
-          <Card className="overflow-hidden">
+          <Card className={`overflow-hidden ${invalidSpotify ? 'border-primary/60' : ''}`}>
             {loading && (
-              <div className="h-0.5 overflow-hidden bg-primary/10" role="progressbar" aria-label="Loading the dictionary">
+              <div className="h-0.5 overflow-hidden bg-primary/10" role="progressbar" aria-label={t('reader.loadingDictionary')}>
                 <div className="h-full w-1/3 animate-[slide_1.1s_ease-in-out_infinite] bg-primary" />
               </div>
             )}
@@ -323,51 +521,157 @@ export default function ReaderApp({ title }: { title: string }) {
                 ime={ime}
                 value={text}
                 onValueChange={setText}
-                placeholder="日本語"
-                aria-label="Text to read"
+                placeholder={t("reader.inputPlaceholder")}
+                aria-label={t('reader.inputLabel')}
                 rows={3}
-                autoFocus
                 spellCheck={false}
                 lang="ja"
-                className="block min-h-28 w-full resize-y bg-transparent px-6 py-5 pr-12 font-hand text-[22px] leading-relaxed placeholder:text-muted-foreground focus:outline-none sm:text-[26px]"
+                aria-invalid={invalidSpotify ? true : undefined}
+                aria-describedby={invalidSpotify ? spotifyHintId : undefined}
+                className="block min-h-28 w-full resize-y bg-transparent px-6 py-5 pr-12 font-hand text-[22px] leading-relaxed placeholder:text-base placeholder:text-muted-foreground focus:outline-none sm:text-[26px] sm:placeholder:text-lg"
               />
+              <LiveRegion className="sr-only">{busy || spotifyView?.status === 'loading' ? t('reader.working') : null}</LiveRegion>
               {(busy || spotifyView?.status === 'loading') && (
-                <LoaderCircle className="absolute top-4 right-4 size-4 animate-spin text-muted-foreground" aria-label="Working" />
+                <LoaderCircle aria-hidden="true" className="absolute top-4 right-4 size-4 animate-spin text-muted-foreground" />
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2 border-t border-border bg-background/50 px-3.5 py-2.5">
-              <button type="button" onClick={paste} aria-label="Paste" title="Paste" className="reader-tool-button">
+              <button type="button" onClick={paste} aria-label={t('reader.paste')} title={t('reader.paste')} className="reader-tool-button">
                 <ClipboardPaste className="size-[18px]" />
               </button>
+              {pasteFeedback && (
+                <span role="status" aria-live="polite" className="text-xs text-destructive">
+                  {pasteFeedback}
+                </span>
+              )}
               {text && (
-                <button type="button" onClick={() => setText('')} aria-label="Clear" title="Clear" className="reader-tool-button">
+                <button type="button" onClick={() => setText('')} aria-label={t('reader.clear')} title={t('reader.clear')} className="reader-tool-button">
                   <X className="size-[18px]" />
                 </button>
               )}
-              {!input && (history.length ? history.map((value) => ({ value, label: undefined })) : EXAMPLES).slice(0, 6).map((ex) => (
+              {!input && history.length > 0 && (
+                <div
+                  role="group"
+                  aria-label={t("reader.suggestions")}
+                  className="inline-flex shrink-0 items-center rounded-full border border-border bg-secondary/70 p-0.5"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={!showingRecent}
+                    onClick={() => setChipTab('examples')}
+                    className={`rounded-full px-3 py-1 text-xs transition-colors ${
+                      !showingRecent ? 'bg-foreground font-semibold text-card' : 'font-medium text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {t("reader.examples")}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={showingRecent}
+                    onClick={() => setChipTab('recent')}
+                    className={`rounded-full px-3 py-1 text-xs transition-colors ${
+                      showingRecent ? 'bg-foreground font-semibold text-card' : 'font-medium text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {t("reader.recent")}
+                  </button>
+                </div>
+              )}
+              {!input && (showingRecent ? history.map((value) => ({ value, label: undefined, labelKey: undefined })) : EXAMPLES).slice(0, 6).map((ex) => (
                 <button
                   key={ex.value}
                   type="button"
                   onClick={() => setText(ex.value)}
                   className="inline-flex max-w-full items-center gap-1.5 truncate rounded-full border border-border bg-card px-3 py-1 font-hand text-sm text-muted-foreground transition hover:border-primary hover:text-primary"
                 >
-                  {history.length > 0 && <Clock className="size-3 shrink-0 opacity-60" />}
+                  {showingRecent && <Clock className="size-3 shrink-0" />}
                   {parseSpotifyLink(ex.value) && <Music className="size-3 shrink-0 text-[#1db954]" />}
-                  <span className="truncate">{ex.label ?? ex.value}</span>
+                  <span lang={!ex.labelKey && hasJapanese(ex.label ?? ex.value) ? "ja" : undefined} className="truncate">{ex.labelKey ? t(ex.labelKey) : (ex.label ?? ex.value)}</span>
                 </button>
               ))}
+              {!input && showingRecent && (
+                <button
+                  type="button"
+                  onClick={clearHistory}
+                  title={t("reader.clearHistory")}
+                  className="inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+                >
+                  {t("reader.clear")}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={toggleIme}
                 aria-pressed={ime}
-                aria-label={ime ? 'Turn off input method' : 'Turn on input method'}
-                title={ime ? 'Turn off input method' : 'Turn on input method: type romaji for kana, then ↓ or Space for kanji'}
-                className="reader-tool-button reader-ime-button ml-auto"
+                className={`ml-auto inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  ime
+                    ? 'border-primary/40 bg-primary-soft text-primary-soft-foreground hover:bg-primary-soft'
+                    : 'border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground'
+                }`}
               >
-                <span lang="ja" aria-hidden="true">あ</span>
+                <span lang="ja" aria-hidden="true" className="text-sm leading-none">あ</span>
+                <span>{t("reader.ime.label")}</span>
               </button>
             </div>
+            {ime && (
+              <div className="border-t border-border/60 bg-background/40 px-4 py-2">
+                <p className="text-xs text-muted-foreground">
+                  {t("reader.ime.instructions")}
+                </p>
+              </div>
+            )}
           </Card>
+
+          {invalidSpotify && (
+            <div className="rounded-2xl border border-primary/35 bg-primary/5 px-5 py-4 shadow-sm">
+              <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+                <div className="flex items-start gap-3.5">
+                  <span
+                    aria-hidden="true"
+                    className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full border border-primary/25 bg-primary/10 text-primary"
+                  >
+                    <Music className="size-4" />
+                  </span>
+                  <LiveRegion role="status" className="min-w-0">
+                    <h2 className="text-sm font-semibold leading-snug text-foreground">
+                      {t(
+                        invalidSpotify === 'shortened'
+                          ? 'reader.spotify.invalid.shortenedTitle'
+                          : 'reader.spotify.invalid.malformedTitle',
+                      )}
+                    </h2>
+                    <p id={spotifyHintId} className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                      {t(
+                        invalidSpotify === 'shortened'
+                          ? 'reader.spotify.invalid.shortenedDescription'
+                          : 'reader.spotify.invalid.malformedDescription',
+                      )}
+                    </p>
+                  </LiveRegion>
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center gap-2 self-end md:self-center">
+                  <button
+                    type="button"
+                    onClick={() => setText(EXAMPLE_SONG_URL)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-medium text-foreground shadow-2xs transition hover:border-primary/40 hover:bg-secondary"
+                  >
+                    <Music aria-hidden="true" className="size-3.5 text-primary" />
+                    <span>{t('reader.spotify.invalid.tryExample')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setText('')
+                      textarea.current?.focus()
+                    }}
+                    className="rounded-full px-3 py-1.5 text-xs font-medium text-muted-foreground transition hover:bg-primary/10 hover:text-foreground"
+                  >
+                    {t('reader.clear')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {spotifyView &&
             (spotifyView.status !== 'done'
@@ -377,13 +681,46 @@ export default function ReaderApp({ title }: { title: string }) {
               state={spotifyView}
               activeText={input}
               onSelectText={setText}
+              onRetry={() => {
+                setSpotify(undefined)
+                setSpotifyRetry((n) => n + 1)
+              }}
               onRequestLyrics={() => spotifyView.status === 'done' && requestLyrics(spotifyView.link, spotifyView.title)}
             />
           )}
 
           {loadError && (
-            <Card className="border-primary/40 bg-primary/10 p-4 text-sm text-primary">
-              The dictionary could not be loaded: {loadError}
+            <Card className="border-destructive/40 bg-destructive-soft p-4 text-sm text-destructive-soft-foreground">
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-3">
+                <span>{t(loadError)}</span>
+                <button
+                  type="button"
+                  onClick={retryLoad}
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-destructive/30 bg-card px-3 text-xs font-medium text-foreground transition hover:bg-secondary"
+                >
+                  <RotateCcw className="size-3.5" aria-hidden="true" />
+                  {t("reader.spotify.retry")}
+                </button>
+              </div>
+            </Card>
+          )}
+
+          {visibleAnalysisError && (
+            <Card className="border-destructive/40 bg-destructive-soft p-4 text-sm text-destructive-soft-foreground">
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-3">
+                <span>{t("reader.analysisFailed")}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAnalysisError(undefined)
+                    setAnalysisRetry((n) => n + 1)
+                  }}
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-destructive/30 bg-card px-3 text-xs font-medium text-foreground transition hover:bg-secondary"
+                >
+                  <RotateCcw className="size-3.5" aria-hidden="true" />
+                  {t("reader.spotify.retry")}
+                </button>
+              </div>
             </Card>
           )}
 
@@ -397,19 +734,25 @@ export default function ReaderApp({ title }: { title: string }) {
                 selected={selected}
                 onSelect={selectWord}
               />
-              <Transcriptions
-                text={result.text}
-                translation={translation}
-                language={language}
-                {...transcriptions(result.segments)}
-              />
+              {sentenceTranscriptions && (
+                <Transcriptions
+                  text={result.text}
+                  translation={translation}
+                  language={language}
+                  onRetryTranslation={retryTranslation}
+                  hiragana={sentenceTranscriptions.hiragana}
+                  romaji={sentenceTranscriptions.romaji}
+                />
+              )}
             </>
           )}
+
+          <StudyBridgeBar fromModule={fromModule} />
       </div>
 
       {(lyrics || words.length > 0 || result?.kind === 'english') && (
-        <ActiveKanji.Provider value={wide ? panelKanji : undefined}>
-          <div className={`mt-8 grid items-start gap-6 ${folded ? '' : 'lg:grid-cols-[minmax(0,1fr)_340px]'}`}>
+        <ActiveKanji value={wide ? panelKanji : undefined}>
+          <div className={`mt-8 grid items-start gap-6 ${folded || noMatches ? '' : 'lg:grid-cols-[minmax(0,1fr)_340px]'}`}>
             <div className="min-w-0">
               {result?.kind === 'analysis' && lyrics && (
                 <LyricsView
@@ -420,20 +763,18 @@ export default function ReaderApp({ title }: { title: string }) {
                   onOptions={setOptions}
                   language={language}
                   selected={selected}
-                  onSelect={(index) => setSelected((current) => current === index ? undefined : index)}
-                  onShowKanji={wide && folded && panelKanji ? () => setKanjiOpen(true) : undefined}
-                  onKanji={(char) => {
-                    setKanji(char)
-                    setKanjiOpen(true)
-                  }}
+                  onSelect={toggleSelected}
+                  onRetryTranslation={retryTranslation}
+                  onShowKanji={wide && folded && panelKanji ? showKanjiPanel : undefined}
+                  onKanji={openKanji}
                 />
               )}
 
               {result?.kind === 'analysis' && !lyrics && words.length > 0 && (
                 <section aria-labelledby="reader-words">
                   <div className="mb-3.5 flex flex-wrap items-baseline gap-x-3.5 gap-y-1 border-b border-border pb-2.5">
-                    <h2 id="reader-words" className="font-hand text-2xl font-semibold">Words</h2>
-                    <span lang="ja" aria-hidden="true" className="font-hand text-[17px] text-primary">単語</span>
+                    <h2 id="reader-words" className="font-hand text-2xl font-semibold">{t('reader.words')}</h2>
+                    {lang !== 'ja' && <span lang="ja" aria-hidden="true" className="font-hand text-[17px] text-primary">単語</span>}
                     <KanjiHint wide={wide} />
                   </div>
                   <div className="grid gap-4 md:grid-cols-2">
@@ -447,54 +788,91 @@ export default function ReaderApp({ title }: { title: string }) {
               )}
 
               {result?.kind === 'english' && (
-                <section className="grid gap-4 md:grid-cols-2">
-                  {result.words.length ? (
-                    result.words.map((w) => <EntryCard key={w.id} word={w} onKanji={setKanji} />)
-                  ) : (
-                    <p className="py-8 text-center text-sm text-muted-foreground md:col-span-2">No matches</p>
-                  )}
-                </section>
+                result.words.length ? (
+                  <section className="grid gap-4 md:grid-cols-2">
+                    {result.words.map((w) => <EntryCard key={w.id} word={w} onKanji={setKanji} />)}
+                  </section>
+                ) : (
+                  <Card className="px-5 py-4">
+                    <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+                      <div className="flex items-start gap-3.5">
+                        <span
+                          aria-hidden="true"
+                          className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full border border-border bg-secondary text-muted-foreground"
+                        >
+                          <BookOpen className="size-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <h2 className="text-sm font-semibold leading-snug text-foreground">
+                            {t('reader.englishEmpty.title')}
+                          </h2>
+                          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                            {t('reader.englishEmpty.description')}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 flex-wrap items-center gap-2 self-end md:self-center">
+                        <button
+                          type="button"
+                          onClick={() => setText(EXAMPLE_ENGLISH_QUERY)}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-medium text-foreground shadow-2xs transition hover:border-primary/40 hover:bg-secondary"
+                        >
+                          <span>{t('reader.englishEmpty.tryExample')}</span>
+                        </button>
+                        <a
+                          href={`https://www.deepl.com/translator#${lang === 'es' ? 'es' : 'en'}/ja/${encodeURIComponent(result.query)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary/60 px-3.5 py-1.5 text-xs font-medium text-foreground transition hover:bg-secondary"
+                        >
+                          <span>{t('reader.translation.openIn', { provider: 'DeepL' })}</span>
+                          <ExternalLink aria-hidden="true" className="size-3 text-muted-foreground" />
+                        </a>
+                      </div>
+                    </div>
+                  </Card>
+                )
               )}
             </div>
 
-            {wide && panelKanji && !folded && (
-              <aside aria-label="Kanji" className="ink-card sticky top-6 max-h-[calc(100dvh-3rem)] overflow-y-auto p-5">
+            {wide && panelKanji && !folded && !noMatches && (
+              <aside aria-label={t('reader.kanji')} className="ink-card sticky top-6 max-h-[calc(100dvh-3rem)] overflow-y-auto p-5">
                 <div className="mb-4 flex items-center justify-between gap-3">
                   <div className="flex items-baseline gap-2">
-                    <h2 className="font-hand text-lg font-semibold">Kanji</h2>
-                    <span lang="ja" aria-hidden="true" className="font-hand text-[15px] text-primary">漢字</span>
+                    <h2 className="font-hand text-lg font-semibold">{t('reader.kanji')}</h2>
+                    {lang !== 'ja' && <span lang="ja" aria-hidden="true" className="font-hand text-[15px] text-primary">漢字</span>}
                   </div>
                   {lyrics && (
-                    <IconButton label="Hide kanji panel" onClick={() => setKanjiOpen(false)}>
+                    <IconButton label={t('reader.hideKanjiPanel')} onClick={() => setKanjiOpen(false)}>
                       <PanelRightClose className="size-4" />
                     </IconButton>
                   )}
                 </div>
                 {/* Keyed so a newly picked kanji fades in, which ties the click in a word card to this panel. */}
                 <div key={panelKanji} className="animate-in fade-in slide-in-from-right-2 duration-300">
-                  <KanjiDetails char={panelKanji} onKanji={setKanji} actions={<SpeakButton text={panelKanji} />} />
+                  <KanjiDetails char={panelKanji} dictVersion={dictVersion} onKanji={setKanji} />
                 </div>
               </aside>
             )}
           </div>
-        </ActiveKanji.Provider>
+        </ActiveKanji>
       )}
 
-      <p className="mt-10 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+      <p className="mt-10 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         {/* Attribution required by the EDRDG and KanjiVG licences. Dictionary versions are in reader/data/meta.json. */}
         <a
-          className="hover:text-foreground"
+          className="inline-flex min-h-6 items-center py-1 underline underline-offset-4 hover:text-foreground"
           href="https://www.edrdg.org/edrdg/licence.html"
-          title={meta ? `${wordCount().toLocaleString()} words · ${meta.words} · ${meta.kanji}` : undefined}
+          title={meta ? t('reader.attribution.dictionaryTitle', { count: wordCount().toLocaleString(), words: meta.words, kanji: meta.kanji }) : undefined}
         >
           JMdict &amp; KANJIDIC2 © EDRDG, CC BY-SA 4.0
         </a>
-        <a className="hover:text-foreground" href="https://kanjivg.tagaini.net/">KanjiVG, CC BY-SA 3.0</a>
-        <a className="hover:text-foreground" href="http://www.tanos.co.uk/jlpt/">JLPT lists © Jonathan Waller</a>
-        <span>Translations by DeepL</span>
+        <a className="inline-flex min-h-6 items-center py-1 underline underline-offset-4 hover:text-foreground" href="https://kanjivg.tagaini.net/">KanjiVG, CC BY-SA 3.0</a>
+        <a className="inline-flex min-h-6 items-center py-1 underline underline-offset-4 hover:text-foreground" href="http://www.tanos.co.uk/jlpt/">{t('reader.attribution.jlptLists')}</a>
+        <span>{t('reader.attribution.translationsBy', { provider: 'DeepL' })}</span>
       </p>
 
-      {kanji && !wide && <KanjiSheet char={kanji} onClose={() => setKanji(undefined)} onKanji={setKanji} />}
+      <KanjiSheet open={Boolean(shownKanji && !wide)} char={shownKanji} dictVersion={dictVersion} onClose={closeKanji} onKanji={setKanji} />
     </div>
   )
 
@@ -504,22 +882,28 @@ export function SpotifySource({
   state,
   activeText,
   onSelectText,
+  onRetry,
   onRequestLyrics,
 }: {
   state: SpotifyState
   activeText?: string
   onSelectText?: (value: string) => void
+  onRetry?: () => void
   onRequestLyrics?: () => void
 }) {
+  const { t } = useI18n()
   if (state.status === 'loading') return null
   const lyrics = state.status === 'done' && state.link.kind === 'track' ? (state.lyrics ?? { status: 'idle' as const }) : undefined
   const label = state.status === 'error'
-    ? `Spotify: ${state.message}`
+    ? `Spotify: ${t(SPOTIFY_ERROR_KEYS[state.code])}`
     : state.artist
       ? `${state.title} · ${state.artist}`
       : state.title
   return (
-    <div className="ink-card flex flex-wrap items-center gap-3 px-3 py-2.5 text-sm">
+    <div
+      role={state.status === 'error' ? 'alert' : undefined}
+      className="ink-card flex flex-wrap items-center gap-3 px-3 py-2.5 text-sm"
+    >
       {state.status === 'done' && state.thumbnail ? (
         // The thumbnail is Spotify's CDN image at its own size; next/image would need a remote pattern for it.
         // eslint-disable-next-line @next/next/no-img-element
@@ -534,38 +918,55 @@ export function SpotifySource({
           <Music className="size-4" />
         </span>
       )}
-      <p className={`min-w-0 flex-1 truncate ${state.status === 'error' ? 'text-primary' : 'font-hand font-medium'}`}>
+      <p className={`min-w-0 flex-1 truncate ${state.status === 'error' ? 'text-destructive' : 'font-hand font-medium'}`}>
         {label}
       </p>
-      {lyrics?.status === 'missing' && <span className="text-muted-foreground">No lyrics found</span>}
-      {lyrics?.status === 'error' && <span className="min-w-0 truncate text-primary">{lyrics.message}</span>}
+      {state.status === 'error' && onRetry && (
+        <button
+          type="button"
+          onClick={onRetry}
+          aria-label={t("reader.retryLink")}
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+        >
+          <RotateCcw className="size-3.5" aria-hidden="true" />
+          {t("reader.spotify.retry")}
+        </button>
+      )}
+      {lyrics && <>
+        <LiveRegion as="span" className={lyrics.status === 'missing' ? 'text-muted-foreground' : 'sr-only'}>
+          {lyrics.status === 'missing' ? t("reader.spotify.noLyrics") : null}
+        </LiveRegion>
+        <LiveRegion as="span" role="alert" className={lyrics.status === 'error' ? 'min-w-0 truncate text-destructive' : 'sr-only'}>
+          {lyrics.status === 'error' ? t(SPOTIFY_ERROR_KEYS[lyrics.code]) : null}
+        </LiveRegion>
+      </>}
       {lyrics && lyrics.status !== 'done' && lyrics.status !== 'missing' && onRequestLyrics && (
         <button
           type="button"
           onClick={onRequestLyrics}
           disabled={lyrics.status === 'loading'}
-          aria-label={lyrics.status === 'error' ? 'Try loading the lyrics again' : 'Load song lyrics'}
+          aria-label={lyrics.status === 'loading' ? undefined : lyrics.status === 'error' ? t('reader.spotify.retryLyricsAria') : t('reader.spotify.loadLyricsAria')}
           className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground disabled:opacity-60"
         >
-          {lyrics.status === 'loading' && <LoaderCircle className="size-3.5 animate-spin" />}
-          {lyrics.status === 'loading' ? 'Loading lyrics…' : lyrics.status === 'error' ? 'Retry' : 'Lyrics'}
+          {lyrics.status === 'loading' && <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />}
+          {lyrics.status === 'loading' ? t('reader.spotify.loadingLyrics') : lyrics.status === 'error' ? t('reader.spotify.retry') : t('reader.spotify.lyrics')}
         </button>
       )}
       {state.status === 'done' && lyrics?.status === 'done' && onSelectText && (
-        <div className="flex items-center gap-1" role="group" aria-label="Song content">
+        <div className="flex items-center gap-1" role="group" aria-label={t('reader.spotify.songContent')}>
           <ToggleChip
-            label="Show song lyrics"
+            label={t('reader.spotify.showLyrics')}
             pressed={activeText === lyrics.text}
             onChange={() => onSelectText(lyrics.text)}
           >
-            Lyrics
+            {t('reader.spotify.lyrics')}
           </ToggleChip>
           <ToggleChip
-            label="Show song title"
+            label={t('reader.spotify.showTitle')}
             pressed={activeText === state.title}
             onChange={() => onSelectText(state.title)}
           >
-            Title
+            {t('reader.spotify.title')}
           </ToggleChip>
         </div>
       )}
@@ -573,8 +974,8 @@ export function SpotifySource({
         href={state.link.url}
         target="_blank"
         rel="noreferrer"
-        aria-label="Open in Spotify"
-        title="Open in Spotify"
+        aria-label={t('reader.spotify.openInSpotify')}
+        title={t('reader.spotify.openInSpotify')}
         className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground"
       >
         <ExternalLink className="size-4" />

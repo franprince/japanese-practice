@@ -1,55 +1,87 @@
-import { Check, Copy, Volume2 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useAnnounce } from "@/components/ui/live-region"
+import { Check, Copy } from 'lucide-react'
+import { useI18n } from '@/lib/i18n'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { FuriganaPart } from '../lib/japanese'
-import { canSpeak, speak } from '../lib/speech'
+
+export { SpeakButton } from '@/components/ui/speak-button'
 
 export function IconButton({
   label,
   onClick,
   children,
   disabled,
+  pressed,
+  className = '',
 }: {
   label: string
   onClick: () => void
   children: ReactNode
   disabled?: boolean
+  pressed?: boolean
+  className?: string
 }) {
   return (
     <button
       type="button"
       title={label}
       aria-label={label}
+      aria-pressed={pressed}
       onClick={onClick}
       disabled={disabled}
-      className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-secondary hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+      className={`inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-secondary hover:text-foreground disabled:pointer-events-none disabled:opacity-40 ${className}`}
     >
       {children}
     </button>
   )
 }
 
-export function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
-  const [done, setDone] = useState(false)
-  return (
-    <IconButton
-      label={done ? 'Copied' : label}
-      onClick={() => {
-        navigator.clipboard?.writeText(text).then(() => {
-          setDone(true)
-          setTimeout(() => setDone(false), 1200)
-        })
-      }}
-    >
-      {done ? <Check className="size-4 text-success" /> : <Copy className="size-4" />}
-    </IconButton>
-  )
-}
+export function CopyButton({ text, label }: { text: string; label?: string }) {
+  const announce = useAnnounce()
+  const { t } = useI18n()
+  const [status, setStatus] = useState<'idle' | 'copied' | 'error'>('idle')
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
-export function SpeakButton({ text, label = 'Listen' }: { text: string; label?: string }) {
+  useEffect(() => () => clearTimeout(timer.current), [])
+
+  const scheduleReset = (ms: number) => {
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setStatus('idle'), ms)
+  }
+
+  const handleCopy = () => {
+    if (!navigator.clipboard?.writeText) {
+      setStatus('error')
+      scheduleReset(2500)
+      return
+    }
+    navigator.clipboard.writeText(text).then(
+      () => {
+        setStatus('copied')
+        announce(t("reader.copied"))
+        scheduleReset(1200)
+      },
+      () => {
+        setStatus('error')
+        scheduleReset(2500)
+      },
+    )
+  }
+
   return (
-    <IconButton label={canSpeak ? label : 'Speech is not available in this browser'} onClick={() => speak(text)} disabled={!canSpeak}>
-      <Volume2 className="size-4" />
-    </IconButton>
+    <span className="inline-flex items-center gap-1">
+      <IconButton
+        label={status === 'copied' ? t('reader.copied') : status === 'error' ? t('reader.copyFailed') : label ?? t('reader.copy')}
+        onClick={handleCopy}
+      >
+        {status === 'copied' ? <Check className="size-4 text-success" /> : <Copy className="size-4" />}
+      </IconButton>
+      {status === 'error' && (
+        <span role="status" aria-live="polite" className="text-xs text-destructive">
+          {t('reader.copyBlocked')}
+        </span>
+      )}
+    </span>
   )
 }
 
@@ -74,7 +106,7 @@ export function Ruby({ parts }: { parts: FuriganaPart[] }) {
 
 const BADGE = {
   neutral: 'bg-secondary text-muted-foreground',
-  accent: 'bg-primary/10 text-primary',
+  accent: 'bg-primary-soft text-primary-soft-foreground',
   green: 'bg-success/10 text-success',
 }
 
@@ -113,22 +145,24 @@ export function ToggleChip({
   onChange,
   children,
   label,
+  title,
 }: {
   pressed: boolean
   onChange: (v: boolean) => void
   children: ReactNode
-  label: string
+  label?: string
+  title?: string
 }) {
   return (
     <button
       type="button"
       aria-pressed={pressed}
       aria-label={label}
-      title={label}
+      title={title ?? label}
       onClick={() => onChange(!pressed)}
       className={`inline-flex h-8 items-center rounded-lg px-2.5 text-sm font-medium transition ${
         pressed
-          ? 'bg-primary/10 text-primary'
+          ? 'bg-primary-soft text-primary-soft-foreground'
           : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
       }`}
     >

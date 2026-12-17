@@ -1,11 +1,12 @@
-import { describe, expect, test, mock } from "bun:test"
+import { describe, expect, test, mock, spyOn } from "bun:test"
 import { WordsetAcquisition } from "../acquisition"
+import { encodeCompactWordset } from "../compact"
 import { ConsentRequired, WordsetError } from "../errors"
 import { normalizeLang } from "../policy"
-import { cacheTransaction } from "../storage"
+import { cacheTransaction, createWordsetEnvelope, decodeWordsetEnvelope, indexedDbStorage, STORED_WORDSET_FORMAT } from "../storage"
 import { validateWordset } from "../validation"
-import { downloadWordset } from "../transport"
-import type { AcquisitionState, WordsetEvent, WordsetFetch, WordsetStorage } from "../contracts"
+import { downloadWordset, downloadWordsetWithEnvelope } from "../transport"
+import type { AcquisitionState, StoredWordsetEnvelope, WordsetEvent, WordsetFetch, WordsetStorage } from "../contracts"
 import { fixtureChecksum, fixtureManifest } from "@/test/wordset-fixture"
 import type { WordSets } from "@/types/api"
 
@@ -217,6 +218,82 @@ describe("acquisition lifecycle", () => {
     await expect(h.service.acquire("en", { consent: true })).rejects.toMatchObject({ kind: "storage" })
     expect(h.confirmation).not.toHaveBeenCalledWith("en", true)
   })
+  test.each([
+    ["non-object record", () => "corrupt"],
+    ["mismatched format", (data: StoredWordsetEnvelope) => ({ ...data, format: "legacy" })],
+    ["mismatched version", (data: StoredWordsetEnvelope) => ({ ...data, version: data.version + 1 })],
+    ["mismatched byte length", (data: StoredWordsetEnvelope) => ({ ...data, bytes: data.bytes.slice(0, data.bytes.byteLength - 1) })],
+    ["same-size corrupt bytes", (data: StoredWordsetEnvelope) => ({ ...data, bytes: new Uint8Array(data.bytes.length) })],
+    ["empty bytes", (data: StoredWordsetEnvelope) => ({ ...data, bytes: new Uint8Array(0) })],
+    ["non-Uint8Array bytes", (data: StoredWordsetEnvelope) => ({ ...data, bytes: "not-bytes" })],
+  ] as const)("read-back rejects %s with storage error", async (_label, mutate) => {
+    const h = harness(true)
+    h.storage.write = async (lang, data) => { h.entries.set(lang, mutate(data as StoredWordsetEnvelope)) }
+    await expect(h.service.acquire("en", { consent: true })).rejects.toMatchObject({ kind: "storage" })
+    expect(h.confirmation).not.toHaveBeenCalledWith("en", true)
+  })
+  test.each([false, true])("cold acquire on mobile=%s validates downloaded compact payload exactly once", async mobile => {
+    const sample = dataset()
+    const compact = encodeCompactWordset(sample)
+    const h = harness(mobile)
+    h.metadata.mockImplementation(async () => response(fixtureManifest(compact)))
+    h.fetcher.mockImplementation(async () => response(compact))
+
+    let kanaTrims = 0
+    let romajiTrims = 0
+    const originalTrim = String.prototype.trim
+    const trimSpy = spyOn(String.prototype, "trim").mockImplementation(function (this: string) {
+      if (this === "あ") kanaTrims += 1
+      if (this === "a") romajiTrims += 1
+      return originalTrim.call(this)
+    })
+    try {
+      const result = await h.service.acquire("en", { consent: true })
+      expect(result).toMatchObject(sample)
+      expect(kanaTrims).toBe(1)
+      expect(romajiTrims).toBe(0)
+    } finally {
+      trimSpy.mockRestore()
+    }
+  })
+  test("revalidate and update persist downloaded compact payloads without re-validating", async () => {
+    const v1 = dataset(1)
+    const v2 = dataset(2)
+    const compactV2 = encodeCompactWordset(v2)
+    const h = harness(false, { ...v1, assetChecksum: fixtureChecksum(v1) })
+    h.metadata.mockImplementation(async () => response(fixtureManifest(compactV2)))
+    h.fetcher.mockImplementation(async () => response(compactV2))
+
+    let kanaTrims = 0
+    let romajiTrims = 0
+    const originalTrim = String.prototype.trim
+    const trimSpy = spyOn(String.prototype, "trim").mockImplementation(function (this: string) {
+      if (this === "あ") kanaTrims += 1
+      if (this === "a") romajiTrims += 1
+      return originalTrim.call(this)
+    })
+    try {
+      await h.service.revalidate("en", { ...v1, assetChecksum: fixtureChecksum(v1) })
+      expect(kanaTrims).toBe(1)
+      expect(romajiTrims).toBe(0)
+
+      kanaTrims = 0
+      romajiTrims = 0
+      await h.service.update("en")
+      expect(kanaTrims).toBe(1)
+      expect(romajiTrims).toBe(0)
+    } finally {
+      trimSpy.mockRestore()
+    }
+  })
+  test("public prime still validates untrusted inputs before persistence", async () => {
+    const h = harness(false)
+    await expect(h.service.prime("en", { version: 0 })).rejects.toMatchObject({ kind: "validation" })
+    await expect(
+      h.service.prime("en", { ...dataset(), hiraganaWords: [{ kana: " ", romaji: "a", type: "hiragana", groups: [] }] }),
+    ).rejects.toMatchObject({ kind: "validation" })
+    expect(h.storage.write).not.toHaveBeenCalled()
+  })
   test("failed cache reads are explicit; desktop can continue with a valid download", async () => {
     for (const mobile of [true, false]) {
       const h = harness(mobile)
@@ -314,7 +391,10 @@ describe("acquisition lifecycle", () => {
     expect(await h.service.acquire("en")).toMatchObject(dataset())
     await h.service.revalidate("en", dataset())
     expect(await h.service.acquire("en")).toMatchObject(dataset(2))
-    expect(h.entries.get("en")).toMatchObject(dataset(2))
+    const stored = h.entries.get("en") as StoredWordsetEnvelope
+    expect(stored).toMatchObject({ format: STORED_WORDSET_FORMAT, version: 2, assetChecksum: fixtureChecksum(dataset(2)) })
+    expect(stored.bytes).toBeInstanceOf(Uint8Array)
+    expect(decodeWordsetEnvelope(stored)).toMatchObject(dataset(2))
     expect(h.events).toContainEqual({ type: "updated", lang: "en" })
     h.metadata.mockImplementation(async () => response(fixtureManifest(dataset(2))))
     const count = h.events.length
@@ -322,9 +402,10 @@ describe("acquisition lifecycle", () => {
     expect(h.events).toHaveLength(count)
   })
   test.each(["network", "http", "parse", "validation", "storage"])("failed background %s preserves the previous cache", async kind => {
-    const h = harness(false, { ...dataset(), assetChecksum: fixtureChecksum(dataset()) })
+    const initial = { ...dataset(), assetChecksum: fixtureChecksum(dataset()) }
+    const h = harness(false, createWordsetEnvelope(initial))
     await h.service.acquire("en")
-    await h.service.revalidate("en", dataset())
+    await h.service.revalidate("en", initial)
     h.metadata.mockImplementation(async () => {
       if (kind === "network") throw new Error("offline")
       if (kind === "http") return new Response(null, { status: 500 })
@@ -335,7 +416,7 @@ describe("acquisition lifecycle", () => {
     if (kind === "storage") h.storage.write = async () => { throw new Error("quota") }
     await h.service.revalidate("en", dataset())
     expect(await h.service.acquire("en")).toMatchObject(dataset())
-    expect(h.entries.get("en")).toMatchObject(dataset())
+    expect(decodeWordsetEnvelope(h.entries.get("en"))).toMatchObject(dataset())
     expect(h.service.state("en").status).toBe("ready")
     expect(h.events.at(-1)).toMatchObject({ type: "revalidation-failed", error: { kind } })
   })
@@ -352,4 +433,260 @@ describe("acquisition lifecycle", () => {
     await h.service.update("en")
     expect(listener).toHaveBeenCalledTimes(1)
   })
+})
+
+describe("compact binary envelope storage and verification", () => {
+  test("indexedDbStorage.write stores a compact binary envelope for both envelopes and expanded WordSets", async () => {
+    const putCalls: unknown[] = []
+    const originalIndexedDb = globalThis.indexedDB
+    const fakeStore = {
+      put: mock((value: unknown) => {
+        putCalls.push(value)
+        return { error: null, onerror: null, result: undefined } as unknown as IDBRequest
+      }),
+    }
+    const fakeDb = {
+      transaction: () => {
+        const tx = {
+          objectStore: () => fakeStore,
+          error: null,
+          oncomplete: null as (() => void) | null,
+          onerror: null,
+          onabort: null,
+        }
+        queueMicrotask(() => tx.oncomplete?.())
+        return tx
+      },
+      close: mock(() => {}),
+    } as unknown as IDBDatabase
+    const fakeIndexedDb = {
+      open: () => {
+        const req = {
+          result: fakeDb,
+          error: null,
+          onsuccess: null as (() => void) | null,
+          onerror: null,
+          onblocked: null,
+          onupgradeneeded: null,
+        }
+        queueMicrotask(() => req.onsuccess?.())
+        return req
+      },
+    } as unknown as IDBFactory
+    Object.defineProperty(globalThis, "indexedDB", { value: fakeIndexedDb, configurable: true })
+    try {
+      const sample = { ...dataset(3), assetChecksum: fixtureChecksum(dataset(3)) }
+      await indexedDbStorage.write("en", sample)
+      expect(putCalls).toHaveLength(1)
+      const storedFromExpanded = putCalls[0] as StoredWordsetEnvelope
+      expect(storedFromExpanded.format).toBe(STORED_WORDSET_FORMAT)
+      expect(storedFromExpanded.version).toBe(3)
+      expect(storedFromExpanded.assetChecksum).toBe(sample.assetChecksum)
+      expect(storedFromExpanded.bytes).toBeInstanceOf(Uint8Array)
+      expect(decodeWordsetEnvelope(storedFromExpanded)).toEqual(sample)
+
+      const prebuilt = createWordsetEnvelope(sample)
+      await indexedDbStorage.write("en", prebuilt)
+      expect(putCalls[1]).toBe(prebuilt)
+    } finally {
+      Object.defineProperty(globalThis, "indexedDB", { value: originalIndexedDb, configurable: true })
+    }
+  })
+
+  test("downloadWordsetWithEnvelope preserves compact bytes without re-encoding and prime avoids decoding on mobile read-back", async () => {
+    const compactPayload = encodeCompactWordset(dataset(2))
+    const compactJson = JSON.stringify(compactPayload)
+    const compactBytes = new TextEncoder().encode(compactJson)
+    const manifest = fixtureManifest(compactPayload)
+    const entries = new Map<string, unknown>()
+    const storage: WordsetStorage = {
+      read: mock(async lang => entries.get(lang)),
+      write: mock(async (lang, data) => { entries.set(lang, data) }),
+      remove: mock(async lang => { entries.delete(lang) }),
+    }
+    const confirmation = mock((_lang: string, _value: boolean) => {})
+    const service = new WordsetAcquisition({
+      storage,
+      fetch: async input => String(input).endsWith("manifest.json")
+        ? new Response(JSON.stringify(manifest))
+        : new Response(compactBytes),
+      mobile: () => true,
+      confirmation,
+    })
+
+    const parseSpy = mock(JSON.parse)
+    const originalParse = JSON.parse
+    JSON.parse = parseSpy as typeof JSON.parse
+    try {
+      const loaded = await service.acquire("en", { consent: true })
+      expect(loaded).toEqual({ ...dataset(2), assetChecksum: manifest.datasets.en.checksum })
+      // JSON.parse runs once for manifest and once for the downloaded payload; mobile verification does NOT parse.
+      expect(parseSpy).toHaveBeenCalledTimes(2)
+    } finally {
+      JSON.parse = originalParse
+    }
+
+    const saved = entries.get("en") as StoredWordsetEnvelope
+    expect(saved.format).toBe(STORED_WORDSET_FORMAT)
+    expect(saved.version).toBe(2)
+    expect(saved.assetChecksum).toBe(manifest.datasets.en.checksum)
+    expect(saved.bytes).toEqual(compactBytes)
+    expect(confirmation).toHaveBeenCalledWith("en", true)
+  })
+
+  test("mobile verification rejects byte-length mismatch without decoding word objects", async () => {
+    const h = harness(true)
+    h.storage.write = async (lang, data) => {
+      const env = data as StoredWordsetEnvelope
+      h.entries.set(lang, { ...env, bytes: env.bytes.slice(0, env.bytes.byteLength - 1) })
+    }
+    await expect(h.service.acquire("en", { consent: true })).rejects.toMatchObject({ kind: "storage" })
+    expect(h.confirmation).not.toHaveBeenCalledWith("en", true)
+  })
+
+  test("readCache decodes binary envelopes, supports legacy expanded WordSets, and evicts corrupt envelopes", async () => {
+    const sample = { ...dataset(4), assetChecksum: fixtureChecksum(dataset(4)) }
+    const envelope = createWordsetEnvelope(sample)
+    const hEnvelope = harness(false, envelope)
+    expect(await hEnvelope.service.readCache("en")).toEqual(sample)
+
+    const hLegacy = harness(false, sample)
+    expect(await hLegacy.service.readCache("en")).toEqual(sample)
+
+    const corruptEnvelope: StoredWordsetEnvelope = {
+      format: STORED_WORDSET_FORMAT,
+      version: 4,
+      assetChecksum: sample.assetChecksum,
+      bytes: new TextEncoder().encode("{not-json"),
+    }
+    const hCorrupt = harness(false, corruptEnvelope)
+    expect(await hCorrupt.service.readCache("en")).toBeNull()
+    expect(hCorrupt.storage.remove).toHaveBeenCalledWith("en")
+    expect(hCorrupt.events).toContainEqual(expect.objectContaining({ type: "diagnostic", lang: "en", error: expect.objectContaining({ kind: "validation" }) }))
+  })
+
+  test("direct prime encodes expanded WordSets into a compact binary envelope", async () => {
+    const h = harness(true)
+    const sample = dataset(5)
+    expect(await h.service.prime("en", sample)).toEqual(sample)
+    const stored = h.entries.get("en") as StoredWordsetEnvelope
+    expect(stored.format).toBe(STORED_WORDSET_FORMAT)
+    expect(stored.version).toBe(5)
+    expect(stored.bytes).toBeInstanceOf(Uint8Array)
+    expect(await h.service.readCache("en")).toEqual(sample)
+  })
+
+  test("downloadWordsetWithEnvelope rejects checksum mismatch before decoding or parsing JSON", async () => {
+    const manifest = fixtureManifest(dataset())
+    const corruptedBody = "{".repeat(manifest.datasets.en.bytes)
+    const parseSpy = mock(JSON.parse)
+    const originalParse = JSON.parse
+    JSON.parse = parseSpy as typeof JSON.parse
+    try {
+      await expect(downloadWordsetWithEnvelope(async input =>
+        String(input).endsWith("manifest.json") ? new Response(JSON.stringify(manifest)) : new Response(corruptedBody), "en",
+      )).rejects.toMatchObject({ kind: "validation" })
+      // Only manifest JSON was parsed; corrupted payload was rejected by SHA-256 before JSON.parse.
+      expect(parseSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      JSON.parse = originalParse
+    }
+  })
+
+  test("regression: downloadWordsetWithEnvelope and readCache preserve lazy bothForms getter on compact-v2", async () => {
+    const sample = {
+      version: 6,
+      hiraganaWords: [{ kana: "あ", romaji: "a", type: "hiragana" as const, groups: ["h1"] }],
+      katakanaWords: [{ kana: "ア", romaji: "a", type: "katakana" as const, groups: ["k1"] }],
+      bothForms: [{ kana: "ア", romaji: "a", type: "katakana" as const, groups: ["k1"] }],
+    }
+    const compact = encodeCompactWordset(sample)
+    expect(compact.deriveBothForms).toBe(true)
+    const manifest = fixtureManifest(compact)
+
+    const downloaded = await downloadWordsetWithEnvelope(async input =>
+      String(input).endsWith("manifest.json") ? response(manifest) : response(compact), "en",
+    )
+    expect(typeof downloaded).not.toBe("string")
+    if (typeof downloaded === "string") throw new Error("unexpected string result")
+    expect(Object.getOwnPropertyDescriptor(downloaded.data, "bothForms")?.get).toBeTypeOf("function")
+    expect(downloaded.data.assetChecksum).toBe(manifest.datasets.en.checksum)
+
+    const h = harness(false, downloaded.envelope)
+    const cached = await h.service.readCache("en")
+    expect(cached).not.toBeNull()
+    expect(Object.getOwnPropertyDescriptor(cached!, "bothForms")?.get).toBeTypeOf("function")
+    expect(cached!.assetChecksum).toBe(manifest.datasets.en.checksum)
+    expect(cached!.bothForms).toEqual(sample.bothForms)
+    expect(Object.getOwnPropertyDescriptor(cached!, "bothForms")?.get).toBeUndefined()
+  })
+  test.each([16 * 1024, 32 * 1024, 64 * 1024])(
+    "streaming a 13,316,472-byte wordset with %i-byte chunks emits at most 100 downloading notifications while transport reports every chunk",
+    async chunkSize => {
+      const targetBytes = 13_316_472
+      const baseJson = JSON.stringify(dataset())
+      const paddedJson = baseJson + " ".repeat(targetBytes - new TextEncoder().encode(baseJson).byteLength)
+      const payloadBytes = new TextEncoder().encode(paddedJson)
+      expect(payloadBytes.byteLength).toBe(targetBytes)
+
+      const digest = await crypto.subtle.digest("SHA-256", payloadBytes)
+      const checksum = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("")
+      const manifest = fixtureManifest(dataset())
+      manifest.datasets.en.bytes = targetBytes
+      manifest.datasets.en.checksum = checksum
+      manifest.datasets.en.url = `/wordsets/en-${checksum}.json`
+      if (manifest.datasets.en.mobile) {
+        manifest.datasets.en.mobile.bytes = targetBytes
+        manifest.datasets.en.mobile.checksum = checksum
+        manifest.datasets.en.mobile.url = `/wordsets/en-mobile-${checksum}.json`
+      }
+
+      const chunkedResponse = () => new Response(new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (let offset = 0; offset < payloadBytes.byteLength; offset += chunkSize) {
+            controller.enqueue(payloadBytes.subarray(offset, Math.min(offset + chunkSize, payloadBytes.byteLength)))
+          }
+          controller.close()
+        },
+      }))
+
+      // Verify transport.ts keeps its raw per-chunk progress callback contract.
+      const rawProgressCalls: Array<[number, number | null]> = []
+      await downloadWordsetWithEnvelope(
+        async input => String(input).endsWith("manifest.json") ? response(manifest) : chunkedResponse(),
+        "en",
+        { progress: (received, total) => rawProgressCalls.push([received, total]) },
+      )
+      const expectedChunks = Math.ceil(targetBytes / chunkSize)
+      expect(rawProgressCalls).toHaveLength(expectedChunks + 1)
+      expect(rawProgressCalls[0]).toEqual([0, targetBytes])
+      expect(rawProgressCalls.at(-1)).toEqual([targetBytes, targetBytes])
+
+      // Verify WordsetAcquisition deduplicates downloading notifications to at most 100 (0..99).
+      const h = harness(true)
+      h.metadata.mockImplementation(async () => response(manifest))
+      h.fetcher.mockImplementation(async () => chunkedResponse())
+
+      await h.service.acquire("en", { consent: true })
+
+      const downloadingStates = h.states.filter(
+        (state): state is Extract<AcquisitionState, { status: "downloading" }> => state.status === "downloading",
+      )
+      expect(downloadingStates.length).toBeLessThanOrEqual(100)
+      expect(downloadingStates.length).toBe(100)
+      expect(downloadingStates[0]).toEqual({ lang: "en", status: "downloading", received: 0, total: null })
+
+      const percents = downloadingStates.slice(1).map(s => {
+        expect(s.total).toBe(targetBytes)
+        expect(s.received).toBeGreaterThan(0)
+        expect(s.received).toBeLessThanOrEqual(targetBytes)
+        return Math.min(99, Math.floor((s.received / s.total!) * 100))
+      })
+      expect(percents).toEqual(Array.from({ length: 99 }, (_, index) => index + 1))
+
+      // Non-downloading lifecycle transitions remain intact.
+      const nonDownloadingStatuses = h.states.filter(s => s.status !== "downloading").map(s => s.status)
+      expect(nonDownloadingStatuses).toEqual(["checking-cache", "persisting", "ready"])
+    },
+  )
 })
