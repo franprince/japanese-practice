@@ -1303,7 +1303,7 @@ describe('api/spotify', () => {
     expect(elapsed).toBeLessThan(3000)
   }, 10_000)
 
-  it('enforces the aggregate lyrics deadline when all upstream providers hang, returning no-store without caching a miss', async () => {
+  it('enforces the aggregate lyrics deadline when all upstream providers hang, failing with no-store instead of a miss', async () => {
     const upstreamSignals: AbortSignal[] = []
     let hangUpstreams = true
     const fetch = vi.fn().mockImplementation(async (input: string, init?: RequestInit) => {
@@ -1327,8 +1327,8 @@ describe('api/spotify', () => {
     const res = await spotify(new Request(`https://site.example/api/spotify?url=${yoasobiUrl}&lyrics=1`))
     const elapsed = performance.now() - started
 
-    expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({})
+    expect(res.status).toBe(504)
+    expect(await res.json()).toEqual({ error: 'Lyrics lookup timed out', code: 'lyrics_failed' })
     expect(res.headers.get('Cache-Control')).toBe('no-store')
     expect(elapsed).toBeGreaterThanOrEqual(7400)
     expect(elapsed).toBeLessThan(8500)

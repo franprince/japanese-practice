@@ -453,6 +453,18 @@ async function lyricsResponse(url: string, kind: string, id: string, signal?: Ab
     value: { ok: false, buildResponse: () => Response.json({}, { headers: { 'Cache-Control': 'no-store' } }) },
     cache: false,
   }
+  // Not the empty miss body: the client caches that as "no lyrics" for this track.
+  const timedOut: Loaded = {
+    value: {
+      ok: false,
+      buildResponse: () =>
+        Response.json(
+          { error: 'Lyrics lookup timed out', code: 'lyrics_failed' },
+          { status: 504, headers: { 'Cache-Control': 'no-store' } },
+        ),
+    },
+    cache: false,
+  }
   const found = (lyrics: string): Loaded => ({ value: { ok: true, body: { lyrics }, cacheControl: CACHED }, cache: true, ttlMs: HIT_TTL_MS })
   const missed: Loaded = { value: { ok: true, body: {}, cacheControl: MISS }, cache: true, ttlMs: MISS_TTL_MS }
 
@@ -469,22 +481,23 @@ async function lyricsResponse(url: string, kind: string, id: string, signal?: Ab
           LYRICS_BUDGET_MS,
         )
         const budgetSignal = AbortSignal.any([upstreamSignal, deadlineController.signal])
+        const halted = (): Loaded => (upstreamSignal.aborted ? aborted : timedOut)
 
         try {
           // Stages stay sequential: Stage 2 (default-locale names) and oEmbed run only after earlier stages miss.
           const jaMeta = await fetchTrackMeta(id, 'ja', budgetSignal)
-          if (budgetSignal.aborted) return aborted
+          if (budgetSignal.aborted) return halted()
 
           const jaName = jaMeta?.title ? { title: jaMeta.title, artist: jaMeta.artists[0] } : undefined
           if (jaName) {
             const jaFound = await fetchLyricsWithHedge({ names: [jaName], durationSec: jaMeta?.durationSec }, budgetSignal)
-            if (budgetSignal.aborted) return aborted
+            if (budgetSignal.aborted) return halted()
             const jaLyrics = jaFound && japaneseGlyphs(jaFound)
             if (jaLyrics) return found(jaLyrics)
           }
 
           const defaultMeta = await fetchTrackMeta(id, undefined, budgetSignal)
-          if (budgetSignal.aborted) return aborted
+          if (budgetSignal.aborted) return halted()
 
           const defaultName = defaultMeta?.title ? { title: defaultMeta.title, artist: defaultMeta.artists[0] } : undefined
           if (defaultName) {
@@ -499,7 +512,7 @@ async function lyricsResponse(url: string, kind: string, id: string, signal?: Ab
                 { names: [defaultName], matchNames, durationSec: defaultMeta?.durationSec ?? jaMeta?.durationSec },
                 budgetSignal,
               )
-              if (budgetSignal.aborted) return aborted
+              if (budgetSignal.aborted) return halted()
               const defaultLyrics = defaultFound && japaneseGlyphs(defaultFound)
               if (defaultLyrics) return found(defaultLyrics)
             }
@@ -508,12 +521,12 @@ async function lyricsResponse(url: string, kind: string, id: string, signal?: Ab
 
           if (jaName) return missed
           const oembed = await fetchOEmbed(url, budgetSignal)
-          if (budgetSignal.aborted) return aborted
+          if (budgetSignal.aborted) return halted()
           if (!oembed.ok) return { value: { ok: false, buildResponse: () => oembedErrorResponse(oembed) }, cache: false }
           const title = typeof oembed.data.title === 'string' ? oembed.data.title : undefined
           if (!title) return missed
           const oembedFound = await fetchLyricsWithHedge({ names: [{ title, artist: undefined }] }, budgetSignal)
-          if (budgetSignal.aborted) return aborted
+          if (budgetSignal.aborted) return halted()
           const oembedLyrics = oembedFound && japaneseGlyphs(oembedFound)
           return oembedLyrics ? found(oembedLyrics) : missed
         } finally {
