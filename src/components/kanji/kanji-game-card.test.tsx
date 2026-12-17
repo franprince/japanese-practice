@@ -444,4 +444,56 @@ describe("KanjiGameCard", () => {
       loadSpy.mockRestore()
     }
   })
+
+  it("shows kana readings as primary answers, meanings as subtext, and JLPT badge in the status header on Hard mode", async () => {
+    const hardEntries: KanjiEntry[] = [
+      { char: "月", reading: "つき", meaning_en: "moon", meaning_es: "luna", jlpt: "jlpt-n5" },
+      { char: "水", reading: "みず", meaning_en: "water", jlpt: "jlpt-n5" },
+      { char: "火", reading: "ひ", meaning_en: "fire", meaning_es: "fuego", jlpt: "jlpt-n5" },
+    ]
+    const loadSpy = spyOn(kanjiLib, "loadKanjiByLevels").mockResolvedValue(hardEntries)
+    try {
+      const { container } = render(
+        <I18nProvider initialLang="es">
+          <KanjiGameCard
+            difficulty="hard"
+            sessionId={1}
+            onSessionEvent={mock()}
+            reviewQuestions={[hardEntries[0]!]}
+          />
+        </I18nProvider>
+      )
+
+      await waitFor(() => expect(screen.getByTestId("question-display").textContent).toBe("月"))
+      // Hard mode hides meanings on option cards before reveal
+      expect(screen.queryByText("luna")).toBeNull()
+      expect(screen.queryByText("water")).toBeNull()
+
+      const wrongOption = screen.getByRole("button", { name: "みず" })
+      await act(async () => {
+        fireEvent.click(wrongOption)
+      })
+
+      const resultEl = container.querySelector(".result-sheet") as HTMLElement
+      expect(resultEl).toBeTruthy()
+      // Status header contains both Incorrecto and JLPT N5 on the same row
+      const headerRow = resultEl.firstElementChild?.firstElementChild as HTMLElement
+      expect(headerRow.textContent).toContain("Incorrecto")
+      expect(headerRow.textContent).toContain("JLPT N5")
+
+      // Primary answers are kana readings with lang="ja"
+      const expectedReading = resultEl.querySelector("p[lang='ja']:not(.result-user)")
+      const userReading = resultEl.querySelector(".result-user[lang='ja']")
+      expect(expectedReading?.textContent).toBe("つき")
+      expect(userReading?.textContent).toBe("みず")
+      expect(userReading?.getAttribute("data-correct")).toBe("false")
+
+      // Meanings appear as secondary muted subtext, with inline EN fallback pill for English-only meaning
+      expect(resultEl.textContent).toContain("luna")
+      expect(resultEl.querySelector("span[lang='en']")?.textContent).toBe("water")
+      expect(resultEl.textContent).toContain("EN")
+    } finally {
+      loadSpy.mockRestore()
+    }
+  })
 })

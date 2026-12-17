@@ -294,6 +294,28 @@ describe("Accessible live announcements across components", () => {
     expect(slot.querySelector('span[lang="ja"]')).toHaveTextContent("あらし")
   })
 
+  it("announces ResultDisplay expectedAnswer with expectedSubtext cleanly", () => {
+    const { container } = render(
+      <I18nProvider initialLang="en">
+        <LiveAnnouncerProvider>
+          <ResultDisplay
+            isCorrect={false}
+            expectedAnswer="はじめて"
+            expectedAnswerLang="ja"
+            expectedSubtext="for the first time"
+            userAnswer="はし"
+            userAnswerLang="ja"
+            userSubtext="bridge"
+            t={(key) => (key === "incorrect" ? "Incorrect" : key === "correctAnswer" ? "Correct answer" : key)}
+          />
+        </LiveAnnouncerProvider>
+      </I18nProvider>,
+    )
+
+    const announced = politeSlots(container).map(slot => slot.textContent)
+    expect(announced).toContain("Incorrect Correct answer: はじめて (for the first time)")
+  })
+
   it("announces CopyButton confirmations on repeated clicks", async () => {
     const writeText = mock(() => Promise.resolve())
     const original = Object.getOwnPropertyDescriptor(navigator, "clipboard")
