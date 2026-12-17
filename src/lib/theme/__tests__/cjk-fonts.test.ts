@@ -9,20 +9,28 @@ import {
   SHIPPORI_MINCHO_ALLOWED_CHARS,
   SHIPPORI_MINCHO_HANKO_CHARS,
   SHIPPORI_MINCHO_PAD_KEY_CHARS,
+  buildBaseKanaAndPunctuationChars,
   codePointsFromChars,
+  collectCoreCjkAllowedChars,
   computeCjkFontsVersion,
+  extractCjkCharsFromText,
   parseUnicodeRange,
   publishCjkFonts,
   unicodeRangesMatchCodePoint,
 } from "../../../../scripts/publish-cjk-fonts"
 import {
-  MAX_BOOTSTRAP_CJK_CSS_GZIP_BYTES,
+  MAX_BOOTSTRAP_CJK_CORE_CSS_GZIP_BYTES,
+  MAX_BOOTSTRAP_CJK_EXTENDED_CSS_GZIP_BYTES,
   PRERENDERED_ROUTES,
   auditPrerenderedHeadCss,
   extractBootstrapCjkStylesheetHrefs,
 } from "../../../../scripts/check-head-css"
 import { numberPadKeysArabic, numberPadKeysKanji } from "@/lib/japanese/numbers"
-import { NOTEBOOK_CJK_FONTS_HREF, NOTEBOOK_CJK_FONTS_VERSION } from "../cjk-fonts.generated"
+import {
+  NOTEBOOK_CJK_CORE_FONTS_HREF,
+  NOTEBOOK_CJK_EXTENDED_FONTS_HREF,
+  NOTEBOOK_CJK_FONTS_VERSION,
+} from "../cjk-fonts.generated"
 
 const tempDirs: string[] = []
 
@@ -39,6 +47,22 @@ afterEach(async () => {
   }
 })
 
+function extractWoff2Urls(blocks: string[]): string[] {
+  return blocks
+    .map(block => block.match(/url\(['"]([^'"]+\.woff2)['"]\)/)?.[1])
+    .filter((url): url is string => Boolean(url))
+}
+
+function makeHighEntropyBuffer(size: number): Buffer {
+  const buf = Buffer.alloc(size)
+  let state = 0x12345678
+  for (let i = 0; i < buf.length; i++) {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+    buf[i] = (state >>> 24) & 0xff
+  }
+  return buf
+}
+
 describe("publish-cjk-fonts", () => {
   it("keeps the Shippori Mincho static allowlist in sync with .hanko and number pad keys", () => {
     const expectedHanko = "よくできた完正"
@@ -52,7 +76,7 @@ describe("publish-cjk-fonts", () => {
     expect(codePointsFromChars(SHIPPORI_MINCHO_ALLOWED_CHARS).size).toBe(31)
   })
 
-  it("writes versioned CSS with 625 rules, 14 Shippori Mincho slices, and full 31-character coverage", async () => {
+  it("writes versioned non-overlapping core and extended CSS with <= 12 KB gzip core and zero shadowed latin/cyrillic slices", async () => {
     const tmpDir = await createTempDir("cjk-fonts-publish-")
     const publicDir = path.join(tmpDir, "public")
     const metadataPath = path.join(tmpDir, "cjk-fonts.generated.ts")
@@ -60,49 +84,115 @@ describe("publish-cjk-fonts", () => {
     const result = await publishCjkFonts(publicDir, metadataPath)
 
     expect(result.fontsVersion).toBe(NOTEBOOK_CJK_FONTS_VERSION)
-    expect(result.cssHref).toBe(NOTEBOOK_CJK_FONTS_HREF)
-    expect(result.cssHref).toMatch(/^\/fonts\/[a-f0-9]{12}\/notebook-cjk\.css$/)
-    expect(result.cssPath).toBe(path.join(publicDir, "fonts", result.fontsVersion, "notebook-cjk.css"))
-    expect(result.ruleCount).toBe(625)
+    expect(result.coreCssHref).toBe(NOTEBOOK_CJK_CORE_FONTS_HREF)
+    expect(result.extendedCssHref).toBe(NOTEBOOK_CJK_EXTENDED_FONTS_HREF)
+    expect(result.coreCssHref).toMatch(/^\/fonts\/[a-f0-9]{12}\/notebook-cjk-core\.css$/)
+    expect(result.extendedCssHref).toMatch(/^\/fonts\/[a-f0-9]{12}\/notebook-cjk-extended\.css$/)
+    expect(result.coreCssPath).toBe(path.join(publicDir, "fonts", result.fontsVersion, "notebook-cjk-core.css"))
+    expect(result.extendedCssPath).toBe(path.join(publicDir, "fonts", result.fontsVersion, "notebook-cjk-extended.css"))
+    // 625 original rules minus 15 unused latin/latin-ext/cyrillic rules from Klee One (6) and Zen Kaku Gothic New (9)
+    expect(result.ruleCount).toBe(610)
 
-    const cssText = await readFile(result.cssPath, "utf8")
-    const blocks = cssText.match(/@font-face\s*\{[\s\S]*?\}/g) ?? []
-    expect(blocks).toHaveLength(625)
+    const coreCssText = await readFile(result.coreCssPath, "utf8")
+    const extendedCssText = await readFile(result.extendedCssPath, "utf8")
+    const coreBlocks = coreCssText.match(/@font-face\s*\{[\s\S]*?\}/g) ?? []
+    const extendedBlocks = extendedCssText.match(/@font-face\s*\{[\s\S]*?\}/g) ?? []
+    const allBlocks = [...coreBlocks, ...extendedBlocks]
 
-    const kleeBlocks = blocks.filter(block => /font-family:\s*['"]?Klee One['"]?/i.test(block))
-    const zenBlocks = blocks.filter(block => /font-family:\s*['"]?Zen Kaku Gothic New['"]?/i.test(block))
-    const shipporiBlocks = blocks.filter(block => /font-family:\s*['"]?Shippori Mincho['"]?/i.test(block))
+    expect(coreBlocks).toHaveLength(result.coreRuleCount)
+    expect(extendedBlocks).toHaveLength(result.extendedRuleCount)
+    expect(allBlocks).toHaveLength(610)
 
-    expect(kleeBlocks).toHaveLength(248)
-    expect(zenBlocks).toHaveLength(363)
+    // Core and extended must not overlap on any woff2 slice.
+    const coreUrls = extractWoff2Urls(coreBlocks)
+    const extendedUrls = extractWoff2Urls(extendedBlocks)
+    const coreUrlSet = new Set(coreUrls)
+    for (const url of extendedUrls) {
+      expect(coreUrlSet.has(url)).toBe(false)
+    }
+
+    // Neither stylesheet may contain latin, latin-ext, or cyrillic rules for Klee One or Zen Kaku Gothic New.
+    for (const block of allBlocks) {
+      if (/font-family:\s*['"]?(?:Klee One|Zen Kaku Gothic New)['"]?/i.test(block)) {
+        expect(block).not.toMatch(/-(?:latin|latin-ext|cyrillic)-\d+-normal\.woff2/i)
+      }
+    }
+
+    // Union of core and extended covers every Japanese CJK slice previously emitted for all 3 families.
+    const kleeBlocks = allBlocks.filter(block => /font-family:\s*['"]?Klee One['"]?/i.test(block))
+    const zenBlocks = allBlocks.filter(block => /font-family:\s*['"]?Zen Kaku Gothic New['"]?/i.test(block))
+    const shipporiBlocks = allBlocks.filter(block => /font-family:\s*['"]?Shippori Mincho['"]?/i.test(block))
+
+    expect(kleeBlocks).toHaveLength(242)
+    expect(zenBlocks).toHaveLength(354)
     expect(shipporiBlocks).toHaveLength(14)
+
+    // Shippori Mincho 800 lives exclusively in the core stylesheet.
+    const extendedShippori = extendedBlocks.filter(block => /font-family:\s*['"]?Shippori Mincho['"]?/i.test(block))
+    expect(extendedShippori).toHaveLength(0)
 
     const shipporiWoff2Files = await readdir(
       path.join(publicDir, "fonts", result.fontsVersion, "shippori-mincho"),
     )
     expect(shipporiWoff2Files).toHaveLength(14)
 
-    // Verify every static character used by .hanko and .pad-key-glyph is covered by Shippori Mincho 800.
+    // Verify every static character used by .hanko and .pad-key-glyph is covered by Shippori Mincho 800 in core.
     const shipporiRanges = shipporiBlocks.flatMap(block => {
       const rangeMatch = block.match(/unicode-range\s*:\s*([^;]+);/i)
       return rangeMatch?.[1] ? parseUnicodeRange(rangeMatch[1]) : []
     })
-    const requiredChars = [
+    const requiredShipporiChars = [
       ..."よくできた完正",
       ...numberPadKeysKanji.map(k => k.char),
       ...numberPadKeysArabic.map(k => k.char),
     ]
-    for (const ch of requiredChars) {
+    for (const ch of requiredShipporiChars) {
       const cp = ch.codePointAt(0)!
       expect(unicodeRangesMatchCodePoint(shipporiRanges, cp)).toBe(true)
     }
 
-    const gzipBytes = gzipSync(Buffer.from(cssText, "utf8")).byteLength
-    expect(gzipBytes).toBeLessThanOrEqual(MAX_BOOTSTRAP_CJK_CSS_GZIP_BYTES)
+    // Verify 100% coverage of Hiragana, Katakana, CJK punctuation, ja.json, and non-kanji static strings
+    // in BOTH Klee One (400, 600) and Zen Kaku Gothic New (400, 500, 700) inside the core stylesheet.
+    const jaLocaleRaw = await readFile(path.join(process.cwd(), "src", "locales", "ja.json"), "utf8")
+    const jaLocaleChars = extractCjkCharsFromText(jaLocaleRaw, false).join("")
+    const allCoreAllowedChars = await collectCoreCjkAllowedChars(process.cwd())
+    const requiredCoreChars = new Set([
+      ...codePointsFromChars(buildBaseKanaAndPunctuationChars()),
+      ...codePointsFromChars(jaLocaleChars),
+      ...codePointsFromChars(allCoreAllowedChars),
+    ])
+
+    for (const { family, weights } of [
+      { family: "Klee One", weights: [400, 600] },
+      { family: "Zen Kaku Gothic New", weights: [400, 500, 700] },
+    ]) {
+      for (const weight of weights) {
+        const familyWeightBlocks = coreBlocks.filter(
+          block =>
+            new RegExp(`font-family:\\s*['"]?${family}['"]?`, "i").test(block) &&
+            new RegExp(`font-weight:\\s*${weight}\\b`).test(block),
+        )
+        expect(familyWeightBlocks.length).toBeGreaterThan(0)
+        const ranges = familyWeightBlocks.flatMap(block => {
+          const rangeMatch = block.match(/unicode-range\s*:\s*([^;]+);/i)
+          return rangeMatch?.[1] ? parseUnicodeRange(rangeMatch[1]) : []
+        })
+        for (const cp of requiredCoreChars) {
+          expect(unicodeRangesMatchCodePoint(ranges, cp)).toBe(true)
+        }
+      }
+    }
+
+    // Core stylesheet must be <= 12 KB gzip and extended stylesheet within budget.
+    const coreGzipBytes = gzipSync(Buffer.from(coreCssText, "utf8")).byteLength
+    const extendedGzipBytes = gzipSync(Buffer.from(extendedCssText, "utf8")).byteLength
+    expect(coreGzipBytes).toBeLessThanOrEqual(MAX_BOOTSTRAP_CJK_CORE_CSS_GZIP_BYTES)
+    expect(extendedGzipBytes).toBeLessThanOrEqual(MAX_BOOTSTRAP_CJK_EXTENDED_CSS_GZIP_BYTES)
 
     const generatedModule = await readFile(metadataPath, "utf8")
     expect(generatedModule).toContain(`NOTEBOOK_CJK_FONTS_VERSION = "${result.fontsVersion}"`)
-    expect(generatedModule).toContain(`NOTEBOOK_CJK_FONTS_HREF = "${result.cssHref}"`)
+    expect(generatedModule).toContain(`NOTEBOOK_CJK_CORE_FONTS_HREF = "${result.coreCssHref}"`)
+    expect(generatedModule).toContain(`NOTEBOOK_CJK_EXTENDED_FONTS_HREF = "${result.extendedCssHref}"`)
   })
 
   it("changes fontsVersion when the Shippori Mincho character allowlist changes", () => {
@@ -115,68 +205,92 @@ describe("publish-cjk-fonts", () => {
     expect(computeCjkFontsVersion(basePackages)).not.toBe(computeCjkFontsVersion(modifiedPackages))
   })
 
-  it("changes fontsVersion when the emitted CSS changes for the same packages", () => {
+  it("changes fontsVersion when core allowlist, core CSS, or extended CSS change", () => {
     const packages = CJK_FONT_SPECS.map(spec => ({ spec, version: "5.3.1" }))
-    const css = "@font-face { font-display: swap; }\n"
+    const coreCss = "@font-face { font-display: swap; }\n"
+    const extendedCss = "@font-face { font-weight: 400; }\n"
+    const coreChars = "あいう"
 
-    expect(computeCjkFontsVersion(packages, css)).toBe(computeCjkFontsVersion(packages, css))
-    expect(computeCjkFontsVersion(packages, css)).not.toBe(
-      computeCjkFontsVersion(packages, css.replace("swap", "optional")),
-    )
+    const base = computeCjkFontsVersion(packages, coreCss, extendedCss, coreChars)
+    expect(base).toBe(computeCjkFontsVersion(packages, coreCss, extendedCss, coreChars))
+    expect(base).not.toBe(computeCjkFontsVersion(packages, coreCss.replace("swap", "optional"), extendedCss, coreChars))
+    expect(base).not.toBe(computeCjkFontsVersion(packages, coreCss, extendedCss.replace("400", "600"), coreChars))
+    expect(base).not.toBe(computeCjkFontsVersion(packages, coreCss, extendedCss, `${coreChars}漢`))
   })
 })
 
 describe("next.config.mjs CJK font CSS cache headers", () => {
-  it("serves versioned CJK CSS as immutable and removes the unhashed revalidation rule", async () => {
+  it("serves both versioned core and extended CJK CSS as immutable and removes unhashed rules", async () => {
     const rules = await nextConfig.headers!()
 
     expect(rules).toContainEqual({
-      source: "/fonts/:version/notebook-cjk.css",
+      source: "/fonts/:version/notebook-cjk-core.css",
+      headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+    })
+    expect(rules).toContainEqual({
+      source: "/fonts/:version/notebook-cjk-extended.css",
       headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
     })
     expect(rules.some(rule => rule.source === "/fonts/notebook-cjk.css")).toBe(false)
+    expect(rules.some(rule => rule.source === "/fonts/:version/notebook-cjk.css")).toBe(false)
   })
 })
 
 describe("check-head-css bootstrap CJK stylesheet audit", () => {
   async function writeFixtureSite(
     rootDir: string,
-    bootstrapHref: string,
-    cssPayload?: Buffer,
+    hrefs: string[],
+    payloads: Record<string, Buffer> = {},
   ) {
     const appDir = path.join(rootDir, ".next", "server", "app")
     await mkdir(appDir, { recursive: true })
-    const html = `<!doctype html><html><head><script>(function(){var l=document.createElement("link");l.rel="stylesheet";l.href=${JSON.stringify(bootstrapHref)};document.head.appendChild(l)})()</script></head><body></body></html>`
+    const scriptRefs = hrefs.map(href => `add(${JSON.stringify(href)});`).join("")
+    const html = `<!doctype html><html><head><script>(function(){${scriptRefs}})()</script></head><body></body></html>`
     for (const { htmlFile } of PRERENDERED_ROUTES) {
       await writeFile(path.join(appDir, htmlFile), html, "utf8")
     }
-    if (cssPayload !== undefined) {
-      const targetPath = path.join(rootDir, "public", bootstrapHref.slice(1))
+    for (const [href, payload] of Object.entries(payloads)) {
+      const targetPath = path.join(rootDir, "public", href.slice(1))
       await mkdir(path.dirname(targetPath), { recursive: true })
-      await writeFile(targetPath, cssPayload)
+      await writeFile(targetPath, payload)
     }
   }
 
-  it("extracts bootstrap-injected CJK stylesheet hrefs from head scripts", () => {
-    const html = `<html><head><script>l.href="${NOTEBOOK_CJK_FONTS_HREF}"</script></head></html>`
-    expect(extractBootstrapCjkStylesheetHrefs(html)).toEqual([NOTEBOOK_CJK_FONTS_HREF])
+  it("extracts both core and extended bootstrap CJK stylesheet hrefs from head scripts", () => {
+    const html = `<html><head><script>a("${NOTEBOOK_CJK_CORE_FONTS_HREF}");a("${NOTEBOOK_CJK_EXTENDED_FONTS_HREF}")</script></head></html>`
+    expect(extractBootstrapCjkStylesheetHrefs(html)).toEqual([
+      NOTEBOOK_CJK_CORE_FONTS_HREF,
+      NOTEBOOK_CJK_EXTENDED_FONTS_HREF,
+    ])
   })
 
-  it("passes when the bootstrap CJK stylesheet is versioned, exists, and is within budget", async () => {
+  it("passes when both core and extended stylesheets are versioned, exist, and are within budget", async () => {
     const rootDir = await createTempDir("head-css-pass-")
-    await writeFixtureSite(rootDir, NOTEBOOK_CJK_FONTS_HREF, Buffer.from("@font-face { font-family: 'Klee One'; }\n"))
+    await writeFixtureSite(
+      rootDir,
+      [NOTEBOOK_CJK_CORE_FONTS_HREF, NOTEBOOK_CJK_EXTENDED_FONTS_HREF],
+      {
+        [NOTEBOOK_CJK_CORE_FONTS_HREF]: Buffer.from("@font-face { font-family: 'Klee One'; }\n"),
+        [NOTEBOOK_CJK_EXTENDED_FONTS_HREF]: Buffer.from("@font-face { font-family: 'Zen Kaku Gothic New'; }\n"),
+      },
+    )
 
     const audits = await auditPrerenderedHeadCss(rootDir)
     expect(audits).toHaveLength(PRERENDERED_ROUTES.length)
     for (const audit of audits) {
       expect(audit.violations).toEqual([])
-      expect(audit.bootstrapCjkHrefs).toEqual([NOTEBOOK_CJK_FONTS_HREF])
+      expect(audit.bootstrapCjkHrefs).toEqual([
+        NOTEBOOK_CJK_CORE_FONTS_HREF,
+        NOTEBOOK_CJK_EXTENDED_FONTS_HREF,
+      ])
     }
   })
 
   it("fails if an unhashed /fonts/notebook-cjk.css URL is reintroduced", async () => {
     const rootDir = await createTempDir("head-css-unhashed-")
-    await writeFixtureSite(rootDir, "/fonts/notebook-cjk.css", Buffer.from("/* css */"))
+    await writeFixtureSite(rootDir, ["/fonts/notebook-cjk.css"], {
+      "/fonts/notebook-cjk.css": Buffer.from("/* css */"),
+    })
 
     const audits = await auditPrerenderedHeadCss(rootDir)
     for (const audit of audits) {
@@ -184,9 +298,15 @@ describe("check-head-css bootstrap CJK stylesheet audit", () => {
     }
   })
 
-  it("fails if the versioned CJK stylesheet file does not exist under public/fonts/", async () => {
+  it("fails if either versioned CJK stylesheet file is missing under public/fonts/", async () => {
     const rootDir = await createTempDir("head-css-missing-")
-    await writeFixtureSite(rootDir, NOTEBOOK_CJK_FONTS_HREF)
+    await writeFixtureSite(
+      rootDir,
+      [NOTEBOOK_CJK_CORE_FONTS_HREF, NOTEBOOK_CJK_EXTENDED_FONTS_HREF],
+      {
+        [NOTEBOOK_CJK_CORE_FONTS_HREF]: Buffer.from("/* core */"),
+      },
+    )
 
     const audits = await auditPrerenderedHeadCss(rootDir)
     for (const audit of audits) {
@@ -194,20 +314,37 @@ describe("check-head-css bootstrap CJK stylesheet audit", () => {
     }
   })
 
-  it("fails if an unsubsetted CJK stylesheet exceeds the gzip budget", async () => {
-    const rootDir = await createTempDir("head-css-oversized-")
-    // High-entropy pseudo-random bytes so gzipped payload exceeds MAX_BOOTSTRAP_CJK_CSS_GZIP_BYTES.
-    const oversized = Buffer.alloc(MAX_BOOTSTRAP_CJK_CSS_GZIP_BYTES + 16 * 1024)
-    let state = 0x12345678
-    for (let i = 0; i < oversized.length; i++) {
-      state = (Math.imul(state, 1664525) + 1013904223) >>> 0
-      oversized[i] = (state >>> 24) & 0xff
-    }
-    await writeFixtureSite(rootDir, NOTEBOOK_CJK_FONTS_HREF, oversized)
+  it("fails if the core CJK stylesheet exceeds the 12 KB gzip budget", async () => {
+    const rootDir = await createTempDir("head-css-core-oversized-")
+    await writeFixtureSite(
+      rootDir,
+      [NOTEBOOK_CJK_CORE_FONTS_HREF, NOTEBOOK_CJK_EXTENDED_FONTS_HREF],
+      {
+        [NOTEBOOK_CJK_CORE_FONTS_HREF]: makeHighEntropyBuffer(MAX_BOOTSTRAP_CJK_CORE_CSS_GZIP_BYTES + 4 * 1024),
+        [NOTEBOOK_CJK_EXTENDED_FONTS_HREF]: Buffer.from("/* extended */"),
+      },
+    )
 
     const audits = await auditPrerenderedHeadCss(rootDir)
     for (const audit of audits) {
-      expect(audit.violations.some(v => v.includes("exceeds"))).toBe(true)
+      expect(audit.violations.some(v => v.includes("core CJK CSS") && v.includes("exceeds"))).toBe(true)
+    }
+  })
+
+  it("fails if the extended CJK stylesheet exceeds its gzip budget", async () => {
+    const rootDir = await createTempDir("head-css-extended-oversized-")
+    await writeFixtureSite(
+      rootDir,
+      [NOTEBOOK_CJK_CORE_FONTS_HREF, NOTEBOOK_CJK_EXTENDED_FONTS_HREF],
+      {
+        [NOTEBOOK_CJK_CORE_FONTS_HREF]: Buffer.from("/* core */"),
+        [NOTEBOOK_CJK_EXTENDED_FONTS_HREF]: makeHighEntropyBuffer(MAX_BOOTSTRAP_CJK_EXTENDED_CSS_GZIP_BYTES + 16 * 1024),
+      },
+    )
+
+    const audits = await auditPrerenderedHeadCss(rootDir)
+    for (const audit of audits) {
+      expect(audit.violations.some(v => v.includes("extended CJK CSS") && v.includes("exceeds"))).toBe(true)
     }
   })
 })
