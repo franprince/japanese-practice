@@ -1,9 +1,10 @@
 import { useAnnounce } from "@/components/ui/live-region"
-import { Check, Copy, Volume2 } from 'lucide-react'
-import { useI18n, type TranslationKey } from '@/lib/i18n'
+import { Check, Copy } from 'lucide-react'
+import { useI18n } from '@/lib/i18n'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { FuriganaPart } from '../lib/japanese'
-import { isSpeechAvailable, speak, stopSpeech, type SpeechErrorCode } from '../lib/speech'
+
+export { SpeakButton } from '@/components/ui/speak-button'
 
 export function IconButton({
   label,
@@ -78,76 +79,6 @@ export function CopyButton({ text, label }: { text: string; label?: string }) {
       {status === 'error' && (
         <span role="status" aria-live="polite" className="text-xs text-destructive">
           {t('reader.copyBlocked')}
-        </span>
-      )}
-    </span>
-  )
-}
-
-const SPEECH_ERROR_KEYS: Record<SpeechErrorCode, TranslationKey> = {
-  unavailable: 'reader.speech.errors.unavailable',
-  playback_failed: 'reader.speech.errors.playback_failed',
-}
-
-export function SpeakButton({ text, label }: { text: string; label?: string }) {
-  const { t } = useI18n()
-  const [status, setStatus] = useState<'idle' | 'speaking' | 'error'>('idle')
-  const [errorCode, setErrorCode] = useState<SpeechErrorCode>()
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const available = isSpeechAvailable()
-
-  const speaking = useRef(false)
-
-  useEffect(() => {
-    speaking.current = status === 'speaking'
-  }, [status])
-
-  useEffect(() => () => {
-    clearTimeout(timer.current)
-    if (speaking.current) stopSpeech()
-  }, [])
-
-  const handleSpeak = () => {
-    clearTimeout(timer.current)
-    setErrorCode(undefined)
-    if (status === 'speaking') {
-      stopSpeech()
-      setStatus('idle')
-      return
-    }
-    speak(text, 0.9, {
-      onStart: () => {
-        setStatus('speaking')
-        setErrorCode(undefined)
-      },
-      onEnd: () => {
-        setStatus('idle')
-      },
-      onError: (code) => {
-        setStatus('error')
-        setErrorCode(code)
-        timer.current = setTimeout(() => {
-          setStatus('idle')
-          setErrorCode(undefined)
-        }, 2500)
-      },
-    })
-  }
-
-  return (
-    <span className="inline-flex items-center gap-1">
-      <IconButton
-        label={available ? label ?? t('reader.listen') : t('reader.noSpeech')}
-        pressed={status === 'speaking'}
-        onClick={handleSpeak}
-        disabled={!available}
-        className={status === 'speaking' ? 'bg-primary-soft text-primary-soft-foreground hover:bg-primary-soft hover:text-primary-soft-foreground' : ''}
-      >
-        <Volume2 className={`size-4 ${status === 'speaking' ? 'animate-pulse' : ''}`} />
-      </IconButton>
-      {errorCode && (
-        <span role="status" aria-live="polite" className="text-xs text-destructive">
-          {t(SPEECH_ERROR_KEYS[errorCode])}
         </span>
       )}
     </span>
