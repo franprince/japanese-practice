@@ -121,24 +121,6 @@ export const KanjiDetails = memo(function KanjiDetails({
         <StrokeOrder key={char} char={char} />
         <div className="min-w-0 flex-1 space-y-2 pt-1">
           <div className="flex items-center justify-end gap-1">
-            {reviewEntry && (
-              <button
-                type="button"
-                aria-pressed={saved}
-                onClick={() => {
-                  const result = kanjiDeck.toggle(reviewEntry, 'saved')
-                  announce(tCore(result.saved ? 'reviewDeck.savedToReview' : 'reviewDeck.removedFromReview'))
-                }}
-                className={
-                  saved
-                    ? 'inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-primary bg-primary-soft px-2 text-[11px] font-medium text-primary-soft-foreground transition hover:bg-primary-soft'
-                    : 'inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-border bg-card px-2 text-[11px] font-medium text-muted-foreground transition hover:border-primary hover:bg-primary-soft hover:text-primary-soft-foreground'
-                }
-              >
-                <Bookmark aria-hidden="true" className={saved ? 'size-3 fill-current' : 'size-3'} />
-                <span>{tCore('reviewDeck.saveToReview')}</span>
-              </button>
-            )}
             <SpeakButton text={char} />
             {onClose && (
               <IconButton label={t('reader.close')} onClick={onClose}>
@@ -163,6 +145,26 @@ export const KanjiDetails = memo(function KanjiDetails({
           )}
         </div>
       </div>
+      {reviewEntry && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-pressed={saved}
+            onClick={() => {
+              const result = kanjiDeck.toggle(reviewEntry, 'saved')
+              announce(tCore(result.saved ? 'reviewDeck.savedToReview' : 'reviewDeck.removedFromReview'))
+            }}
+            className={
+              saved
+                ? 'inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border border-primary bg-primary-soft px-3 py-1.5 text-left text-xs font-medium text-primary-soft-foreground transition hover:bg-primary-soft'
+                : 'inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-left text-xs font-medium text-muted-foreground transition hover:border-primary hover:bg-primary-soft hover:text-primary-soft-foreground'
+            }
+          >
+            <Bookmark aria-hidden="true" className={saved ? 'size-3.5 shrink-0 fill-current' : 'size-3.5 shrink-0'} />
+            <span>{tCore(saved ? 'reviewDeck.savedToReview' : 'reviewDeck.saveToReview')}</span>
+          </button>
+        </div>
+      )}
       {k && (
         <div className="space-y-2">
           <Readings label={t('reader.kanji.onyomi')} items={k.onyomi} />

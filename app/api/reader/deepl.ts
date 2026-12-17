@@ -7,10 +7,12 @@ const TIMEOUT_MS = 10_000
 export function fetchDeepL(key: string, path: string, init: RequestInit = {}): Promise<Response> {
   // Free-plan keys end in ":fx" and use their own host.
   const host = key.endsWith(':fx') ? 'https://api-free.deepl.com' : 'https://api.deepl.com'
+  const timeout = AbortSignal.timeout(TIMEOUT_MS)
+  const signal = init.signal ? AbortSignal.any([timeout, init.signal]) : timeout
   return fetch(`${host}${path}`, {
     ...init,
     headers: { Authorization: `DeepL-Auth-Key ${key}`, ...(init.headers as Record<string, string> | undefined) },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal,
   })
 }
 

@@ -46,20 +46,31 @@ export function KanjiOptionCard({
   const meaningLang: Language | undefined =
     !hasSpanishMeaning && language !== "en" && Boolean(kanji.meaning_en) ? "en" : undefined
 
-  const [romajiReading, setRomajiReading] = useState(kanji.reading || "—")
+  const [resolvedRomaji, setResolvedRomaji] = useState<{ reading: string; value: string } | null>(null)
 
   useEffect(() => {
-    if (!kanji.reading) return
+    const reading = kanji.reading
+    if (!reading) return
+    let cancelled = false
 
-    
     if (!romajiMapPromise) {
       romajiMapPromise = getKanaRomajiMap().then(() => { })
     }
 
     romajiMapPromise.then(() => {
-      setRomajiReading(kanaToRomaji(kanji.reading!))
+      if (!cancelled) {
+        setResolvedRomaji({ reading, value: kanaToRomaji(reading) })
+      }
     })
+
+    return () => {
+      cancelled = true
+    }
   }, [kanji.reading])
+
+  const hasResolvedRomaji = Boolean(kanji.reading && resolvedRomaji?.reading === kanji.reading)
+  const displayReading = hasResolvedRomaji ? resolvedRomaji!.value : (kanji.reading || "—")
+  const readingLang: Language | undefined = !hasResolvedRomaji && Boolean(kanji.reading) ? "ja" : undefined
 
   const resultState = isRevealed ? (isCorrect === true ? "correct" : isSelected ? "wrong" : "other") : undefined
 
@@ -86,7 +97,7 @@ export function KanjiOptionCard({
 
           {(showReading || showMeaning) && (
             <div className="flex flex-col gap-0.5 text-xs leading-tight text-muted-foreground">
-              {showReading && <span className="min-w-0 break-words">{romajiReading}</span>}
+              {showReading && <LangText lang={readingLang} className="min-w-0 break-words">{displayReading}</LangText>}
               {showMeaning && (
                 <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 break-words">
                   <LangText lang={meaningLang} className="min-w-0 break-words">{meaning ?? "—"}</LangText>

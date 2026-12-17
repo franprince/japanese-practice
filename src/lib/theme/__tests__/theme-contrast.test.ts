@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test"
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative, resolve } from "node:path"
 import { buttonVariants } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import type { Theme } from "@/types/ui"
 
 const ALL_THEMES: Theme[] = [
@@ -301,6 +302,32 @@ describe("Button destructive variant and focus ring classes", () => {
     const classes = buttonVariants({ variant: "outline" })
     expect(classes).toContain("border-border")
     expect(classes).not.toMatch(/border-(?:border|input|primary|destructive|ring)\/\d+/)
+  })
+
+  it("omits unreachable dark: utility classes across all Button variants, Input, and app/globals.css", () => {
+    const variants = ["default", "destructive", "outline", "secondary", "success", "ghost", "link"] as const
+    for (const variant of variants) {
+      expect(buttonVariants({ variant })).not.toMatch(/\bdark:/)
+    }
+
+    const inputElement = Input({})
+    expect(inputElement.props.className).not.toMatch(/\bdark:/)
+    expect(globalsCss).not.toContain("@custom-variant dark")
+  })
+
+  // Without a custom dark variant, Tailwind's default `dark:` compiles to
+  // @media (prefers-color-scheme: dark), which follows the OS rather than data-theme.
+  it("keeps dark: utilities out of src/ and app/", () => {
+    const files = [...collectSourceFiles(resolve(repoRoot, "src")), ...collectSourceFiles(resolve(repoRoot, "app"))]
+    const violations: string[] = []
+    for (const filePath of files) {
+      readFileSync(filePath, "utf8").split("\n").forEach((line, index) => {
+        for (const match of line.matchAll(/(?:^|[\s"'`{])((?:[a-z0-9-[\]]+:)*dark:[^\s"'`]+)/g)) {
+          violations.push(`${relative(repoRoot, filePath)}:${index + 1} "${match[1]}"`)
+        }
+      })
+    }
+    expect(violations).toEqual([])
   })
 })
 
