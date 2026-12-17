@@ -41,7 +41,7 @@ export function ThemeSwitcher() {
       panel.style.transform = shiftX ? `translateX(${shiftX}px)` : ""
     }
 
-    const handlePointerDown = (event: PointerEvent | MouseEvent) => {
+    const handlePointerDown = (event: PointerEvent) => {
       if (!containerRef.current?.contains(event.target as Node)) {
         setOpen(false)
       }
@@ -57,13 +57,12 @@ export function ThemeSwitcher() {
     }
 
     updatePosition()
+    panelRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus()
     document.addEventListener("pointerdown", handlePointerDown)
-    document.addEventListener("mousedown", handlePointerDown)
     document.addEventListener("keydown", handleKeyDown)
     window.addEventListener("resize", updatePosition)
     return () => {
       document.removeEventListener("pointerdown", handlePointerDown)
-      document.removeEventListener("mousedown", handlePointerDown)
       document.removeEventListener("keydown", handleKeyDown)
       window.removeEventListener("resize", updatePosition)
     }
@@ -85,6 +84,7 @@ export function ThemeSwitcher() {
         type="button"
         variant="ghost"
         aria-label={`${prefix}: ${themeLabel}`}
+        aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={panelId}
         data-state={open ? "open" : "closed"}
@@ -99,6 +99,8 @@ export function ThemeSwitcher() {
         <div
           ref={panelRef}
           id={panelId}
+          role="dialog"
+          aria-label={prefix}
           className="absolute right-0 top-full z-[110] mt-1.5 max-h-[70dvh] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border bg-popover p-2 text-popover-foreground shadow-lg"
           onKeyDown={event => {
             event.stopPropagation()
@@ -122,6 +124,7 @@ export function ThemeSwitcher() {
                 onClick={() => {
                   setTheme(option)
                   setOpen(false)
+                  triggerRef.current?.focus()
                 }}
                 className="min-h-11 w-full rounded-lg px-3 py-2 text-left hover:bg-secondary aria-pressed:bg-secondary"
               >

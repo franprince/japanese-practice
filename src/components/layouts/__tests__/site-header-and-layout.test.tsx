@@ -70,6 +70,7 @@ describe("ThemeSwitcher", () => {
     const trigger = await screen.findByRole("button", { name: "Theme: Notebook" })
     expect(trigger).toHaveAttribute("data-state", "closed")
     expect(trigger).toHaveAttribute("aria-expanded", "false")
+    expect(trigger).toHaveAttribute("aria-haspopup", "dialog")
     const panelId = trigger.getAttribute("aria-controls")
     expect(panelId).toBeTruthy()
 
@@ -79,12 +80,15 @@ describe("ThemeSwitcher", () => {
 
     const panel = document.getElementById(panelId!)
     expect(panel).not.toBeNull()
+    expect(panel).toHaveAttribute("role", "dialog")
+    expect(panel).toHaveAttribute("aria-label", "Theme")
     expect(within(panel!).getByText("Light Themes")).toBeTruthy()
     expect(within(panel!).getByText("Dark Themes")).toBeTruthy()
     const options = within(panel!).getAllByRole("button")
     expect(options).toHaveLength(11)
     expect(options[0]).toHaveAttribute("aria-pressed", "true")
     expect(options[0]?.textContent).toContain("Notebook")
+    expect(document.activeElement).toBe(options[0] ?? null)
 
     fireEvent.click(within(panel!).getByRole("button", { name: /Ocean/i }))
     expect(document.getElementById(panelId!)).toBeNull()
@@ -93,6 +97,7 @@ describe("ThemeSwitcher", () => {
     expect(trigger).toHaveAttribute("aria-label", "Theme: Ocean")
     expect(document.documentElement.getAttribute("data-theme")).toBe("ocean")
     expect(localStorage.getItem("theme")).toBe("ocean")
+    expect(document.activeElement).toBe(trigger)
     unmount()
   })
 
