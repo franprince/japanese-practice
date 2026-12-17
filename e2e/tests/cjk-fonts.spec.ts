@@ -80,10 +80,10 @@ test.describe("self-hosted async CJK font loading", () => {
 
       const fontsLoaded = await page.evaluate(async () => {
         const faces = ['400 16px "Zen Kaku Gothic New"', '400 16px "Klee One"', '800 16px "Shippori Mincho"']
-        await Promise.all(faces.map(face => document.fonts.load(face, "あ")))
-        return faces.map(face => document.fonts.check(face, "あ"))
+        const loaded = await Promise.all(faces.map(face => document.fonts.load(face, "あ")))
+        return loaded.map(fontFaces => fontFaces.filter(fontFace => fontFace.status === "loaded").length)
       })
-      expect(fontsLoaded).toEqual([true, true, true])
+      for (const count of fontsLoaded) expect(count).toBeGreaterThan(0)
 
       // Verify .pad-key-glyph on /numbers uses Shippori Mincho.
       await page.goto("/numbers")
