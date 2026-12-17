@@ -130,6 +130,7 @@ export function resetDictionary(): void {
   glossIndex.clear()
   indexedWordCount = 0
   glossIndexUrgent = false
+  glossIndexPromise = undefined
   wakeIdleWaiter?.()
   core = undefined
   restCount = undefined
@@ -241,7 +242,7 @@ function waitForIdleSlice(): Promise<number> {
       const remaining = typeof deadline?.timeRemaining === 'function'
         ? deadline.timeRemaining()
         : GLOSS_SLICE_BUDGET_MS
-      finish(Math.min(GLOSS_SLICE_BUDGET_MS, Math.max(0, remaining)))
+      finish(Math.min(GLOSS_SLICE_BUDGET_MS, Math.max(1, remaining)))
     })
     wakeIdleWaiter = () => {
       if (typeof scheduling.cancelIdleCallback === 'function') {
@@ -299,35 +300,38 @@ function ensureGlossIndex(mode: 'idle' | 'urgent'): Promise<void> {
   }
   if (glossIndexPromise) return glossIndexPromise
 
-  glossIndexPromise = (async () => {
-    try {
-      let budgetMs = GLOSS_SLICE_BUDGET_MS
-      if (!glossIndexUrgent) {
+  const pass = (async () => {
+    let budgetMs = GLOSS_SLICE_BUDGET_MS
+    if (!glossIndexUrgent) {
+      budgetMs = await waitForIdleSlice()
+    }
+    while (indexedWordCount < words.length) {
+      indexGlossSlice(budgetMs)
+      if (indexedWordCount >= words.length) break
+      if (glossIndexUrgent) {
+        await yieldUrgent()
+        budgetMs = GLOSS_SLICE_BUDGET_MS
+      } else {
         budgetMs = await waitForIdleSlice()
       }
-      while (indexedWordCount < words.length) {
-        indexGlossSlice(budgetMs)
-        if (indexedWordCount >= words.length) break
-        if (glossIndexUrgent) {
-          await yieldUrgent()
-          budgetMs = GLOSS_SLICE_BUDGET_MS
-        } else {
-          budgetMs = await waitForIdleSlice()
-        }
-      }
-    } finally {
-      glossIndexPromise = undefined
-      glossIndexUrgent = false
-      wakeIdleWaiter = undefined
     }
   })()
+  glossIndexPromise = pass
+  // A pass can finish synchronously, so clear the shared state only after it is stored.
+  const settle = () => {
+    if (glossIndexPromise !== pass) return
+    glossIndexPromise = undefined
+    glossIndexUrgent = false
+    wakeIdleWaiter = undefined
+  }
+  pass.then(settle, settle)
 
-  return glossIndexPromise
+  return pass
 }
 
 function scheduleGlossWarmUp() {
   if (indexedWordCount < words.length) {
-    void ensureGlossIndex('idle')
+    ensureGlossIndex('idle').catch(() => {})
   }
 }
 
