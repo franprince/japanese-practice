@@ -12,10 +12,17 @@ interface ResultDisplayProps {
     isCorrect: boolean
     expectedAnswer: string
     expectedAnswerLang?: Language
+    expectedSubtext?: string
+    expectedSubtextLang?: Language
+    expectedSubtextBadge?: React.ReactNode
     userAnswer: string
     userAnswerLang?: Language
+    userSubtext?: string
+    userSubtextLang?: Language
+    userSubtextBadge?: React.ReactNode
     romaji?: string
     romajiLang?: Language
+    headerMeta?: React.ReactNode
     additionalInfo?: React.ReactNode
     t: (key: TranslationKey) => string
     className?: string
@@ -26,18 +33,26 @@ export function ResultDisplay({
     isCorrect,
     expectedAnswer,
     expectedAnswerLang,
+    expectedSubtext,
+    expectedSubtextLang,
+    expectedSubtextBadge,
     userAnswer,
     userAnswerLang,
+    userSubtext,
+    userSubtextLang,
+    userSubtextBadge,
     romaji,
     romajiLang,
+    headerMeta,
     additionalInfo,
     t,
     className,
 }: ResultDisplayProps) {
     const announce = useAnnounce()
     const statusLabel = isCorrect ? t("correct") : t("incorrect")
-    const announcement = romaji
-        ? `${statusLabel} ${t("correctAnswer")}: ${expectedAnswer} (${romaji})`
+    const secondaryDetails = [romaji, expectedSubtext].filter(Boolean).join(", ")
+    const announcement = secondaryDetails
+        ? `${statusLabel} ${t("correctAnswer")}: ${expectedAnswer} (${secondaryDetails})`
         : `${statusLabel} ${t("correctAnswer")}: ${expectedAnswer}`
 
     useEffect(() => {
@@ -53,28 +68,35 @@ export function ResultDisplay({
             )}
         >
             <div className="space-y-3">
-                {}
-                <div className="flex items-center gap-2">
-                    {isCorrect && <span lang="ja" aria-hidden="true" className="hanko notebook-only mr-2 size-14 shrink-0 text-2xl">正</span>}
-                    {isCorrect ? (
-                        <Check className="w-5 h-5 text-success" />
-                    ) : (
-                        <X className="w-5 h-5 text-destructive" />
-                    )}
-                    <span className={cn("font-medium", isCorrect ? "text-success" : "text-destructive")}>
-                        {isCorrect ? t("correct") : t("incorrect")}
-                    </span>
+                <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                        {isCorrect && <span lang="ja" aria-hidden="true" className="hanko notebook-only mr-2 size-14 shrink-0 text-2xl">正</span>}
+                        {isCorrect ? (
+                            <Check className="w-5 h-5 shrink-0 text-success" />
+                        ) : (
+                            <X className="w-5 h-5 shrink-0 text-destructive" />
+                        )}
+                        <span className={cn("font-medium", isCorrect ? "text-success" : "text-destructive")}>
+                            {statusLabel}
+                        </span>
+                    </div>
+                    {headerMeta && <div className="flex shrink-0 items-center gap-1.5">{headerMeta}</div>}
                 </div>
 
-                {}
                 <div className="space-y-2 text-sm">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                         <span className="text-muted-foreground">{t("correctAnswer")}:</span>
-                        <div className="min-w-0 break-words text-right [overflow-wrap:anywhere]">
-                            <p lang={expectedAnswerLang} className="font-hand text-lg font-bold text-foreground">{expectedAnswer}</p>
+                        <div className="flex min-w-0 flex-col items-end break-words text-right [overflow-wrap:anywhere]">
+                            <p lang={expectedAnswerLang} className="font-hand text-lg font-bold leading-snug text-foreground">{expectedAnswer}</p>
                             {romaji && (
                                 <p className="text-xs text-muted-foreground">
                                     <LangText lang={romajiLang}>{romaji}</LangText>
+                                </p>
+                            )}
+                            {expectedSubtext && (
+                                <p className="mt-0.5 inline-flex flex-wrap items-center justify-end gap-1.5 text-xs text-muted-foreground">
+                                    <LangText lang={expectedSubtextLang}>{expectedSubtext}</LangText>
+                                    {expectedSubtextBadge}
                                 </p>
                             )}
                         </div>
@@ -82,17 +104,24 @@ export function ResultDisplay({
 
                     <div className="flex flex-wrap items-start justify-between gap-2">
                         <span className="text-muted-foreground">{t("yourAnswer")}:</span>
-                        <span
-                            lang={userAnswer && userAnswer !== "—" ? userAnswerLang : undefined}
-                            className={cn("result-user min-w-0 break-all font-hand text-lg font-bold", isCorrect ? "text-success" : "text-destructive")}
-                            data-correct={isCorrect}
-                        >
-                            {userAnswer || "—"}
-                        </span>
+                        <div className="flex min-w-0 flex-col items-end break-words text-right [overflow-wrap:anywhere]">
+                            <p
+                                lang={userAnswer && userAnswer !== "—" ? userAnswerLang : undefined}
+                                className={cn("result-user min-w-0 break-all font-hand text-lg font-bold leading-snug", isCorrect ? "text-success" : "text-destructive")}
+                                data-correct={isCorrect}
+                            >
+                                {userAnswer || "—"}
+                            </p>
+                            {userSubtext && (
+                                <p className="mt-0.5 inline-flex flex-wrap items-center justify-end gap-1.5 text-xs text-muted-foreground">
+                                    <LangText lang={userSubtextLang}>{userSubtext}</LangText>
+                                    {userSubtextBadge}
+                                </p>
+                            )}
+                        </div>
                     </div>
                 </div>
 
-                {}
                 {additionalInfo && <div className="pt-2 border-t border-border/50">{additionalInfo}</div>}
             </div>
         </div>
