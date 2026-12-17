@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { ErrorStateCard } from "@/components/error-state-card"
+import { BrandMark, ErrorStateCard } from "@/components/error-state-card"
 import "./globals.css"
 
 type SupportedLang = "en" | "es" | "ja"
@@ -105,19 +105,7 @@ export default function GlobalError({
       <body className="flex min-h-screen flex-col bg-background text-foreground antialiased">
         <header className="site-header border-b border-border bg-card px-4 sm:px-6">
           <nav className="mx-auto flex max-w-[75rem] flex-wrap items-center justify-between gap-3 py-3 sm:py-4">
-            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-            <a href="/" className="flex items-stretch border border-border bg-card no-underline">
-              <span
-                lang="ja"
-                className="flex items-center border-r border-border px-3.5 py-1.5 font-hand text-[22px] font-semibold tracking-[0.06em]"
-              >
-                日本語 練習
-              </span>
-              <span className="hidden flex-col justify-center px-3 py-1 text-[11px] leading-[1.3] text-muted-foreground sm:flex">
-                <span>Nihongo Renshū</span>
-                <span>practice notebook</span>
-              </span>
-            </a>
+            <BrandMark useNativeLink />
           </nav>
         </header>
         <main className="flex flex-1 items-center justify-center px-4 py-12 sm:px-6">

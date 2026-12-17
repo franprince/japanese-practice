@@ -5,6 +5,8 @@ import { ArrowLeft, RotateCw } from "lucide-react"
 import { SiteHeader } from "@/components/layouts/site-header"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/core"
+import { useOptionalI18n } from "@/lib/i18n"
+import en from "@/locales/en.json"
 
 export interface ErrorStateCardProps {
   /** Short Japanese label shown at the start of the kicker (e.g. "エラー" or "404"). */
@@ -48,7 +50,7 @@ function HighlightedHeadline({ text }: { text: string }) {
   )
 }
 
-function BrandMark({ useNativeLink }: { useNativeLink?: boolean }) {
+export function BrandMark({ useNativeLink }: { useNativeLink?: boolean }) {
   const content = (
     <>
       <span
@@ -197,5 +199,39 @@ export function ErrorStateCard({
         {card}
       </main>
     </>
+  )
+}
+
+export interface DefaultErrorStateCardProps {
+  onRetry?: () => void
+  showHeader?: boolean
+  homeHref?: string
+  className?: string
+}
+
+export function DefaultErrorStateCard({
+  onRetry,
+  showHeader = false,
+  homeHref = "/",
+  className,
+}: DefaultErrorStateCardProps) {
+  const i18n = useOptionalI18n()
+  const t = i18n?.t
+
+  return (
+    <ErrorStateCard
+      showHeader={showHeader}
+      isError
+      kickerJa="エラー"
+      kicker={t ? t("error.kicker") : en["error.kicker"]}
+      title={t ? t("error.title") : en["error.title"]}
+      description={t ? t("error.description") : en["error.description"]}
+      retryLabel={t ? t("error.retry") : en["error.retry"]}
+      onRetry={onRetry}
+      homeLabel={t ? t("error.backHome") : en["error.backHome"]}
+      homeHref={homeHref}
+      kanjiGrid={DEFAULT_KANJI_GRID}
+      className={className}
+    />
   )
 }
