@@ -6,6 +6,7 @@ import { createSeededRandom } from "@/lib/core/random"
 import { getRandomKanji, getRandomOptions, type KanjiEntry } from "@/lib/japanese/kanji"
 
 const INITIAL_KANJI_SEED = 0x2c4e6a81
+const FIRST_QUESTION_CANDIDATES = 16
 
 function toKanjiEntry(entry: KanjiEntry): KanjiEntry {
   return {
@@ -27,9 +28,15 @@ function loadInitialKanjiQuestion(): InitialKanjiQuestion | undefined {
   const random = createSeededRandom(INITIAL_KANJI_SEED)
   const currentKanji = getRandomKanji(entries, undefined, random)
   const options = getRandomOptions(entries, currentKanji, 3, random)
+  const shuffled = [...entries]
+  for (let index = shuffled.length - 1; index > 0; index--) {
+    const swap = Math.floor(random() * (index + 1))
+    ;[shuffled[index], shuffled[swap]] = [shuffled[swap]!, shuffled[index]!]
+  }
   return {
     currentKanji: toKanjiEntry(currentKanji),
     options: options.map(toKanjiEntry),
+    candidates: shuffled.slice(0, FIRST_QUESTION_CANDIDATES).map(toKanjiEntry),
   }
 }
 

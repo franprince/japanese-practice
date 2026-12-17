@@ -168,7 +168,7 @@ test.describe('Keyboard focus visibility and contrast', () => {
             // /kanji: choice card and settings trigger
             await page.goto('/kanji')
             await expect(page.locator('#kanji-options button').first()).toBeVisible()
-            await expect(page.getByTestId('question-display')).toHaveText(/^[日月水]$/)
+            await expect(page.locator('#main-content[data-hydrated]')).toBeAttached()
             await focusViaKeyboard(page, page.locator('#kanji-options button').first())
             expectVisibleUnclippedFocus(await inspectFocusedElement(page), `${theme} /kanji .choice-card`)
 

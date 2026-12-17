@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test"
-import { renderHook, waitFor } from "@testing-library/react"
+import { renderHook } from "@testing-library/react"
 import { renderToString } from "react-dom/server"
 import { useDateGame } from "../use-date-game"
 import { useKanjiGame, type InitialKanjiQuestion } from "../use-kanji-game"
@@ -54,17 +54,17 @@ describe("first question after hydration", () => {
         expect(firstVisit.result.current.question?.romaji).not.toBe(secondVisit.result.current.question?.romaji)
     })
 
-    it("replaces the server-rendered kanji with a random one from the same set", async () => {
+    it("replaces the server-rendered kanji with a random one from the same set", () => {
         const entries: KanjiEntry[] = ["日", "月", "火", "水", "木", "金", "土", "山"].map(char => ({ char, reading: char }))
         const initialEasyQuestion: InitialKanjiQuestion = {
             currentKanji: entries[0]!,
             options: entries.slice(1, 4),
+            candidates: entries,
         }
-        const loadSpy = spyOn(kanjiLib, "loadKanjiByLevels").mockResolvedValue(entries)
+        const loadSpy = spyOn(kanjiLib, "loadKanjiByLevels").mockImplementation(() => new Promise<KanjiEntry[]>(() => {}))
         stubRandom(0.99)
         const { result, unmount } = renderHook(() => useKanjiGame({ difficulty: "easy", sessionId: 1, onSessionEvent: noop, initialEasyQuestion }))
         try {
-            await waitFor(() => expect(result.current.currentKanji?.char).not.toBe("日"))
             const kanji = result.current.currentKanji
             expect(kanji).not.toBeNull()
             expect(kanji!.char).not.toBe("日")

@@ -80,7 +80,11 @@ test.describe('Prerendered SSR HTML', () => {
         })
     }
 
-    test('/kanji renders default easy question before /kanji-n5.json resolves and prefetches in background', async ({ page }) => {
+    test('/kanji prerenders one question, redraws it at hydration and loads N5 in the background', async ({ page, request }) => {
+        const html = await (await request.get('/kanji')).text()
+        const serverChar = html.match(/data-testid="question-display"[^>]*>(?:<span[^>]*>)?([^<]+)</)?.[1]
+        expect(serverChar).toBeTruthy()
+
         let releaseFetch!: () => void
         const fetchGate = new Promise<void>(resolve => {
             releaseFetch = resolve
@@ -93,13 +97,16 @@ test.describe('Prerendered SSR HTML', () => {
         })
 
         await page.goto('/kanji')
+        await expect(page.locator('#main-content[data-hydrated]')).toBeAttached()
         await expect(page.locator('#kanji-options button')).toHaveCount(3)
-        const initialChar = (await page.getByTestId('question-display').textContent())?.trim()
-        expect(initialChar).toBeTruthy()
+        const hydratedChar = (await page.getByTestId('question-display').textContent())?.trim()
+        expect(hydratedChar).toBeTruthy()
+        expect(hydratedChar).not.toBe(serverChar)
         await expect.poll(() => n5Requests).toBe(1)
 
         releaseFetch()
-        await expect(page.getByTestId('question-display')).not.toHaveText(initialChar!)
+        await page.waitForLoadState('networkidle')
+        await expect(page.getByTestId('question-display')).toHaveText(hydratedChar!)
     })
 
     test('/analyzer prerenders ReaderApp workspace without ReaderSkeleton gating', async ({ request }) => {

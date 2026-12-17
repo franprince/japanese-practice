@@ -186,6 +186,7 @@ describe("KanjiGameCard", () => {
     const initialEasyQuestion = {
       currentKanji: entries[0]!,
       options: [entries[0]!, entries[1]!, entries[3]!],
+      candidates: [],
     }
     const { container, unmount } = render(
       <I18nProvider initialLang="en">
@@ -242,6 +243,7 @@ describe("KanjiGameCard", () => {
     const initialEasyQuestion = {
       currentKanji: entries[0]!,
       options: [entries[0]!, entries[1]!, entries[3]!],
+      candidates: [],
     }
     const { unmount } = render(
       <I18nProvider initialLang="en">
@@ -290,6 +292,7 @@ describe("KanjiGameCard", () => {
     const initialEasyQuestion = {
       currentKanji: entries[0]!,
       options: [entries[0]!, entries[1]!, entries[3]!],
+      candidates: [],
     }
     const { container, unmount } = render(
       <I18nProvider initialLang="en">
@@ -350,6 +353,7 @@ describe("KanjiGameCard", () => {
     const initialEasyQuestion = {
       currentKanji: entries[0]!,
       options: [entries[0]!, entries[1]!, entries[3]!],
+      candidates: [],
     }
     const { unmount } = render(
       <I18nProvider initialLang="en">
@@ -388,6 +392,7 @@ describe("KanjiGameCard", () => {
     const initialEasyQuestion = {
       currentKanji: entries[0]!,
       options: [entries[0]!, entries[1]!, entries[3]!],
+      candidates: [],
     }
     const { unmount } = render(
       <I18nProvider initialLang="en">
@@ -405,6 +410,37 @@ describe("KanjiGameCard", () => {
       expect(loadSpy).toHaveBeenCalledWith(["n5", "n4", "n3"])
     } finally {
       unmount()
+      loadSpy.mockRestore()
+    }
+  })
+  it("redraws Question 1 from the server candidates at hydration and keeps it when the N5 pool arrives", async () => {
+    let resolvePool!: (value: KanjiEntry[]) => void
+    const loadSpy = spyOn(kanjiLib, "loadKanjiByLevels").mockImplementation(
+      () => new Promise<KanjiEntry[]>(resolve => { resolvePool = resolve }),
+    )
+    const randomSpy = spyOn(Math, "random").mockReturnValue(0.99)
+    const initialEasyQuestion = {
+      currentKanji: entries[0]!,
+      options: [entries[0]!, entries[1]!, entries[3]!],
+      candidates: entries,
+    }
+    const { unmount } = render(
+      <I18nProvider initialLang="en">
+        <KanjiGameCard difficulty="easy" sessionId={1} onSessionEvent={mock()} initialEasyQuestion={initialEasyQuestion} />
+      </I18nProvider>
+    )
+    try {
+      const rerolled = screen.getByTestId("question-display").textContent
+      expect(rerolled).not.toBe("日")
+      expect(entries.map(entry => entry.char)).toContain(rerolled!)
+
+      await act(async () => {
+        resolvePool([...entries, { char: "木", reading: "き", meaning_en: "tree", meaning_es: "árbol", jlpt: "jlpt-n5" }])
+      })
+      expect(screen.getByTestId("question-display").textContent).toBe(rerolled)
+    } finally {
+      unmount()
+      randomSpy.mockRestore()
       loadSpy.mockRestore()
     }
   })
