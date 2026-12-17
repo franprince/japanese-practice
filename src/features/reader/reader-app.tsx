@@ -19,7 +19,7 @@ import { ActiveKanji, EntryCard, KanjiHint, SegmentCard } from './components/Wor
 import { analyze, readingLines, transcriptions, type Segment } from './lib/analyze'
 import { getKanji, loadCore, loadRest, searchEnglishAsync, wordCount, type Meta, type Word } from './lib/dictionary'
 import { hasJapanese, japaneseGlyphs, looksLikeRomaji, romajiToKana } from './lib/japanese'
-import { detectLanguages, type Language } from './lib/languages'
+import { detectLanguages, readCachedLanguages, type Language } from './lib/languages'
 import {
   classifySpotifyInput,
   fetchSpotifyInfo,
@@ -171,6 +171,8 @@ export default function ReaderApp({ title }: { title: string }) {
     setOptions(readDisplayOptions())
     setHistory(readReaderHistory())
     setChoice(readLanguageChoice())
+    const cachedLangs = readCachedLanguages()
+    if (cachedLangs) setLangs(cachedLangs)
     setIme(readIme())
   }
   // A ?kanji= link is only honoured once the dictionary knows the character.
@@ -227,8 +229,15 @@ export default function ReaderApp({ title }: { title: string }) {
     if (hydratedSynced) writeJson(READER_STORAGE_KEYS.translateTo, choice)
   }, [hydratedSynced, choice])
   useEffect(() => {
-    detectLanguages().then(setLangs)
-  }, [])
+    if (!hydratedSynced) return
+    let cancelled = false
+    detectLanguages({ skipLocale: choice.mode !== 'auto' }).then((next) => {
+      if (!cancelled) setLangs(next)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [hydratedSynced, choice.mode])
 
 
   const resolved = mode === 'auto' ? detect(text) : mode
@@ -362,7 +371,7 @@ export default function ReaderApp({ title }: { title: string }) {
           : LOADING_TRANSLATION
   const lastTranslated = useRef<string | undefined>(undefined)
   useEffect(() => {
-    if (!translateText || !target || !langs || !langs.translationConfigured) return
+    if (!translateText || !target || translationConfigured !== true) return
     const controller = new AbortController()
     const publish = (value: Translation) => {
       if (controller.signal.aborted) return
@@ -396,7 +405,7 @@ export default function ReaderApp({ title }: { title: string }) {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [translateText, target, lines, lyrics, langs, translationRetry])
+  }, [translateText, target, lines, lyrics, translationConfigured, translationRetry])
 
   const retryTranslation = useCallback(() => {
     setTranslated(undefined)

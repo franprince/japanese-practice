@@ -115,7 +115,136 @@ async function viaDeepL(q: string, to: string, signal?: AbortSignal, paired = fa
   return { text: data.text, ...(groups ? { groups } : {}) }
 }
 
+const TRANSLATE_SESSION_KEY = 'reader-cache-translations'
+const MAX_CACHE_ENTRIES = 100
+const MAX_CACHE_BYTES = 512 * 1024
+
 const cache = new Map<string, Translated>()
+let cacheHydrated = false
+
+function getSessionStorage(): Storage | null {
+  try {
+    return typeof sessionStorage === 'undefined' ? null : sessionStorage
+  } catch {
+    return null
+  }
+}
+
+function isTranslated(value: unknown): value is Translated {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const record = value as Record<string, unknown>
+  if (typeof record.text !== 'string' || record.provider !== 'DeepL') return false
+  if (record.lines !== undefined && (!Array.isArray(record.lines) || !record.lines.every((l) => typeof l === 'string'))) {
+    return false
+  }
+  if (
+    record.groups !== undefined &&
+    (!Array.isArray(record.groups) ||
+      !record.groups.every(
+        (g) =>
+          Boolean(g) &&
+          typeof g === 'object' &&
+          Number.isInteger((g as Record<string, unknown>).start) &&
+          Number.isInteger((g as Record<string, unknown>).end) &&
+          typeof (g as Record<string, unknown>).text === 'string',
+      ))
+  ) {
+    return false
+  }
+  return true
+}
+
+function hydrateCache(): void {
+  if (cacheHydrated) return
+  cacheHydrated = true
+  const storage = getSessionStorage()
+  if (!storage) return
+  try {
+    const raw = storage.getItem(TRANSLATE_SESSION_KEY)
+    if (!raw) return
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) {
+      storage.removeItem(TRANSLATE_SESSION_KEY)
+      return
+    }
+    for (const item of parsed) {
+      if (!Array.isArray(item) || item.length !== 2) continue
+      const [key, value] = item as [unknown, unknown]
+      if (typeof key !== 'string' || !isTranslated(value)) continue
+      cache.set(key, value)
+    }
+    enforceCacheBounds()
+  } catch {
+    // Ignore corrupted or restricted sessionStorage.
+  }
+}
+
+function enforceCacheBounds(): string {
+  while (cache.size > MAX_CACHE_ENTRIES) {
+    const oldest = cache.keys().next().value
+    if (oldest === undefined) break
+    cache.delete(oldest)
+  }
+  let serialized = JSON.stringify([...cache.entries()])
+  while (cache.size > 0 && bytes(serialized) > MAX_CACHE_BYTES) {
+    const oldest = cache.keys().next().value
+    if (oldest === undefined) break
+    cache.delete(oldest)
+    serialized = JSON.stringify([...cache.entries()])
+  }
+  return serialized
+}
+
+function persistCache(): void {
+  const serialized = enforceCacheBounds()
+  const storage = getSessionStorage()
+  if (!storage) return
+  try {
+    storage.setItem(TRANSLATE_SESSION_KEY, serialized)
+  } catch {
+    // Evict older entries on QuotaExceededError while keeping in-memory cache intact.
+    while (cache.size > 1) {
+      const oldest = cache.keys().next().value
+      if (oldest === undefined) break
+      cache.delete(oldest)
+      try {
+        storage.setItem(TRANSLATE_SESSION_KEY, JSON.stringify([...cache.entries()]))
+        return
+      } catch {
+        // Continue evicting.
+      }
+    }
+  }
+}
+
+function readCachedTranslation(key: string): Translated | undefined {
+  hydrateCache()
+  const cached = cache.get(key)
+  if (!cached) return undefined
+  // Promote to most-recently-used.
+  cache.delete(key)
+  cache.set(key, cached)
+  return cached
+}
+
+function writeCachedTranslation(key: string, value: Translated): void {
+  hydrateCache()
+  cache.delete(key)
+  cache.set(key, value)
+  persistCache()
+}
+
+/** Clears in-memory and sessionStorage translation caches. Intended for unit tests. */
+export function resetTranslateCacheForTests(): void {
+  cache.clear()
+  cacheHydrated = false
+  const storage = getSessionStorage()
+  try {
+    storage?.removeItem(TRANSLATE_SESSION_KEY)
+  } catch {
+    // Ignore storage removal errors.
+  }
+}
 
 interface LineChunk {
   start: number
@@ -260,12 +389,12 @@ async function pairedDeepL(text: string, to: string, signal?: AbortSignal): Prom
 async function passageTranslation(text: string, to: string, signal?: AbortSignal, paired = false): Promise<Translated> {
   signal?.throwIfAborted()
   const key = `${paired ? 'lines' : 'text'}\n${to}\n${text}`
-  const cached = cache.get(key)
+  const cached = readCachedTranslation(key)
   if (cached) return cached
   const passage = paired ? await pairedDeepL(text, to, signal) : await translateChunks(text, to, signal)
   const result: Translated = { ...passage, provider: 'DeepL' }
   signal?.throwIfAborted()
-  cache.set(key, result)
+  writeCachedTranslation(key, result)
   return result
 }
 
