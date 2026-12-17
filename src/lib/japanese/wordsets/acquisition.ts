@@ -1,9 +1,9 @@
 /** Own acquisition state, shared requests, memory and background refreshes. */
-import type { AcquisitionState, DatasetLanguage, StoredWordsetEnvelope, WordsetEvent, WordsetFetch, WordsetStorage, WordSets } from "./contracts"
+import type { AcquisitionState, DatasetLanguage, StoredWordsetEnvelope, WordsetEvent, WordsetFetch, WordsetMetadata, WordsetStorage, WordSets } from "./contracts"
 import { ConsentRequired, wordsetFailure as failure, WordsetError } from "./errors"
 import { normalizeLang, isMobileDevice, recordConfirmation } from "./policy"
 import { createWordsetEnvelope, hasValidEnvelopeShape, indexedDbStorage, isStoredWordsetEnvelope } from "./storage"
-import { downloadWordsetWithEnvelope } from "./transport"
+import { downloadWordsetWithEnvelope, fetchWordsetMetadata } from "./transport"
 import { validateWordset } from "./validation"
 import { defaultWordsetDecoder, type WordsetDecoder } from "./worker-client"
 
@@ -192,22 +192,42 @@ export class WordsetAcquisition {
         throw new ConsentRequired("Wordset fetch blocked until user confirms")
       }
       publish({ lang, status: "downloading", received: 0, total: null })
+      const progress = (received: number, total: number | null) => publish({ lang, status: "downloading", received, total })
+      if (!this.deps.mobile()) {
+        const manifestEntry = await fetchWordsetMetadata(this.deps.fetch, lang, signal, "full")
+        checkAbort(signal)
+        const hasStarterTier = manifestEntry.mobile !== undefined && manifestEntry.mobile.checksum !== manifestEntry.checksum
+        const downloaded = await downloadWordsetWithEnvelope(this.deps.fetch, lang, {
+          signal, tier: hasStarterTier ? "mobile" : "full", metadata: manifestEntry, decoder: this.decoder, progress,
+        })
+        if (typeof downloaded === "string") throw new WordsetError("http")
+        const { data, envelope } = downloaded
+        if (hasStarterTier) {
+          this.memory.set(lang, data)
+          publish({ lang, status: "ready", persistence: "memory" })
+          void this.upgradeToFull(lang, manifestEntry)
+          return data
+        }
+        publish({ lang, status: "persisting" })
+        try { await this.persistValidated(lang, data, envelope, signal) }
+        catch (error) {
+          checkAbort(signal)
+          const warning = failure(error, "storage")
+          this.memory.set(lang, data)
+          publish({ lang, status: "ready", persistence: "memory", warning })
+          this.emit({ type: "diagnostic", lang, error: warning })
+          return data
+        }
+        publish({ lang, status: "ready", persistence: "durable" })
+        return data
+      }
       const downloaded = await downloadWordsetWithEnvelope(this.deps.fetch, lang, {
-        signal, tier: this.deps.mobile() ? "mobile" : "full", decoder: this.decoder, progress: (received, total) => publish({ lang, status: "downloading", received, total }),
+        signal, tier: "mobile", decoder: this.decoder, progress,
       })
       if (typeof downloaded === "string") throw new WordsetError("http")
       const { data, envelope } = downloaded
       publish({ lang, status: "persisting" })
-      try { await this.persistValidated(lang, data, envelope, signal) }
-      catch (error) {
-        checkAbort(signal)
-        if (this.deps.mobile()) throw error
-        const warning = failure(error, "storage")
-        this.memory.set(lang, data)
-        publish({ lang, status: "ready", persistence: "memory", warning })
-        this.emit({ type: "diagnostic", lang, error: warning })
-        return data
-      }
+      await this.persistValidated(lang, data, envelope, signal)
       publish({ lang, status: "ready", persistence: "durable" })
       return data
     } catch (error) {
@@ -217,6 +237,27 @@ export class WordsetAcquisition {
       publish({ lang, status: "failed", error: typed })
       throw typed
     }
+  }
+  private upgradeToFull(lang: DatasetLanguage, manifestEntry: WordsetMetadata): Promise<void> {
+    const existing = this.refreshing.get(lang)
+    if (existing) return existing
+    const pending = (async () => {
+      try {
+        const result = await downloadWordsetWithEnvelope(this.deps.fetch, lang, {
+          metadata: manifestEntry, tier: "full", decoder: this.decoder,
+        })
+        if (typeof result === "string") return
+        await this.persistValidated(lang, result.data, result.envelope)
+        this.publish({ lang, status: "ready", persistence: "durable" })
+        this.emit({ type: "updated", lang })
+      } catch (error) {
+        this.emit({ type: "diagnostic", lang, error: failure(error, "network") })
+      }
+    })().finally(() => {
+      if (this.refreshing.get(lang) === pending) this.refreshing.delete(lang)
+    })
+    this.refreshing.set(lang, pending)
+    return pending
   }
   revalidate(language: string, cached: WordSets): Promise<void> {
     const lang = normalizeLang(language)
