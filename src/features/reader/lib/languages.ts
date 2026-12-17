@@ -1,6 +1,8 @@
 // Translation target languages: which ones exist, which one fits the visitor,
 // and how to name and search them. Codes are DeepL's (ES, PT-BR, ZH-HANS…).
 
+import { readLanguageChoice } from './storage'
+
 export type Language = { code: string; name: string }
 
 /** DeepL target languages known to exist, for when the live list (/api/languages) isn't available. */
@@ -175,7 +177,6 @@ export function filterLanguages(query: string, languages: Language[], limit = 8)
 
 const LANGUAGES_SESSION_KEY = 'reader-cache-languages'
 const LOCALE_SESSION_KEY = 'reader-cache-locale'
-const TRANSLATE_TO_STORAGE_KEY = 'reader-translateTo'
 
 type CachedLanguagesPayload = { configured: boolean; languages: Language[] }
 type CachedLocalePayload = { country: string | null }
@@ -243,21 +244,6 @@ function isLocalePayload(value: unknown): value is CachedLocalePayload {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const country = (value as Record<string, unknown>).country
   return country === null || typeof country === 'string'
-}
-
-function hasSavedFixedLanguageChoice(): boolean {
-  try {
-    if (typeof localStorage === 'undefined') return false
-    const raw = localStorage.getItem(TRANSLATE_TO_STORAGE_KEY)
-    if (!raw) return false
-    const parsed: unknown = JSON.parse(raw)
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false
-    const record = parsed as Record<string, unknown>
-    if (record.mode === 'en') return true
-    return record.mode === 'custom' && typeof record.lang === 'string' && record.lang.length > 0
-  } catch {
-    return false
-  }
 }
 
 function getCachedLanguagesPayload(): CachedLanguagesPayload | undefined {
@@ -362,7 +348,7 @@ export function resetLanguageCacheForTests(): void {
 
 /** The languages DeepL offers (live list when the function is there) and the one that fits this visitor. */
 export async function detectLanguages(options?: DetectLanguagesOptions): Promise<DetectedLanguages> {
-  const skipLocale = options?.skipLocale ?? hasSavedFixedLanguageChoice()
+  const skipLocale = options?.skipLocale ?? readLanguageChoice().mode !== 'auto'
   const [locale, live] = await Promise.all([
     skipLocale ? Promise.resolve(getCachedLocalePayload()) : fetchLocalePayload(),
     fetchLanguagesPayload(),
