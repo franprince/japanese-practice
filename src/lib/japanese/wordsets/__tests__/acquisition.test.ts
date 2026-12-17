@@ -1,4 +1,5 @@
 import { describe, expect, test, mock, spyOn } from "bun:test"
+import { openDb, resetDbConnection } from "@/lib/core/db"
 import { WordsetAcquisition } from "../acquisition"
 import { encodeCompactWordset } from "../compact"
 import { ConsentRequired, WordsetError } from "../errors"
@@ -794,6 +795,7 @@ describe("desktop starter-tier bootstrap and background full upgrade", () => {
       },
       mobile: () => false,
       confirmation: () => {},
+      fullTierRetryDelays: [],
       fetch: async input => {
         const url = String(input)
         if (url.endsWith("manifest.json")) return response(manifest)
@@ -813,6 +815,109 @@ describe("desktop starter-tier bootstrap and background full upgrade", () => {
     expect(diagEvent).toMatchObject({ type: "diagnostic", lang: "en", error: { kind: "network" } })
     expect(service.state("en")).toEqual({ lang: "en", status: "ready", persistence: "memory" })
     expect(await service.acquire("en")).toEqual({ ...starter, assetChecksum: manifest.datasets.en.mobile!.checksum })
+  })
+
+  test("background full-tier upgrade retries in the same session after a failed download", async () => {
+    const starter = starterDataset()
+    const full = fullDataset()
+    const manifest = fixtureManifest(full, starter)
+    const entries = new Map<string, unknown>()
+    const upgraded = deferred<void>()
+    let fullAttempts = 0
+    const service = new WordsetAcquisition({
+      storage: {
+        read: async lang => entries.get(lang),
+        write: async (lang, data) => { entries.set(lang, data) },
+        remove: async lang => { entries.delete(lang) },
+      },
+      mobile: () => false,
+      confirmation: () => {},
+      fullTierRetryDelays: [0, 0],
+      fetch: async input => {
+        const url = String(input)
+        if (url.endsWith("manifest.json")) return response(manifest)
+        if (url === manifest.datasets.en.mobile!.url) return response(starter)
+        if (url === manifest.datasets.en.url) {
+          fullAttempts++
+          if (fullAttempts < 3) throw new TypeError("network offline")
+          return response(full)
+        }
+        throw new Error(`Unexpected URL: ${url}`)
+      },
+    })
+    service.subscribeUpdates(event => {
+      if (event.type === "tier-upgraded") upgraded.resolve()
+    })
+
+    expect(await service.acquire("en")).toEqual({ ...starter, assetChecksum: manifest.datasets.en.mobile!.checksum })
+    await upgraded.promise
+
+    expect(fullAttempts).toBe(3)
+    expect(service.state("en")).toEqual({ lang: "en", status: "ready", persistence: "durable" })
+    expect(await service.acquire("en")).toEqual({ ...full, assetChecksum: manifest.datasets.en.checksum })
+  })
+
+  test("background full-tier upgrade stops retrying once the retry budget is spent", async () => {
+    const starter = starterDataset()
+    const full = fullDataset()
+    const manifest = fixtureManifest(full, starter)
+    const diagnostics: WordsetEvent[] = []
+    let fullAttempts = 0
+    const service = new WordsetAcquisition({
+      storage: { read: async () => undefined, write: async () => {}, remove: async () => {} },
+      mobile: () => false,
+      confirmation: () => {},
+      fullTierRetryDelays: [0, 0],
+      fetch: async input => {
+        const url = String(input)
+        if (url.endsWith("manifest.json")) return response(manifest)
+        if (url === manifest.datasets.en.mobile!.url) return response(starter)
+        if (url === manifest.datasets.en.url) { fullAttempts++; throw new TypeError("network offline") }
+        throw new Error(`Unexpected URL: ${url}`)
+      },
+    })
+    service.subscribeUpdates(event => { if (event.type === "diagnostic") diagnostics.push(event) })
+
+    await service.acquire("en")
+    await new Promise(resolve => setTimeout(resolve, 50))
+
+    expect(fullAttempts).toBe(3)
+    expect(diagnostics).toHaveLength(3)
+    expect(service.state("en")).toEqual({ lang: "en", status: "ready", persistence: "memory" })
+    expect(await service.acquire("en")).toEqual({ ...starter, assetChecksum: manifest.datasets.en.mobile!.checksum })
+  })
+
+  test("a manual update to the full tier cancels pending background retries", async () => {
+    const starter = starterDataset()
+    const full = fullDataset()
+    const manifest = fixtureManifest(full, starter)
+    let failFull = true
+    let fullAttempts = 0
+    const service = new WordsetAcquisition({
+      storage: { read: async () => undefined, write: async () => {}, remove: async () => {} },
+      mobile: () => false,
+      confirmation: () => {},
+      fullTierRetryDelays: [20],
+      fetch: async input => {
+        const url = String(input)
+        if (url.endsWith("manifest.json")) return response(manifest)
+        if (url === manifest.datasets.en.mobile!.url) return response(starter)
+        if (url === manifest.datasets.en.url) {
+          fullAttempts++
+          if (failFull) throw new TypeError("network offline")
+          return response(full)
+        }
+        throw new Error(`Unexpected URL: ${url}`)
+      },
+    })
+
+    await service.acquire("en")
+    while (fullAttempts < 1) await new Promise(resolve => setTimeout(resolve, 1))
+    failFull = false
+    await service.update("en")
+    expect(fullAttempts).toBe(2)
+    await new Promise(resolve => setTimeout(resolve, 60))
+    expect(fullAttempts).toBe(2)
   })
 
   test("background full-tier upgrade keeps the full tier in memory when IndexedDB rejects the write", async () => {
@@ -930,5 +1035,114 @@ describe("desktop starter-tier bootstrap and background full upgrade", () => {
     expect(requests).not.toContain(manifest.datasets.en.url)
     expect(confirmation).toHaveBeenCalledWith("en", true)
     expect(service.state("en")).toEqual({ lang: "en", status: "ready", persistence: "durable" })
+  })
+
+  test("mobile persistValidated reuses the shared kana-words IndexedDB connection across write and verify", async () => {
+    const originalIndexedDb = globalThis.indexedDB
+    const storeMap = new Map<string, unknown>()
+    let openCalls = 0
+    let closeCalls = 0
+    const transactions: IDBTransactionMode[] = []
+
+    const createMockDb = (): IDBDatabase => {
+      const db = {
+        objectStoreNames: { contains: () => true },
+        onversionchange: null,
+        onclose: null,
+        onerror: null,
+        close: () => { closeCalls++ },
+        transaction: (_storeName: string, mode: IDBTransactionMode) => {
+          transactions.push(mode)
+          const tx = {
+            error: null,
+            oncomplete: null as ((ev: Event) => void) | null,
+            onerror: null as ((ev: Event) => void) | null,
+            onabort: null as ((ev: Event) => void) | null,
+            abort: () => { tx.onabort?.(new Event("abort")) },
+            objectStore: () => ({
+              get: (key: string) => {
+                const req = { result: storeMap.get(key), error: null, onsuccess: null, onerror: null } as unknown as IDBRequest
+                queueMicrotask(() => {
+                  ;(req as unknown as { onsuccess: ((ev: Event) => void) | null }).onsuccess?.(new Event("success"))
+                })
+                return req
+              },
+              put: (value: unknown, key: string) => {
+                storeMap.set(key, value)
+                const req = { result: key, error: null, onsuccess: null, onerror: null } as unknown as IDBRequest
+                queueMicrotask(() => {
+                  ;(req as unknown as { onsuccess: ((ev: Event) => void) | null }).onsuccess?.(new Event("success"))
+                })
+                return req
+              },
+              delete: (key: string) => {
+                storeMap.delete(key)
+                const req = { result: undefined, error: null, onsuccess: null, onerror: null } as unknown as IDBRequest
+                queueMicrotask(() => {
+                  ;(req as unknown as { onsuccess: ((ev: Event) => void) | null }).onsuccess?.(new Event("success"))
+                })
+                return req
+              },
+            }),
+          } as unknown as IDBTransaction
+          queueMicrotask(() => {
+            queueMicrotask(() => {
+              tx.oncomplete?.(new Event("complete"))
+            })
+          })
+          return tx
+        },
+      }
+      return db as unknown as IDBDatabase
+    }
+
+    const fakeIndexedDb = {
+      open: () => {
+        openCalls++
+        const req = {
+          result: createMockDb(),
+          error: null,
+          onblocked: null as ((ev: Event) => void) | null,
+          onupgradeneeded: null as ((ev: Event) => void) | null,
+          onsuccess: null as ((ev: Event) => void) | null,
+          onerror: null as ((ev: Event) => void) | null,
+        }
+        queueMicrotask(() => {
+          req.onsuccess?.(new Event("success"))
+        })
+        return req as unknown as IDBOpenDBRequest
+      },
+    }
+
+    resetDbConnection()
+    Object.defineProperty(globalThis, "indexedDB", { value: fakeIndexedDb, configurable: true, writable: true })
+
+    try {
+      const confirmation = mock((_lang: string, _confirmed: boolean) => {})
+      const service = new WordsetAcquisition({
+        storage: indexedDbStorage,
+        fetch: async () => response(),
+        mobile: () => true,
+        confirmation,
+      })
+
+      // Cold start: write + verifyMobilePersistence (read) share 1 open total.
+      await service.prime("en", dataset())
+      expect(openCalls).toBe(1)
+      expect(closeCalls).toBe(0)
+      expect(transactions).toEqual(["readwrite", "readonly"])
+      expect(confirmation).toHaveBeenCalledWith("en", true)
+
+      // Active shared connection: subsequent persistValidated executes 0 additional opens.
+      await openDb()
+      const opensBefore = openCalls
+      await service.prime("es", dataset())
+      expect(openCalls - opensBefore).toBe(0)
+      expect(closeCalls).toBe(0)
+      expect(transactions).toEqual(["readwrite", "readonly", "readwrite", "readonly"])
+    } finally {
+      resetDbConnection()
+      Object.defineProperty(globalThis, "indexedDB", { value: originalIndexedDb, configurable: true, writable: true })
+    }
   })
 })

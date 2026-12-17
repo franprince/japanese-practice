@@ -26,7 +26,7 @@ export function LanguageSwitcher({ className }: LanguageSwitcherProps) {
     return (
       <div
         className={cn(
-          "lang-switch flex flex-nowrap items-center gap-0.5 p-0.5 sm:gap-1 sm:p-1 rounded-full bg-secondary/50 border border-border/50",
+          "lang-switch flex flex-nowrap items-center gap-0.5 p-0.5 sm:gap-1 sm:p-1 rounded-full bg-secondary/50 border border-border",
           className,
         )}
       >
@@ -49,7 +49,7 @@ export function LanguageSwitcher({ className }: LanguageSwitcherProps) {
       ariaLabel={t("a11y.language")}
       ariaBusy={isLoading}
       className={cn(
-        "lang-switch flex flex-nowrap items-center gap-0.5 p-0.5 sm:gap-1 sm:p-1 rounded-full bg-secondary/50 border border-border/50 cursor-pointer",
+        "lang-switch flex flex-nowrap items-center gap-0.5 p-0.5 sm:gap-1 sm:p-1 rounded-full bg-secondary/50 border border-border cursor-pointer",
         className,
       )}
       options={languages.map(({ code, label, nameKey }) => ({

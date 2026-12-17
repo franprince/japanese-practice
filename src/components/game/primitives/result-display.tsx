@@ -36,13 +36,18 @@ export function ResultDisplay({
 }: ResultDisplayProps) {
     const announce = useAnnounce()
     const statusLabel = isCorrect ? t("correct") : t("incorrect")
-    const announcement = romaji
-        ? `${statusLabel} ${t("correctAnswer")}: ${expectedAnswer} (${romaji})`
-        : `${statusLabel} ${t("correctAnswer")}: ${expectedAnswer}`
+    const correctAnswerLabel = t("correctAnswer")
 
     useEffect(() => {
-        announce(announcement)
-    }, [announce, announcement])
+        const segments = [
+            `${statusLabel} ${correctAnswerLabel}: `,
+            expectedAnswerLang ? { text: expectedAnswer, lang: expectedAnswerLang } : expectedAnswer,
+            ...(romaji
+                ? [" (", romajiLang ? { text: romaji, lang: romajiLang } : romaji, ")"]
+                : []),
+        ]
+        announce(segments)
+    }, [announce, statusLabel, correctAnswerLabel, expectedAnswer, expectedAnswerLang, romaji, romajiLang])
 
     return (
         <div

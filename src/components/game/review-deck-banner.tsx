@@ -80,7 +80,7 @@ export function ReviewDeckBanner({
             variant="outline"
             size="sm"
             aria-describedby={confirming ? confirmId : undefined}
-            className="min-h-9 border-primary/35 bg-primary-soft text-xs font-semibold text-primary-soft-foreground hover:bg-primary-soft hover:text-primary-soft-foreground"
+            className="min-h-9 border-primary bg-primary-soft text-xs font-semibold text-primary-soft-foreground hover:bg-primary-soft hover:text-primary-soft-foreground"
             onClick={start}
           >
             {t(confirming ? "reviewDeck.confirmStartAction" : "reviewDeck.startReview")}

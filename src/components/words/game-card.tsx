@@ -16,9 +16,11 @@ import { useWordGame, type InitialWordQuestion } from "@/hooks/use-word-game"
 import { useGameFocusHandoff } from "@/hooks/use-game-focus-handoff"
 import { GameCardContainer, QuestionDisplay, AnswerSection, ResultDisplay, ActionBar, OptionStateIndicator } from "@/components/game/primitives"
 import { SpeakButton } from "@/components/ui/speak-button"
+import { LangText } from "@/components/ui/lang-text"
 import { useAnnounce } from "@/components/ui/live-region"
 import { useEffect, useRef } from "react"
 import { preloadKanaDictionary } from "@/lib/japanese/shared"
+import { normalizeLang } from "@/lib/japanese/wordsets"
 import { extractFirstKanji } from "@/lib/review-deck"
 
 function FeedbackIcon({ feedback }: { feedback: "correct" | "incorrect" | null }) {
@@ -258,7 +260,7 @@ export function GameCard({
                   "transition-[box-shadow,background-color] duration-200", // Focused transition only for specific props
                   feedback === "correct" && "border-success",
                   feedback === "incorrect" && "border-destructive",
-                  !feedback && "border-border/50 focus:border-primary focus:ring-1 focus:ring-primary/20"
+                  !feedback && "border-border focus:border-primary focus:ring-1 focus:ring-primary/20"
                 )}
                 readOnly={feedback !== null || disableNext}
                 autoComplete="off"
@@ -311,12 +313,18 @@ export function GameCard({
                     </div>
                   )}
 
-                  {currentWord.meaning && (
-                    <div className={cn(feedback === "incorrect" && errorDetails && errorDetails.characters.length > 0 && "pt-2 border-t border-border/30")}>
-                      <p className="text-xs text-muted-foreground mb-1">{t("meaning")}</p>
-                      <p className="text-base text-foreground">{currentWord.meaning}</p>
-                    </div>
-                  )}
+                  {currentWord.meaning && (() => {
+                    const resolvedMeaningLang = currentWord.meaningLang ?? normalizeLang(lang)
+                    const meaningLang = resolvedMeaningLang !== lang ? resolvedMeaningLang : undefined
+                    return (
+                      <div className={cn(feedback === "incorrect" && errorDetails && errorDetails.characters.length > 0 && "pt-2 border-t border-border/30")}>
+                        <p className="text-xs text-muted-foreground mb-1">{t("meaning")}</p>
+                        <p className="text-base text-foreground">
+                          <LangText lang={meaningLang}>{currentWord.meaning}</LangText>
+                        </p>
+                      </div>
+                    )
+                  })()}
 
                   {currentWord.kanji && (
                     <div className={cn(((feedback === "incorrect" && errorDetails && errorDetails.characters.length > 0) || currentWord.meaning) && "pt-2 border-t border-border/30")}>
@@ -336,7 +344,7 @@ export function GameCard({
                         <SpeakButton text={query} showLabel className="border border-border bg-card/80" />
                         <Link
                           href={analyzerHref}
-                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary/35 bg-primary-soft px-3 text-xs font-semibold text-primary-soft-foreground transition hover:bg-primary-soft"
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary bg-primary-soft px-3 text-xs font-semibold text-primary-soft-foreground transition hover:bg-primary-soft"
                         >
                           <BookOpen className="size-3.5" aria-hidden="true" />
                           <span>{t("studyBridge.inspectInAnalyzer")}</span>
