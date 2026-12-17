@@ -22,6 +22,44 @@ describe("arabicToReading", () => {
         expect(arabicToReading(input)).toEqual({ kana: expectedKana, romaji: expectedRomaji })
     })
 
+    it.each([
+        [400, "よんひゃく", "yonhyaku"],
+        [700, "ななひゃく", "nanahyaku"],
+        [900, "きゅうひゃく", "kyuuhyaku"],
+        [4000, "よんせん", "yonsen"],
+        [6000, "ろくせん", "rokusen"],
+        [7000, "ななせん", "nanasen"],
+        [9000, "きゅうせん", "kyuusen"],
+        [1100, "せんひゃく", "sen hyaku"],
+        [11000, "いちまんせん", "ichiman sen"],
+        [30000, "さんまん", "sanman"],
+        [80000, "はちまん", "hachiman"],
+        [99999, "きゅうまんきゅうせんきゅうひゃくきゅうじゅうきゅう", "kyuuman kyuusen kyuuhyaku kyuujuu kyuu"],
+    ])("keeps the regular reading for %i", (input, expectedKana, expectedRomaji) => {
+        expect(arabicToReading(input)).toEqual({ kana: expectedKana, romaji: expectedRomaji })
+    })
+
+    it("applies the 300/600/800 and 3000/8000 sound changes at every position in the practice range", () => {
+        const irregular: Record<string, Record<number, [string, string]>> = {
+            hundreds: { 3: ["さんびゃく", "sanbyaku"], 6: ["ろっぴゃく", "roppyaku"], 8: ["はっぴゃく", "happyaku"] },
+            thousands: { 3: ["さんぜん", "sanzen"], 8: ["はっせん", "hassen"] },
+        }
+        const forbidden = /さんひゃく|ろくひゃく|はちひゃく|さんせん|はちせん|いちじゅう|いちひゃく|いちせん/
+        const failures: number[] = []
+        for (let value = 1; value <= 99999; value++) {
+            const { kana, romaji } = arabicToReading(value)
+            const hundreds = irregular.hundreds![Math.floor(value / 100) % 10]
+            const thousands = irregular.thousands![Math.floor(value / 1000) % 10]
+            if (
+                !kana ||
+                forbidden.test(kana) ||
+                (hundreds && (!kana.includes(hundreds[0]) || !romaji.includes(hundreds[1]))) ||
+                (thousands && (!kana.includes(thousands[0]) || !romaji.includes(thousands[1])))
+            ) failures.push(value)
+        }
+        expect(failures).toEqual([])
+    })
+
     it("returns empty strings for negative or non-finite values", () => {
         expect(arabicToReading(-1)).toEqual({ kana: "", romaji: "" })
         expect(arabicToReading(Number.NaN)).toEqual({ kana: "", romaji: "" })
