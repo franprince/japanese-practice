@@ -9,6 +9,12 @@ import { I18nProvider, resetTranslationCacheForTests, seedTranslationCacheForTes
 import { ThemeProvider, useTheme } from "@/lib/theme"
 import { LANG_COOKIE_NAME, type Language } from "../translations"
 
+const happyDOM = (window as unknown as {
+    happyDOM?: { setURL: (url: string) => void; settings: { disableCSSFileLoading: boolean } }
+}).happyDOM
+const initialURL = window.location.href
+const initialCSSLoading = happyDOM?.settings.disableCSSFileLoading
+
 function clearLanguageCookie() {
     document.cookie = `${LANG_COOKIE_NAME}=; Path=/; Max-Age=0; SameSite=Lax`
 }
@@ -26,6 +32,8 @@ function Preferences() {
 }
 const ui = <ThemeProvider><I18nProvider><Preferences /></I18nProvider></ThemeProvider>
 beforeEach(() => {
+    if (happyDOM) happyDOM.settings.disableCSSFileLoading = true
+    happyDOM?.setURL("http://localhost:3000/")
     resetTranslationCacheForTests()
     clearLanguageCookie()
 })
@@ -33,7 +41,11 @@ afterEach(() => {
     localStorage.clear()
     clearLanguageCookie()
 })
-afterAll(() => seedTranslationCacheForTests("en", en))
+afterAll(() => {
+    seedTranslationCacheForTests("en", en)
+    happyDOM?.setURL(initialURL)
+    if (happyDOM) happyDOM.settings.disableCSSFileLoading = initialCSSLoading ?? false
+})
 
 describe("preference hydration", () => {
     for (const saved of [null, "en", "invalid"] as const) {
