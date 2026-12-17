@@ -261,14 +261,14 @@ describe("Accessible live announcements across components", () => {
 
   it("exposes alert and status live regions in SpotifySource", () => {
     const link = { kind: "track" as const, url: "https://open.spotify.com/track/1" }
-    const errorState: SpotifyState = { status: "error", link, message: "Track not found" }
+    const errorState: SpotifyState = { status: "error", link, code: "not_found" }
 
     const { rerender } = render(
       <I18nProvider initialLang="en">
         <SpotifySource state={errorState} />
       </I18nProvider>,
     )
-    expect(screen.getByRole("alert")).toHaveTextContent("Spotify: Track not found")
+    expect(screen.getByRole("alert")).toHaveTextContent("Spotify: Spotify has nothing at this link")
 
     const doneMissing: SpotifyState = {
       status: "done",
@@ -287,13 +287,13 @@ describe("Accessible live announcements across components", () => {
       status: "done",
       link,
       title: "Song",
-      lyrics: { status: "error", message: "Lyrics service unavailable" },
+      lyrics: { status: "error", code: "lyrics_unavailable" },
     }
     rerender(
       <I18nProvider initialLang="en">
         <SpotifySource state={doneError} />
       </I18nProvider>,
     )
-    expect(screen.getByRole("alert")).toHaveTextContent("Lyrics service unavailable")
+    expect(screen.getByRole("alert")).toHaveTextContent("Lyrics are not available on this site")
   })
 })

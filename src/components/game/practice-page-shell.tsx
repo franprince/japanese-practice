@@ -11,7 +11,7 @@ import { useSessionProgress } from "@/hooks/use-session-progress"
 import type { PracticeReviewProps } from "@/hooks/use-mistake-review"
 import type { GameSessionProps } from "@/lib/core/game-session"
 import { useI18n, type TranslationKey } from "@/lib/i18n"
-import type { PracticeKind, PracticeSettingsByKind } from "@/lib/practice-preferences"
+import { hasSubjectSettingsChanged, type PracticeKind, type PracticeSettingsByKind } from "@/lib/practice-preferences"
 
 type PracticeCardSessionProps<Question> = GameSessionProps & PracticeReviewProps<Question> & { disableNext: boolean }
 
@@ -36,7 +36,16 @@ export function PracticePageShell<Kind extends PracticeKind, Question>({ kind, k
     subtitle={t(subtitleKey)}
     configuration={formatConfiguration(settings, t)}
     progress={<SessionProgress {...session} />}
-    settingsTrigger={<PracticeSettings settings={settings} onApply={next => { saveSettings(next); session.resetSession(next.playMode, next.targetCount) }}>
+    settingsTrigger={<PracticeSettings
+      settings={settings}
+      hasActiveSession={session.answeredCount > 0 && !session.sessionComplete}
+      reviewing={session.reviewing}
+      onApply={next => {
+        saveSettings(next)
+        if (hasSubjectSettingsChanged(settings, next)) session.resetSession(next.playMode, next.targetCount)
+        else session.updatePacing(next.playMode, next.targetCount)
+      }}
+    >
       {(draft, update) => <div className="space-y-3">
         <h3 className="text-sm font-medium">{t("practice.subject")}</h3>
         {renderSubjectSettings(draft, update, t)}

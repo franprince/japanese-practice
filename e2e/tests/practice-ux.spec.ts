@@ -73,10 +73,14 @@ for (const game of ['words', 'numbers', 'dates', 'kanji'] as const) {
 test('mobile settings cancel preserves input, apply restarts and persists the configuration', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/dates')
+    // Start an active session so subject changes display the restart notice.
+    await page.getByRole('button', { name: 'Skip', exact: true }).click()
     const input = page.getByRole('textbox', { name: 'Your answer in hiragana or romaji' })
     await input.fill('unfinished')
     const initial = (await question(page).textContent())!
     await page.getByTestId('settings-trigger').click()
+    await settings(page).getByRole('button', { name: '20', exact: true }).click()
+    await expect(settings(page).getByText(/Changing settings starts/)).toBeHidden()
     await settings(page).getByRole('radio', { name: 'Months', exact: true }).click()
     await expect(settings(page).getByText(/Changing settings starts/)).toBeVisible()
     await page.keyboard.press('Escape')

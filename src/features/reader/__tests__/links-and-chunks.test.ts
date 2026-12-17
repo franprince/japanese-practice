@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test'
-import { fetchSpotifyInfo, fetchSpotifyLyrics, parseLrc, parseSpotifyLink } from '../lib/spotify'
+import { classifySpotifyInput, fetchSpotifyInfo, fetchSpotifyLyrics, parseLrc, parseSpotifyLink, SpotifyError } from '../lib/spotify'
 import { chunk } from '../lib/translate'
 import { vi } from './vi'
 
@@ -20,6 +20,63 @@ describe('parseSpotifyLink', () => {
     expect(parseSpotifyLink('https://evil.example/track/2hoKhipu6bG2FpYDXLUk7v')).toBeUndefined()
     expect(parseSpotifyLink('https://open.spotify.com/track/short')).toBeUndefined()
     expect(parseSpotifyLink('花鬘')).toBeUndefined()
+  })
+})
+
+describe('classifySpotifyInput', () => {
+  const canonical = { kind: 'track', url: 'https://open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v' }
+
+  it('returns valid with canonical link for valid Spotify URLs and URIs', () => {
+    expect(classifySpotifyInput('https://open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v?si=abc')).toEqual({
+      status: 'valid',
+      link: canonical,
+    })
+    expect(classifySpotifyInput('  spotify:track:2hoKhipu6bG2FpYDXLUk7v  ')).toEqual({
+      status: 'valid',
+      link: canonical,
+    })
+  })
+
+  it('accepts links without a scheme or with www., intl segments and query strings', () => {
+    for (const text of [
+      'open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v',
+      'www.open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v',
+      'https://www.open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v',
+      'open.spotify.com/intl-ja/track/2hoKhipu6bG2FpYDXLUk7v',
+      'open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v?si=fe8d9461283941a8',
+      'http://open.spotify.com/intl-es/track/2hoKhipu6bG2FpYDXLUk7v?si=abc&context=x',
+    ]) {
+      expect(classifySpotifyInput(text)).toEqual({ status: 'valid', link: canonical })
+    }
+  })
+
+  it('classifies shortened spotify.link and spoti.fi URLs', () => {
+    expect(classifySpotifyInput('https://spotify.link/abc123XYZ')).toEqual({ status: 'shortened' })
+    expect(classifySpotifyInput('http://spoti.fi/3abcXYZ')).toEqual({ status: 'shortened' })
+    expect(classifySpotifyInput('spotify.link/abc123')).toEqual({ status: 'shortened' })
+    expect(classifySpotifyInput('spoti.fi/abc123')).toEqual({ status: 'shortened' })
+  })
+
+  it('classifies malformed open.spotify.com URLs and spotify: URIs', () => {
+    expect(classifySpotifyInput('https://open.spotify.com/track/notavalidtrackid999')).toEqual({ status: 'malformed' })
+    expect(classifySpotifyInput('https://open.spotify.com/track/short')).toEqual({ status: 'malformed' })
+    expect(classifySpotifyInput('https://open.spotify.com/')).toEqual({ status: 'malformed' })
+    expect(classifySpotifyInput('open.spotify.com/track/short')).toEqual({ status: 'malformed' })
+    expect(classifySpotifyInput('www.open.spotify.com/track/short')).toEqual({ status: 'malformed' })
+    expect(classifySpotifyInput('spotify:track:short')).toEqual({ status: 'malformed' })
+    expect(classifySpotifyInput('spotify:invalid')).toEqual({ status: 'malformed' })
+  })
+
+  it('returns none for empty text, normal queries, sentences, and non-Spotify links', () => {
+    expect(classifySpotifyInput('')).toEqual({ status: 'none' })
+    expect(classifySpotifyInput('   ')).toEqual({ status: 'none' })
+    expect(classifySpotifyInput('spotify')).toEqual({ status: 'none' })
+    expect(classifySpotifyInput('quiero recordar')).toEqual({ status: 'none' })
+    expect(classifySpotifyInput('花鬘')).toEqual({ status: 'none' })
+    expect(classifySpotifyInput('listen: https://open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v')).toEqual({ status: 'none' })
+    expect(classifySpotifyInput('https://evil.example/track/2hoKhipu6bG2FpYDXLUk7v')).toEqual({ status: 'none' })
+    expect(classifySpotifyInput('xopen.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v')).toEqual({ status: 'none' })
+    expect(classifySpotifyInput('open.spotify.com.evil.example/track/2hoKhipu6bG2FpYDXLUk7v')).toEqual({ status: 'none' })
   })
 })
 
@@ -101,11 +158,29 @@ describe('fetchSpotifyInfo', () => {
     expect(fetch.mock.calls[1]![0]).toStartWith('https://open.spotify.com/oembed?url=')
   })
 
-  it("reports our function's error instead of retrying Spotify directly", async () => {
-    const fetch = vi.fn().mockResolvedValue(Response.json({ error: 'Spotify answered 500' }, { status: 502 }))
+  it("reports our function's error with typed SpotifyError code instead of retrying Spotify directly", async () => {
+    const fetch = vi.fn().mockResolvedValue(
+      Response.json({ error: 'Spotify answered 500', code: 'load_failed' }, { status: 502 }),
+    )
     vi.stubGlobal('fetch', fetch)
-    await expect(fetchSpotifyInfo(link)).rejects.toThrow('Spotify answered 500')
+    await expect(fetchSpotifyInfo(link)).rejects.toMatchObject({
+      name: 'SpotifyError',
+      code: 'load_failed',
+      message: 'Spotify answered 500',
+    })
     expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('maps HTTP 429 and 404 responses to typed SpotifyError codes', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ error: 'Too many requests' }, { status: 429 })))
+    const rateLimited = await fetchSpotifyInfo(link).catch((err) => err)
+    expect(rateLimited).toBeInstanceOf(SpotifyError)
+    expect(rateLimited.code).toBe('rate_limited')
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({}, { status: 404 })))
+    const notFound = await fetchSpotifyInfo(link).catch((err) => err)
+    expect(notFound).toBeInstanceOf(SpotifyError)
+    expect(notFound.code).toBe('not_found')
   })
 })
 
@@ -124,9 +199,29 @@ describe('fetchSpotifyLyrics', () => {
     expect(await fetchSpotifyLyrics(link)).toBeUndefined()
   })
 
-  it('fails clearly without our function', async () => {
+  it('fails clearly with lyrics_unavailable without our function', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html></html>', { headers: { 'content-type': 'text/html' } })))
-    await expect(fetchSpotifyLyrics(link)).rejects.toThrow('Lyrics are not available on this site')
+    const err = await fetchSpotifyLyrics(link).catch((e) => e)
+    expect(err).toBeInstanceOf(SpotifyError)
+    expect(err.code).toBe('lyrics_unavailable')
+    expect(err.message).toBe('Lyrics are not available on this site')
+  })
+
+  it('preserves server error code or falls back to lyrics_failed', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(Response.json({ error: 'Only songs have lyrics', code: 'lyrics_unsupported' }, { status: 400 })),
+    )
+    await expect(fetchSpotifyLyrics(link)).rejects.toMatchObject({
+      name: 'SpotifyError',
+      code: 'lyrics_unsupported',
+    })
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ error: 'Boom' }, { status: 500 })))
+    await expect(fetchSpotifyLyrics(link)).rejects.toMatchObject({
+      name: 'SpotifyError',
+      code: 'lyrics_failed',
+    })
   })
 })
 

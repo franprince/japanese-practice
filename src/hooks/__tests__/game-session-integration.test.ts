@@ -133,7 +133,13 @@ describe("game hooks with reducer-backed sessions", () => {
         expect(result.current.game).toMatchObject({ showResult: true, isCorrect: true })
 
         rerender({ translate: (key: string) => `translated:${key}` })
-        expect(result.current.game.question).toBe(finalQuestion)
+        expect(result.current.game.question).toMatchObject({
+            answer: finalQuestion.answer,
+            romaji: finalQuestion.romaji,
+            kanji: finalQuestion.kanji,
+            displayNumber: finalQuestion.displayNumber,
+        })
+        expect(result.current.game.question!.display).toContain("translated:")
         expect(result.current.game).toMatchObject({ userInput: finalQuestion.answer, showResult: true, isCorrect: true })
         expect(result.current.session).toMatchObject({ answeredCount: 1, score: 10, sessionComplete: true })
 

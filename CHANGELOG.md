@@ -1,3 +1,40 @@
+## [3.24.3](https://github.com/franprince/nihongo-renshuu/compare/v3.24.2...v3.24.3) (2026-12-17)
+
+
+### Bug Fixes
+
+* preserve session progress on pacing and locale changes ([c40d380](https://github.com/franprince/nihongo-renshuu/commit/c40d38017c0e582b6190903731a6f08e23ac0aac))
+* **reader:** log unexpected errors before showing the generic message ([fd586d1](https://github.com/franprince/nihongo-renshuu/commit/fd586d17bc2c07faef88012aa52fee39b4b5e4be))
+* **session:** restart on pacing edits during review or infinite-to-session ([bae6a3d](https://github.com/franprince/nihongo-renshuu/commit/bae6a3d5515298001eac250a65344b3eb7ddee2b))
+* **words:** reload when a discarded request leaves the question pending ([88cf00b](https://github.com/franprince/nihongo-renshuu/commit/88cf00b53d404927017827c9f0c4981c2b01e596))
+
+## [3.24.2](https://github.com/franprince/nihongo-renshuu/compare/v3.24.1...v3.24.2) (2026-12-17)
+
+
+### Bug Fixes
+
+* **a11y:** centralize round focus handoff and align SiteHeader order ([173604c](https://github.com/franprince/nihongo-renshuu/commit/173604c42a2ea45a53be18b0d66bc6e250848e5e))
+
+## [3.24.1](https://github.com/franprince/nihongo-renshuu/compare/v3.24.0...v3.24.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **a11y:** add semantic soft-surface tokens, shared radio sublabels, and contrast guard ([9991f61](https://github.com/franprince/nihongo-renshuu/commit/9991f616a7d202d999b17b6527b4669ebfed201c))
+
+# [3.24.0](https://github.com/franprince/nihongo-renshuu/compare/v3.23.1...v3.24.0) (2026-12-17)
+
+
+### Bug Fixes
+
+* **reader:** accept Spotify links without a scheme or with www. ([49a0bca](https://github.com/franprince/nihongo-renshuu/commit/49a0bcaca736ec81b62ab1003e2b27276f607c78))
+* **reader:** tidy Spotify and empty-state announcements ([2d6fd2e](https://github.com/franprince/nihongo-renshuu/commit/2d6fd2e276788891775cba037649aa519ab83db8))
+
+
+### Features
+
+* **reader:** add inline Spotify validation and English lookup guidance ([24fc1a3](https://github.com/franprince/nihongo-renshuu/commit/24fc1a3a9c1f537d6a4350c4579c03bf63ff1f5d))
+
 ## [3.23.1](https://github.com/franprince/nihongo-renshuu/compare/v3.23.0...v3.23.1) (2026-12-17)
 
 
