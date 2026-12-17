@@ -1,7 +1,11 @@
-import { ArrowRight, ChevronDown } from 'lucide-react'
+import { ArrowRight, Bookmark, ChevronDown } from 'lucide-react'
 import { createContext, memo, useContext, useMemo, useState, type ReactNode } from 'react'
 import { LangText } from '@/components/ui/lang-text'
+import { useAnnounce } from '@/components/ui/live-region'
 import { useI18n } from '@/lib/i18n'
+import { useReviewDeck } from '@/hooks/use-review-deck'
+import { createWordReviewQuestion } from '@/lib/review-deck'
+import type { WordQuestion } from '@/lib/japanese/words'
 import type { Segment } from '../lib/analyze'
 import { getKanji, type Word } from '../lib/dictionary'
 import { furigana, hepburn, isKanji, type FuriganaPart } from '../lib/japanese'
@@ -109,26 +113,53 @@ export function KanjiChips({ text, extra = '', onKanji }: { text: string; extra?
             onClick={() => onKanji(c)}
             title={label}
             aria-pressed={active !== undefined ? open : undefined}
-            className={`group inline-flex items-center gap-1.5 rounded-lg border p-1 text-left transition hover:border-primary hover:bg-primary/10 ${
-              open ? 'border-primary bg-primary/10' : 'border-border bg-background'
+            className={`group inline-flex items-center gap-1.5 rounded-lg border p-1 text-left transition hover:border-primary hover:bg-primary-soft ${
+              open ? 'border-primary bg-primary-soft' : 'border-border bg-background'
             }`}
           >
             <span lang="ja" className="flex size-7 items-center justify-center rounded-md bg-card font-hand text-lg leading-none shadow-sm">
               {c}
             </span>
             {k && (
-              <LangText lang="en" className={`max-w-[9rem] truncate text-xs group-hover:text-primary ${open ? 'text-primary' : 'text-muted-foreground'}`}>
+              <LangText lang="en" className={`max-w-[9rem] truncate text-xs group-hover:text-primary-soft-foreground ${open ? 'text-primary-soft-foreground' : 'text-muted-foreground'}`}>
                 {k.meanings.slice(0, 2).join(', ')}
               </LangText>
             )}
             <ArrowRight
               aria-hidden="true"
-              className={`mr-0.5 size-3.5 shrink-0 transition group-hover:translate-x-0.5 group-hover:text-primary ${open ? 'text-primary' : 'text-muted-foreground/70'}`}
+              className={`mr-0.5 size-3.5 shrink-0 transition group-hover:translate-x-0.5 group-hover:text-primary-soft-foreground ${open ? 'text-primary-soft-foreground' : 'text-muted-foreground'}`}
             />
           </button>
         )
       })}
     </div>
+  )
+}
+
+function SaveWordButton({ question }: { question: WordQuestion | null }) {
+  const { t } = useI18n()
+  const announce = useAnnounce()
+  const wordsDeck = useReviewDeck('words')
+  if (!question) return null
+  const saved = wordsDeck.has(question)
+  return (
+    <button
+      type="button"
+      aria-pressed={saved}
+      aria-label={t('reviewDeck.saveToReview')}
+      title={t('reviewDeck.saveToReview')}
+      onClick={() => {
+        const result = wordsDeck.toggle(question, 'saved')
+        announce(t(result.saved ? 'reviewDeck.savedToReview' : 'reviewDeck.removedFromReview'))
+      }}
+      className={
+        saved
+          ? 'inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary-soft-foreground transition hover:bg-primary-soft'
+          : 'inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-primary-soft hover:text-primary-soft-foreground'
+      }
+    >
+      <Bookmark aria-hidden="true" className={saved ? 'size-4 fill-current' : 'size-4'} />
+    </button>
   )
 }
 
@@ -139,6 +170,7 @@ function Head({
   word,
   shown,
   speakText,
+  reviewQuestion,
 }: {
   parts: FuriganaPart[]
   romaji: string
@@ -146,6 +178,7 @@ function Head({
   /** Forms already visible (the word and its reading), left out of the other spellings. */
   shown: string[]
   speakText: string
+  reviewQuestion: WordQuestion | null
 }) {
   const { t } = useI18n()
   const others = word ? [...word.kanji, ...word.kana].filter((f) => !shown.includes(f)) : []
@@ -165,7 +198,10 @@ function Head({
           {word?.jlpt && <Badge tone="accent">JLPT {word.jlpt}</Badge>}
         </div>
       </div>
-      <SpeakButton text={speakText} />
+      <div className="flex shrink-0 items-center gap-1">
+        <SaveWordButton question={reviewQuestion} />
+        <SpeakButton text={speakText} />
+      </div>
     </div>
   )
 }
@@ -176,7 +212,7 @@ function Inflection({ segment, headword, reading }: { segment: Segment; headword
   const headwordParts = useMemo(() => furigana(headword, reading), [headword, reading])
   const pieces: ReactNode[] = segment.parts.map((p, i) => (
     <span key={i} className="inline-flex items-center gap-1">
-      {i > 0 && <span className="text-muted-foreground/70">+</span>}
+      {i > 0 && <span className="text-muted-foreground">+</span>}
       <span lang="ja" className="rounded-md bg-card px-1.5 py-0.5 font-hand shadow-sm">{p.surface}</span>
       {p.note && <span className="text-xs text-muted-foreground">{p.note}</span>}
     </span>
@@ -213,6 +249,15 @@ export const SegmentCard = memo(function SegmentCard({
   const [main, ...others] = segment.entries
   const headword = main ? (main.kanji.find((k) => k === segment.base) ?? main.kanji[0] ?? main.kana[0] ?? segment.base) : segment.base
   const conjugated = segment.parts.length > 0 || segment.base !== segment.surface
+  const reviewQuestion = useMemo(
+    () =>
+      createWordReviewQuestion({
+        kana: main?.kana[0] || segment.reading || segment.surface,
+        kanji: main?.kanji[0] ?? segment.surface,
+        meaning: main?.senses[0]?.glosses.slice(0, 3).join('; '),
+      }),
+    [main, segment.reading, segment.surface],
+  )
 
   return (
     <Card
@@ -224,6 +269,7 @@ export const SegmentCard = memo(function SegmentCard({
         word={main}
         shown={[segment.surface, segment.base, segment.reading, headword, main?.kana[0] ?? '']}
         speakText={segment.surface}
+        reviewQuestion={reviewQuestion}
       />
 
       {conjugated && <Inflection segment={segment} headword={headword} reading={main?.kana[0] ?? ''} />}
@@ -273,9 +319,18 @@ export const EntryCard = memo(function EntryCard({ word, onKanji }: { word: Word
   // Every JMdict entry has at least one kana form.
   const reading = word.kana[0]!
   const written = word.kanji[0] ?? reading
+  const reviewQuestion = useMemo(
+    () =>
+      createWordReviewQuestion({
+        kana: reading,
+        kanji: word.kanji[0],
+        meaning: word.senses[0]?.glosses.slice(0, 3).join('; '),
+      }),
+    [reading, word.kanji, word.senses],
+  )
   return (
     <Card className="flex flex-col gap-3 p-4">
-      <Head parts={furigana(written, reading)} romaji={hepburn(reading, endsInVerbU(word))} word={word} shown={[written, reading]} speakText={reading} />
+      <Head parts={furigana(written, reading)} romaji={hepburn(reading, endsInVerbU(word))} word={word} shown={[written, reading]} speakText={reading} reviewQuestion={reviewQuestion} />
       <Senses word={word} />
       <KanjiChips text={written} onKanji={onKanji} />
     </Card>

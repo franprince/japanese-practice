@@ -101,4 +101,47 @@ describe("game session reducer", () => {
         state = sessionReducer(state, { type: "session-restarted" })
         expect(state.outcomes).toEqual([])
     })
+
+    it("updates pacing in place without resetting stats, outcomes, or sessionId", () => {
+        let state = createSession({ targetCount: 10 })
+        state = answer(state, 1, true)
+        state = answer(state, 2, true)
+        state = answer(state, 3, false)
+        state = sessionReducer(state, { type: "question-skipped", sessionId: 0, questionId: 4 })
+        state = answer(state, 5, true)
+        const snapshot = {
+            score: state.score,
+            streak: state.streak,
+            bestStreak: state.bestStreak,
+            answeredCount: state.answeredCount,
+            correctCount: state.correctCount,
+            skippedCount: state.skippedCount,
+            outcomes: state.outcomes,
+            sessionId: state.sessionId,
+            lastQuestionId: state.lastQuestionId,
+        }
+
+        // Raising targetCount keeps progress intact and stays incomplete
+        state = sessionReducer(state, { type: "pacing-updated", targetCount: 20 })
+        expect(state).toMatchObject({ ...snapshot, targetCount: 20, playMode: "session", sessionComplete: false })
+
+        // Lowering targetCount to or below answeredCount marks sessionComplete immediately
+        state = sessionReducer(state, { type: "pacing-updated", targetCount: 5 })
+        expect(state).toMatchObject({ ...snapshot, targetCount: 5, playMode: "session", sessionComplete: true })
+
+        // Raising targetCount after completion resumes without clearing progress
+        state = sessionReducer(state, { type: "pacing-updated", targetCount: 8 })
+        expect(state).toMatchObject({ ...snapshot, targetCount: 8, playMode: "session", sessionComplete: false })
+
+        // Completing again then switching to infinite resumes without clearing progress
+        state = sessionReducer(state, { type: "pacing-updated", targetCount: 4 })
+        expect(state.sessionComplete).toBe(true)
+        state = sessionReducer(state, { type: "pacing-updated", playMode: "infinite" })
+        expect(state).toMatchObject({ ...snapshot, targetCount: 4, playMode: "infinite", sessionComplete: false })
+
+        // Rejects invalid targetCount without mutating state
+        for (const invalid of [0, -2, 1.5, NaN, Infinity]) {
+            expect(sessionReducer(state, { type: "pacing-updated", targetCount: invalid })).toBe(state)
+        }
+    })
 })

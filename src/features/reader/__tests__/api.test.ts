@@ -276,6 +276,10 @@ describe('api/translate', () => {
     expect(blocked.status).toBe(429)
     expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThanOrEqual(1)
     expect(blocked.headers.get('cache-control')).toBe('no-store')
+    expect(await blocked.json()).toEqual({
+      error: 'Too many requests, please try again later',
+      code: 'rate_limited',
+    })
     expect(fetch).toHaveBeenCalledTimes(15)
 
     // A distinct client identified by Vercel's trusted IP header is not blocked by another client's bucket.
@@ -460,17 +464,35 @@ describe('api/spotify', () => {
     expect(await call(spotify, `/api/spotify?url=${yoasobiUrl}&lyrics=1`)).toEqual({ status: 200, body: { lyrics: '沈むように' } })
   })
 
-  it('returns HTTP 502 when Spotify oEmbed returns invalid JSON', async () => {
+  it('returns HTTP 502 with parse_failed when Spotify oEmbed returns invalid JSON', async () => {
     vi.stubGlobal('fetch', upstream({
       'https://open.spotify.com/oembed': () => new Response('<html>oops</html>', { status: 200 }),
     }))
     expect(await call(spotify, `/api/spotify?url=${yoasobiUrl}`)).toEqual({
       status: 502,
-      body: { error: 'Could not read Spotify details' },
+      body: { error: 'Could not read Spotify details', code: 'parse_failed' },
     })
     expect(await call(spotify, `/api/spotify?url=${yoasobiUrl}&lyrics=1`)).toEqual({
       status: 502,
-      body: { error: 'Could not read Spotify details' },
+      body: { error: 'Could not read Spotify details', code: 'parse_failed' },
+    })
+  })
+
+  it('returns typed error codes for not_found and load_failed Spotify oEmbed responses', async () => {
+    vi.stubGlobal('fetch', upstream({
+      'https://open.spotify.com/oembed': () => new Response('', { status: 404 }),
+    }))
+    expect(await call(spotify, `/api/spotify?url=${yoasobiUrl}`)).toEqual({
+      status: 404,
+      body: { error: 'Spotify has nothing at this link', code: 'not_found' },
+    })
+
+    vi.stubGlobal('fetch', upstream({
+      'https://open.spotify.com/oembed': () => new Response('', { status: 500 }),
+    }))
+    expect(await call(spotify, `/api/spotify?url=${yoasobiUrl}`)).toEqual({
+      status: 502,
+      body: { error: 'Could not load Spotify details', code: 'load_failed' },
     })
   })
 
@@ -478,7 +500,10 @@ describe('api/spotify', () => {
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)
     const url = encodeURIComponent('https://open.spotify.com/album/2hoKhipu6bG2FpYDXLUk7v')
-    expect((await call(spotify, `/api/spotify?url=${url}&lyrics=1`)).status).toBe(400)
+    expect(await call(spotify, `/api/spotify?url=${url}&lyrics=1`)).toEqual({
+      status: 400,
+      body: { error: 'Only songs have lyrics', code: 'lyrics_unsupported' },
+    })
     expect(fetch).not.toHaveBeenCalled()
   })
 
@@ -490,7 +515,10 @@ describe('api/spotify', () => {
       'https://open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v@evil.example',
       'https://open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v?si=1',
     ]) {
-      expect((await call(spotify, `/api/spotify?url=${encodeURIComponent(url)}`)).status).toBe(400)
+      expect(await call(spotify, `/api/spotify?url=${encodeURIComponent(url)}`)).toEqual({
+        status: 400,
+        body: { error: 'Not a Spotify link', code: 'invalid_link' },
+      })
     }
     expect(fetch).not.toHaveBeenCalled()
   })
@@ -526,6 +554,10 @@ describe('api/spotify', () => {
     }))
     expect(blocked.status).toBe(429)
     expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThanOrEqual(1)
+    expect(await blocked.json()).toEqual({
+      error: 'Too many requests, please try again later',
+      code: 'rate_limited',
+    })
   })
 
   it('fetches oEmbed and Japanese track metadata concurrently within one RTT', async () => {

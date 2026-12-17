@@ -19,6 +19,7 @@ describe("Words live region announcements", () => {
           targetCount={10}
           filter={{ selectedGroups: ["a"], minLength: 1, maxLength: 5 }}
           characterGroups={groups}
+          hasActiveSession
           open
           onOpenChange={mock()}
           onApply={mock()}

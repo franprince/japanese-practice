@@ -85,22 +85,25 @@ for (const game of games) {
             await testInfo.attach('bonus-and-skipped-round', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' })
         })
 
-        test('target and play-mode changes restart aggregates and question state', async ({ page }) => {
+        test('target changes and switching to infinite preserve aggregates; switching back to session starts fresh', async ({ page }) => {
             await answerCorrectly(page, game)
             await expectStats(page, 10, 1, 1)
             await changeSettings(page, '5')
-            await expectStats(page, 0, 0, 0)
-            await expect(page.getByTestId('stats-display')).toContainText('5 rounds left')
-            await expectFreshQuestion(page, game)
+            await expectStats(page, 10, 1, 1)
+            await expect(page.getByTestId('stats-display')).toContainText('4 rounds left')
             if (game.name === 'Dates') {
-                await expect(page.getByRole('button', { name: 'Show Number', exact: true })).toBeVisible()
+                await expect(page.getByRole('button', { name: 'Show Name', exact: true })).toBeVisible()
             }
 
-            await answerCorrectly(page, game)
-            await changeSettings(page, 'Infinite')
-            await expectStats(page, 0, 0, 0)
+            await page.getByRole('button', { name: game.next, exact: true }).click()
             await expectFreshQuestion(page, game)
+            await answerCorrectly(page, game)
+            await expectStats(page, 20, 2, 2)
+            await changeSettings(page, 'Infinite')
+            await expectStats(page, 20, 2, 2)
             await expect(page.getByTestId('stats-display')).not.toContainText('rounds left')
+            await page.getByRole('button', { name: game.next, exact: true }).click()
+            await expectFreshQuestion(page, game)
             // The retained five-round target does not complete an infinite session.
             for (let skipped = 0; skipped < 6; skipped++) {
                 await page.getByRole('button', { name: 'Skip', exact: true }).click()
@@ -108,10 +111,11 @@ for (const game of games) {
             }
             await expect(page.getByRole('heading', { name: 'Session complete', exact: true })).toBeHidden()
             await answerCorrectly(page, game)
-            await expectStats(page, 10, 1, 1)
+            await expectStats(page, 30, 1, 2)
             await changeSettings(page, 'Session')
             await expectStats(page, 0, 0, 0)
             await expect(page.getByTestId('stats-display')).toContainText('5 rounds left')
+            await expect(page.getByRole('heading', { name: 'Session complete', exact: true })).toBeHidden()
             await expectFreshQuestion(page, game)
         })
 
