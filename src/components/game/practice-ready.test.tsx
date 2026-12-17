@@ -4,6 +4,9 @@ import { renderToString } from "react-dom/server"
 import { hydrateRoot, type Root } from "react-dom/client"
 import { I18nProvider } from "@/lib/i18n"
 import { ThemeProvider } from "@/lib/theme"
+import { practiceKey } from "@/lib/practice-preferences"
+import en from "@/locales/en.json"
+import { PracticePageShell } from "./practice-page-shell"
 import { PracticeReady } from "./practice-ready"
 
 afterEach(() => {
@@ -15,30 +18,25 @@ describe("PracticeReady", () => {
     <ThemeProvider>
       <I18nProvider initialLang="en">
         <PracticeReady>
-          <main data-testid="hydrated-session">Practice Content</main>
+          <div data-testid="hydrated-session">Practice Content</div>
         </PracticeReady>
       </I18nProvider>
     </ThemeProvider>
   )
 
-  it("renders SiteHeader and a max-w-[60rem] status skeleton on SSR before hydration", () => {
+  it("renders a compact card-level status placeholder on SSR without SiteHeader or main", () => {
     const html = renderToString(ui)
     const container = document.createElement("div")
     container.innerHTML = html
 
-    const header = container.querySelector("header.site-header")
-    expect(header).not.toBeNull()
-    const homeLink = header?.querySelector('a[href="/"]')
-    expect(homeLink).not.toBeNull()
+    expect(container.querySelector("header.site-header")).toBeNull()
+    expect(container.querySelector("main")).toBeNull()
 
-    const main = container.querySelector("main")
-    expect(main).not.toBeNull()
-    expect(main?.getAttribute("role")).toBeNull()
-    expect(main?.querySelector('[role="status"]')).not.toBeNull()
-    expect(main?.querySelector(".max-w-\\[60rem\\]")).not.toBeNull()
-    expect(main?.querySelector(".notebook-panel")).not.toBeNull()
-    expect(main?.querySelector('[data-slot="card"]')).not.toBeNull()
-
+    const busy = container.querySelector('[aria-busy="true"]')
+    expect(busy).not.toBeNull()
+    expect(busy?.getAttribute("role")).toBeNull()
+    expect(busy?.querySelector('[role="status"][aria-live="polite"]')?.textContent).toBe(en.loading)
+    expect(busy?.querySelector('[data-slot="card"]')).not.toBeNull()
     expect(container.querySelector('[data-testid="hydrated-session"]')).toBeNull()
   })
 
@@ -58,6 +56,70 @@ describe("PracticeReady", () => {
 
       await waitFor(() => {
         expect(container.querySelector('[data-testid="hydrated-session"]')?.textContent).toBe("Practice Content")
+      })
+      expect(errors).toEqual([])
+    } finally {
+      act(() => root?.unmount())
+      container.remove()
+    }
+  })
+
+  it("renders real h1 and page chrome on SSR for PracticePageShell and hydrates with stored settings without errors", async () => {
+    localStorage.setItem(practiceKey("dates"), JSON.stringify({
+      version: 1,
+      playMode: "infinite",
+      targetCount: 20,
+      mode: "months",
+    }))
+
+    const shellUi = (
+      <ThemeProvider>
+        <I18nProvider initialLang="en">
+          <PracticePageShell<"dates", string>
+            kind="dates"
+            kicker="日付の練習"
+            titleKey="datesTitle"
+            subtitleKey="datesSubtitle"
+            formatConfiguration={(settings, t) => t(settings.mode === "week_days" ? "weekDays" : settings.mode === "months" ? "monthsOnly" : "fullDates")}
+            renderSubjectSettings={() => null}
+            renderGameCard={(sessionProps, settings) => (
+              <div data-testid="hydrated-card" data-mode={settings.mode} data-session-id={sessionProps.sessionId}>
+                Active card
+              </div>
+            )}
+          />
+        </I18nProvider>
+      </ThemeProvider>
+    )
+
+    const ssrHtml = renderToString(shellUi)
+    const container = document.createElement("div")
+    container.innerHTML = ssrHtml
+
+    expect(container.querySelector("header.site-header")).not.toBeNull()
+    const main = container.querySelector('main#main-content[tabindex="-1"]')
+    expect(main).not.toBeNull()
+    expect(main?.getAttribute("role")).toBeNull()
+    expect(main?.getAttribute("aria-busy")).toBeNull()
+    expect(container.querySelector("h1")?.textContent).toBe(en.datesTitle)
+    expect(container.textContent).toContain("日付の練習")
+    expect(container.textContent).toContain(en.datesSubtitle)
+    expect(container.querySelector('[data-testid="hydrated-card"]')).toBeNull()
+
+    document.body.appendChild(container)
+    const errors: unknown[] = []
+    let root!: Root
+    try {
+      await act(async () => {
+        root = hydrateRoot(container, shellUi, {
+          onRecoverableError: (error) => errors.push(error),
+        })
+      })
+
+      await waitFor(() => {
+        const card = container.querySelector('[data-testid="hydrated-card"]')
+        expect(card).not.toBeNull()
+        expect(card?.getAttribute("data-mode")).toBe("months")
       })
       expect(errors).toEqual([])
     } finally {

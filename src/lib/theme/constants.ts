@@ -2,6 +2,8 @@ import type { Theme } from "@/types/ui"
 
 export const THEME_STORAGE_KEY = "theme"
 export const DEFAULT_THEME: Theme = "notebook"
+export const NOTEBOOK_CJK_FONTS_HREF = "/fonts/notebook-cjk.css"
+export const NOTEBOOK_CJK_FONTS_LINK_ID = "notebook-cjk-fonts"
 
 export const LIGHT_THEMES = [
   "notebook",
@@ -33,4 +35,6 @@ export const isTheme = (value: string | null): value is Theme =>
 
 export const isDarkTheme = (theme: Theme): boolean => DARK_THEME_SET.has(theme)
 
-export const THEME_BOOTSTRAP_SCRIPT = `(function(){try{var t=localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)});if(t&&${JSON.stringify(VALID_THEMES)}.indexOf(t)!==-1){document.documentElement.setAttribute("data-theme",t)}}catch(e){}})()`
+export const isNotebookTheme = (theme: Theme): boolean => theme.startsWith("notebook")
+
+export const THEME_BOOTSTRAP_SCRIPT = `(function(){var d=document.documentElement;try{var t=localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)});if(t&&${JSON.stringify(VALID_THEMES)}.indexOf(t)!==-1){d.setAttribute("data-theme",t)}}catch(e){}try{if((d.getAttribute("data-theme")||"").indexOf("notebook")===0&&!document.getElementById(${JSON.stringify(NOTEBOOK_CJK_FONTS_LINK_ID)})){var l=document.createElement("link");l.id=${JSON.stringify(NOTEBOOK_CJK_FONTS_LINK_ID)};l.rel="stylesheet";l.href=${JSON.stringify(NOTEBOOK_CJK_FONTS_HREF)};document.head.appendChild(l)}}catch(e){}})()`
