@@ -1,6 +1,6 @@
 import { ChevronDown, PanelRightOpen, X } from 'lucide-react'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import { useI18n } from '@/lib/i18n'
+import { useReaderI18n as useI18n } from '../i18n'
 import { transcriptions, type ReadingLine } from '../lib/analyze'
 import { toTag } from '../lib/languages'
 import { LanguagePicker } from './LanguagePicker'

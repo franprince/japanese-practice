@@ -1,5 +1,5 @@
 import type { Metadata, ResolvingMetadata } from "next"
-import en from "@/locales/en.json"
+import { SEO_LOCALES, type SeoDescriptionKey } from "@/locales/seo"
 
 export const SITE_URL = "https://www.nihongo-renshuu.app"
 export const SITE_NAME = "Nihongo Renshū"
@@ -21,14 +21,6 @@ export const NOTEBOOK = {
   border: "#ddd6c7",
 } as const
 
-type SeoDescriptionKey =
-  | "seo.home.description"
-  | "seo.words.description"
-  | "seo.kanji.description"
-  | "seo.numbers.description"
-  | "seo.dates.description"
-  | "seo.reader.description"
-
 interface PageMetadataOptions {
   title: string
   descriptionKey: SeoDescriptionKey
@@ -36,7 +28,7 @@ interface PageMetadataOptions {
   keywords: string[]
 }
 
-export const HOME_DESCRIPTION = en["seo.home.description"]
+export const HOME_DESCRIPTION = SEO_LOCALES.en["seo.home.description"]
 
 type OpenGraphImages = NonNullable<NonNullable<Metadata["openGraph"]>["images"]>
 
@@ -48,7 +40,7 @@ export function createPageMetadata(
   { title, descriptionKey, path, keywords }: PageMetadataOptions,
   images: OpenGraphImages = [OG_IMAGE],
 ): Metadata {
-  const description = en[descriptionKey]
+  const description = SEO_LOCALES.en[descriptionKey]
   const socialTitle = `${title} | ${SITE_NAME}`
 
   return {

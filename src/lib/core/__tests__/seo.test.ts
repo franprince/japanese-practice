@@ -1,7 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import en from "@/locales/en.json"
-import es from "@/locales/es.json"
-import ja from "@/locales/ja.json"
+import { SEO_LOCALES } from "@/locales/seo"
 import {
   OG_IMAGE,
   SITE_NAME,
@@ -9,6 +7,8 @@ import {
   pageMetadata,
 } from "@/lib/seo"
 import type { ResolvedMetadata } from "next"
+
+const { en, es, ja } = SEO_LOCALES
 
 const descriptionKeys = [
   "seo.home.description",

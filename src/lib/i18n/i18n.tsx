@@ -2,7 +2,6 @@
 
 import { createContext, useContext, useMemo, useState, useEffect, type ReactNode } from "react"
 import { DEFAULT_LANG, type Language, type TranslationKey } from "@/lib/i18n/translations"
-import en from "@/locales/en.json"
 import es from "@/locales/es.json"
 import { useStoredPreference } from "@/hooks/use-stored-preference"
 
@@ -21,6 +20,8 @@ const I18nContext = createContext<I18nContextValue | null>(null)
 
 const isLanguage = (value: string | null): value is Language => value === "en" || value === "es" || value === "ja"
 
+const translationCache = new Map<Language, Record<string, string>>([[DEFAULT_LANG, es]])
+
 const loadTranslations = async (lang: Language): Promise<Record<string, string>> => {
   switch (lang) {
     case "es":
@@ -29,8 +30,34 @@ const loadTranslations = async (lang: Language): Promise<Record<string, string>>
       return (await import("@/locales/ja.json")).default
     case "en":
     default:
-      return en
+      return (await import("@/locales/en.json")).default
   }
+}
+
+export function readStoredLanguage(): Language | null {
+  try {
+    const saved = localStorage.getItem(LANG_STORAGE_KEY)
+    return isLanguage(saved) ? saved : null
+  } catch {
+    return null
+  }
+}
+
+export function preloadStoredLanguage(): Promise<void> | undefined {
+  const lang = readStoredLanguage()
+  if (!lang || translationCache.has(lang)) return
+  return loadTranslations(lang).then((messages) => { translationCache.set(lang, messages) }, () => {})
+}
+
+if (typeof window !== "undefined") void preloadStoredLanguage()
+
+export function seedTranslationCacheForTests(lang: Language, messages: Record<string, string>) {
+  translationCache.set(lang, messages)
+}
+
+export function resetTranslationCacheForTests() {
+  translationCache.clear()
+  translationCache.set(DEFAULT_LANG, es)
 }
 
 export function I18nProvider({ children, initialLang = DEFAULT_LANG, translationLoader = loadTranslations }: {
@@ -42,8 +69,8 @@ export function I18nProvider({ children, initialLang = DEFAULT_LANG, translation
   const [loaded, setLoaded] = useState<{ lang: Language; messages: Record<string, string> } | null>(null)
   const isDefaultLoader = translationLoader === loadTranslations
   const staticMessages: Record<string, string> | null =
-    lang === "en" ? en : isDefaultLoader && lang === "es" ? es : null
-  const translationsMap = staticMessages ?? (loaded?.lang === lang ? loaded.messages : en)
+    isDefaultLoader ? (translationCache.get(lang) ?? null) : (lang === DEFAULT_LANG ? es : null)
+  const translationsMap = staticMessages ?? (loaded?.lang === lang ? loaded.messages : es)
   const isLoading = staticMessages === null && loaded?.lang !== lang
 
 
@@ -52,21 +79,22 @@ export function I18nProvider({ children, initialLang = DEFAULT_LANG, translation
     let active = true
     translationLoader(lang)
       .then((trans) => {
+        if (isDefaultLoader) translationCache.set(lang, trans)
         if (active) setLoaded({ lang, messages: trans })
       })
       .catch((err) => {
         if (!active) return
         console.error("Failed to load translations", err)
-        setLoaded({ lang, messages: en })
+        setLoaded({ lang, messages: es })
       })
     return () => { active = false }
-  }, [lang, staticMessages, translationLoader])
+  }, [lang, staticMessages, translationLoader, isDefaultLoader])
 
   useEffect(() => { document.documentElement.lang = lang }, [lang])
 
   const t = useMemo(() => {
     return (key: TranslationKey, params?: TranslationParams) => {
-      const template = translationsMap[key] || en[key as keyof typeof en] || key
+      const template = translationsMap[key] || es[key as keyof typeof es] || key
       if (!params) return template
       return template.replace(/\{(\w+)\}/g, (match, name: string) =>
         Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match

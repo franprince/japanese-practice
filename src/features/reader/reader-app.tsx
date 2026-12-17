@@ -5,7 +5,7 @@ import { RadioOptionGroup } from "@/components/ui/radio-option-group"
 import { BookOpen, ClipboardPaste, Clock, ExternalLink, LoaderCircle, Music, PanelRightClose, RotateCcw, X } from 'lucide-react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useHydrated } from '@/hooks/use-hydrated'
-import { useI18n, type TranslationKey } from '@/lib/i18n'
+import { useReaderI18n, type ReaderTranslationKey } from './i18n'
 import { writeJson } from '@/lib/safe-storage'
 import { JapaneseTextarea } from './components/JapaneseTextarea'
 import { KanjiDetails, KanjiSheet } from './components/KanjiSheet'
@@ -42,7 +42,7 @@ import { translate, translateLines, TranslationError } from './lib/translate'
 import type { TranslationErrorCode } from './lib/translationTypes'
 import { createDebouncedUrlSync, parseMode, type Mode } from './lib/url-sync'
 
-const MODES: { id: Mode; labelKey: TranslationKey }[] = [
+const MODES: { id: Mode; labelKey: ReaderTranslationKey }[] = [
   { id: 'auto', labelKey: 'reader.mode.auto' },
   { id: 'japanese', labelKey: 'reader.mode.japanese' },
   { id: 'romaji', labelKey: 'reader.mode.romaji' },
@@ -60,7 +60,7 @@ export type SpotifyState =
   | { status: 'error'; link: SpotifyLink; code: SpotifyErrorCode }
   | ({ status: 'done'; link: SpotifyLink; lyrics?: LyricsState } & SpotifyInfo)
 
-const SPOTIFY_ERROR_KEYS: Record<SpotifyErrorCode, TranslationKey> = {
+const SPOTIFY_ERROR_KEYS: Record<SpotifyErrorCode, ReaderTranslationKey> = {
   invalid_link: 'reader.spotify.errors.invalid_link',
   not_found: 'reader.spotify.errors.not_found',
   load_failed: 'reader.spotify.errors.load_failed',
@@ -79,7 +79,7 @@ const EXAMPLE_SONG_URL = 'https://open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v'
 const EXAMPLE_ENGLISH_QUERY = 'to remember'
 
 // `label` / `labelKey` is what the chip shows when the value itself would be unreadable or needs locale context.
-const EXAMPLES: { value: string; label?: string; labelKey?: TranslationKey }[] = [
+const EXAMPLES: { value: string; label?: string; labelKey?: ReaderTranslationKey }[] = [
   { value: '私は昨日、図書館で日本語の本を読んでいました。' },
   { value: EXAMPLE_SONG_URL, label: '花鬘' },
   { value: 'watashi wa sushi ga tabetai desu' },
@@ -106,7 +106,7 @@ function detect(text: string): Exclude<Mode, 'auto'> {
 }
 
 export default function ReaderApp({ title }: { title: string }) {
-  const { t, lang } = useI18n()
+  const { t, lang } = useReaderI18n()
   const hydrated = useHydrated()
   const [hydratedSynced, setHydratedSynced] = useState(false)
   const [text, setText] = useState('')
@@ -114,7 +114,7 @@ export default function ReaderApp({ title }: { title: string }) {
   const [fromModule, setFromModule] = useState<StudyBridgeSource | undefined>(undefined)
   const [meta, setMeta] = useState<Meta>()
   const [tokenizerReady, setTokenizerReady] = useState(false)
-  const [loadError, setLoadError] = useState<TranslationKey>()
+  const [loadError, setLoadError] = useState<ReaderTranslationKey>()
   const [bootAttempt, setBootAttempt] = useState(0)
   const [dictVersion, setDictVersion] = useState(0)
   const [rawResult, setResult] = useState<Result>()
@@ -892,7 +892,7 @@ export function SpotifySource({
   onRetry?: () => void
   onRequestLyrics?: () => void
 }) {
-  const { t } = useI18n()
+  const { t } = useReaderI18n()
   if (state.status === 'loading') return null
   const lyrics = state.status === 'done' && state.link.kind === 'track' ? (state.lyrics ?? { status: 'idle' as const }) : undefined
   const label = state.status === 'error'
