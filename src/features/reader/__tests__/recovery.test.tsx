@@ -231,7 +231,7 @@ describe('CopyButton and SpeakButton feedback', () => {
       lastUtterance!.onstart?.()
     })
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Speaking…' })).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByRole('button', { name: 'Listen' })).toHaveAttribute('aria-pressed', 'true')
     })
 
     act(() => {
@@ -285,7 +285,7 @@ describe('CopyButton and SpeakButton feedback', () => {
       lastUtterance!.onstart?.()
     })
     const activeButton = await waitFor(() => {
-      const btn = screen.getByRole('button', { name: 'Speaking…' })
+      const btn = screen.getByRole('button', { name: 'Listen' })
       expect(btn).toHaveAttribute('aria-pressed', 'true')
       return btn
     })
@@ -296,6 +296,46 @@ describe('CopyButton and SpeakButton feedback', () => {
     expect(speak).toHaveBeenCalledTimes(1)
     const stoppedButton = screen.getByRole('button', { name: 'Listen' })
     expect(stoppedButton).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('stops speech when a speaking SpeakButton unmounts', async () => {
+    const user = userEvent.setup()
+    let lastUtterance: { onstart?: () => void } | undefined
+
+    class FakeUtterance {
+      lang = ''
+      rate = 1
+      voice: unknown
+      onstart?: () => void
+      onend?: () => void
+      onerror?: (e: { error: string }) => void
+      constructor(public text: string) {}
+    }
+
+    const cancel = vi.fn()
+    vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance)
+    vi.stubGlobal('speechSynthesis', {
+      cancel,
+      getVoices: vi.fn(() => []),
+      speak: vi.fn((u: FakeUtterance) => {
+        lastUtterance = u
+      }),
+      addEventListener: vi.fn(),
+    })
+
+    const { unmount } = render(<SpeakButton text="こんにちは" label="Listen" />)
+    await user.click(screen.getByRole('button', { name: 'Listen' }))
+    act(() => {
+      lastUtterance!.onstart?.()
+    })
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Listen' })).toHaveAttribute('aria-pressed', 'true')
+    })
+    const cancelsBeforeUnmount = cancel.mock.calls.length
+
+    unmount()
+
+    expect(cancel).toHaveBeenCalledTimes(cancelsBeforeUnmount + 1)
   })
 })
 

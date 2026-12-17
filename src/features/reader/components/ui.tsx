@@ -91,7 +91,16 @@ export function SpeakButton({ text, label }: { text: string; label?: string }) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const available = isSpeechAvailable()
 
-  useEffect(() => () => clearTimeout(timer.current), [])
+  const speaking = useRef(false)
+
+  useEffect(() => {
+    speaking.current = status === 'speaking'
+  }, [status])
+
+  useEffect(() => () => {
+    clearTimeout(timer.current)
+    if (speaking.current) stopSpeech()
+  }, [])
 
   const handleSpeak = () => {
     clearTimeout(timer.current)
@@ -123,7 +132,7 @@ export function SpeakButton({ text, label }: { text: string; label?: string }) {
   return (
     <span className="inline-flex items-center gap-1">
       <IconButton
-        label={status === 'speaking' ? t('reader.speaking') : available ? label ?? t('reader.listen') : t('reader.noSpeech')}
+        label={available ? label ?? t('reader.listen') : t('reader.noSpeech')}
         pressed={status === 'speaking'}
         onClick={handleSpeak}
         disabled={!available}
