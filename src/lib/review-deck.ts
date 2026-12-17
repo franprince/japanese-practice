@@ -17,7 +17,7 @@ export interface ReviewDeckItem<Kind extends ReviewDeckKind = ReviewDeckKind> {
   question: ReviewDeckQuestionByKind[Kind]
 }
 
-export interface ReviewDeckStore<Kind extends ReviewDeckKind = ReviewDeckKind> {
+interface ReviewDeckStore<Kind extends ReviewDeckKind = ReviewDeckKind> {
   version: 1
   items: ReviewDeckItem<Kind>[]
 }
@@ -33,7 +33,7 @@ export function wordReviewKey(question: WordQuestion): string {
   return `${word.type}:${word.kana}:${word.kanji ?? ""}`
 }
 
-export function kanjiReviewKey(entry: KanjiEntry): string {
+function kanjiReviewKey(entry: KanjiEntry): string {
   return entry.char.trim()
 }
 
@@ -64,7 +64,7 @@ function isValidJapaneseWord(value: unknown): value is JapaneseWord {
   return true
 }
 
-export function isValidWordQuestion(value: unknown): value is WordQuestion {
+function isValidWordQuestion(value: unknown): value is WordQuestion {
   if (!value || typeof value !== "object") return false
   const q = value as Record<string, unknown>
   if (!isValidJapaneseWord(q.word)) return false
@@ -74,7 +74,7 @@ export function isValidWordQuestion(value: unknown): value is WordQuestion {
   return true
 }
 
-export function isValidKanjiEntry(value: unknown): value is KanjiEntry {
+function isValidKanjiEntry(value: unknown): value is KanjiEntry {
   if (!value || typeof value !== "object") return false
   const k = value as Record<string, unknown>
   if (!isNonEmptyString(k.char)) return false

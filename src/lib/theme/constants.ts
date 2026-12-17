@@ -1,7 +1,7 @@
 import type { Theme } from "@/types/ui"
-import { NOTEBOOK_CJK_FONTS_HREF, NOTEBOOK_CJK_FONTS_VERSION } from "./cjk-fonts.generated"
+import { NOTEBOOK_CJK_FONTS_HREF } from "./cjk-fonts.generated"
 
-export { NOTEBOOK_CJK_FONTS_HREF, NOTEBOOK_CJK_FONTS_VERSION }
+export { NOTEBOOK_CJK_FONTS_HREF }
 
 export const THEME_STORAGE_KEY = "theme"
 export const DEFAULT_THEME: Theme = "notebook"

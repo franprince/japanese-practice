@@ -309,12 +309,6 @@ function indexGlossSlice(budgetMs: number) {
   }
 }
 
-function syncGlossIndex() {
-  while (indexedWordCount < words.length) {
-    indexWord(words[indexedWordCount++]!)
-  }
-}
-
 function ensureGlossIndex(mode: 'idle' | 'urgent'): Promise<void> {
   if (indexedWordCount >= words.length) return Promise.resolve()
   if (mode === 'urgent') {
@@ -389,15 +383,6 @@ function queryGlossIndex(q: string, trimmed: string, limit: number): Word[] {
     .sort((a, b) => b[1] - a[1] || a[0].id - b[0].id)
     .slice(0, limit)
     .map(([w]) => w)
-}
-
-/** English → Japanese search over the glosses (synchronous). */
-export function searchEnglish(query: string, limit = 40): Word[] {
-  const q = normalizeGloss(query)
-  const trimmed = q.trim()
-  if (trimmed.length < 2) return []
-  syncGlossIndex()
-  return queryGlossIndex(q, trimmed, limit)
 }
 
 /** English → Japanese search over the glosses, indexing incrementally with time-sliced yielding. */

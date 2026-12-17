@@ -118,7 +118,7 @@ export function deriveWordGroups(kana: string): string[] {
   return out
 }
 
-export function deriveWordRomaji(text: string): string {
+function deriveWordRomaji(text: string): string {
   return convertKanaWithTables(text, romajiTables)
 }
 
@@ -325,7 +325,7 @@ export const compactWordPrototype = Object.defineProperties(
 
 export type WordGroupMatcher = (word: JapaneseWord) => boolean
 
-export function hasLazyDerivedGroups(word: JapaneseWord): boolean {
+function hasLazyDerivedGroups(word: JapaneseWord): boolean {
   const descriptor = Object.getOwnPropertyDescriptor(word, "groups")
     ?? Object.getOwnPropertyDescriptor(Object.getPrototypeOf(word) ?? {}, "groups")
   return descriptor?.get === lazyGroups.get

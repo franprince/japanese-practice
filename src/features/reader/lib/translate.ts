@@ -234,18 +234,6 @@ function writeCachedTranslation(key: string, value: Translated): void {
   persistCache()
 }
 
-/** Clears in-memory and sessionStorage translation caches. Intended for unit tests. */
-export function resetTranslateCacheForTests(): void {
-  cache.clear()
-  cacheHydrated = false
-  const storage = getSessionStorage()
-  try {
-    storage?.removeItem(TRANSLATE_SESSION_KEY)
-  } catch {
-    // Ignore storage removal errors.
-  }
-}
-
 interface LineChunk {
   start: number
   end: number
