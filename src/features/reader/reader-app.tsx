@@ -481,7 +481,7 @@ export default function ReaderApp({ title }: { title: string }) {
                 <ClipboardPaste className="size-[18px]" />
               </button>
               {pasteFeedback && (
-                <span role="status" aria-live="polite" className="text-xs text-primary">
+                <span role="status" aria-live="polite" className="text-xs text-destructive">
                   {pasteFeedback}
                 </span>
               )}
@@ -580,13 +580,13 @@ export default function ReaderApp({ title }: { title: string }) {
           )}
 
           {loadError && (
-            <Card className="border-primary/40 bg-primary/10 p-4 text-sm text-primary">
+            <Card className="border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
               <div role="alert" className="flex flex-wrap items-center justify-between gap-3">
                 <span>{t(loadError)}</span>
                 <button
                   type="button"
                   onClick={retryLoad}
-                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-primary/30 bg-card px-3 text-xs font-medium text-foreground transition hover:bg-secondary"
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-destructive/30 bg-card px-3 text-xs font-medium text-foreground transition hover:bg-secondary"
                 >
                   <RotateCcw className="size-3.5" aria-hidden="true" />
                   {t("reader.spotify.retry")}
@@ -596,7 +596,7 @@ export default function ReaderApp({ title }: { title: string }) {
           )}
 
           {visibleAnalysisError && (
-            <Card className="border-primary/40 bg-primary/10 p-4 text-sm text-primary">
+            <Card className="border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
               <div role="alert" className="flex flex-wrap items-center justify-between gap-3">
                 <span>{t("reader.analysisFailed")}</span>
                 <button
@@ -605,7 +605,7 @@ export default function ReaderApp({ title }: { title: string }) {
                     setAnalysisError(undefined)
                     setAnalysisRetry((n) => n + 1)
                   }}
-                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-primary/30 bg-card px-3 text-xs font-medium text-foreground transition hover:bg-secondary"
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-destructive/30 bg-card px-3 text-xs font-medium text-foreground transition hover:bg-secondary"
                 >
                   <RotateCcw className="size-3.5" aria-hidden="true" />
                   {t("reader.spotify.retry")}
@@ -769,7 +769,7 @@ export function SpotifySource({
           <Music className="size-4" />
         </span>
       )}
-      <p className={`min-w-0 flex-1 truncate ${state.status === 'error' ? 'text-primary' : 'font-hand font-medium'}`}>
+      <p className={`min-w-0 flex-1 truncate ${state.status === 'error' ? 'text-destructive' : 'font-hand font-medium'}`}>
         {label}
       </p>
       {state.status === 'error' && onRetry && (
@@ -787,7 +787,7 @@ export function SpotifySource({
         <LiveRegion as="span" className={lyrics.status === 'missing' ? 'text-muted-foreground' : 'sr-only'}>
           {lyrics.status === 'missing' ? t("reader.spotify.noLyrics") : null}
         </LiveRegion>
-        <LiveRegion as="span" role="alert" className={lyrics.status === 'error' ? 'min-w-0 truncate text-primary' : 'sr-only'}>
+        <LiveRegion as="span" role="alert" className={lyrics.status === 'error' ? 'min-w-0 truncate text-destructive' : 'sr-only'}>
           {lyrics.status === 'error' ? lyrics.message : null}
         </LiveRegion>
       </>}
