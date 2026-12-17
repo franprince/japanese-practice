@@ -8,6 +8,7 @@ import { SessionProgress } from "@/components/game/session-progress"
 import { SessionSummaryCard } from "@/components/game/session-summary-card"
 import { StatsDisplay } from "@/components/game/stats-display"
 import { useAnnounce } from "@/components/ui/live-region"
+import { useHydrated } from "@/hooks/use-hydrated"
 import { usePracticePreferences } from "@/hooks/use-practice-preferences"
 import { useReviewDeck, type ReviewDeckKindFor } from "@/hooks/use-review-deck"
 import { useSessionProgress } from "@/hooks/use-session-progress"
@@ -49,9 +50,10 @@ export function PracticePageShell<Kind extends PracticeKind, Question>({ kind, k
     startReviewWith(deckQuestions)
     announce(t("reviewDeck.reviewStarted", { count: deckQuestions.length }))
   }, [deckQuestions, startReviewWith, announce, t])
+  const hydrated = useHydrated()
   const autoReviewedRef = useRef(false)
   useEffect(() => {
-    if (!reviewDeck || autoReviewedRef.current) return
+    if (!hydrated || !reviewDeck || autoReviewedRef.current) return
     const params = new URLSearchParams(window.location.search)
     if (params.get("review") !== "1") return
     autoReviewedRef.current = true
@@ -59,7 +61,7 @@ export function PracticePageShell<Kind extends PracticeKind, Question>({ kind, k
     params.delete("review")
     const qs = params.toString()
     window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname)
-  }, [reviewDeck, startDeckReview])
+  }, [hydrated, reviewDeck, startDeckReview])
   const restart = () => session.resetSession(settings.playMode, settings.targetCount)
   const cardSessionProps: PracticeCardSessionProps<Question> = { sessionId: session.sessionId, onSessionEvent: session.handleSessionEvent, reviewQuestions: session.reviewQuestions, onQuestionMissed: session.onQuestionMissed, onQuestionCorrect: session.onQuestionCorrect, disableNext: session.sessionComplete }
   return <GamePageLayout

@@ -215,3 +215,43 @@ test('beginner preset remains usable without local storage', async ({ browser, b
     await expect(page.getByTestId('session-progress').locator('progress')).toHaveAttribute('max', '5')
     await context.close()
 })
+
+const kanjiDeck = {
+    version: 1,
+    items: kanji.slice(0, 2).map((entry, index) => ({ key: entry.char, source: 'saved', addedAt: index + 1, question: entry })),
+}
+const wordsDeck = {
+    version: 1,
+    items: [
+        { key: 'hiragana:あいう:', source: 'saved', addedAt: 1, question: { word: { kana: 'あいう', romaji: 'aiu', type: 'hiragana', groups: ['h1'] }, options: null } },
+        { key: 'hiragana:かき:', source: 'missed', addedAt: 2, question: { word: { kana: 'かき', romaji: 'kaki', type: 'hiragana', groups: ['h2'] }, options: null } },
+    ],
+}
+
+for (const storedPacing of [null, { playMode: 'infinite', targetCount: 20 }] as const) {
+    const label = storedPacing ? 'with saved non-default pacing' : 'with default preferences'
+
+    test(`/kanji?review=1 starts the saved deck on a hard load ${label}`, async ({ page }) => {
+        await page.route('**/kanji-n*.json', route => route.fulfill({ json: kanji }))
+        await page.addInitScript(([deck, pacing]) => {
+            localStorage.setItem('review-deck-kanji-v1', JSON.stringify(deck))
+            if (pacing) localStorage.setItem('practice-settings-kanji-v1', JSON.stringify({ version: 1, difficulty: 'easy', ...pacing }))
+        }, [kanjiDeck, storedPacing] as const)
+        await page.goto('/kanji?review=1')
+        await expect(page.getByText('Reviewing saved & missed items')).toBeVisible()
+        await expect(page.getByTestId('stats-display')).toContainText('2 rounds left')
+        await expect(page).toHaveURL('/kanji')
+    })
+
+    test(`/words?review=1 starts the saved deck on a hard load ${label}`, async ({ page }) => {
+        await mockWordset(page)
+        await page.addInitScript(([deck, pacing]) => {
+            localStorage.setItem('review-deck-words-v1', JSON.stringify(deck))
+            if (pacing) localStorage.setItem('practice-settings-words-v1', JSON.stringify({ version: 1, mode: 'hiragana', gameType: 'words', filter: null, ...pacing }))
+        }, [wordsDeck, storedPacing] as const)
+        await page.goto('/words?review=1')
+        await expect(page.getByText('Reviewing saved & missed items')).toBeVisible()
+        await expect(page.getByTestId('stats-display')).toContainText('2 rounds left')
+        await expect(page).toHaveURL('/words')
+    })
+}
