@@ -425,7 +425,8 @@ describe('searchEnglishAsync and incremental gloss indexing', () => {
       }
       await fn()
       slices.push(performance.now() - sliceStart)
-      const sorted = [...slices].sort((a, b) => a - b)
+      // The first slice also covers fetching and JSON-parsing the file, which chunked indexing cannot split.
+      const sorted = slices.slice(1).sort((a, b) => a - b)
       const p50SliceMs = sorted[Math.floor(sorted.length * 0.5)]!
       return { yieldCount: slices.length - 1, p50SliceMs }
     }
