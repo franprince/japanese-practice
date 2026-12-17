@@ -141,6 +141,7 @@ test.describe('Keyboard focus visibility and contrast', () => {
 
             // /words: language switcher, settings trigger, word answer input, ink-button
             await page.goto('/words')
+            await expect(page.getByTestId('question-display')).toBeVisible()
             await expect(page.locator('#word-answer')).toBeVisible()
             for (const { name, locator } of [
                 { name: '.lang-switch button', locator: page.locator('.lang-switch button').first() },
@@ -154,12 +155,14 @@ test.describe('Keyboard focus visibility and contrast', () => {
 
             // /dates: date answer input and action button
             await page.goto('/dates')
+            await expect(page.getByTestId('question-display')).toBeVisible()
             await expect(page.locator('#date-answer')).toBeVisible()
             await focusViaKeyboard(page, page.locator('#date-answer'))
             expectVisibleUnclippedFocus(await inspectFocusedElement(page), `${theme} /dates input#date-answer`)
 
             // /numbers: keypad button and settings trigger
             await page.goto('/numbers')
+            await expect(page.getByTestId('question-display')).toBeVisible()
             await expect(page.locator('#number-pad button').first()).toBeVisible()
             await focusViaKeyboard(page, page.locator('#number-pad button').first())
             expectVisibleUnclippedFocus(await inspectFocusedElement(page), `${theme} /numbers .pad-key`)
@@ -255,6 +258,7 @@ test.describe('Keyboard focus visibility and contrast', () => {
         await applyTheme(page, 'notebook')
         await mockWordset(page)
         await page.goto('/words')
+        await expect(page.getByTestId('question-display')).toBeVisible()
         await expect(page.locator('#word-answer')).toBeVisible()
 
         for (const locator of [

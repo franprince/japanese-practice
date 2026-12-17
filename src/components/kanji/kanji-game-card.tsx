@@ -81,9 +81,10 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
             onNext={handleNext}
             onSkip={handleSkip}
             skipDisabled
-            nextDisabled
+            nextDisabled={disableNext}
             returnFocusTarget={firstOptionRef}
             isReady={false}
+            manageFocus={false}
             nextLabel={t("nextKanji")}
             t={t}
           />

@@ -22,8 +22,8 @@ test.describe('Keyboard focus handoff across practice routes', () => {
 
         for (const route of ['/', '/words', '/kanji', '/numbers', '/dates', '/analyzer'] as const) {
             await page.goto(route)
-            if (route === '/words') await expect(page.locator('#word-answer')).toBeVisible()
-            if (route === '/dates') await expect(page.locator('#date-answer')).toBeVisible()
+            if (route === '/words') await expect(page.getByTestId('question-display')).toBeVisible()
+            if (route === '/dates') await expect(page.getByTestId('question-display')).toBeVisible()
             if (route === '/kanji') await expect(page.getByTestId('question-display')).toBeVisible()
             if (route === '/numbers') await expect(page.getByTestId('question-display')).toBeVisible()
             if (route === '/analyzer') await expect(page.getByRole('textbox', { name: 'Text to read' })).toBeVisible()
@@ -46,6 +46,7 @@ test.describe('Keyboard focus handoff across practice routes', () => {
 
     test('/dates returns focus to input on Skip and does not steal focus when changing settings', async ({ page }) => {
         await page.goto('/dates')
+        await expect(page.getByTestId('question-display')).toBeVisible()
         const input = page.locator('#date-answer')
         await expect(input).toBeVisible()
 

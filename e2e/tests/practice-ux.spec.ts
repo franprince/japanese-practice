@@ -256,14 +256,15 @@ for (const storedPacing of [null, { playMode: 'infinite', targetCount: 20 }] as 
     })
 }
 
-test('a miss on the server-rendered kana question before the desktop wordset loads stays out of the words deck', async ({ page }) => {
+test('before the desktop wordset loads, /words renders a loading skeleton with disabled controls and keeps the words deck empty', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
     await mockWordsetManifest(page)
     await page.route('**/wordsets/*-*.json', () => new Promise(() => {}))
     await page.goto('/words')
-    await expect(question(page)).toBeVisible()
-    await page.getByRole('textbox').fill('zzzz')
-    await page.getByRole('button', { name: 'Check', exact: true }).click()
-    await expect(page.getByRole('status').filter({ hasText: 'Incorrect' })).toBeVisible()
+    await expect(page.getByTestId('question-display-skeleton')).toBeVisible()
+    await expect(question(page)).toHaveCount(0)
+    await expect(page.getByRole('textbox')).toHaveAttribute('readonly', '')
+    await expect(page.getByRole('button', { name: 'Check', exact: true })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Skip', exact: true })).toBeDisabled()
     expect(await page.evaluate(() => localStorage.getItem('review-deck-words-v1'))).toBeNull()
 })
