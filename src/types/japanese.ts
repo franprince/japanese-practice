@@ -1,9 +1,12 @@
 
+import type { Language } from "@/lib/i18n/translations"
+
 export interface JapaneseWord {
     kana: string
     romaji: string
     type: "hiragana" | "katakana"
     meaning?: string
+    meaningLang?: Language
     groups: string[]
     kanji?: string
     length?: number

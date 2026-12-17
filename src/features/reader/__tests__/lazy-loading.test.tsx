@@ -1,9 +1,10 @@
+import { readFileSync } from 'node:fs'
 import { I18nProvider } from '@/lib/i18n'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test'
 import * as dictionary from '../lib/dictionary'
 import * as languages from '../lib/languages'
-import type { CommonWordTuple } from '../lib/lexicon'
+import { commonWordTuples, type CommonWordTuple } from '../lib/lexicon'
 import * as tokenizer from '../lib/tokenizer'
 import ReaderApp from '../reader-app'
 import { vi } from './vi'
@@ -60,8 +61,59 @@ function mockLanguages() {
   })
 }
 
-describe('ReaderApp lazy Kuromoji warm-up and restCount gating', () => {
-  it('does not call warmUp or loadRest on idle mount when meta.restCount === 0, and clears loading after loadCore', async () => {
+describe('ReaderApp lazy dictionary & Kuromoji bootstrap and restCount gating', () => {
+  it('does not call loadCore, loadRest, or warmUp on idle mount and hides the loading progressbar', async () => {
+    const loadCoreSpy = spyOn(dictionary, 'loadCore').mockResolvedValue({
+      words: 'JMdict common',
+      kanji: 'KANJIDIC2',
+      restCount: 0,
+    })
+    const loadRestSpy = spyOn(dictionary, 'loadRest').mockResolvedValue(0)
+    const warmUpSpy = spyOn(tokenizer, 'warmUp').mockResolvedValue(undefined)
+    mockLanguages()
+
+    const { container } = render(
+      <I18nProvider initialLang="en">
+        <ReaderApp title="Text Analyzer" />
+      </I18nProvider>,
+    )
+
+    expect(container.querySelector('[role="progressbar"]') === null).toBe(true)
+    await new Promise<void>((resolve) => setTimeout(resolve, 20))
+    expect(loadCoreSpy).not.toHaveBeenCalled()
+    expect(loadRestSpy).not.toHaveBeenCalled()
+    expect(warmUpSpy).not.toHaveBeenCalled()
+    expect(container.querySelector('[role="progressbar"]') === null).toBe(true)
+  })
+
+  it('triggers loadCore without warmUp in English mode or for English input', async () => {
+    setUrl('http://localhost/analyzer?q=remember&m=english')
+    const loadCoreSpy = spyOn(dictionary, 'loadCore').mockResolvedValue({
+      words: 'JMdict common',
+      kanji: 'KANJIDIC2',
+      restCount: 0,
+    })
+    const loadRestSpy = spyOn(dictionary, 'loadRest').mockResolvedValue(0)
+    spyOn(dictionary, 'searchEnglishAsync').mockResolvedValue([])
+    const warmUpSpy = spyOn(tokenizer, 'warmUp').mockResolvedValue(undefined)
+    mockLanguages()
+
+    const { container } = render(
+      <I18nProvider initialLang="en">
+        <ReaderApp title="Text Analyzer" />
+      </I18nProvider>,
+    )
+
+    await waitFor(() => {
+      expect(loadCoreSpy).toHaveBeenCalledTimes(1)
+      expect(container.querySelector('[role="progressbar"]') === null).toBe(true)
+    })
+    expect(loadRestSpy).not.toHaveBeenCalled()
+    expect(warmUpSpy).not.toHaveBeenCalled()
+  })
+
+  it('triggers loadCore without warmUp when opened with a ?kanji= deep link', async () => {
+    setUrl('http://localhost/analyzer?kanji=%E6%9C%AC')
     const loadCoreSpy = spyOn(dictionary, 'loadCore').mockResolvedValue({
       words: 'JMdict common',
       kanji: 'KANJIDIC2',
@@ -78,39 +130,17 @@ describe('ReaderApp lazy Kuromoji warm-up and restCount gating', () => {
     )
 
     await waitFor(() => {
+      expect(loadCoreSpy).toHaveBeenCalledTimes(1)
       expect(container.querySelector('[role="progressbar"]') === null).toBe(true)
     })
-    expect(loadCoreSpy).toHaveBeenCalledTimes(1)
     expect(loadRestSpy).not.toHaveBeenCalled()
     expect(warmUpSpy).not.toHaveBeenCalled()
   })
 
-  it('does not call warmUp in English mode or for English input', async () => {
+  it('calls loadRest when meta.restCount > 0 or restCount is omitted once dictionary is needed', async () => {
     setUrl('http://localhost/analyzer?q=remember&m=english')
-    spyOn(dictionary, 'loadCore').mockResolvedValue({
-      words: 'JMdict common',
-      kanji: 'KANJIDIC2',
-      restCount: 0,
-    })
-    spyOn(dictionary, 'loadRest').mockResolvedValue(0)
-    spyOn(dictionary, 'searchEnglishAsync').mockResolvedValue([])
-    const warmUpSpy = spyOn(tokenizer, 'warmUp').mockResolvedValue(undefined)
-    mockLanguages()
-
-    const { container } = render(
-      <I18nProvider initialLang="en">
-        <ReaderApp title="Text Analyzer" />
-      </I18nProvider>,
-    )
-
-    await waitFor(() => {
-      expect(container.querySelector('[role="progressbar"]') === null).toBe(true)
-    })
-    expect(warmUpSpy).not.toHaveBeenCalled()
-  })
-
-  it('calls loadRest when meta.restCount > 0 or restCount is omitted', async () => {
     const loadRestSpy = spyOn(dictionary, 'loadRest').mockResolvedValue(10)
+    spyOn(dictionary, 'searchEnglishAsync').mockResolvedValue([])
     spyOn(tokenizer, 'warmUp').mockResolvedValue(undefined)
     mockLanguages()
 
@@ -148,8 +178,8 @@ describe('ReaderApp lazy Kuromoji warm-up and restCount gating', () => {
     })
   })
 
-  it('triggers warmUp once on Japanese input, shows progressbar until ready, and analyzes text', async () => {
-    spyOn(dictionary, 'loadCore').mockResolvedValue({
+  it('triggers loadCore and warmUp once on Japanese input, shows progressbar until ready, and analyzes text', async () => {
+    const loadCoreSpy = spyOn(dictionary, 'loadCore').mockResolvedValue({
       words: 'JMdict common',
       kanji: 'KANJIDIC2',
       restCount: 0,
@@ -185,21 +215,22 @@ describe('ReaderApp lazy Kuromoji warm-up and restCount gating', () => {
       </I18nProvider>,
     )
 
-    await waitFor(() => {
-      expect(container.querySelector('[role="progressbar"]') === null).toBe(true)
-    })
+    expect(container.querySelector('[role="progressbar"]') === null).toBe(true)
+    expect(loadCoreSpy).not.toHaveBeenCalled()
     expect(warmUpSpy).not.toHaveBeenCalled()
 
     const textarea = screen.getByLabelText('Text to read')
     fireEvent.change(textarea, { target: { value: '猫' } })
 
     await waitFor(() => {
+      expect(loadCoreSpy).toHaveBeenCalledTimes(1)
       expect(warmUpSpy).toHaveBeenCalledTimes(1)
       expect(container.querySelector('[role="progressbar"]') !== null).toBe(true)
     })
 
-    // Typing more Japanese while warmUp is in flight should not re-trigger warmUp.
+    // Typing more Japanese while warmUp is in flight should not re-trigger loadCore or warmUp.
     fireEvent.change(textarea, { target: { value: '猫を見る' } })
+    expect(loadCoreSpy).toHaveBeenCalledTimes(1)
     expect(warmUpSpy).toHaveBeenCalledTimes(1)
 
     resolveWarmUp()
@@ -210,8 +241,37 @@ describe('ReaderApp lazy Kuromoji warm-up and restCount gating', () => {
     })
   })
 
-  it('triggers warmUp when Japanese IME is enabled', async () => {
-    spyOn(dictionary, 'loadCore').mockResolvedValue({
+  it('triggers loadCore and warmUp when clicking a Japanese example chip', async () => {
+    const loadCoreSpy = spyOn(dictionary, 'loadCore').mockResolvedValue({
+      words: 'JMdict common',
+      kanji: 'KANJIDIC2',
+      restCount: 0,
+    })
+    spyOn(dictionary, 'loadRest').mockResolvedValue(0)
+    const warmUpSpy = spyOn(tokenizer, 'warmUp').mockResolvedValue(undefined)
+    spyOn(tokenizer, 'tokenize').mockResolvedValue([])
+    mockLanguages()
+
+    render(
+      <I18nProvider initialLang="en">
+        <ReaderApp title="Text Analyzer" />
+      </I18nProvider>,
+    )
+
+    expect(loadCoreSpy).not.toHaveBeenCalled()
+    expect(warmUpSpy).not.toHaveBeenCalled()
+
+    const exampleChip = screen.getByRole('button', { name: /私は昨日/ })
+    fireEvent.click(exampleChip)
+
+    await waitFor(() => {
+      expect(loadCoreSpy).toHaveBeenCalledTimes(1)
+      expect(warmUpSpy).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('triggers loadCore and warmUp when Japanese IME is enabled', async () => {
+    const loadCoreSpy = spyOn(dictionary, 'loadCore').mockResolvedValue({
       words: 'JMdict common',
       kanji: 'KANJIDIC2',
       restCount: 0,
@@ -227,15 +287,15 @@ describe('ReaderApp lazy Kuromoji warm-up and restCount gating', () => {
       </I18nProvider>,
     )
 
-    await waitFor(() => {
-      expect(container.querySelector('[role="progressbar"]') === null).toBe(true)
-    })
+    expect(container.querySelector('[role="progressbar"]') === null).toBe(true)
+    expect(loadCoreSpy).not.toHaveBeenCalled()
     expect(warmUpSpy).not.toHaveBeenCalled()
 
     const imeButton = screen.getByRole('button', { name: /Kana IME/i })
     fireEvent.click(imeButton)
 
     await waitFor(() => {
+      expect(loadCoreSpy).toHaveBeenCalledTimes(1)
       expect(warmUpSpy).toHaveBeenCalledTimes(1)
       expect(prepareSpy).toHaveBeenCalledTimes(1)
     })
@@ -692,5 +752,28 @@ describe('compact IME tuple handoff and worker recovery', () => {
     expect(retryMsg.commonWords as CommonWordTuple[]).toHaveLength(2)
     worker.onmessage?.({ data: { id: retryMsg.id, phrases: [] } } as MessageEvent)
     await expect(retried).resolves.toEqual([])
+  })
+
+  it('derives getImeCommonWords identically to commonWordTuples across words-common.json and excludes loadRest words', async () => {
+    const rawCommon = JSON.parse(readFileSync('public/reader/data/words-common.json', 'utf8')) as dictionary.RawWord[]
+    const extraRest: dictionary.RawWord[] = [
+      [['稀語'], ['まれご'], [[['noun'], ['rare word'], []]], 1, 'N5'],
+    ]
+    vi.stubGlobal('fetch', vi.fn((input: string | URL | Request) => {
+      const url = String(input)
+      if (url.endsWith('words-common.json')) return Promise.resolve(Response.json(rawCommon))
+      if (url.endsWith('words-rest.json')) return Promise.resolve(Response.json(extraRest))
+      if (url.endsWith('kanji.json')) return Promise.resolve(Response.json([]))
+      if (url.endsWith('meta.json')) return Promise.resolve(Response.json({ words: 'test', kanji: 'test', restCount: 1 }))
+      return Promise.reject(new Error(`Unexpected fetch: ${url}`))
+    }))
+
+    await dictionary.loadCore()
+    await dictionary.loadRest()
+
+    const derived = await dictionary.getImeCommonWords()
+    const expected = commonWordTuples(rawCommon)
+    expect(derived).toEqual(expected)
+    expect(derived.some(([surface]) => surface === '稀語')).toBe(false)
   })
 })

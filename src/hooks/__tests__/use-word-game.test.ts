@@ -128,6 +128,29 @@ describe("Words session integration", () => {
         expect(result.current.session).toMatchObject({ answeredCount: 0, score: 0, sessionComplete: false })
     })
 
+    it("stamps loaded meanings with the dataset language so they stay tagged across locale switches and in the deck", async () => {
+        resolvers = []
+        const onQuestionMissed = mock()
+        const { result, rerender } = renderHook(
+            ({ lang }: { lang: "en" | "es" | "ja" }) => useWordGame({
+                mode: "hiragana", filter, gameType: "words",
+                disableNext: false, suppressFocus: true, lang,
+                sessionId: 1, onSessionEvent: () => {}, onQuestionMissed,
+            }),
+            { initialProps: { lang: "es" } },
+        )
+        await act(async () => { resolvers[0]!({ ...word("inu"), meaning: "perro" }) })
+        expect(result.current.currentWord?.meaningLang).toBe("es")
+
+        rerender({ lang: "en" })
+        expect(result.current.currentWord?.meaning).toBe("perro")
+        expect(result.current.currentWord?.meaningLang).toBe("es")
+
+        await act(async () => { result.current.skipWord() })
+        expect(onQuestionMissed).toHaveBeenCalledTimes(1)
+        expect(onQuestionMissed.mock.calls[0]![0].word).toMatchObject({ meaning: "perro", meaningLang: "es" })
+    })
+
     it("keeps submission accuracy separate from skips using session counts", async () => {
         const { result } = renderWordSession()
         await resolveWord()

@@ -272,6 +272,17 @@ describe('fetchSpotifyLyrics', () => {
     expect(await fetchSpotifyLyrics(missLink)).toBeUndefined()
     expect(fetch).toHaveBeenCalledTimes(2)
   })
+
+  it('shows an incomplete miss as no lyrics without caching it', async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json({ incomplete: true }, { headers: { 'Cache-Control': 'no-store' } }))
+      .mockResolvedValueOnce(Response.json({ lyrics: '手放した 花びらが' }))
+    vi.stubGlobal('fetch', fetch)
+
+    expect(await fetchSpotifyLyrics(link)).toBeUndefined()
+    expect(await fetchSpotifyLyrics(link)).toBe('手放した 花びらが')
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe('chunk', () => {
