@@ -239,6 +239,219 @@ describe('ReaderApp lazy Kuromoji warm-up and restCount gating', () => {
       expect(warmUpSpy).toHaveBeenCalledTimes(1)
       expect(prepareSpy).toHaveBeenCalledTimes(1)
     })
+    // Empty input must not show the results loading skeleton even when IME warms up the tokenizer.
+    expect(container.querySelector('[aria-busy="true"]')).toBeNull()
+  })
+
+  it('shows corner spinner, LiveRegion, and skeleton card during deferred warm-up and tokenization, then transitions cleanly to SentenceView', async () => {
+    spyOn(dictionary, 'loadCore').mockResolvedValue({
+      words: 'JMdict common',
+      kanji: 'KANJIDIC2',
+      restCount: 0,
+    })
+    spyOn(dictionary, 'loadRest').mockResolvedValue(0)
+    mockLanguages()
+
+    let resolveWarmUp!: () => void
+    spyOn(tokenizer, 'warmUp').mockImplementation(
+      () => new Promise<undefined>((resolve) => { resolveWarmUp = () => resolve(undefined) }),
+    )
+
+    let resolveTokenize!: (tokens: Awaited<ReturnType<typeof tokenizer.tokenize>>) => void
+    spyOn(tokenizer, 'tokenize').mockImplementation(
+      () => new Promise((resolve) => { resolveTokenize = resolve }),
+    )
+
+    const { container } = render(
+      <I18nProvider initialLang="en">
+        <ReaderApp title="Text Analyzer" />
+      </I18nProvider>,
+    )
+
+    await waitFor(() => {
+      expect(container.querySelector('[role="progressbar"]') === null).toBe(true)
+    })
+    // Idle visit has no results skeleton card.
+    expect(container.querySelector('[aria-busy="true"]')).toBeNull()
+
+    const textarea = screen.getByLabelText('Text to read')
+    fireEvent.change(textarea, { target: { value: 'watashi wa' } })
+
+    await waitFor(() => {
+      expect(container.querySelector('[role="progressbar"]') !== null).toBe(true)
+      const liveRegion = container.querySelector('[role="status"][aria-live="polite"]')
+      expect(liveRegion?.textContent).toBe('Loading the dictionary')
+      const loadingCard = container.querySelector('section[aria-busy="true"]')
+      expect(loadingCard !== null).toBe(true)
+      expect(loadingCard?.textContent).toContain('Loading the dictionary')
+      // Corner LoaderCircle spinner inside the input card's textarea container.
+      expect(container.querySelector('.relative > svg.lucide-loader-circle') !== null).toBe(true)
+    })
+
+    // Warm-up finishes, then tokenize() starts and stays pending -> switches to "Working".
+    resolveWarmUp()
+
+    await waitFor(() => {
+      const liveRegion = container.querySelector('[role="status"][aria-live="polite"]')
+      expect(liveRegion?.textContent).toBe('Working')
+      const loadingCard = container.querySelector('section[aria-busy="true"]')
+      expect(loadingCard !== null).toBe(true)
+      expect(loadingCard?.textContent).toContain('Working')
+    })
+
+    resolveTokenize([
+      {
+        word_id: 1,
+        word_type: 'KNOWN',
+        word_position: 1,
+        surface_form: '私',
+        pos: '名詞',
+        pos_detail_1: '代名詞',
+        pos_detail_2: '*',
+        pos_detail_3: '*',
+        conjugated_type: '*',
+        conjugated_form: '*',
+        basic_form: '私',
+        reading: 'ワタシ',
+        pronunciation: 'ワタシ',
+      },
+    ])
+
+    await waitFor(() => {
+      expect(container.querySelector('section[aria-busy="true"]') === null).toBe(true)
+      expect(container.querySelector('[role="status"][aria-live="polite"]')?.textContent).toBe('')
+      expect(screen.getByRole('button', { name: 'ふりがな (Furigana)' })).toBeInTheDocument()
+      expect(screen.getAllByRole('button', { name: /私/ }).length).toBeGreaterThanOrEqual(1)
+    })
+  })
+
+  it('announces and displays localized loadingDictionary copy in Spanish and Japanese', async () => {
+    spyOn(dictionary, 'loadCore').mockResolvedValue({
+      words: 'JMdict common',
+      kanji: 'KANJIDIC2',
+      restCount: 0,
+    })
+    spyOn(dictionary, 'loadRest').mockResolvedValue(0)
+    spyOn(tokenizer, 'warmUp').mockImplementation(() => new Promise(() => {}))
+    mockLanguages()
+
+    const esView = render(
+      <I18nProvider initialLang="es">
+        <ReaderApp title="Analizador de textos" />
+      </I18nProvider>,
+    )
+
+    const esTextarea = await screen.findByLabelText('Texto para leer')
+    await waitFor(() => {
+      expect(esView.container.querySelector('[role="progressbar"]') === null).toBe(true)
+    })
+    fireEvent.change(esTextarea, { target: { value: '日本語' } })
+
+    await waitFor(() => {
+      expect(esView.container.querySelector('[role="status"][aria-live="polite"]')?.textContent).toBe('Cargando el diccionario')
+      expect(esView.container.querySelector('section[aria-busy="true"]')?.textContent).toContain('Cargando el diccionario')
+    })
+    esView.unmount()
+
+    const jaView = render(
+      <I18nProvider initialLang="ja">
+        <ReaderApp title="テキスト解析" />
+      </I18nProvider>,
+    )
+
+    const jaTextarea = await screen.findByLabelText('解析するテキスト')
+    await waitFor(() => {
+      expect(jaView.container.querySelector('[role="progressbar"]') === null).toBe(true)
+    })
+    fireEvent.change(jaTextarea, { target: { value: '日本語' } })
+
+    await waitFor(() => {
+      expect(jaView.container.querySelector('[role="status"][aria-live="polite"]')?.textContent).toBe('辞書を読み込み中')
+      expect(jaView.container.querySelector('section[aria-busy="true"]')?.textContent).toContain('辞書を読み込み中')
+    })
+  })
+
+  it('unmounts the loading skeleton immediately when warm-up or analysis fails and shows the error alert with Retry', async () => {
+    spyOn(dictionary, 'loadCore').mockResolvedValue({
+      words: 'JMdict common',
+      kanji: 'KANJIDIC2',
+      restCount: 0,
+    })
+    spyOn(dictionary, 'loadRest').mockResolvedValue(0)
+    mockLanguages()
+
+    let rejectWarmUp!: (err: Error) => void
+    spyOn(tokenizer, 'warmUp').mockImplementationOnce(
+      () => new Promise<undefined>((_resolve, reject) => { rejectWarmUp = reject }),
+    ).mockResolvedValue(undefined)
+    spyOn(tokenizer, 'tokenize').mockImplementationOnce(async () => {
+      throw new Error('tokenize failed')
+    })
+
+    const { container } = render(
+      <I18nProvider initialLang="en">
+        <ReaderApp title="Text Analyzer" />
+      </I18nProvider>,
+    )
+
+    await waitFor(() => {
+      expect(container.querySelector('[role="progressbar"]') === null).toBe(true)
+    })
+
+    fireEvent.change(screen.getByLabelText('Text to read'), { target: { value: '猫' } })
+
+    await waitFor(() => {
+      expect(container.querySelector('section[aria-busy="true"]') !== null).toBe(true)
+    })
+
+    rejectWarmUp(new Error('warmUp failed'))
+
+    await waitFor(() => {
+      expect(container.querySelector('section[aria-busy="true"]') === null).toBe(true)
+      expect(screen.getByRole('alert')).toHaveTextContent('The text analyzer could not be started. Please try again.')
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    })
+
+    // Retrying resolves warmUp, then tokenize rejects -> skeleton unmounts and analysis error alert appears.
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    await waitFor(() => {
+      expect(container.querySelector('section[aria-busy="true"]') === null).toBe(true)
+      expect(screen.getByRole('alert')).toHaveTextContent('Could not analyze this text. Please try again.')
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    })
+  })
+
+  it('does not show the analysis loading skeleton for a Spotify link', async () => {
+    spyOn(dictionary, 'loadCore').mockResolvedValue({
+      words: 'JMdict common',
+      kanji: 'KANJIDIC2',
+      restCount: 0,
+    })
+    spyOn(dictionary, 'loadRest').mockResolvedValue(0)
+    const warmUpSpy = spyOn(tokenizer, 'warmUp').mockResolvedValue(undefined)
+    mockLanguages()
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
+
+    const { container } = render(
+      <I18nProvider initialLang="en">
+        <ReaderApp title="Text Analyzer" />
+      </I18nProvider>,
+    )
+
+    await waitFor(() => {
+      expect(container.querySelector('[role="progressbar"]') === null).toBe(true)
+    })
+
+    fireEvent.change(screen.getByLabelText('Text to read'), {
+      target: { value: 'https://open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v' },
+    })
+
+    await waitFor(() => {
+      expect(container.querySelector('[role="status"][aria-live="polite"]')?.textContent).toBe('Working')
+    })
+    expect(container.querySelector('section[aria-busy="true"]') === null).toBe(true)
+    expect(warmUpSpy).not.toHaveBeenCalled()
   })
 })
 

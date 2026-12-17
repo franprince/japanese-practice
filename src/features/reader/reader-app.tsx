@@ -14,7 +14,7 @@ import { targetOf, type LanguageChoice } from './components/LanguagePicker'
 import { LyricsView } from './components/LyricsView'
 import { SentenceView, Transcriptions, type DisplayOptions, type Translation } from './components/SentenceView'
 import { StudyBridgeBar, type StudyBridgeSource } from './components/StudyBridgeBar'
-import { Card, IconButton, ToggleChip } from './components/ui'
+import { Card, IconButton, Skeleton, ToggleChip } from './components/ui'
 import { ActiveKanji, EntryCard, KanjiHint, SegmentCard } from './components/WordCard'
 import { analyze, readingLines, transcriptions, type Segment } from './lib/analyze'
 import { getKanji, loadCore, loadRest, searchEnglishAsync, wordCount, type Meta, type Word } from './lib/dictionary'
@@ -458,6 +458,13 @@ export default function ReaderApp({ title }: { title: string }) {
     [result, lyrics],
   )
   const loading = !loadError && (!meta || (needsTokenizer && !tokenizerReady))
+  const showInputSpinner = loading || busy || spotifyView?.status === 'loading'
+  const liveStatus = loading
+    ? t('reader.loadingDictionary')
+    : busy || spotifyView?.status === 'loading'
+      ? t('reader.working')
+      : null
+  const showAnalysisLoading = !suppressAnalysis && !result && !loadError && !visibleAnalysisError && (loading || busy)
   const announce = useAnnounce()
   const noMatches = result?.kind === 'english' && result.words.length === 0
   useEffect(() => {
@@ -542,7 +549,7 @@ export default function ReaderApp({ title }: { title: string }) {
           <Card className={`overflow-hidden ${invalidSpotify ? 'border-primary/60' : ''}`}>
             {loading && (
               <div className="h-0.5 overflow-hidden bg-primary/10" role="progressbar" aria-label={t('reader.loadingDictionary')}>
-                <div className="h-full w-1/3 animate-[slide_1.1s_ease-in-out_infinite] bg-primary" />
+                <div className="h-full w-1/3 motion-safe:animate-[slide_1.1s_ease-in-out_infinite] bg-primary" />
               </div>
             )}
             <div className="relative">
@@ -560,9 +567,9 @@ export default function ReaderApp({ title }: { title: string }) {
                 aria-describedby={invalidSpotify ? spotifyHintId : undefined}
                 className="block min-h-28 w-full resize-y bg-transparent px-6 py-5 pr-12 font-hand text-[22px] leading-relaxed placeholder:text-base placeholder:text-muted-foreground focus:outline-none sm:text-[26px] sm:placeholder:text-lg"
               />
-              <LiveRegion className="sr-only">{busy || spotifyView?.status === 'loading' ? t('reader.working') : null}</LiveRegion>
-              {(busy || spotifyView?.status === 'loading') && (
-                <LoaderCircle aria-hidden="true" className="absolute top-4 right-4 size-4 animate-spin text-muted-foreground" />
+              <LiveRegion className="sr-only">{liveStatus}</LiveRegion>
+              {showInputSpinner && (
+                <LoaderCircle aria-hidden="true" className="pointer-events-none absolute top-4 right-4 size-4 motion-safe:animate-spin text-muted-foreground" />
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2 border-t border-border bg-background/50 px-3.5 py-2.5">
@@ -754,6 +761,10 @@ export default function ReaderApp({ title }: { title: string }) {
             </Card>
           )}
 
+          {showAnalysisLoading && (
+            <AnalysisLoadingCard label={loading ? t('reader.loadingDictionary') : t('reader.working')} />
+          )}
+
           {result?.kind === 'analysis' && !lyrics && (
             <>
               <SentenceView
@@ -908,6 +919,56 @@ export default function ReaderApp({ title }: { title: string }) {
     </div>
   )
 
+}
+
+const LOADING_SKELETON_GROUPS: ReadonlyArray<{
+  furigana?: { width: string; align?: 'start' }
+  surface: { width: string; roundedFull?: boolean; muted?: boolean }
+  romaji?: { width: string; align?: 'start' }
+}> = [
+  { furigana: { width: '3.5rem' }, surface: { width: '5rem' }, romaji: { width: '3.5rem' } },
+  { surface: { width: '1.5rem' }, romaji: { width: '1rem' } },
+  { furigana: { width: '4rem', align: 'start' }, surface: { width: '11rem' }, romaji: { width: '7rem', align: 'start' } },
+  { surface: { width: '0.75rem', roundedFull: true, muted: true } },
+]
+
+function AnalysisLoadingCard({ label }: { label: string }) {
+  return (
+    <Card aria-busy="true" className="p-5 sm:p-6">
+      <div className="mb-6 flex items-center gap-2.5 text-sm font-medium text-muted-foreground">
+        <LoaderCircle aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin text-muted-foreground" />
+        <span>{label}</span>
+      </div>
+      <div aria-hidden="true" className="flex flex-wrap items-end gap-x-5 gap-y-6 pb-1">
+        {LOADING_SKELETON_GROUPS.map((group, index) => (
+          <div key={index} className="flex flex-col items-center gap-2">
+            {group.furigana ? (
+              <Skeleton
+                widths={[group.furigana.width]}
+                className={group.furigana.align === 'start' ? 'self-start pl-1' : undefined}
+                barClassName="h-2.5 rounded-full opacity-80"
+              />
+            ) : (
+              <div className="h-2.5" />
+            )}
+            <Skeleton
+              widths={[group.surface.width]}
+              barClassName={`h-6 ${group.surface.roundedFull ? 'rounded-full' : 'rounded-md'} ${group.surface.muted ? 'opacity-80' : ''}`}
+            />
+            {group.romaji ? (
+              <Skeleton
+                widths={[group.romaji.width]}
+                className={group.romaji.align === 'start' ? 'self-start pl-2' : undefined}
+                barClassName="h-2.5 rounded-full opacity-75"
+              />
+            ) : (
+              <div className="h-2.5" />
+            )}
+          </div>
+        ))}
+      </div>
+    </Card>
+  )
 }
 
 export function SpotifySource({
