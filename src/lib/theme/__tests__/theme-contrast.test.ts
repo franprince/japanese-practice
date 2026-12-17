@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test"
-import { readFileSync } from "node:fs"
-import { resolve } from "node:path"
+import { readdirSync, readFileSync, statSync } from "node:fs"
+import { join, relative, resolve } from "node:path"
 import { buttonVariants } from "@/components/ui/button"
 import type { Theme } from "@/types/ui"
 
@@ -18,12 +18,14 @@ const ALL_THEMES: Theme[] = [
   "sunset",
 ]
 
+type Rgb = [number, number, number]
+
 interface CssBlock {
   selectors: string[]
   vars: Record<string, string>
 }
 
-function parseHex(hex: string): [number, number, number] {
+function parseHex(hex: string): Rgb {
   const clean = hex.replace("#", "").trim()
   if (!/^[0-9a-fA-F]{6}$/.test(clean)) {
     throw new Error(`Expected 6-digit hex color, got "${hex}"`)
@@ -35,19 +37,72 @@ function parseHex(hex: string): [number, number, number] {
   ]
 }
 
-function relativeLuminance(hex: string): number {
-  const [r, g, b] = parseHex(hex)
+function blendRgb(fg: Rgb, bg: Rgb, alpha: number): Rgb {
+  return [
+    fg[0] * alpha + bg[0] * (1 - alpha),
+    fg[1] * alpha + bg[1] * (1 - alpha),
+    fg[2] * alpha + bg[2] * (1 - alpha),
+  ]
+}
+
+function relativeLuminanceRgb([r, g, b]: Rgb): number {
   const linearize = (channel: number) =>
     channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4)
   return 0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b)
 }
 
-function contrastRatio(colorA: string, colorB: string): number {
-  const lumA = relativeLuminance(colorA)
-  const lumB = relativeLuminance(colorB)
+function contrastRatioRgb(colorA: Rgb, colorB: Rgb): number {
+  const lumA = relativeLuminanceRgb(colorA)
+  const lumB = relativeLuminanceRgb(colorB)
   const lighter = Math.max(lumA, lumB)
   const darker = Math.min(lumA, lumB)
   return (lighter + 0.05) / (darker + 0.05)
+}
+
+function contrastRatio(colorA: string, colorB: string): number {
+  return contrastRatioRgb(parseHex(colorA), parseHex(colorB))
+}
+
+function resolveColorRgb(
+  rawValue: string,
+  tokens: Record<string, string>,
+  backdrop?: Rgb,
+  depth = 0,
+): Rgb {
+  if (depth > 8) {
+    throw new Error(`Exceeded token resolution depth for "${rawValue}"`)
+  }
+  const value = rawValue.trim()
+
+  if (/^#[0-9a-fA-F]{6}$/.test(value)) {
+    return parseHex(value)
+  }
+
+  const varMatch = /^var\(\s*(--[a-z-]+)\s*\)$/.exec(value)
+  if (varMatch?.[1]) {
+    const target = tokens[varMatch[1]]
+    if (!target) {
+      throw new Error(`Unresolved CSS variable "${varMatch[1]}"`)
+    }
+    return resolveColorRgb(target, tokens, backdrop, depth + 1)
+  }
+
+  const mixMatch = /^color-mix\(\s*in\s+srgb\s*,\s*([^,]+?)\s+(\d+(?:\.\d+)?)%\s*,\s*(.+?)\s*\)$/.exec(value)
+  if (mixMatch?.[1] && mixMatch[2] && mixMatch[3]) {
+    const colorA = resolveColorRgb(mixMatch[1], tokens, backdrop, depth + 1)
+    const alpha = parseFloat(mixMatch[2]) / 100
+    const rawB = mixMatch[3].trim()
+    if (rawB === "transparent") {
+      if (!backdrop) {
+        throw new Error(`Backdrop required to composite transparent color-mix "${value}"`)
+      }
+      return blendRgb(colorA, backdrop, alpha)
+    }
+    const colorB = resolveColorRgb(rawB, tokens, backdrop, depth + 1)
+    return blendRgb(colorA, colorB, alpha)
+  }
+
+  throw new Error(`Unsupported color expression "${value}"`)
 }
 
 function parseThemeBlocks(css: string): CssBlock[] {
@@ -64,13 +119,13 @@ function parseThemeBlocks(css: string): CssBlock[] {
     if (!rawSelector || !body) continue
     const selectors = rawSelector.split(",").map((s) => s.trim())
     const vars: Record<string, string> = {}
-    const varRegex = /(--[a-z-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*;/g
+    const varRegex = /(--[a-z-]+)\s*:\s*([^;]+)\s*;/g
     let varMatch: RegExpExecArray | null
     while ((varMatch = varRegex.exec(body)) !== null) {
       const name = varMatch[1]
-      const value = varMatch[2]
-      if (name && value) {
-        vars[name] = value.toLowerCase()
+      const raw = varMatch[2]?.trim()
+      if (name && raw && (/^#[0-9a-fA-F]{6}$/.test(raw) || raw.startsWith("var(") || raw.startsWith("color-mix("))) {
+        vars[name] = /^#[0-9a-fA-F]{6}$/.test(raw) ? raw.toLowerCase() : raw
       }
     }
     if (Object.keys(vars).length > 0) {
@@ -104,7 +159,23 @@ function resolveThemeTokens(blocks: CssBlock[], theme: Theme): Record<string, st
   return resolved
 }
 
-const globalsCssPath = resolve(import.meta.dir, "../../../../app/globals.css")
+function collectSourceFiles(dir: string): string[] {
+  const files: string[] = []
+  for (const entry of readdirSync(dir)) {
+    const fullPath = join(dir, entry)
+    const stat = statSync(fullPath)
+    if (stat.isDirectory()) {
+      if (entry === "__tests__" || entry === "test-utils") continue
+      files.push(...collectSourceFiles(fullPath))
+    } else if (/\.(ts|tsx)$/.test(entry) && !/\.test\.(ts|tsx)$/.test(entry)) {
+      files.push(fullPath)
+    }
+  }
+  return files
+}
+
+const repoRoot = resolve(import.meta.dir, "../../../..")
+const globalsCssPath = resolve(repoRoot, "app/globals.css")
 const globalsCss = readFileSync(globalsCssPath, "utf8")
 const themeBlocks = parseThemeBlocks(globalsCss)
 
@@ -154,6 +225,60 @@ describe("theme contrast tokens in app/globals.css", () => {
           expect(ratio, `${theme}: ${fgToken} (${fg}) vs ${bgToken} (${bg})`).toBeGreaterThanOrEqual(4.5)
         }
       })
+
+      it("meets WCAG 2.2 SC 1.4.3 (>= 4.5:1) for composited semantic soft-surface tokens over --card and --background", () => {
+        const softPairs: Array<[string, string]> = [
+          ["--primary-soft-foreground", "--primary-soft"],
+          ["--destructive-soft-foreground", "--destructive-soft"],
+        ]
+        const backdrops = ["--card", "--background"] as const
+
+        for (const [fgToken, bgToken] of softPairs) {
+          const fgRaw = requireToken(tokens, fgToken, theme)
+          const bgRaw = requireToken(tokens, bgToken, theme)
+          for (const backdropToken of backdrops) {
+            const backdropRgb = resolveColorRgb(requireToken(tokens, backdropToken, theme), tokens)
+            const surfaceRgb = resolveColorRgb(bgRaw, tokens, backdropRgb)
+            const fgRgb = resolveColorRgb(fgRaw, tokens, surfaceRgb)
+            const ratio = contrastRatioRgb(fgRgb, surfaceRgb)
+            expect(
+              ratio,
+              `${theme}: ${fgToken} (${fgRaw}) on ${bgToken} (${bgRaw}) over ${backdropToken}`,
+            ).toBeGreaterThanOrEqual(4.5)
+          }
+        }
+      })
+
+      it("meets WCAG 2.2 SC 1.4.3 (>= 4.5:1) for selected radio options and IME candidate numbers", () => {
+        const notebookSelectedBg = resolveColorRgb("color-mix(in srgb, var(--primary) 6%, var(--card))", tokens)
+        const fgRgb = resolveColorRgb(requireToken(tokens, "--foreground", theme), tokens)
+        const mutedFgRgb = resolveColorRgb(requireToken(tokens, "--muted-foreground", theme), tokens)
+        const cardRgb = resolveColorRgb(requireToken(tokens, "--card", theme), tokens)
+        const secondaryRgb = resolveColorRgb(requireToken(tokens, "--secondary", theme), tokens)
+
+        expect(
+          contrastRatioRgb(fgRgb, notebookSelectedBg),
+          `${theme}: --foreground on notebook selected radio surface`,
+        ).toBeGreaterThanOrEqual(4.5)
+        expect(
+          contrastRatioRgb(mutedFgRgb, notebookSelectedBg),
+          `${theme}: --muted-foreground sublabel on notebook selected radio surface`,
+        ).toBeGreaterThanOrEqual(4.5)
+
+        // IME candidate numbers: unselected (--muted-foreground on --card / --secondary) and selected (--card on --foreground)
+        expect(
+          contrastRatioRgb(mutedFgRgb, cardRgb),
+          `${theme}: .ime-candidate-number unselected on --card`,
+        ).toBeGreaterThanOrEqual(4.5)
+        expect(
+          contrastRatioRgb(mutedFgRgb, secondaryRgb),
+          `${theme}: .ime-candidate-number hovered on --secondary`,
+        ).toBeGreaterThanOrEqual(4.5)
+        expect(
+          contrastRatioRgb(cardRgb, fgRgb),
+          `${theme}: .ime-candidate-number selected (inherited --card on --foreground)`,
+        ).toBeGreaterThanOrEqual(4.5)
+      })
     })
   }
 })
@@ -168,5 +293,55 @@ describe("Button destructive variant and focus ring classes", () => {
     expect(classes).not.toContain("dark:bg-destructive/60")
     expect(classes).not.toContain("focus-visible:ring-ring/50")
     expect(classes).not.toContain("focus-visible:ring-destructive/20")
+  })
+})
+
+describe("static opacity and attenuated text contrast guard", () => {
+  it("rejects non-disabled opacity-60 and attenuated text-muted-foreground/<alpha> classes in src/", () => {
+    const srcDir = resolve(repoRoot, "src")
+    const files = collectSourceFiles(srcDir)
+    const violations: string[] = []
+
+    const opacity60Regex = /(?:^|[\s"'`{])((?:[a-z0-9-[\]]+:)*opacity-60)\b/g
+    const mutedAlphaRegex = /(?:placeholder:)?text-muted-foreground\/\d+\b/g
+
+    for (const filePath of files) {
+      const content = readFileSync(filePath, "utf8")
+      const relPath = relative(repoRoot, filePath)
+      const lines = content.split("\n")
+
+      lines.forEach((line, index) => {
+        for (const match of line.matchAll(opacity60Regex)) {
+          const token = match[1] ?? ""
+          if (!token.includes("disabled:")) {
+            violations.push(`${relPath}:${index + 1} disallowed "${token}"`)
+          }
+        }
+        for (const match of line.matchAll(mutedAlphaRegex)) {
+          violations.push(`${relPath}:${index + 1} disallowed "${match[0]}"`)
+        }
+      })
+    }
+
+    expect(violations).toEqual([])
+  })
+
+  it("rejects non-disabled opacity: 0.6 rules and enforces readable IME candidate number colors in app/globals.css", () => {
+    const stripped = globalsCss.replace(/\/\*[\s\S]*?\*\//g, "")
+    const violations: string[] = []
+    const blockRegex = /([^{}]+)\{([^{}]+)\}/g
+    let match: RegExpExecArray | null
+
+    while ((match = blockRegex.exec(stripped)) !== null) {
+      const selector = match[1]?.trim() ?? ""
+      const body = match[2] ?? ""
+      if (!selector.includes(":disabled") && /opacity\s*:\s*0?\.6\b/.test(body)) {
+        violations.push(`${selector} sets opacity: 0.6`)
+      }
+    }
+
+    expect(violations).toEqual([])
+    expect(globalsCss).toMatch(/\.ime-candidate-number\s*\{[^}]*color:\s*var\(--muted-foreground\)/)
+    expect(globalsCss).toMatch(/\.ime-candidate\[aria-selected="true"\]\s+\.ime-candidate-number\s*\{[^}]*color:\s*inherit/)
   })
 })

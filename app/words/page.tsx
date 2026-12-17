@@ -94,11 +94,13 @@ function WordsPractice() {
   } = useMobileWordset(lang, undefined, settings.gameType)
   const reset = (mode?: "infinite" | "session", count?: number) => { session.resetSession(mode, count); setIncorrectChars(new Map()) }
   const apply = (mode: GameMode, nextType: WordsGameType, playMode: "session" | "infinite", targetCount: number, nextFilter: WordFilter) => {
-    const changed = mode !== settings.mode || nextType !== gameType || playMode !== session.playMode || targetCount !== session.settingsTargetCount || JSON.stringify(nextFilter) !== JSON.stringify(filter)
-    if (!changed) return
+    const subjectChanged = mode !== settings.mode || nextType !== gameType || JSON.stringify(nextFilter) !== JSON.stringify(filter)
+    const pacingChanged = playMode !== session.playMode || targetCount !== session.settingsTargetCount
+    if (!subjectChanged && !pacingChanged) return
     saveSettings({ version: 1, mode, gameType: nextType, playMode, targetCount, filter: nextFilter })
     if (nextType !== gameType) setGameType(nextType)
-    reset(playMode, targetCount)
+    if (subjectChanged) reset(playMode, targetCount)
+    else session.updatePacing(playMode, targetCount)
   }
   const modeLabel = t(settings.mode === "custom" ? "custom" : settings.mode === "hiragana" ? "hiraganaLabel" : settings.mode === "katakana" ? "katakanaLabel" : "bothLabel")
   const typeLabel = t(gameType === "words" ? "modeWords" : gameType === "characters" ? "modeCharacters" : "modeGuess")
@@ -110,7 +112,7 @@ function WordsPractice() {
     footer={isMobile && gameType === "characters" ? <p className="text-sm leading-relaxed text-muted-foreground">{t("practice.mobileWords")}</p> : undefined}
   >
     {settingsOpen && (
-      <WordsSettingsOverlay open={settingsOpen} onOpenChange={setSettingsOpen} mode={settings.mode} gameType={gameType} playMode={session.playMode} targetCount={session.settingsTargetCount} filter={filter} onApply={apply} characterGroups={characterGroups} />
+      <WordsSettingsOverlay open={settingsOpen} onOpenChange={setSettingsOpen} mode={settings.mode} gameType={gameType} playMode={session.playMode} targetCount={session.settingsTargetCount} filter={filter} onApply={apply} characterGroups={characterGroups} hasActiveSession={session.answeredCount > 0 && !session.sessionComplete} reviewing={session.reviewing} />
     )}
     {session.sessionComplete && <SessionSummaryCard {...session.sessionSummaryProps} onRestart={() => reset()} onSwitchToInfinite={() => { saveSettings({ ...settings, playMode: "infinite" }); reset("infinite") }} incorrectChars={incorrectChars} incorrectCharsLabel={t("incorrectChars")} tableCharacterLabel={t("tableCharacter")} tableErrorsLabel={t("tableErrors")} />}
     {groupError ? <div role="alert" className="space-y-3 rounded-xl border p-5"><p>{t("practice.loadingError")}</p><button className="min-h-11 underline" onClick={() => { setGroupError(false); setAttempt(value => value + 1) }}>{t("practice.retry")}</button></div>

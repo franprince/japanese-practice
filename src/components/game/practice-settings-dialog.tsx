@@ -7,12 +7,12 @@ import { useI18n } from "@/lib/i18n"
 import { Button } from "@/components/ui/button"
 import { LiveRegion } from "@/components/ui/live-region"
 
-export function PracticeSettingsDialog({ open, onOpenChange, children, onApply, changed, invalid = false }: {
+export function PracticeSettingsDialog({ open, onOpenChange, children, onApply, showRestartNotice = false, invalid = false }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   children: ReactNode
   onApply: () => void
-  changed: boolean
+  showRestartNotice?: boolean
   invalid?: boolean
 }) {
   const { t } = useI18n()
@@ -82,7 +82,7 @@ export function PracticeSettingsDialog({ open, onOpenChange, children, onApply, 
         </div>
         <footer className="shrink-0 border-t bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <LiveRegion>
-            {changed && <p className="mb-3 text-sm text-muted-foreground">{t("practice.restartNotice")}</p>}
+            {showRestartNotice && <p className="mb-3 text-sm text-muted-foreground">{t("practice.restartNotice")}</p>}
           </LiveRegion>
           <div className="flex gap-3">
             <Button variant="outline" className="min-h-11 flex-1" onClick={() => onOpenChange(false)}>{t("common.cancel")}</Button>
