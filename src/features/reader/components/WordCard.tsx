@@ -17,9 +17,9 @@ function More({ count, open, onToggle, label }: { count: number; open: boolean; 
       aria-expanded={open}
       aria-label={label}
       title={label}
-      className="inline-flex items-center gap-0.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+      className="inline-flex min-h-6 min-w-6 items-center justify-center gap-0.5 rounded px-1.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
     >
-      <ChevronDown className={`size-3.5 transition ${open ? 'rotate-180' : ''}`} />
+      <ChevronDown aria-hidden="true" className={`size-3.5 transition ${open ? 'rotate-180' : ''}`} />
       {open ? '' : `+${count}`}
     </button>
   )
@@ -57,7 +57,7 @@ function Senses({ word, max = 5 }: { word: Word; max?: number }) {
             count={word.senses.length - max}
             open={all}
             onToggle={() => setAll(!all)}
-            label={all ? t('reader.word.fewerMeanings') : t('reader.word.moreMeanings', { count: word.senses.length - max })}
+            label={all ? t('reader.word.fewerMeanings') : t('reader.word.moreMeanings', { count: '+' + (word.senses.length - max) })}
           />
         </div>
       )}
@@ -100,14 +100,13 @@ export function KanjiChips({ text, extra = '', onKanji }: { text: string; extra?
             key={c}
             type="button"
             onClick={() => onKanji(c)}
-            aria-label={label}
             title={label}
             aria-pressed={active !== undefined ? open : undefined}
             className={`group inline-flex items-center gap-1.5 rounded-lg border p-1 text-left transition hover:border-primary hover:bg-primary/10 ${
               open ? 'border-primary bg-primary/10' : 'border-border bg-background'
             }`}
           >
-            <span className="flex size-7 items-center justify-center rounded-md bg-card font-hand text-lg leading-none shadow-sm">
+            <span lang="ja" className="flex size-7 items-center justify-center rounded-md bg-card font-hand text-lg leading-none shadow-sm">
               {c}
             </span>
             {k && (
@@ -146,13 +145,13 @@ function Head({
   return (
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0">
-        <div className="font-hand text-3xl font-medium leading-[1.9]">
+        <div lang="ja" className="font-hand text-3xl font-medium leading-[1.9]">
           <Ruby parts={parts} />
         </div>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-sm font-medium text-primary">{romaji}</span>
           {others.length > 0 && (
-            <span className="font-hand text-sm text-muted-foreground" title={t('reader.word.otherSpellings')}>
+            <span lang="ja" className="font-hand text-sm text-muted-foreground" title={t('reader.word.otherSpellings')}>
               {others.join('・')}
             </span>
           )}
@@ -171,13 +170,13 @@ function Inflection({ segment, headword, reading }: { segment: Segment; headword
   const pieces: ReactNode[] = segment.parts.map((p, i) => (
     <span key={i} className="inline-flex items-center gap-1">
       {i > 0 && <span className="text-muted-foreground/70">+</span>}
-      <span className="rounded-md bg-card px-1.5 py-0.5 font-hand shadow-sm">{p.surface}</span>
+      <span lang="ja" className="rounded-md bg-card px-1.5 py-0.5 font-hand shadow-sm">{p.surface}</span>
       {p.note && <span className="text-xs text-muted-foreground">{p.note}</span>}
     </span>
   ))
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-xl bg-background px-3 py-2 text-sm">
-      <span className="font-hand text-base font-medium" title={t('reader.word.dictionaryForm')}>
+      <span lang="ja" className="font-hand text-base font-medium" title={t('reader.word.dictionaryForm')}>
         <Ruby parts={headwordParts} />
       </span>
       {pieces.length > 1 && (
@@ -233,16 +232,16 @@ export const SegmentCard = memo(function SegmentCard({
             count={others.length}
             open={showOthers}
             onToggle={() => setShowOthers(!showOthers)}
-            label={others.length === 1
-              ? t('reader.word.otherMatchOne', { count: others.length })
-              : t('reader.word.otherMatchMany', { count: others.length })}
+            label={showOthers ? t('reader.word.hideMatches') : others.length === 1
+              ? t('reader.word.otherMatchOne', { count: '+' + others.length })
+              : t('reader.word.otherMatchMany', { count: '+' + others.length })}
           />
           {showOthers && (
             <ul className="mt-2 space-y-2">
               {others.slice(0, 6).map((w) => (
                 <li key={w.id} className="text-sm">
-                  <span className="font-hand font-medium">{w.kanji[0] ?? w.kana[0]}</span>
-                  {w.kanji.length > 0 && <span className="ml-1 font-hand text-muted-foreground">【{w.kana[0]}】</span>}
+                  <span lang="ja" className="font-hand font-medium">{w.kanji[0] ?? w.kana[0]}</span>
+                  {w.kanji.length > 0 && <span lang="ja" className="ml-1 font-hand text-muted-foreground">【{w.kana[0]}】</span>}
                   <span className="ml-2 text-muted-foreground">
                     {w.senses
                       .slice(0, 3)

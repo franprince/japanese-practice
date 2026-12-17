@@ -19,8 +19,8 @@ export function PracticeReady({ children }: { children: ReactNode }) {
   if (ready) return children
 
   return (
-    <div role="status" aria-busy="true">
-      <span className="sr-only">{t("loading")}</span>
+    <div aria-busy="true">
+      <p className="sr-only" role="status" aria-live="polite">{t("loading")}</p>
       <Card className="border-border/50 bg-card/80 backdrop-blur-sm" aria-hidden="true">
         <CardContent className="flex min-h-[22rem] flex-col items-center justify-center space-y-6 py-12">
           <div className="h-14 w-48 rounded-lg bg-muted motion-safe:animate-pulse" />

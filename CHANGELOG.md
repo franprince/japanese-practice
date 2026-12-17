@@ -1,3 +1,190 @@
+## [3.21.8](https://github.com/franprince/japanese-practice/compare/v3.21.7...v3.21.8) (2026-12-16)
+
+
+### Bug Fixes
+
+* **wordsets:** preserve lazy fields across worker transfer and retain valid cache on crashes ([9bdf0af](https://github.com/franprince/japanese-practice/commit/9bdf0af7a3fe6cb1ee3f7c511b5d1645a887359f))
+
+
+### Performance Improvements
+
+* **wordsets:** offload decoding and revalidation to a Web Worker ([0e3cec3](https://github.com/franprince/japanese-practice/commit/0e3cec343854af7ab59f61310c4f5e5b77e2f9b7))
+
+## [3.21.7](https://github.com/franprince/japanese-practice/compare/v3.21.6...v3.21.7) (2026-12-16)
+
+
+### Performance Improvements
+
+* **reader:** byte-level lexicon indexing with cooperative worker chunking ([36bf6f7](https://github.com/franprince/japanese-practice/commit/36bf6f7df17f90891b162590c65d11dbbddd0615))
+
+## [3.21.6](https://github.com/franprince/japanese-practice/compare/v3.21.5...v3.21.6) (2026-12-16)
+
+
+### Bug Fixes
+
+* **wordsets:** share lazy field descriptors and preserve draw-time filtering ([4a3ccf4](https://github.com/franprince/japanese-practice/commit/4a3ccf4981a4c21eaea0fd7be31a5370460e73d0))
+
+
+### Performance Improvements
+
+* **wordsets:** lazy-derive romaji, groups, and bothForms on access ([96e5383](https://github.com/franprince/japanese-practice/commit/96e538376187787397f15fc2f8dc1e377cfd8aab))
+
+## [3.21.5](https://github.com/franprince/japanese-practice/compare/v3.21.4...v3.21.5) (2026-12-16)
+
+
+### Bug Fixes
+
+* **spotify:** prevent canceled requests from caching false misses ([e02f8c1](https://github.com/franprince/japanese-practice/commit/e02f8c1bc06818924d06b727e9b606fd0f4cbbb2))
+
+
+### Performance Improvements
+
+* **spotify:** short-circuit ordered lyrics lookups with hedged NetEase fallback ([ae33f5e](https://github.com/franprince/japanese-practice/commit/ae33f5ec75194ca9ad1238e1d64f5c85cbbbad0e))
+
+## [3.21.4](https://github.com/franprince/japanese-practice/compare/v3.21.3...v3.21.4) (2026-12-16)
+
+
+### Performance Improvements
+
+* **wordsets:** throttle progress publications and gate desktop subscriptions ([d93a968](https://github.com/franprince/japanese-practice/commit/d93a9687124eae23bed34e352a62480dd9c077c4))
+
+## [3.21.3](https://github.com/franprince/japanese-practice/compare/v3.21.2...v3.21.3) (2026-12-16)
+
+
+### Bug Fixes
+
+* **words:** keep the mobile sample bounded after rejecting invalid candidates ([c38660c](https://github.com/franprince/japanese-practice/commit/c38660caa138e9b5c1deff43aea82cf877fcfa23))
+
+
+### Performance Improvements
+
+* **words:** validate drawn words lazily on selection ([c476e40](https://github.com/franprince/japanese-practice/commit/c476e40dc06739d32dcd9285a68cd14b5236aa35))
+
+## [3.21.2](https://github.com/franprince/japanese-practice/compare/v3.21.1...v3.21.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* **words:** scope wordset services without removing global accessibility controls ([1c2da67](https://github.com/franprince/japanese-practice/commit/1c2da67acaeb6703405f37d8488cf3da983887ad))
+
+
+### Performance Improvements
+
+* **words:** scope CacheInvalidator and Toaster to words layout ([ce77941](https://github.com/franprince/japanese-practice/commit/ce7794165a9043bc1c8864ee8461204b382c2473))
+
+## [3.21.1](https://github.com/franprince/japanese-practice/compare/v3.21.0...v3.21.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **reader:** cap nested translation requests across oversized lines ([c54471e](https://github.com/franprince/japanese-practice/commit/c54471e84041f124202d1b531f8b76992bd637bb))
+
+
+### Performance Improvements
+
+* **reader:** run multi-chunk DeepL translations with bounded concurrency ([0dcf7f4](https://github.com/franprince/japanese-practice/commit/0dcf7f4c31cb98e06440f4edb3443845497269b2))
+
+# [3.21.0](https://github.com/franprince/japanese-practice/compare/v3.20.0...v3.21.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **a11y:** preserve concurrent announcements, focus and localized control names ([82edfa5](https://github.com/franprince/japanese-practice/commit/82edfa56f187afcc74dc4191c3b5a06bcc19bdc1))
+
+
+### Features
+
+* **a11y:** add shared LiveAnnouncerProvider and persistent LiveRegion component ([109145f](https://github.com/franprince/japanese-practice/commit/109145f741a902600d42680d97c00a08a6ab3fc1))
+
+# [3.20.0](https://github.com/franprince/japanese-practice/compare/v3.19.1...v3.20.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **game:** preserve answer cues and keyboard editing after focus moves ([73eaad8](https://github.com/franprince/japanese-practice/commit/73eaad8a813ffc37a22c455a3594450a49d39f04))
+
+
+### Features
+
+* **a11y:** add coordinated focus handoff to game primitives and summary card ([1771237](https://github.com/franprince/japanese-practice/commit/177123749cd16f1c5586e572fde0cb9fcbc1e39c))
+
+## [3.19.1](https://github.com/franprince/japanese-practice/compare/v3.19.0...v3.19.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **a11y:** render keyboard outlines immediately above utility styles ([c60ae47](https://github.com/franprince/japanese-practice/commit/c60ae47b498400a037101c51650152e1b08fd7b9))
+* **a11y:** unify keyboard focus with layered CSS and shared outline primitives ([e5597cb](https://github.com/franprince/japanese-practice/commit/e5597cb0f8734a3af042e3f2ea871511898ba675))
+
+# [3.19.0](https://github.com/franprince/japanese-practice/compare/v3.18.1...v3.19.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **dialog:** keep localized actions reachable on short screens ([0bfba42](https://github.com/franprince/japanese-practice/commit/0bfba42dfe356e2ea9a00478bcfb7f497c94c552))
+
+
+### Features
+
+* **a11y:** migrate MobileWordsetModal and KanjiSheet to shared Radix Dialog ([a4812c1](https://github.com/franprince/japanese-practice/commit/a4812c1dcab995dc20d0d8a0e0a96da045887a71))
+
+## [3.18.1](https://github.com/franprince/japanese-practice/compare/v3.18.0...v3.18.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **a11y:** align SSR default lang and add shared language primitives ([7924c82](https://github.com/franprince/japanese-practice/commit/7924c82cdbd004c22e46fde7a3fe765adb8bbf3f))
+* **i18n:** tag mixed-language content while preserving localized screens ([154a11d](https://github.com/franprince/japanese-practice/commit/154a11d9266cc71b95df48eabd680e5222383833))
+
+# [3.18.0](https://github.com/franprince/japanese-practice/compare/v3.17.1...v3.18.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **a11y:** format OptionStateIndicator sr-only text parenthetically ([a949080](https://github.com/franprince/japanese-practice/commit/a9490808b13d920395c35f3f36e0bcf078c05ef2))
+* **a11y:** share localized keyboard controls and preserve link targets ([e019717](https://github.com/franprince/japanese-practice/commit/e01971758e4d3b1fddab34b48ebb2429707ef465))
+
+
+### Features
+
+* **a11y:** add link underlines, shared option state cues, and Arrow-key radiogroup ([54bf901](https://github.com/franprince/japanese-practice/commit/54bf901c7bb72398e66f63240d6680145afa3222))
+
+## [3.17.1](https://github.com/franprince/japanese-practice/compare/v3.17.0...v3.17.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **a11y:** enlarge interactive target boxes to 24x24px ([8e77853](https://github.com/franprince/japanese-practice/commit/8e77853f1951ab9772738489f91c92ba2934a496))
+* **a11y:** retain solid focus rings on larger controls ([1ad6031](https://github.com/franprince/japanese-practice/commit/1ad6031043c12c704f983197dd56f86e8d02badd))
+
+# [3.17.0](https://github.com/franprince/japanese-practice/compare/v3.16.2...v3.17.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **a11y:** integrate radio groups, progress summaries and skip targets with compact pages ([90d52a9](https://github.com/franprince/japanese-practice/commit/90d52a9b7666fe22c7f8069c55bcb26bdd153dcc))
+
+
+### Features
+
+* **a11y:** add shared SkipLink and RadioOptionGroup primitives with control label fixes ([c3a4409](https://github.com/franprince/japanese-practice/commit/c3a4409c884515aa1dd7ed9bcdbe958e0a371038))
+
+## [3.16.2](https://github.com/franprince/japanese-practice/compare/v3.16.1...v3.16.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* **a11y:** unify theme contrast tokens and base UI controls ([b0f81b3](https://github.com/franprince/japanese-practice/commit/b0f81b3be5af6cb857f21042cc37cf4991e9adbf))
+* **theme:** keep responsive control sizes with contrasting borders and stable reader state ([7792017](https://github.com/franprince/japanese-practice/commit/779201729e2e2f914c7b2edda41829f59861fc53))
+
+## [3.16.1](https://github.com/franprince/japanese-practice/compare/v3.16.0...v3.16.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **reader:** fix analyzer combobox ARIA structure, picker focus, and control labels ([5c97486](https://github.com/franprince/japanese-practice/commit/5c974866d5eb5528d8234f2b1072da57efc35c4a))
+* **reader:** localize accessible names and isolate tokenizer and kanji test state ([b523298](https://github.com/franprince/japanese-practice/commit/b523298e8426c5cb2cf8f66193efbc0d88e02319))
+
 # [3.16.0](https://github.com/franprince/japanese-practice/compare/v3.15.1...v3.16.0) (2026-12-16)
 
 

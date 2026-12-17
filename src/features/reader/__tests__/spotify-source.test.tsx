@@ -43,8 +43,9 @@ describe('SpotifySource', () => {
 
   it('disables the button while the lyrics load', () => {
     render(withI18n(<SpotifySource state={song({ status: 'loading' })} onRequestLyrics={() => {}} />))
-    expect(screen.getByRole('button', { name: 'Load song lyrics' })).toBeDisabled()
-    expect(screen.getByText('Loading lyrics…')).toBeInTheDocument()
+    const button = screen.getByRole('button', { name: 'Loading lyrics…' })
+    expect(button).toBeDisabled()
+    expect(button).not.toHaveAttribute('aria-label')
   })
 
   it('says when no lyrics were found and lets the user retry after an error', async () => {
@@ -55,7 +56,7 @@ describe('SpotifySource', () => {
     const onRequestLyrics = vi.fn()
     rerender(withI18n(<SpotifySource state={song({ status: 'error', message: 'Spotify answered 502' })} onRequestLyrics={onRequestLyrics} />))
     expect(screen.getByText('Spotify answered 502')).toBeInTheDocument()
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Try loading the lyrics again' }))
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Retry loading song lyrics' }))
     expect(onRequestLyrics).toHaveBeenCalledTimes(1)
   })
 

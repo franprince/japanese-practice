@@ -75,10 +75,11 @@ export function sanitizeWordSets(wordSets: WordSets): SanitizedWordSets {
 }
 
 export function selectWordPools(wordSets: SanitizedWordSets, type: GameMode): JapaneseWord[][] {
-  const { hiraganaWords, katakanaWords, bothForms } = wordSets
-  if (type === "hiragana") return [hiraganaWords]
-  if (type === "katakana") return [katakanaWords]
-  return bothForms ? [hiraganaWords, katakanaWords, bothForms] : [hiraganaWords, katakanaWords]
+  if (type === "hiragana") return [wordSets.hiraganaWords]
+  if (type === "katakana") return [wordSets.katakanaWords]
+  return wordSets.bothForms
+    ? [wordSets.hiraganaWords, wordSets.katakanaWords, wordSets.bothForms]
+    : [wordSets.hiraganaWords, wordSets.katakanaWords]
 }
 
 export function selectWordPool(wordSets: WordSets, type: GameMode): JapaneseWord[] {

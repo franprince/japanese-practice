@@ -26,7 +26,8 @@ export function useKeyboardNavigation(
                 handlers.onDigit(e.key)
                 return
             }
-            if (target?.closest("button, a, select, summary")) return
+            const keypadEdit = target?.closest("#number-pad button") && (e.key === "Backspace" || e.key === "Escape")
+            if (!keypadEdit && target?.closest("button, a, select, summary")) return
             // Native editing must retain selection, caret and IME behavior.
             if ((e.key === "Backspace" || e.key === "Escape") && target?.matches("input, textarea, [contenteditable=true]")) return
             if (e.key === "Enter" && handlers.onEnter) {

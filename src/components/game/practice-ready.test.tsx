@@ -32,9 +32,11 @@ describe("PracticeReady", () => {
     expect(container.querySelector("header.site-header")).toBeNull()
     expect(container.querySelector("main")).toBeNull()
 
-    const status = container.querySelector('div[role="status"][aria-busy="true"]')
-    expect(status).not.toBeNull()
-    expect(status?.querySelector('[data-slot="card"]')).not.toBeNull()
+    const busy = container.querySelector('[aria-busy="true"]')
+    expect(busy).not.toBeNull()
+    expect(busy?.getAttribute("role")).toBeNull()
+    expect(busy?.querySelector('[role="status"][aria-live="polite"]')?.textContent).toBe(en.loading)
+    expect(busy?.querySelector('[data-slot="card"]')).not.toBeNull()
     expect(container.querySelector('[data-testid="hydrated-session"]')).toBeNull()
   })
 
@@ -95,7 +97,7 @@ describe("PracticeReady", () => {
     container.innerHTML = ssrHtml
 
     expect(container.querySelector("header.site-header")).not.toBeNull()
-    const main = container.querySelector("main")
+    const main = container.querySelector('main#main-content[tabindex="-1"]')
     expect(main).not.toBeNull()
     expect(main?.getAttribute("role")).toBeNull()
     expect(main?.getAttribute("aria-busy")).toBeNull()
