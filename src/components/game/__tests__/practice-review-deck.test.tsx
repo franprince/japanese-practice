@@ -7,10 +7,12 @@ import { readReviewDeck, saveReviewItem } from "@/lib/review-deck"
 import type { KanjiEntry } from "@/types/japanese"
 import { PracticePageShell } from "../practice-page-shell"
 
-const happyDOM = (window as unknown as { happyDOM?: { setURL: (url: string) => void } }).happyDOM
+const happyDOM = (window as unknown as { happyDOM?: { setURL: (url: string) => void; settings: { disableCSSFileLoading: boolean } } }).happyDOM
 const initialURL = window.location.href
+const initialCSSLoading = happyDOM?.settings.disableCSSFileLoading
 
 beforeAll(() => {
+  if (happyDOM) happyDOM.settings.disableCSSFileLoading = true
   happyDOM?.setURL("http://localhost:3000/kanji")
 })
 
@@ -22,6 +24,7 @@ afterEach(() => {
 
 afterAll(() => {
   happyDOM?.setURL(initialURL)
+  if (happyDOM) happyDOM.settings.disableCSSFileLoading = initialCSSLoading ?? false
 })
 
 const entry = (char: string): KanjiEntry => ({ char, reading: "ひ", meaning_en: "sun" })
