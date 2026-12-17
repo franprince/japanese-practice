@@ -1,4 +1,4 @@
-import { isKana, isKatakana, toRomaji } from "wanakana"
+import { isKana, isKatakana, toHiragana, toRomaji } from "wanakana"
 import type { JapaneseWord, KanjiEntry } from "@/types/japanese"
 import type { WordQuestion } from "@/lib/japanese/words"
 
@@ -194,11 +194,12 @@ function capReviewDeck<Item extends { source: ReviewItemSource }>(items: Item[])
 export function removeReviewItem<Kind extends ReviewDeckKind>(
   kind: Kind,
   keyOrQuestion: string | ReviewDeckQuestionByKind[Kind],
+  onlySource?: ReviewItemSource,
 ): ReviewDeckItem<Kind>[] {
   const key = typeof keyOrQuestion === "string" ? keyOrQuestion : reviewItemKey(kind, keyOrQuestion)
   if (!key) return readReviewDeck(kind)
   const current = readReviewDeck(kind)
-  const next = current.filter((item) => item.key !== key)
+  const next = current.filter((item) => item.key !== key || (onlySource !== undefined && item.source !== onlySource))
   if (next.length !== current.length) {
     writeReviewDeck(kind, next)
   }
@@ -273,7 +274,8 @@ export function createKanjiReviewEntry(input: {
   if (!char) return null
   const cleanReading = (list?: string[]) =>
     list?.map((r) => r.replace(/[.-]/g, "").trim()).find((r) => r.length > 0)
-  const reading = cleanReading(input.kunyomi) ?? cleanReading(input.onyomi)
+  const onyomi = cleanReading(input.onyomi)
+  const reading = cleanReading(input.kunyomi) ?? (onyomi ? toHiragana(onyomi) : undefined)
   const meaning_en = input.meanings?.slice(0, 3).join(", ").trim() || undefined
   const jlpt = input.jlpt ? `jlpt-${input.jlpt.toLowerCase()}` : undefined
   return {

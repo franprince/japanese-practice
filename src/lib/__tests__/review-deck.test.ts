@@ -54,6 +54,18 @@ describe("review-deck storage", () => {
     expect(readReviewDeck("kanji")).toHaveLength(0)
   })
 
+  it("removes only missed items when asked to clear mastered misses", () => {
+    const saved = wordQuestion("としょかん", "toshokan", "図書館")
+    const missed = wordQuestion("つき", "tsuki", "月")
+    saveReviewItem("words", saved, "saved", 100)
+    saveReviewItem("words", missed, "missed", 200)
+
+    removeReviewItem("words", saved, "missed")
+    removeReviewItem("words", missed, "missed")
+
+    expect(readReviewDeck("words").map((item) => item.question)).toEqual([saved])
+  })
+
   it("caps stored review deck items at MAX_REVIEW_DECK_ITEMS (100)", () => {
     for (let i = 0; i < MAX_REVIEW_DECK_ITEMS + 15; i++) {
       saveReviewItem("kanji", kanjiEntry(`漢${i}`, `かん${i}`), "missed", i)
@@ -154,5 +166,9 @@ describe("analyzer review item builders", () => {
       reading: "よむ",
       jlpt: "jlpt-n5",
     })
+  })
+
+  it("converts an onyomi-only reading to hiragana so review options share one script", () => {
+    expect(createKanjiReviewEntry({ char: "員", meanings: ["member"], onyomi: ["イン"] })?.reading).toBe("いん")
   })
 })

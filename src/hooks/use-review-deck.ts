@@ -74,6 +74,7 @@ export interface ReviewDeck<Question> {
   has: (keyOrQuestion: string | Question) => boolean
   save: (question: Question, source?: ReviewItemSource) => void
   remove: (keyOrQuestion: string | Question) => void
+  removeMissed: (keyOrQuestion: string | Question) => void
   toggle: (question: Question, source?: ReviewItemSource) => { saved: boolean }
 }
 
@@ -109,6 +110,12 @@ export function useReviewDeck(kind: ReviewDeckKind | undefined): ReviewDeck<Deck
     },
     [kind],
   )
+  const removeMissed = useCallback(
+    (keyOrQuestion: string | DeckQuestion) => {
+      if (kind) removeReviewItem(kind, keyOrQuestion, "missed")
+    },
+    [kind],
+  )
   const toggle = useCallback(
     (question: DeckQuestion, source: ReviewItemSource = "saved") =>
       kind ? toggleReviewItem(kind, question, source) : { saved: false },
@@ -127,9 +134,10 @@ export function useReviewDeck(kind: ReviewDeckKind | undefined): ReviewDeck<Deck
       },
       save,
       remove,
+      removeMissed,
       toggle,
     }
-  }, [items, keyOf, save, remove, toggle])
+  }, [items, keyOf, save, remove, removeMissed, toggle])
 }
 
 export function useReviewDeckCounts() {

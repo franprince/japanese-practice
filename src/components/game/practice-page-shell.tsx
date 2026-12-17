@@ -55,13 +55,13 @@ function PracticePageContent<Kind extends PracticeKind, Question>({ kind, kicker
   const announce = useAnnounce()
   const [settings, saveSettings] = usePracticePreferences(kind)
   const deck = useReviewDeck<Question>(reviewDeck)
-  const { keyOf, save: saveToDeck, remove: removeFromDeck, questions: deckQuestions } = deck
+  const { keyOf, save: saveToDeck, removeMissed: removeMissedFromDeck, questions: deckQuestions } = deck
   const onPersistMissed = useCallback((question: Question) => saveToDeck(question, "missed"), [saveToDeck])
   const session = useSessionProgress<Question>({
     t,
     defaultTargetCount: settings.targetCount,
     defaultPlayMode: settings.playMode,
-    ...(reviewDeck && { questionKey: keyOf, onPersistMissed, onPersistMastered: removeFromDeck }),
+    ...(reviewDeck && { questionKey: keyOf, onPersistMissed, onPersistMastered: removeMissedFromDeck }),
   })
   const { startReviewWith } = session
   const startDeckReview = useCallback(() => {

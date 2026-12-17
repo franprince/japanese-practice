@@ -54,7 +54,7 @@ function WordsPractice() {
     persisting, wordsetSizeMB, setGameType, confirmWordMode, cancelConfirm,
   } = useMobileWordset(lang, undefined, settings.gameType)
   const wordsDeck = useReviewDeck("words")
-  const { save: saveWord, remove: removeWord, questions: deckQuestions } = wordsDeck
+  const { save: saveWord, removeMissed: removeMissedWord, questions: deckQuestions } = wordsDeck
   const onPersistMissed = useCallback((question: WordQuestion) => {
     if (gameType === "words") saveWord(question, "missed")
   }, [gameType, saveWord])
@@ -65,7 +65,7 @@ function WordsPractice() {
     defaultPlayMode: settings.playMode,
     questionKey: wordReviewKey,
     onPersistMissed,
-    onPersistMastered: removeWord,
+    onPersistMastered: removeMissedWord,
   })
   const { startReviewWith } = session
   const [incorrectChars, setIncorrectChars] = useState<Map<string, { count: number; romaji: string }>>(new Map())
@@ -104,9 +104,10 @@ function WordsPractice() {
     getCharacterGroups().then(groups => { if (active) { setCharacterGroups(groups); setGroupsReady(true) } }).catch(() => { if (active) setGroupError(true) })
     return () => { active = false }
   }, [attempt])
+  const currentPlayMode = session.reviewing ? settings.playMode : session.playMode
   const reset = (mode?: "infinite" | "session", count?: number) => { session.resetSession(mode, count); setIncorrectChars(new Map()) }
   const apply = (mode: GameMode, nextType: WordsGameType, playMode: "session" | "infinite", targetCount: number, nextFilter: WordFilter) => {
-    const changed = mode !== settings.mode || nextType !== gameType || playMode !== session.playMode || targetCount !== session.settingsTargetCount || JSON.stringify(nextFilter) !== JSON.stringify(filter)
+    const changed = mode !== settings.mode || nextType !== gameType || playMode !== currentPlayMode || targetCount !== session.settingsTargetCount || JSON.stringify(nextFilter) !== JSON.stringify(filter)
     if (!changed) return
     saveSettings({ version: 1, mode, gameType: nextType, playMode, targetCount, filter: nextFilter })
     if (nextType !== gameType) setGameType(nextType)
@@ -130,7 +131,7 @@ function WordsPractice() {
     stats={<StatsDisplay {...session} />}
     footer={isMobile && gameType === "characters" ? <p className="text-sm leading-relaxed text-muted-foreground">{t("practice.mobileWords")}</p> : undefined}
   >
-    <WordsSettingsOverlay open={settingsOpen} onOpenChange={setSettingsOpen} mode={settings.mode} gameType={gameType} playMode={session.playMode} targetCount={session.settingsTargetCount} filter={filter} onApply={apply} characterGroups={characterGroups} />
+    <WordsSettingsOverlay open={settingsOpen} onOpenChange={setSettingsOpen} mode={settings.mode} gameType={gameType} playMode={currentPlayMode} targetCount={session.settingsTargetCount} filter={filter} onApply={apply} characterGroups={characterGroups} />
     {session.sessionComplete && <SessionSummaryCard {...session.sessionSummaryProps} onRestart={() => reset(settings.playMode, settings.targetCount)} onSwitchToInfinite={() => { saveSettings({ ...settings, playMode: "infinite" }); reset("infinite") }} incorrectChars={incorrectChars} incorrectCharsLabel={t("incorrectChars")} tableCharacterLabel={t("tableCharacter")} tableErrorsLabel={t("tableErrors")} />}
     {groupError ? <div role="alert" className="space-y-3 rounded-xl border p-5"><p>{t("practice.loadingError")}</p><button className="min-h-11 underline" onClick={() => { setGroupError(false); setAttempt(value => value + 1) }}>{t("practice.retry")}</button></div>
       : !groupsReady ? (
