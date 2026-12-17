@@ -171,6 +171,7 @@ export function createOriginCache<T>(options: OriginCacheOptions<T>): OriginCach
           settled = true
           flight!.waiters = Math.max(0, flight!.waiters - 1)
           if (flight!.waiters === 0 && !flight!.controller.signal.aborted) {
+            if (inFlight.get(key) === flight) inFlight.delete(key)
             flight!.controller.abort(callerSignal.reason)
           }
           reject(callerSignal.reason ?? new DOMException('Aborted', 'AbortError'))
@@ -209,6 +210,7 @@ export function createOriginCache<T>(options: OriginCacheOptions<T>): OriginCach
   }
 
   const clear = () => {
+    for (const flight of inFlight.values()) flight.controller.abort()
     entries.clear()
     inFlight.clear()
     totalBytes = 0

@@ -1185,4 +1185,46 @@ describe('layered browser and origin LRU caching', () => {
     expect(loaderCalls).toBe(1)
     expect(cache.get('sf')).toBe('shared')
   })
+
+  it('starts a fresh load for a caller arriving after every earlier waiter aborted', async () => {
+    const cache = createOriginCache<string>({ maxEntries: 4, maxBytes: 1024, defaultTtlMs: 1000 })
+    const releases: (() => void)[] = []
+    let loaderCalls = 0
+    const loader = (signal: AbortSignal) => {
+      loaderCalls += 1
+      return new Promise<{ value: string; cache: boolean }>((resolve) => {
+        releases.push(() => resolve(signal.aborted ? { value: 'aborted', cache: false } : { value: 'fresh', cache: true }))
+      })
+    }
+
+    const first = new AbortController()
+    const abandoned = cache.getOrFetch('k', loader, { signal: first.signal })
+    first.abort()
+    await expect(abandoned).rejects.toThrow()
+
+    const next = cache.getOrFetch('k', loader)
+    await Promise.resolve()
+    for (const release of releases) release()
+    expect(await next).toBe('fresh')
+    expect(loaderCalls).toBe(2)
+  })
+
+  it('aborts in-flight loads on reset so they cannot repopulate the cache', async () => {
+    const cache = createOriginCache<string>({ maxEntries: 4, maxBytes: 1024, defaultTtlMs: 1000 })
+    let release!: () => void
+    let loaderSignal!: AbortSignal
+    const pending = cache.getOrFetch('k', (signal) => {
+      loaderSignal = signal
+      return new Promise((resolve) => {
+        release = () => resolve({ value: 'late', cache: true })
+      })
+    })
+    await Promise.resolve()
+    resetOriginCaches()
+    expect(loaderSignal.aborted).toBe(true)
+    release()
+    await pending
+    expect(cache.get('k')).toBeUndefined()
+  })
 })
+
