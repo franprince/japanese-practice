@@ -125,7 +125,7 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
                   />
                   <Link
                     href={`/analyzer?q=${encodeURIComponent(currentKanji.char)}&kanji=${encodeURIComponent(currentKanji.char)}&from=kanji`}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary/35 bg-primary-soft px-3 text-xs font-semibold text-primary-soft-foreground transition hover:bg-primary-soft"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary bg-primary-soft px-3 text-xs font-semibold text-primary-soft-foreground transition hover:bg-primary-soft"
                   >
                     <BookOpen className="size-3.5" aria-hidden="true" />
                     <span>{t("studyBridge.inspectInAnalyzer")}</span>

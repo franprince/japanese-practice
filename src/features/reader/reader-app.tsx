@@ -703,8 +703,8 @@ export default function ReaderApp({ title }: { title: string }) {
                 aria-pressed={ime}
                 className={`ml-auto inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                   ime
-                    ? 'border-primary/40 bg-primary-soft text-primary-soft-foreground hover:bg-primary-soft'
-                    : 'border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground'
+                    ? 'border-primary bg-primary-soft text-primary-soft-foreground hover:bg-primary-soft'
+                    : 'border-border bg-card text-muted-foreground hover:border-primary hover:text-foreground'
                 }`}
               >
                 <span lang="ja" aria-hidden="true" className="text-sm leading-none">あ</span>
@@ -751,7 +751,7 @@ export default function ReaderApp({ title }: { title: string }) {
                   <button
                     type="button"
                     onClick={() => handleTextChange(EXAMPLE_SONG_URL)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-medium text-foreground shadow-2xs transition hover:border-primary/40 hover:bg-secondary"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-medium text-foreground shadow-2xs transition hover:border-primary hover:bg-secondary"
                   >
                     <Music aria-hidden="true" className="size-3.5 text-primary" />
                     <span>{t('reader.spotify.invalid.tryExample')}</span>
@@ -795,7 +795,7 @@ export default function ReaderApp({ title }: { title: string }) {
                 <button
                   type="button"
                   onClick={retryLoad}
-                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-destructive/30 bg-card px-3 text-xs font-medium text-foreground transition hover:bg-secondary"
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-destructive bg-card px-3 text-xs font-medium text-foreground transition hover:bg-secondary"
                 >
                   <RotateCcw className="size-3.5" aria-hidden="true" />
                   {t("reader.spotify.retry")}
@@ -814,7 +814,7 @@ export default function ReaderApp({ title }: { title: string }) {
                     setAnalysisError(undefined)
                     setAnalysisRetry((n) => n + 1)
                   }}
-                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-destructive/30 bg-card px-3 text-xs font-medium text-foreground transition hover:bg-secondary"
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-destructive bg-card px-3 text-xs font-medium text-foreground transition hover:bg-secondary"
                 >
                   <RotateCcw className="size-3.5" aria-hidden="true" />
                   {t("reader.spotify.retry")}
@@ -914,7 +914,7 @@ export default function ReaderApp({ title }: { title: string }) {
                         <button
                           type="button"
                           onClick={() => setText(EXAMPLE_ENGLISH_QUERY)}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-medium text-foreground shadow-2xs transition hover:border-primary/40 hover:bg-secondary"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-medium text-foreground shadow-2xs transition hover:border-primary hover:bg-secondary"
                         >
                           <span>{t('reader.englishEmpty.tryExample')}</span>
                         </button>
