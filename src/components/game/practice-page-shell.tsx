@@ -15,7 +15,7 @@ import type { GameSessionProps } from "@/lib/core/game-session"
 import { useI18n, type TranslationKey } from "@/lib/i18n"
 import type { PracticeKind, PracticeSettingsByKind } from "@/lib/practice-preferences"
 
-export type PracticeCardSessionProps<Question> = GameSessionProps & PracticeReviewProps<Question> & { disableNext: boolean }
+type PracticeCardSessionProps<Question> = GameSessionProps & PracticeReviewProps<Question> & { disableNext: boolean }
 
 export interface PracticePageShellProps<Kind extends PracticeKind, Question> {
   kind: Kind

@@ -1,4 +1,4 @@
-export type Sense = { pos: string[]; glosses: string[]; notes: string[] }
+type Sense = { pos: string[]; glosses: string[]; notes: string[] }
 export type Word = {
   id: number
   kanji: string[]
@@ -156,7 +156,7 @@ export type WordClass =
   | 'noun' | 'verb' | 'adjective' | 'adverb' | 'particle' | 'auxiliary' | 'conjunction'
   | 'interjection' | 'prenoun' | 'prefix' | 'suffix' | 'expression'
 
-export function classesOf(word: Word): Set<WordClass> {
+function classesOf(word: Word): Set<WordClass> {
   const out = new Set<WordClass>()
   for (const s of word.senses) {
     for (const p of s.pos) {

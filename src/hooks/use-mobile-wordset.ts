@@ -112,4 +112,3 @@ export const useMobileWordset = (lang: Language, acquisition: WordsetAcquisition
         setGameType, confirmWordMode, cancelConfirm,
     }
 }
-export type MobileWordsetState = ReturnType<typeof useMobileWordset>
