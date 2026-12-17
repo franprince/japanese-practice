@@ -86,7 +86,7 @@ describe('rateLimit Redis circuit breaker, abort propagation, and EVALSHA', () =
     const res = await checkRateLimit(makeRequest(controller.signal), TEST_RULE)
     const elapsed = performance.now() - start
 
-    expect(res).toBeNull()
+    expect(res?.status).toBe(499)
     expect(elapsed).toBeLessThan(50)
     expect(fetch).not.toHaveBeenCalled()
 
@@ -126,7 +126,7 @@ describe('rateLimit Redis circuit breaker, abort propagation, and EVALSHA', () =
     const res = await pending
     const elapsed = performance.now() - start
 
-    expect(res).toBeNull()
+    expect(res?.status).toBe(499)
     expect(elapsed).toBeLessThan(REDIS_TIMEOUT_MS)
     expect(redisSignal?.aborted).toBe(true)
 
@@ -243,7 +243,7 @@ describe('rateLimit Redis circuit breaker, abort propagation, and EVALSHA', () =
     const abortedProbe = checkRateLimit(makeRequest(controller.signal), TEST_RULE)
     await probeStartedPromise
     controller.abort()
-    expect(await abortedProbe).toBeNull()
+    expect((await abortedProbe)?.status).toBe(499)
     expect(fetch).toHaveBeenCalledTimes(2)
 
     // Next request at the same timestamp can probe immediately and close the breaker.

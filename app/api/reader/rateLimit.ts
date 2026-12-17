@@ -360,23 +360,28 @@ async function checkRedisLimit(
   }
 }
 
+// The client is gone, but the route must still stop: returning null here would let it run its
+// upstream work (DeepL, Spotify) without charging any limit bucket.
+const clientClosed = () => new Response(null, { status: 499, headers: { 'Cache-Control': 'no-store' } })
+
 /**
  * Checks per-IP and global rate limits for a reader API request.
- * Returns an HTTP 429 Response with `Retry-After` when a limit is exceeded, or `null` when allowed.
+ * Returns an HTTP 429 Response with `Retry-After` when a limit is exceeded, a 499 Response when the
+ * client has already aborted, or `null` when allowed.
  */
 export async function checkRateLimit(
   request: Request | undefined,
   rule: RateLimitRule,
   cost = 0,
 ): Promise<Response | null> {
-  if (request?.signal?.aborted) return null
+  if (request?.signal?.aborted) return clientClosed()
 
   const now = Date.now()
   const ip = getClientIp(request)
   const redis = getRedisConfig()
 
   const redisResult = redis ? await checkRedisLimit(redis, ip, rule, cost, now, request?.signal) : null
-  if (request?.signal?.aborted) return null
+  if (request?.signal?.aborted) return clientClosed()
 
   const result = redisResult ?? checkMemoryLimit(ip, rule, cost, now)
 

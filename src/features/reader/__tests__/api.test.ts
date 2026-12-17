@@ -21,6 +21,17 @@ afterEach(() => {
 })
 
 describe('api/translate', () => {
+  it('does not call DeepL or skip the rate limit for a request the client already aborted', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    const fetch = vi.fn().mockResolvedValue(Response.json({ translations: [{ text: 'Cat' }] }))
+    vi.stubGlobal('fetch', fetch)
+    const controller = new AbortController()
+    controller.abort()
+    const res = await translate(new Request('https://site.example/api/translate?text=猫', { signal: controller.signal }))
+    expect(res.headers.get('Cache-Control')).toBe('no-store')
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   it('needs the DEEPL_API_KEY variable', async () => {
     vi.stubEnv('DEEPL_API_KEY', '')
     expect((await call(translate, '/api/translate?text=花鬘')).status).toBe(501)
