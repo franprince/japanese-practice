@@ -1,17 +1,16 @@
 "use client"
 
+import dynamic from "next/dynamic"
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { GameCard } from "./game-card"
-import { WordsSettingsOverlay } from "./words-settings-overlay"
-import { MobileWordsetModal } from "./mobile-wordset-modal"
 import { getWordsSubtitleKey } from "./words-subtitle"
 import { Card, CardContent } from "@/components/ui/card"
 import { StatsDisplay } from "@/components/game/stats-display"
 import { SessionSummaryCard } from "@/components/game/session-summary-card"
 import { ReviewDeckBanner } from "@/components/game/review-deck-banner"
 import { GamePageLayout } from "@/components/layouts/game-page-layout"
-import { PracticeSettingsTrigger } from "@/components/game/practice-settings-dialog"
+import { PracticeSettingsTrigger } from "@/components/game/practice-settings-trigger"
 import { SessionProgress } from "@/components/game/session-progress"
 import { useAnnounce } from "@/components/ui/live-region"
 import { resolvePracticeFilter, type WordQuestion, type WordFilter, type CharacterGroup } from "@/lib/japanese/words"
@@ -25,6 +24,16 @@ import { useMobileWordset } from "@/hooks/use-mobile-wordset"
 import type { InitialWordQuestion } from "@/hooks/use-word-game"
 import { useI18n } from "@/lib/i18n"
 import type { GameMode, WordsGameType } from "@/types/game"
+
+const WordsSettingsOverlay = dynamic(
+  () => import("./words-settings-overlay").then((m) => m.WordsSettingsOverlay),
+  { ssr: false },
+)
+const preloadWordsSettingsOverlay = () => { import("./words-settings-overlay").catch(() => {}) }
+const MobileWordsetModal = dynamic(
+  () => import("./mobile-wordset-modal").then((m) => m.MobileWordsetModal),
+  { ssr: false },
+)
 
 function WordsSearchParamsSync({
   onBeginnerPreset,
@@ -148,7 +157,7 @@ export function WordsPracticeClient({ initialCharacterGroups, initialQuestion }:
 
   return <GamePageLayout kicker="ローマ字の練習" title={t("wordsLabel")} subtitle={subtitle}
     configuration={`${modeLabel} · ${typeLabel}`} progress={<SessionProgress {...session} />}
-    settingsTrigger={<PracticeSettingsTrigger onClick={() => setSettingsOpen(true)} />}
+    settingsTrigger={<PracticeSettingsTrigger onClick={() => setSettingsOpen(true)} onPreload={preloadWordsSettingsOverlay} />}
     topbarContent={
       <ReviewDeckBanner
         count={wordsDeck.count}
@@ -164,7 +173,9 @@ export function WordsPracticeClient({ initialCharacterGroups, initialQuestion }:
     <Suspense fallback={null}>
       <WordsSearchParamsSync onBeginnerPreset={applyBeginnerPreset} onAutoReview={startDeckReview} />
     </Suspense>
-    <WordsSettingsOverlay open={settingsOpen} onOpenChange={setSettingsOpen} mode={settings.mode} gameType={gameType} playMode={currentPlayMode} targetCount={session.settingsTargetCount} filter={filter} onApply={apply} characterGroups={characterGroups} hasActiveSession={session.answeredCount > 0 && !session.sessionComplete} reviewing={session.reviewing} />
+    {settingsOpen && (
+      <WordsSettingsOverlay open={settingsOpen} onOpenChange={setSettingsOpen} mode={settings.mode} gameType={gameType} playMode={currentPlayMode} targetCount={session.settingsTargetCount} filter={filter} onApply={apply} characterGroups={characterGroups} hasActiveSession={session.answeredCount > 0 && !session.sessionComplete} reviewing={session.reviewing} />
+    )}
     {session.sessionComplete && <SessionSummaryCard {...session.sessionSummaryProps} onRestart={() => reset(settings.playMode, settings.targetCount)} onSwitchToInfinite={() => { saveSettings({ ...settings, playMode: "infinite" }); reset("infinite") }} incorrectChars={incorrectChars} incorrectCharsLabel={t("incorrectChars")} tableCharacterLabel={t("tableCharacter")} tableErrorsLabel={t("tableErrors")} />}
     {groupError ? <div role="alert" className="space-y-3 rounded-xl border p-5"><p>{t("practice.loadingError")}</p><button className="min-h-11 underline" onClick={() => { setGroupError(false); setAttempt(value => value + 1) }}>{t("practice.retry")}</button></div>
       : !groupsReady ? (
@@ -177,6 +188,8 @@ export function WordsPracticeClient({ initialCharacterGroups, initialQuestion }:
         </div>
       )
       : <GameCard sessionId={session.sessionId} mode={settings.mode} filter={practiceFilter} onSessionEvent={session.handleSessionEvent} onRequestOpenSettings={() => setSettingsOpen(true)} disableNext={session.sessionComplete} suppressFocus={settingsOpen || mobileConfirmOpen} gameType={gameType} initialQuestion={initialQuestion} onIncorrectCharsChange={setIncorrectChars} reviewQuestions={session.reviewQuestions} onQuestionMissed={session.onQuestionMissed} onQuestionCorrect={session.onQuestionCorrect} />}
-    <MobileWordsetModal open={mobileConfirmOpen} title={t("words.downloadTitle")} message={`${t("words.downloadMessage")} (~${wordsetSizeMB}MB).`} progress={downloadProgress} busy={busy} error={downloadError ? t(downloadError) : null} statusMessage={t(persisting ? "words.downloadPersisting" : "words.downloading")} onCancel={() => { cancelConfirm(); saveSettings({ ...settings, gameType: "characters" }) }} onConfirm={confirmWordMode} confirmLabel={t(downloadError ? "words.downloadRetry" : "common.download")} cancelLabel={t("common.cancel")} confirmDisabled={busy} />
+    {mobileConfirmOpen && (
+      <MobileWordsetModal open={mobileConfirmOpen} title={t("words.downloadTitle")} message={`${t("words.downloadMessage")} (~${wordsetSizeMB}MB).`} progress={downloadProgress} busy={busy} error={downloadError ? t(downloadError) : null} statusMessage={t(persisting ? "words.downloadPersisting" : "words.downloading")} onCancel={() => { cancelConfirm(); saveSettings({ ...settings, gameType: "characters" }) }} onConfirm={confirmWordMode} confirmLabel={t(downloadError ? "words.downloadRetry" : "common.download")} cancelLabel={t("common.cancel")} confirmDisabled={busy} />
+    )}
   </GamePageLayout>
 }

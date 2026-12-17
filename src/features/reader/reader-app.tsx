@@ -1,5 +1,6 @@
 'use client'
 // Nihongo Rubi's reader, ported from github.com/franprince/nihongo-traductor and restyled for the notebook themes.
+import dynamic from 'next/dynamic'
 import { LiveRegion, useAnnounce } from "@/components/ui/live-region"
 import { RadioOptionGroup } from "@/components/ui/radio-option-group"
 import { BookOpen, ClipboardPaste, Clock, ExternalLink, LoaderCircle, Music, PanelRightClose, RotateCcw, X } from 'lucide-react'
@@ -8,7 +9,7 @@ import { useHydrated } from '@/hooks/use-hydrated'
 import { useReaderI18n, type ReaderTranslationKey } from './i18n'
 import { writeJson } from '@/lib/safe-storage'
 import { JapaneseTextarea } from './components/JapaneseTextarea'
-import { KanjiDetails, KanjiSheet } from './components/KanjiSheet'
+import { KanjiDetails } from './components/KanjiDetails'
 import { targetOf, type LanguageChoice } from './components/LanguagePicker'
 import { LyricsView } from './components/LyricsView'
 import { SentenceView, Transcriptions, type DisplayOptions, type Translation } from './components/SentenceView'
@@ -41,6 +42,11 @@ import { tokenize, warmUp } from './lib/tokenizer'
 import { translate, translateLines, TranslationError } from './lib/translate'
 import type { TranslationErrorCode } from './lib/translationTypes'
 import { createDebouncedUrlSync, parseMode, type Mode } from './lib/url-sync'
+
+const KanjiSheet = dynamic(
+  () => import('./components/KanjiSheet').then((m) => m.KanjiSheet),
+  { ssr: false },
+)
 
 const MODES: { id: Mode; labelKey: ReaderTranslationKey }[] = [
   { id: 'auto', labelKey: 'reader.mode.auto' },
@@ -477,6 +483,9 @@ export default function ReaderApp({ title }: { title: string }) {
         : undefined
   }, [result, dictVersion])
   const panelKanji = shownKanji ?? firstKanji
+  useEffect(() => {
+    if (!wide && firstKanji) import('./components/KanjiSheet').catch(() => {})
+  }, [wide, firstKanji])
   const folded = lyrics && !kanjiOpen
   useEffect(() => () => clearTimeout(pasteTimer.current), [])
   const showPasteFeedback = (message: string) => {
@@ -893,7 +902,9 @@ export default function ReaderApp({ title }: { title: string }) {
         <span>{t('reader.attribution.translationsBy', { provider: 'DeepL' })}</span>
       </p>
 
-      <KanjiSheet open={Boolean(shownKanji && !wide)} char={shownKanji} dictVersion={dictVersion} onClose={closeKanji} onKanji={setKanji} />
+      {Boolean(shownKanji && !wide) && (
+        <KanjiSheet open char={shownKanji} dictVersion={dictVersion} onClose={closeKanji} onKanji={setKanji} />
+      )}
     </div>
   )
 

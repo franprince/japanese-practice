@@ -50,13 +50,13 @@ describe("Words filter initialization", () => {
                 expect(pending).toHaveLength(2)
                 if (applyBeforeLoad) {
                     fireEvent.click(screen.getByTestId("settings-trigger"))
-                    fireEvent.click(screen.getByRole("button", { name: "20" }))
+                    fireEvent.click(await screen.findByRole("button", { name: "20" }))
                     fireEvent.click(screen.getByRole("button", { name: "Save Settings" }))
                 }
                 await act(async () => pending[1]!(groups))
                 await act(async () => pending[0]!([{ ...groups[0]!, id: "obsolete", label: "Obsolete" }]))
                 fireEvent.click(screen.getByTestId("settings-trigger"))
-                fireEvent.click(screen.getByRole("radio", { name: /Custom/ }))
+                fireEvent.click(await screen.findByRole("radio", { name: /Custom/ }))
                 expect(screen.queryByText("Obsolete")).toBeNull()
                 const save = screen.getByRole("button", { name: "Save Settings" })
                 if (applyBeforeLoad) expect(save).toBeDisabled()
@@ -196,7 +196,7 @@ describe("Words pacing updates", () => {
 
             // Open settings and change only targetCount to 20 -> no restart notice, progress preserved
             fireEvent.click(screen.getByTestId("settings-trigger"))
-            fireEvent.click(screen.getByRole("button", { name: "20" }))
+            fireEvent.click(await screen.findByRole("button", { name: "20" }))
             expect(screen.queryByText(en["practice.restartNotice"])).toBeNull()
             fireEvent.click(screen.getByRole("button", { name: "Save Settings" }))
 
@@ -208,7 +208,7 @@ describe("Words pacing updates", () => {
 
             // Open settings and change subject mode to Katakana -> restart notice shown, session resets on save
             fireEvent.click(screen.getByTestId("settings-trigger"))
-            fireEvent.click(screen.getByRole("radio", { name: /katakana/i }))
+            fireEvent.click(await screen.findByRole("radio", { name: /katakana/i }))
             expect(screen.getByText(en["practice.restartNotice"])).toBeTruthy()
             fireEvent.click(screen.getByRole("button", { name: "Save Settings" }))
 
@@ -292,19 +292,19 @@ describe("Words mode-aware subtitle", () => {
 
                 // Switch to katakana -> still tipTyping
                 fireEvent.click(screen.getByTestId("settings-trigger"))
-                fireEvent.click(screen.getByRole("radio", { name: new RegExp(locale.katakanaLabel) }))
+                fireEvent.click(await screen.findByRole("radio", { name: new RegExp(locale.katakanaLabel) }))
                 fireEvent.click(screen.getByRole("button", { name: locale["settings.saveSettings"] }))
                 expect(await screen.findByText(locale.tipTyping)).toBeTruthy()
 
                 // Switch to both -> still tipTyping
                 fireEvent.click(screen.getByTestId("settings-trigger"))
-                fireEvent.click(screen.getByRole("radio", { name: new RegExp(locale.bothLabel) }))
+                fireEvent.click(await screen.findByRole("radio", { name: new RegExp(locale.bothLabel) }))
                 fireEvent.click(screen.getByRole("button", { name: locale["settings.saveSettings"] }))
                 expect(await screen.findByText(locale.tipTyping)).toBeTruthy()
 
                 // Switch to custom -> tip (typing + filter)
                 fireEvent.click(screen.getByTestId("settings-trigger"))
-                fireEvent.click(screen.getByRole("radio", { name: new RegExp(locale.custom) }))
+                fireEvent.click(await screen.findByRole("radio", { name: new RegExp(locale.custom) }))
                 fireEvent.click(screen.getByRole("button", { name: locale["settings.saveSettings"] }))
                 expect(await screen.findByText(locale.tip)).toBeTruthy()
             } finally {

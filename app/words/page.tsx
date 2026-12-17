@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import path from "node:path"
-import { WordsPracticeClient } from "@/components/words"
+import { WordsPracticeClient } from "@/components/words/words-practice-client"
 import type { InitialWordQuestion } from "@/hooks/use-word-game"
 import { createSeededRandom } from "@/lib/core/random"
 import { buildCharacterGroups, buildKanaRomajiMap } from "@/lib/japanese/shared"
