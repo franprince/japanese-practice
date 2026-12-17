@@ -21,7 +21,7 @@ export interface StoredWordsetEnvelope {
   assetChecksum?: string
   bytes: Uint8Array
 }
-export type StoredWordsetRecord = WordSets | StoredWordsetEnvelope
+type StoredWordsetRecord = WordSets | StoredWordsetEnvelope
 export interface WordsetStorage {
   read(lang: DatasetLanguage): Promise<unknown>
   write(lang: DatasetLanguage, data: StoredWordsetRecord, signal?: AbortSignal): Promise<void>

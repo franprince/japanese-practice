@@ -1,3 +1,99 @@
+## [3.23.1](https://github.com/franprince/nihongo-renshuu/compare/v3.23.0...v3.23.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **header:** center the active module tab without scrolling the page ([a83e3c8](https://github.com/franprince/nihongo-renshuu/commit/a83e3c893645ffa34cde778c56b3d1279a655ae3))
+* **header:** tighten mobile nav spacing and add edge scroll fade ([51237e7](https://github.com/franprince/nihongo-renshuu/commit/51237e7091c7e3c75bf0b096461473b212d49d71))
+
+# [3.23.0](https://github.com/franprince/nihongo-renshuu/compare/v3.22.1...v3.23.0) (2026-12-17)
+
+
+### Features
+
+* unify shared keyboard shortcuts and mode-aware words subtitles ([ceaaa81](https://github.com/franprince/nihongo-renshuu/commit/ceaaa81dc3a8d09abb8000e4fa291017fda96cbb))
+
+## [3.22.1](https://github.com/franprince/nihongo-renshuu/compare/v3.22.0...v3.22.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **dates:** drop aria-pressed from the month display toggle ([8b0bdda](https://github.com/franprince/nihongo-renshuu/commit/8b0bddaad6a7d9e9839c22c1227974038c81076e))
+* **dates:** gate numeric toggle to months and align toggle and prompt labels ([d60f4ac](https://github.com/franprince/nihongo-renshuu/commit/d60f4ac3ea048b9a718c75f78e0ddf98200a05ae))
+* **kanji:** describe the difficulty radio group with the active hint ([29a004c](https://github.com/franprince/nihongo-renshuu/commit/29a004c58812854b32eba1017eacafe432a48e4c))
+* **kanji:** place feedback below compact options and show difficulty hints ([93956bf](https://github.com/franprince/nihongo-renshuu/commit/93956bfdfcc70f8fa4a9d7a0046ffcc1976c9e16))
+* **reader:** keep SpeakButton's accessible name stable while speaking ([f939f37](https://github.com/franprince/nihongo-renshuu/commit/f939f37dcf4ebff789f6409815020aa048cc349d))
+* **reader:** stop speech when clicking active SpeakButton ([7339222](https://github.com/franprince/nihongo-renshuu/commit/733922206ab55aafa261c4f60ecce31afb70ec77))
+
+# [3.22.0](https://github.com/franprince/nihongo-renshuu/compare/v3.21.13...v3.22.0) (2026-12-17)
+
+
+### Bug Fixes
+
+* **reader:** keep valid list entries and longer shared queries ([24c7563](https://github.com/franprince/nihongo-renshuu/commit/24c7563eb2acc0f1daa54440e34ba1c1930d3c98))
+
+
+### Features
+
+* **reader:** add validated safe-storage helper and debounced URL sync manager ([390e9f2](https://github.com/franprince/nihongo-renshuu/commit/390e9f220ef5269e03c5e02d2f968ebbd89b2bc0))
+
+## [3.21.13](https://github.com/franprince/nihongo-renshuu/compare/v3.21.12...v3.21.13) (2026-12-17)
+
+
+### Bug Fixes
+
+* **a11y:** add localized global error title and fix settings heading level ([2c5a9b0](https://github.com/franprince/nihongo-renshuu/commit/2c5a9b057fd09b019f04fe71a115dfe92afea82e))
+* **a11y:** apply LangText across kanji, reader, and numbers ([29237be](https://github.com/franprince/nihongo-renshuu/commit/29237beda7ac74d13ae191c7220d9e5d06433b1e))
+* **reader:** add dynamic scroll padding for sticky lyrics toolbar ([47e8201](https://github.com/franprince/nihongo-renshuu/commit/47e820106a3272336290d842fdcbf65be345c576))
+* **reader:** use destructive tokens for errors and theme-agnostic IME shadows ([b293540](https://github.com/franprince/nihongo-renshuu/commit/b29354036789ef797253e62e0119e7f5a9c9fa8d))
+
+## [3.21.12](https://github.com/franprince/japanese-practice/compare/v3.21.11...v3.21.12) (2026-12-17)
+
+
+### Performance Improvements
+
+* move hydration gating to session cards and enable SSR for ReaderApp ([8ca343c](https://github.com/franprince/japanese-practice/commit/8ca343cbcad119b93719c847270c1a915cd28687))
+
+## [3.21.11](https://github.com/franprince/japanese-practice/compare/v3.21.10...v3.21.11) (2026-12-17)
+
+
+### Bug Fixes
+
+* **reader:** restore LOADING_TRANSLATION constant used on main ([2c3f67e](https://github.com/franprince/japanese-practice/commit/2c3f67e93afab9b88cb38b8908b7606265137165))
+* **theme-switcher:** restore dialog semantics and focus handling ([bd58e5b](https://github.com/franprince/japanese-practice/commit/bd58e5b08b7092605235f9c7aea6af7ee5c1d276))
+
+
+### Performance Improvements
+
+* **theme-switcher:** replace Radix Popover with lightweight native popover ([4821df5](https://github.com/franprince/japanese-practice/commit/4821df5361eccdb0d4849b59e03e6f1c13fe82af))
+
+## [3.21.10](https://github.com/franprince/japanese-practice/compare/v3.21.9...v3.21.10) (2026-12-17)
+
+
+### Bug Fixes
+
+* **fonts:** regenerate bun.lock from main and assert font faces load ([fbb29e1](https://github.com/franprince/japanese-practice/commit/fbb29e1362164fccf4a32a55d32e358fad9879f7))
+* **fonts:** version CJK font URLs and start loading before hydration ([af8c9f6](https://github.com/franprince/japanese-practice/commit/af8c9f6de5b61883eb46ac284a09f93aab5d77f0))
+* **reader:** restore LOADING_TRANSLATION constant used by main after merge ([af0e7dd](https://github.com/franprince/japanese-practice/commit/af0e7ddca19f2acffd30ad0c83eb633d5729575d))
+
+
+### Performance Improvements
+
+* load self-hosted CJK font stylesheets asynchronously for notebook themes ([be4bdde](https://github.com/franprince/japanese-practice/commit/be4bdde34763259b7234e23473e6e3b9c4b73c07))
+
+## [3.21.9](https://github.com/franprince/japanese-practice/compare/v3.21.8...v3.21.9) (2026-12-17)
+
+
+### Bug Fixes
+
+* **reader:** never keep a finished gloss index pass as the shared promise ([52f6ae5](https://github.com/franprince/japanese-practice/commit/52f6ae5bbd547317525eae8b869ad1116e552ea4))
+* **reader:** restore LOADING_TRANSLATION after main merge and stabilize slice test ([43d5a53](https://github.com/franprince/japanese-practice/commit/43d5a5311ee83f6688ba7e65554ced7ff8c50a44))
+
+
+### Performance Improvements
+
+* **reader:** build gloss index incrementally with time-sliced yielding ([a49673d](https://github.com/franprince/japanese-practice/commit/a49673d4adab2b0b11a4a8f82c7e9a438d22b100))
+
 ## [3.21.8](https://github.com/franprince/japanese-practice/compare/v3.21.7...v3.21.8) (2026-12-16)
 
 

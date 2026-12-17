@@ -1,5 +1,6 @@
 import { ArrowRight, ChevronDown } from 'lucide-react'
 import { createContext, memo, useContext, useMemo, useState, type ReactNode } from 'react'
+import { LangText } from '@/components/ui/lang-text'
 import { useI18n } from '@/lib/i18n'
 import type { Segment } from '../lib/analyze'
 import { getKanji, type Word } from '../lib/dictionary'
@@ -38,15 +39,21 @@ function Senses({ word, max = 5 }: { word: Word; max?: number }) {
           const showPos = pos && pos !== (i ? senses[i - 1]!.pos.join(', ') : '')
           return (
             <li key={i} className="text-sm leading-relaxed">
-              {showPos && <div className={`mb-0.5 ${POS_CLASS}`}>{pos}</div>}
+              {showPos && (
+                <div className={`mb-0.5 ${POS_CLASS}`}>
+                  <LangText lang="en">{pos}</LangText>
+                </div>
+              )}
               <span className="mr-1.5 text-muted-foreground tabular-nums">{i + 1}.</span>
               {/* Subject, register or dialect (computing, honorific, Kansai dialect…) before the meaning, as JMdict tags it. */}
               {s.notes.map((n) => (
                 <span key={n} className="mr-1 inline-block align-[1px]">
-                  <Badge>{n}</Badge>
+                  <Badge>
+                    <LangText lang="en">{n}</LangText>
+                  </Badge>
                 </span>
               ))}
-              <span className="text-foreground">{s.glosses.join('; ')}</span>
+              <LangText lang="en" className="text-foreground">{s.glosses.join('; ')}</LangText>
             </li>
           )
         })}
@@ -110,9 +117,9 @@ export function KanjiChips({ text, extra = '', onKanji }: { text: string; extra?
               {c}
             </span>
             {k && (
-              <span className={`max-w-[9rem] truncate text-xs group-hover:text-primary-soft-foreground ${open ? 'text-primary-soft-foreground' : 'text-muted-foreground'}`}>
+              <LangText lang="en" className={`max-w-[9rem] truncate text-xs group-hover:text-primary-soft-foreground ${open ? 'text-primary-soft-foreground' : 'text-muted-foreground'}`}>
                 {k.meanings.slice(0, 2).join(', ')}
-              </span>
+              </LangText>
             )}
             <ArrowRight
               aria-hidden="true"
@@ -222,7 +229,7 @@ export const SegmentCard = memo(function SegmentCard({
       {conjugated && <Inflection segment={segment} headword={headword} reading={main?.kana[0] ?? ''} />}
 
       {/* Without a dictionary entry, the tokenizer's part of speech is all there is to say. */}
-      {main ? <Senses word={main} /> : <p className={POS_CLASS}>{segment.posLabel}</p>}
+      {main ? <Senses word={main} /> : <p className={POS_CLASS}><LangText lang="en">{segment.posLabel}</LangText></p>}
 
       <KanjiChips text={segment.surface} extra={main?.kanji[0]} onKanji={onKanji} />
 
@@ -242,12 +249,12 @@ export const SegmentCard = memo(function SegmentCard({
                 <li key={w.id} className="text-sm">
                   <span lang="ja" className="font-hand font-medium">{w.kanji[0] ?? w.kana[0]}</span>
                   {w.kanji.length > 0 && <span lang="ja" className="ml-1 font-hand text-muted-foreground">【{w.kana[0]}】</span>}
-                  <span className="ml-2 text-muted-foreground">
+                  <LangText lang="en" className="ml-2 text-muted-foreground">
                     {w.senses
                       .slice(0, 3)
                       .map((s) => s.glosses.slice(0, 2).join(', '))
                       .join('; ')}
-                  </span>
+                  </LangText>
                 </li>
               ))}
             </ul>

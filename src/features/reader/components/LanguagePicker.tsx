@@ -8,7 +8,7 @@ export type LanguageChoice = { mode: 'auto' } | { mode: 'en' } | { mode: 'custom
 const isEnglish = (code?: string) => !!code?.startsWith('EN')
 
 /** Aligns the automatic translation target with the active app locale while keeping regional variants. */
-export function defaultTargetForLocale(appLang?: AppLanguage, detected?: string): string | undefined {
+function defaultTargetForLocale(appLang?: AppLanguage, detected?: string): string | undefined {
   if (appLang === 'es') return detected?.startsWith('ES') ? detected : 'ES'
   if (appLang === 'en') return detected?.startsWith('EN') ? detected : ENGLISH
   return detected

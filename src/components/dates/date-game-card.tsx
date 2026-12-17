@@ -4,7 +4,6 @@ import type { DateQuestion } from "@/lib/japanese/dates"
 
 import type { GameSessionProps } from "@/lib/core/game-session"
 
-import type React from "react"
 import { Calendar, CalendarDays, Hash, Type } from "lucide-react"
 import type { DateMode } from "@/lib/japanese/dates"
 import { useI18n } from "@/lib/i18n"
@@ -59,9 +58,9 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
     setUserInput(value)
   }
 
-  const usesNumberToggle = mode === "months" || mode === "week_days"
-  const toggleLabel = t("showNumber")
-  const displayValue = usesNumberToggle && showNumbers ? question.displayNumber : question.display
+  const usesNumberToggle = mode === "months"
+  const toggleLabel = showNumbers ? t("showName") : t("showNumber")
+  const displayValue = usesNumberToggle && showNumbers ? question.displayNumber : question.displayName || question.display
   const displayLang = /[\u3040-\u30ff\u3400-\u9fff]/.test(displayValue || "") ? "ja" : undefined
   const userAnswerLang = /[ぁ-ヿ一-龯]/.test(userInput) ? "ja" : undefined
 
@@ -69,12 +68,11 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
 
   return (
     <GameCardContainer feedback={feedback}>
-      {(mode === "months" || mode === "week_days") && (
+      {usesNumberToggle && (
         <div className="mb-2 flex justify-end">
           <button
             type="button"
             onClick={() => setShowNumbers(!showNumbers)}
-            aria-pressed={showNumbers}
             aria-label={toggleLabel}
             className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border/60 bg-secondary/50 px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             title={toggleLabel}

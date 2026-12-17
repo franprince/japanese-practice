@@ -18,6 +18,10 @@ test.describe('Dates game', () => {
             await expect(page.getByTestId('question-display')).toBeVisible()
             await expect(page.getByText(new RegExp(prompt, 'i')).first()).toBeVisible()
             await expect(page.getByRole('textbox')).toBeEditable()
+            if (label === 'Days' || label === 'Full Dates') {
+                await expect(page.getByRole('button', { name: 'Show Number', exact: true })).toHaveCount(0)
+                await expect(page.getByRole('button', { name: 'Show Name', exact: true })).toHaveCount(0)
+            }
         }
     })
     test('Enter submits an incorrect answer and advances to an editable question', async ({ page }) => {
@@ -43,8 +47,10 @@ test.describe('Dates game', () => {
         await expect(toggle).toContainText('Show Number')
         await expect(toggle).toHaveAttribute('aria-label', 'Show Number')
         await toggle.click()
-        await expect(toggle).toHaveAttribute("aria-pressed", "true")
-        await expect(toggle).toHaveAccessibleName("Show Number")
+        const showNameToggle = page.getByRole('button', { name: 'Show Name', exact: true })
+        await expect(showNameToggle).not.toHaveAttribute('aria-pressed')
+        await expect(showNameToggle).toContainText('Show Name')
+        await expect(showNameToggle).toHaveAttribute('aria-label', 'Show Name')
         await expect(input).toHaveValue('partial')
         const month = Number((await page.getByTestId('question-display').textContent())?.trim())
         expect(month).toBeGreaterThanOrEqual(1)

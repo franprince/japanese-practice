@@ -1,5 +1,5 @@
 import { ChevronDown, PanelRightOpen, X } from 'lucide-react'
-import { memo, useMemo } from 'react'
+import { memo, useEffect, useMemo, useRef } from 'react'
 import { useI18n } from '@/lib/i18n'
 import { transcriptions, type ReadingLine } from '../lib/analyze'
 import { toTag } from '../lib/languages'
@@ -34,7 +34,30 @@ export const LyricsView = memo(function LyricsView({ text, lines, translation, o
   onRetryTranslation?: () => void
 }) {
   const { t } = useI18n()
+  const toolbarRef = useRef<HTMLDivElement>(null)
   const readings = useMemo(() => lines.map((line) => transcriptions(line.segments)), [lines])
+
+  useEffect(() => {
+    const el = toolbarRef.current
+    if (!el) return
+    const root = document.documentElement
+    const update = () => {
+      const height = Math.ceil(el.getBoundingClientRect().height)
+      root.style.setProperty('--sticky-header-offset', `${height + 12}px`)
+    }
+    update()
+    if (typeof ResizeObserver === 'undefined') {
+      return () => {
+        root.style.removeProperty('--sticky-header-offset')
+      }
+    }
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    return () => {
+      observer.disconnect()
+      root.style.removeProperty('--sticky-header-offset')
+    }
+  }, [])
   const readingOptions = useMemo(() => ({ ...options, romaji: false }), [options])
   const groups = translation?.status === 'done'
     ? translation.groups ?? (translation.lines
@@ -46,7 +69,7 @@ export const LyricsView = memo(function LyricsView({ text, lines, translation, o
 
   return (
     <Card>
-      <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-t-2xl border-b border-border bg-card/95 px-3 py-3 backdrop-blur-md sm:px-4">
+      <div ref={toolbarRef} className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-t-2xl border-b border-border bg-card/95 px-3 py-3 backdrop-blur-md sm:px-4">
         <div className="flex items-center gap-1">
           <LanguagePicker {...language} />
           {translation?.status === 'done' && <CopyButton text={translation.value} label={t('reader.translation.copy')} />}
@@ -102,7 +125,7 @@ export const LyricsView = memo(function LyricsView({ text, lines, translation, o
                             </p>
                           )}
                           {word && (
-                            <div id={`word-${word.index}`} className="mt-3 max-w-xl">
+                            <div id={`word-${word.index}`} className="mt-3 max-w-xl scroll-mt-4">
                               <div className="mb-1 flex justify-end">
                                 <IconButton label={t('reader.lyrics.closeWordDetails')} onClick={() => onSelect(word.index)}>
                                   <X className="size-4" />

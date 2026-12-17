@@ -71,8 +71,7 @@ export function KanjiOptionCard({
       aria-pressed={isSelected}
       data-result={resultState}
       className={cn(
-        "choice-card min-h-11 w-full px-3 py-2 sm:p-3 rounded-xl border-2 text-left transition-all duration-200",
-        "",
+        "choice-card flex min-h-11 w-full flex-col justify-start rounded-xl border-2 px-3 py-2 text-left transition-all duration-200 sm:px-3.5 sm:py-2.5",
         "disabled:cursor-not-allowed disabled:hover:scale-100",
         !isRevealed && !isSelected && "border-border/50 bg-secondary/30 hover:border-primary/50 hover:bg-secondary/50",
         !isRevealed && isSelected && "border-primary bg-primary/10",
@@ -81,32 +80,32 @@ export function KanjiOptionCard({
         isRevealed && isCorrect === false && !isSelected && "border-border/30 bg-secondary/20 opacity-50",
       )}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5 sm:gap-1">
-          {}
-          <span lang="ja" className="text-lg font-medium leading-snug sm:text-xl">{kanji.reading}</span>
+      <div className="flex w-full items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span lang="ja" className="break-words text-lg font-medium leading-snug">{kanji.reading}</span>
 
-          {}
-          <div className="flex flex-col text-xs sm:text-sm text-muted-foreground leading-tight gap-0.5 sm:gap-1">
-            {showReading && <span className="">{romajiReading}</span>}
-            {showMeaning && (
-              <span className="inline-flex items-center gap-2">
-                <LangText lang={meaningLang}>{meaning ?? "—"}</LangText>
-                {usedEnglishMeaning && (
-                  <span
-                    className="inline-flex items-center gap-1 text-[10px] text-muted-foreground border border-border/50 rounded-full px-2 py-[1px]"
-                    title={t("kanji.fallback.englishMeaning")}
-                  >
-                    <Info className="w-3 h-3" />
-                    <span>EN</span>
-                  </span>
-                )}
-              </span>
-            )}
-          </div>
+          {(showReading || showMeaning) && (
+            <div className="flex flex-col gap-0.5 text-xs leading-tight text-muted-foreground">
+              {showReading && <span className="min-w-0 break-words">{romajiReading}</span>}
+              {showMeaning && (
+                <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 break-words">
+                  <LangText lang={meaningLang} className="min-w-0 break-words">{meaning ?? "—"}</LangText>
+                  {usedEnglishMeaning && (
+                    <span
+                      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/50 px-1.5 py-[1px] text-[10px] text-muted-foreground"
+                      title={t("kanji.fallback.englishMeaning")}
+                    >
+                      <Info className="h-3 w-3" />
+                      <span>EN</span>
+                    </span>
+                  )}
+                </span>
+              )}
+            </div>
+          )}
         </div>
         {(resultState === "correct" || resultState === "wrong") && (
-          <OptionStateIndicator state={resultState} t={t} className="mt-1" />
+          <OptionStateIndicator state={resultState} t={t} className="mt-0.5 shrink-0" />
         )}
       </div>
     </button>
