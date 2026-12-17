@@ -189,6 +189,16 @@ describe("candidate filtering boundaries", () => {
         expect(createWordGroupMatcher(kGroup)(prototypeWord)).toBe(true)
         expect(createWordGroupMatcher(["h1"])(prototypeWord)).toBe(false)
         expect(Object.getOwnPropertyDescriptor(prototypeWord, "groups")).toBeUndefined()
+
+        // Once materialized with a custom group list, the matcher respects the own property instead of the lazy prototype getter
+        prototypeWord.groups = ["custom-only"]
+        expect(createWordGroupMatcher(["custom-only"])(prototypeWord)).toBe(true)
+        expect(createWordGroupMatcher(kGroup)(prototypeWord)).toBe(false)
+
+        // Null-prototype words with explicit groups match via own groups without throwing
+        const nullProtoWord = Object.assign(Object.create(null), { kana: "かき", romaji: "kaki", type: "hiragana", groups: ["h1"] }) as JapaneseWord
+        expect(createWordGroupMatcher(["h1"])(nullProtoWord)).toBe(true)
+        expect(createWordGroupMatcher(kGroup)(nullProtoWord)).toBe(false)
     })
 })
 

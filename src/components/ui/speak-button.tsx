@@ -12,6 +12,7 @@ import {
   type SpeechErrorCode,
 } from "@/lib/speech"
 import { cn } from "@/lib/core"
+import { useAnnounce } from "./live-region"
 
 const SPEECH_ERROR_KEYS: Record<SpeechErrorCode, TranslationKey> = {
   unavailable: "speech.errors.unavailable",
@@ -29,6 +30,7 @@ export interface SpeakButtonProps {
 
 export function SpeakButton({ text, label, showLabel = false, className }: SpeakButtonProps) {
   const { t } = useI18n()
+  const announce = useAnnounce()
   const [status, setStatus] = useState<"idle" | "speaking" | "error">("idle")
   const [errorCode, setErrorCode] = useState<SpeechErrorCode>()
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -69,6 +71,7 @@ export function SpeakButton({ text, label, showLabel = false, className }: Speak
       onError: (code) => {
         setStatus("error")
         setErrorCode(code)
+        announce(t(SPEECH_ERROR_KEYS[code]))
         timer.current = setTimeout(() => {
           setStatus("idle")
           setErrorCode(undefined)
@@ -104,7 +107,7 @@ export function SpeakButton({ text, label, showLabel = false, className }: Speak
         {showLabel && <span>{buttonLabel}</span>}
       </button>
       {errorCode && (
-        <span role="status" aria-live="polite" className="text-xs text-destructive">
+        <span className="text-xs text-destructive">
           {t(SPEECH_ERROR_KEYS[errorCode])}
         </span>
       )}
