@@ -1,3 +1,16 @@
+## [3.21.11](https://github.com/franprince/japanese-practice/compare/v3.21.10...v3.21.11) (2026-12-17)
+
+
+### Bug Fixes
+
+* **reader:** restore LOADING_TRANSLATION constant used on main ([2c3f67e](https://github.com/franprince/japanese-practice/commit/2c3f67e93afab9b88cb38b8908b7606265137165))
+* **theme-switcher:** restore dialog semantics and focus handling ([bd58e5b](https://github.com/franprince/japanese-practice/commit/bd58e5b08b7092605235f9c7aea6af7ee5c1d276))
+
+
+### Performance Improvements
+
+* **theme-switcher:** replace Radix Popover with lightweight native popover ([4821df5](https://github.com/franprince/japanese-practice/commit/4821df5361eccdb0d4849b59e03e6f1c13fe82af))
+
 ## [3.21.10](https://github.com/franprince/japanese-practice/compare/v3.21.9...v3.21.10) (2026-12-17)
 
 
