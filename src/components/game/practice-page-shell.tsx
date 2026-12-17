@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useRef, type ReactNode } from "react"
 import { GamePageLayout } from "@/components/layouts/game-page-layout"
-import { PracticeReady } from "@/components/game/practice-ready"
+import { practiceHeaderPlaceholders } from "@/components/game/practice-ready"
 import { PracticeSettings } from "@/components/game/practice-settings"
 import { ReviewDeckBanner } from "@/components/game/review-deck-banner"
 import { SessionProgress } from "@/components/game/session-progress"
 import { SessionSummaryCard } from "@/components/game/session-summary-card"
 import { StatsDisplay } from "@/components/game/stats-display"
+import { useHydrated } from "@/hooks/use-hydrated"
 import { usePracticePreferences } from "@/hooks/use-practice-preferences"
 import { useReviewDeck } from "@/hooks/use-review-deck"
 import { useSessionProgress } from "@/hooks/use-session-progress"
@@ -32,14 +33,24 @@ export interface PracticePageShellProps<Kind extends PracticeKind, Question> {
 }
 
 export function PracticePageShell<Kind extends PracticeKind, Question>(props: PracticePageShellProps<Kind, Question>) {
-  return (
-    <PracticeReady>
-      {props.persistReviewDeck && props.kind === "kanji" ? (
-        <KanjiPracticePageContent {...(props as unknown as PracticePageShellProps<"kanji", KanjiEntry>)} />
-      ) : (
-        <PracticePageContent {...props} />
-      )}
-    </PracticeReady>
+  const ready = useHydrated()
+  const { t } = useI18n()
+  if (!ready) {
+    return (
+      <GamePageLayout
+        kicker={props.kicker}
+        title={t(props.titleKey)}
+        subtitle={t(props.subtitleKey)}
+        {...practiceHeaderPlaceholders}
+      >
+        {null}
+      </GamePageLayout>
+    )
+  }
+  return props.persistReviewDeck && props.kind === "kanji" ? (
+    <KanjiPracticePageContent {...(props as unknown as PracticePageShellProps<"kanji", KanjiEntry>)} />
+  ) : (
+    <PracticePageContent {...props} />
   )
 }
 

@@ -11,9 +11,10 @@ import { ReviewDeckBanner } from "@/components/game/review-deck-banner"
 import { GamePageLayout } from "@/components/layouts/game-page-layout"
 import { PracticeSettingsTrigger } from "@/components/game/practice-settings-dialog"
 import { SessionProgress } from "@/components/game/session-progress"
-import { PracticeReady } from "@/components/game/practice-ready"
+import { practiceHeaderPlaceholders } from "@/components/game/practice-ready"
 import { useRouter, useSearchParams } from "next/navigation"
 import { beginnerSettings } from "@/lib/practice-preferences"
+import { useHydrated } from "@/hooks/use-hydrated"
 import { usePracticePreferences } from "@/hooks/use-practice-preferences"
 import { useReviewDeck } from "@/hooks/use-review-deck"
 import { useSessionProgress } from "@/hooks/use-session-progress"
@@ -22,8 +23,25 @@ import { useMobileWordset } from "@/hooks/use-mobile-wordset"
 import { wordReviewKey } from "@/lib/review-deck"
 
 const questionKey = (question: WordQuestion) => wordReviewKey(question)
+
+function WordsShellFallback() {
+  const { t } = useI18n()
+  return (
+    <GamePageLayout
+      kicker="ローマ字の練習"
+      title={t("wordsLabel")}
+      subtitle={t("tip")}
+      {...practiceHeaderPlaceholders}
+    >
+      {null}
+    </GamePageLayout>
+  )
+}
+
 export default function WordsPage() {
-  return <Suspense><PracticeReady><WordsPractice /></PracticeReady></Suspense>
+  const ready = useHydrated()
+  if (!ready) return <WordsShellFallback />
+  return <Suspense fallback={<WordsShellFallback />}><WordsPractice /></Suspense>
 }
 function WordsPractice() {
   const { t, lang } = useI18n()
