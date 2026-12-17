@@ -306,6 +306,21 @@ describe("Button destructive variant and focus ring classes", () => {
     expect(inputElement.props.className).not.toMatch(/\bdark:/)
     expect(globalsCss).not.toContain("@custom-variant dark")
   })
+
+  // Without a custom dark variant, Tailwind's default `dark:` compiles to
+  // @media (prefers-color-scheme: dark), which follows the OS rather than data-theme.
+  it("keeps dark: utilities out of src/ and app/", () => {
+    const files = [...collectSourceFiles(resolve(repoRoot, "src")), ...collectSourceFiles(resolve(repoRoot, "app"))]
+    const violations: string[] = []
+    for (const filePath of files) {
+      readFileSync(filePath, "utf8").split("\n").forEach((line, index) => {
+        for (const match of line.matchAll(/(?:^|[\s"'`{])((?:[a-z0-9-[\]]+:)*dark:[^\s"'`]+)/g)) {
+          violations.push(`${relative(repoRoot, filePath)}:${index + 1} "${match[1]}"`)
+        }
+      })
+    }
+    expect(violations).toEqual([])
+  })
 })
 
 describe("static opacity and attenuated text contrast guard", () => {
