@@ -11,6 +11,7 @@ import {
 } from "../filtering"
 import { blacklist } from "../../shared/blacklist"
 import { COMPACT_WORDSET_V2_FORMAT, decodeCompactWordset } from "../../wordsets/build"
+import { createWordGroupMatcher } from "../../wordsets"
 import kanaDictionary from "../../shared/kanaDictionary.json"
 import { createSeededRandom } from "@/lib/core/random"
 import type { JapaneseWord } from "@/types/japanese"
@@ -151,6 +152,43 @@ describe("candidate filtering boundaries", () => {
 
         const overrideMatch = filterWordPools([decoded.katakanaWords], { selectedGroups: ["custom-override"], minLength: 2, maxLength: 4 })
         expect(overrideMatch.map(w => w.kana)).toEqual(["カスタム"])
+    })
+    test("lazy group matcher agrees with materialized groups for random kana and group subsets", () => {
+        const random = createSeededRandom(211)
+        const pick = <T,>(items: readonly T[]) => items[Math.floor(random() * items.length)]!
+        const scripts = kanaDictionary as Record<string, Record<string, { characters: Record<string, unknown> }>>
+        const groupIds = Object.values(scripts).flatMap(groups => Object.keys(groups))
+        const units = [...Object.values(scripts).flatMap(groups => Object.values(groups).flatMap(group => Object.keys(group.characters))), "ー", "っ", "ッ", "ゃ", "漢"]
+        const kanaList = Array.from({ length: 400 }, () => Array.from({ length: 1 + Math.floor(random() * 4) }, () => pick(units)).join(""))
+        const payload = {
+            format: COMPACT_WORDSET_V2_FORMAT,
+            version: 1,
+            hiraganaWords: kanaList.map(kana => [kana, "m", null, "x"]),
+            katakanaWords: [],
+        }
+        const decoded = decodeCompactWordset(payload)
+        const materializedGroups = decodeCompactWordset(payload).hiraganaWords.map(materialized => materialized.groups)
+        const subsets = [groupIds, ...Array.from({ length: 60 }, () => groupIds.filter(() => random() < 0.3 + random() * 0.6))]
+        for (const selected of subsets) {
+            const matches = createWordGroupMatcher(selected)
+            const selectedSet = new Set(selected)
+            decoded.hiraganaWords.forEach((lazyWord, index) => {
+                expect(matches(lazyWord)).toBe(materializedGroups[index]!.every(group => selectedSet.has(group)))
+            })
+        }
+        for (const lazyWord of decoded.hiraganaWords) {
+            expect(Object.getOwnPropertyDescriptor(lazyWord, "groups")?.get).toBeDefined()
+        }
+    })
+    test("lazy group matcher recognizes groups getters inherited from a shared prototype", () => {
+        const decoded = decodeCompactWordset({ format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [["かき"]], katakanaWords: [] })
+        const lazyGroups = Object.getOwnPropertyDescriptor(decoded.hiraganaWords[0]!, "groups")!
+        const prototypeWord = Object.create(Object.defineProperty({}, "groups", lazyGroups)) as JapaneseWord
+        prototypeWord.kana = "かき"
+        const kGroup = decodeCompactWordset({ format: COMPACT_WORDSET_V2_FORMAT, version: 1, hiraganaWords: [["かき"]], katakanaWords: [] }).hiraganaWords[0]!.groups
+        expect(createWordGroupMatcher(kGroup)(prototypeWord)).toBe(true)
+        expect(createWordGroupMatcher(["h1"])(prototypeWord)).toBe(false)
+        expect(Object.getOwnPropertyDescriptor(prototypeWord, "groups")).toBeUndefined()
     })
 })
 
