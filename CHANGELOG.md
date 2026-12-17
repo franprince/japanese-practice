@@ -1,3 +1,10 @@
+## [3.21.12](https://github.com/franprince/japanese-practice/compare/v3.21.11...v3.21.12) (2026-12-17)
+
+
+### Performance Improvements
+
+* move hydration gating to session cards and enable SSR for ReaderApp ([8ca343c](https://github.com/franprince/japanese-practice/commit/8ca343cbcad119b93719c847270c1a915cd28687))
+
 ## [3.21.11](https://github.com/franprince/japanese-practice/compare/v3.21.10...v3.21.11) (2026-12-17)
 
 
