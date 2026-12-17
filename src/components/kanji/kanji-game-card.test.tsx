@@ -122,16 +122,26 @@ describe("KanjiGameCard", () => {
         dialog.remove()
       }
 
-      // Pressing "2" selects the second option card
+      // Pressing "2" outside [data-game-card] (e.g. document.body) is ignored
+      ;(document.activeElement as HTMLElement | null)?.blur()
       act(() => {
         window.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true }))
+      })
+      expect(card.getAttribute("data-feedback")).toBeNull()
+      expect(onSessionEvent).not.toHaveBeenCalled()
+
+      // Pressing "2" while focused inside [data-game-card] selects the second option card
+      card.focus()
+      expect(document.activeElement).toBe(card)
+      act(() => {
+        card.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true }))
       })
       expect(card.getAttribute("data-feedback")).not.toBeNull()
       expect(onSessionEvent).toHaveBeenCalledTimes(1)
 
       // Pressing another digit after reveal does nothing
       act(() => {
-        window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))
+        card.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))
       })
       expect(onSessionEvent).toHaveBeenCalledTimes(1)
 
@@ -166,11 +176,23 @@ describe("KanjiGameCard", () => {
       await waitFor(() => expect(screen.getByTestId("question-display").textContent).toBe("日"))
 
       rerender(card(true))
+      // Send the digit from inside the focused card so only disableNext can block it
+      const practiceCard = container.querySelector(".ink-card") as HTMLElement
+      practiceCard.focus()
+      expect(document.activeElement).toBe(practiceCard)
       act(() => {
-        window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))
+        practiceCard.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))
       })
       expect(onSessionEvent).not.toHaveBeenCalled()
-      expect(container.querySelector(".ink-card")?.getAttribute("data-feedback")).toBeNull()
+      expect(practiceCard.getAttribute("data-feedback")).toBeNull()
+
+      // Control: the same focused key press answers once disableNext is lifted
+      rerender(card(false))
+      act(() => {
+        practiceCard.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))
+      })
+      expect(practiceCard.getAttribute("data-feedback")).not.toBeNull()
+      expect(onSessionEvent).toHaveBeenCalledTimes(1)
     } finally {
       loadSpy.mockRestore()
     }
@@ -204,11 +226,12 @@ describe("KanjiGameCard", () => {
       expect(loadSpy).toHaveBeenCalledTimes(1)
       expect(loadSpy).toHaveBeenCalledWith(["n5"])
 
-      // Answer Question 1 via digit key while N5 prefetch is still pending
-      act(() => {
-        window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))
-      })
+      // Answer Question 1 via digit key (focused inside the card) while N5 prefetch is still pending
       const card = container.querySelector(".ink-card") as HTMLElement
+      card.focus()
+      act(() => {
+        card.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))
+      })
       expect(card.getAttribute("data-feedback")).toBe("correct")
       expect(onQuestionCorrect).toHaveBeenCalledWith(entries[0])
       expect(onSessionEvent).toHaveBeenCalledWith(expect.objectContaining({ type: "answer-submitted", correct: true }))

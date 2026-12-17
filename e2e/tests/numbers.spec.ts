@@ -98,8 +98,8 @@ test.describe('Numbers game', () => {
         await expect(page.getByText('Write in Arabic', { exact: true })).toBeVisible()
         await expect(shuffleCheckbox).toHaveCount(0)
 
-        // Enter digits via physical keyboard and submit with Enter
-        await page.locator('main').click({ position: { x: 2, y: 2 } })
+        // Enter digits via physical keyboard while focused inside the practice card and submit with Enter
+        await page.locator('[data-game-card]').click({ position: { x: 10, y: 10 } })
         await page.keyboard.press('4')
         await page.keyboard.press('2')
         await expect(page.getByRole('group', { name: 'Your answer' })).toHaveText('42')
