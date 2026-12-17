@@ -25,17 +25,19 @@ export function ReviewDeckBanner({
   const { t } = useI18n()
   const announce = useAnnounce()
   const confirmId = useId()
-  const [confirming, setConfirming] = useState(false)
+  const [confirmRequested, setConfirmRequested] = useState(false)
+  if (confirmRequested && !inProgress) setConfirmRequested(false)
+  const confirming = confirmRequested && inProgress
 
   if (!reviewing && count === 0) return null
 
   const start = () => {
     if (inProgress && !confirming) {
-      setConfirming(true)
+      setConfirmRequested(true)
       announce(t("reviewDeck.confirmStart"))
       return
     }
-    setConfirming(false)
+    setConfirmRequested(false)
     onStartReview()
   }
 
@@ -89,7 +91,7 @@ export function ReviewDeckBanner({
               variant="ghost"
               size="sm"
               className="min-h-9 text-xs"
-              onClick={() => setConfirming(false)}
+              onClick={() => setConfirmRequested(false)}
             >
               {t("common.cancel")}
             </Button>
