@@ -326,7 +326,6 @@ describe.skipIf(!existsSync(`${DICT}base.dat.gz`) || !existsSync(COMMON))('conve
 
       // Start chunked buildLexicon with compact tuples and dispatch tokenize while indexing is in progress.
       const lexPromise = send(3, { lexicon: true, convert: 'かんじ', commonWords: tuples })
-      await new Promise((resolve) => setTimeout(resolve, 25))
       const tokPromise = send(4, { text: '日本語を勉強しています' })
 
       const [tokReply, lexReply] = await Promise.all([tokPromise, lexPromise])
