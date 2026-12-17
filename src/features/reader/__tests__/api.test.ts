@@ -2,11 +2,12 @@
 import { afterEach, describe, expect, it} from 'bun:test'
 import { vi } from './vi'
 import { createOriginCache, resetOriginCaches } from '../../../../app/api/reader/cache'
+import { fetchDeepL } from '../../../../app/api/reader/deepl'
 import { GET as languages } from '../../../../app/api/reader/languages/route'
 import { GET as locale } from '../../../../app/api/reader/locale/route'
 import { resetRateLimiters } from '../../../../app/api/reader/rateLimit'
 import { GET as spotify } from '../../../../app/api/reader/spotify/route'
-import { createTrackMetaCache, resetTrackMetaCache } from '../../../../app/api/reader/spotify/trackMetaCache'
+import { createTrackMetaCache, trackMetaCache } from '../../../../app/api/reader/spotify/trackMetaCache'
 import { GET as translate } from '../../../../app/api/reader/translate/route'
 
 const call = (handler: (r: Request) => Promise<Response>, path: string, headers?: HeadersInit) =>
@@ -17,10 +18,20 @@ afterEach(() => {
   vi.unstubAllEnvs()
   resetRateLimiters()
   resetOriginCaches()
-  resetTrackMetaCache()
 })
 
 describe('api/translate', () => {
+  it('does not call DeepL or skip the rate limit for a request the client already aborted', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    const fetch = vi.fn().mockResolvedValue(Response.json({ translations: [{ text: 'Cat' }] }))
+    vi.stubGlobal('fetch', fetch)
+    const controller = new AbortController()
+    controller.abort()
+    const res = await translate(new Request('https://site.example/api/translate?text=猫', { signal: controller.signal }))
+    expect(res.headers.get('Cache-Control')).toBe('no-store')
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   it('needs the DEEPL_API_KEY variable', async () => {
     vi.stubEnv('DEEPL_API_KEY', '')
     expect((await call(translate, '/api/translate?text=花鬘')).status).toBe(501)
@@ -312,6 +323,155 @@ describe('api/translate', () => {
     }))
     expect(overBudget.status).toBe(429)
     expect(Number(overBudget.headers.get('retry-after'))).toBeGreaterThanOrEqual(1)
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not turn an unexpected translate failure into an empty success', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ get translations(): never { throw new Error('boom') } }),
+    }))
+    await expect(translate(new Request('https://site.example/api/translate?text=猫'))).rejects.toThrow('boom')
+  })
+
+  it('composes caller AbortSignal with timeout in fetchDeepL', async () => {
+    let capturedSignal: AbortSignal | undefined
+    const fetch = vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
+      capturedSignal = init?.signal ?? undefined
+      return new Promise<Response>((_, reject) => {
+        capturedSignal?.addEventListener('abort', () => reject(capturedSignal?.reason ?? new DOMException('Aborted', 'AbortError')), {
+          once: true,
+        })
+      })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const controller = new AbortController()
+    const pending = fetchDeepL('key:fx', '/v2/translate', { method: 'POST', signal: controller.signal })
+    expect(capturedSignal).toBeInstanceOf(AbortSignal)
+    expect(capturedSignal?.aborted).toBe(false)
+
+    controller.abort()
+    expect(capturedSignal?.aborted).toBe(true)
+    await expect(pending).rejects.toThrow()
+  })
+
+  it('exits early with no-store for pre-aborted /api/translate requests without rate-limit charges or DeepL calls', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    const fetch = vi.fn().mockResolvedValue(Response.json({ translations: [{ text: 'Cat' }] }))
+    vi.stubGlobal('fetch', fetch)
+
+    for (let i = 0; i < 16; i += 1) {
+      const controller = new AbortController()
+      controller.abort()
+      const res = await translate(
+        new Request('https://site.example/api/translate?text=猫&to=EN-US', {
+          headers: { 'x-vercel-forwarded-for': '203.0.113.55' },
+          signal: controller.signal,
+        }),
+      )
+      expect(res.headers.get('Cache-Control')).toBe('no-store')
+      expect(await res.json()).toEqual({})
+    }
+    expect(fetch).not.toHaveBeenCalled()
+
+    // Rate-limit bucket was untouched, so a live request from the same IP succeeds.
+    const liveRes = await translate(
+      new Request('https://site.example/api/translate?text=猫&to=EN-US', {
+        headers: { 'x-vercel-forwarded-for': '203.0.113.55' },
+      }),
+    )
+    expect(liveRes.status).toBe(200)
+    expect(await liveRes.json()).toEqual({ text: 'Cat' })
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('aborts upstream DeepL call and skips cache when the sole /api/translate waiter aborts mid-flight', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    const upstreamSignals: AbortSignal[] = []
+    let started!: () => void
+    const startedPromise = new Promise<void>((resolve) => {
+      started = resolve
+    })
+
+    const fetch = vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
+      if (init?.signal) upstreamSignals.push(init.signal)
+      if (upstreamSignals.length === 1) {
+        started()
+        return new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+        })
+      }
+      return Promise.resolve(Response.json({ translations: [{ text: 'Fresh' }] }))
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const controller = new AbortController()
+    const abortedPromise = translate(
+      new Request('https://site.example/api/translate?text=猫&to=EN-US', { signal: controller.signal }),
+    )
+
+    await startedPromise
+    expect(upstreamSignals[0]!.aborted).toBe(false)
+    controller.abort()
+
+    const abortedRes = await abortedPromise
+    expect(abortedRes.headers.get('Cache-Control')).toBe('no-store')
+    expect(await abortedRes.json()).toEqual({})
+    expect(upstreamSignals[0]!.aborted).toBe(true)
+
+    // Subsequent fresh request must hit DeepL again (aborted load did not populate cache).
+    const retryRes = await translate(new Request('https://site.example/api/translate?text=猫&to=EN-US'))
+    expect(retryRes.status).toBe(200)
+    expect(await retryRes.json()).toEqual({ text: 'Fresh' })
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps shared /api/translate upstream fetch alive and caches result when one of two waiters aborts', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    let upstreamSignal: AbortSignal | undefined
+    let releaseDeepL!: () => void
+    let started!: () => void
+    const startedPromise = new Promise<void>((resolve) => {
+      started = resolve
+    })
+    const gate = new Promise<void>((resolve) => {
+      releaseDeepL = resolve
+    })
+
+    const fetch = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
+      upstreamSignal = init?.signal ?? undefined
+      started()
+      await gate
+      return Response.json({ translations: [{ text: 'Shared' }] })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const controller = new AbortController()
+    const abortedWaiter = translate(
+      new Request('https://site.example/api/translate?text=猫&to=EN-US', { signal: controller.signal }),
+    )
+    const liveWaiter = translate(new Request('https://site.example/api/translate?text=猫&to=EN-US'))
+
+    await startedPromise
+    controller.abort()
+
+    const abortedRes = await abortedWaiter
+    expect(abortedRes.headers.get('Cache-Control')).toBe('no-store')
+    expect(upstreamSignal?.aborted).toBe(false)
+
+    releaseDeepL()
+    const liveRes = await liveWaiter
+    expect(liveRes.status).toBe(200)
+    expect(await liveRes.json()).toEqual({ text: 'Shared' })
+    expect(fetch).toHaveBeenCalledTimes(1)
+
+    // Result was populated in OriginCache for subsequent callers.
+    const cachedRes = await translate(new Request('https://site.example/api/translate?text=猫&to=EN-US'))
+    expect(cachedRes.status).toBe(200)
+    expect(await cachedRes.json()).toEqual({ text: 'Shared' })
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 })
@@ -1196,6 +1356,222 @@ describe('api/spotify', () => {
     expect(await resB.json()).toEqual({ lyrics: '沈むように溶けてゆくように' })
     expect(embedCalls).toBe(1)
   })
+
+  it('keeps lyric stages sequential: Stage 2 waits for a slow Stage 1 NetEase miss', async () => {
+    const events: string[] = []
+    let releaseNetEase!: () => void
+    const netEaseHeld = new Promise<void>((resolve) => { releaseNetEase = resolve })
+    const fetch = vi.fn().mockImplementation(async (input: string) => {
+      if (input === 'https://open.spotify.com/embed/track/6KcVn17IwE2D4HqZ70yYUL?locale=ja') {
+        return embed({ title: '春風', artists: [{ name: '家入レオ' }], duration: 236000 })
+      }
+      if (input === 'https://open.spotify.com/embed/track/6KcVn17IwE2D4HqZ70yYUL') {
+        events.push('default-embed')
+        return embed({ title: 'Harukaze', artists: [{ name: 'Leo Ieiri' }], duration: 236000 })
+      }
+      if (input.startsWith('https://lrclib.net/api/get?')) {
+        const artist = new URL(input).searchParams.get('artist_name')
+        if (artist === 'Leo Ieiri') {
+          return Response.json({ trackName: 'Harukaze', artistName: 'Leo Ieiri', plainLyrics: '春の風が吹く' })
+        }
+        return new Response('', { status: 404 })
+      }
+      if (input.startsWith('https://lrclib.net/api/search?')) return new Response('', { status: 404 })
+      if (input === 'https://music.163.com/api/search/get') {
+        events.push('netease-start')
+        await netEaseHeld
+        events.push('netease-miss')
+        return Response.json({ result: { songs: [] } })
+      }
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const url = encodeURIComponent('https://open.spotify.com/track/6KcVn17IwE2D4HqZ70yYUL')
+    const pending = spotify(new Request(`https://site.example/api/spotify?url=${url}&lyrics=1`))
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    expect(events).toEqual(['netease-start'])
+
+    releaseNetEase()
+    const res = await pending
+    expect(await res.json()).toEqual({ lyrics: '春の風が吹く' })
+    expect(events).toEqual(['netease-start', 'netease-miss', 'default-embed'])
+  })
+
+  it('never starts Stage 2 when Stage 1 NetEase finds the lyrics', async () => {
+    let defaultEmbedCalls = 0
+    const fetch = vi.fn().mockImplementation(async (input: string, init?: RequestInit) => {
+      if (input === 'https://open.spotify.com/embed/track/6KcVn17IwE2D4HqZ70yYUL?locale=ja') {
+        return embed({ title: 'Pain', artists: [{ name: '家入レオ' }], duration: 236000 })
+      }
+      if (input === 'https://open.spotify.com/embed/track/6KcVn17IwE2D4HqZ70yYUL') {
+        defaultEmbedCalls += 1
+        return embed({ title: 'Pain', artists: [{ name: 'Leo Ieiri' }], duration: 236000 })
+      }
+      if (input.startsWith('https://lrclib.net/')) return new Response('', { status: 404 })
+      if (input === 'https://music.163.com/api/search/get') {
+        await abortableDelay(80, init?.signal)
+        return Response.json({
+          result: { songs: [{ id: 101, name: 'Pain', artists: [{ name: '家入レオ' }] }] },
+        })
+      }
+      if (input.startsWith('https://music.163.com/api/song/lyric?id=101')) {
+        return Response.json({ lrc: { lyric: '[00:01.00]步いてゆく' } })
+      }
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const url = encodeURIComponent('https://open.spotify.com/track/6KcVn17IwE2D4HqZ70yYUL')
+    const res = await spotify(new Request(`https://site.example/api/spotify?url=${url}&lyrics=1`))
+
+    expect(await res.json()).toEqual({ lyrics: '歩いてゆく' })
+    expect(defaultEmbedCalls).toBe(0)
+  })
+
+  /** Hands out AbortSignal.timeout signals that only fire when the test says so, keyed by their delay. */
+  function manualTimeouts() {
+    const byMs = new Map<number, AbortController[]>()
+    const spy = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms: number) => {
+      const controller = new AbortController()
+      byMs.set(ms, [...(byMs.get(ms) ?? []), controller])
+      return controller.signal
+    })
+    return {
+      created: (ms: number) => byMs.get(ms)?.length ?? 0,
+      fire: (ms: number) => {
+        for (const controller of byMs.get(ms) ?? []) {
+          if (!controller.signal.aborted) controller.abort(new DOMException('The operation timed out.', 'TimeoutError'))
+        }
+      },
+      restore: () => spy.mockRestore(),
+    }
+  }
+  const NETEASE_TIMEOUT_MS = 2000
+  const LYRICS_BUDGET_MS = 7500
+  const UPSTREAM_TIMEOUT_MS = 5000
+
+  it('caps a single NetEase attempt across search POST and lyric GET with one shared NETEASE_TIMEOUT_MS timeout', async () => {
+    const timers = manualTimeouts()
+    try {
+      let searchSignal: AbortSignal | undefined
+      let lyricSignal: AbortSignal | undefined
+      let lyricStarted!: () => void
+      const lyricRequested = new Promise<void>((resolve) => { lyricStarted = resolve })
+      const fetch = vi.fn().mockImplementation(async (input: string, init?: RequestInit) => {
+        if (input.startsWith('https://open.spotify.com/embed/track/')) return embed(yoasobi)
+        if (input.startsWith('https://lrclib.net/')) return new Response('', { status: 404 })
+        if (input === 'https://music.163.com/api/search/get') {
+          searchSignal = init?.signal ?? undefined
+          return Response.json({
+            result: { songs: [{ id: 501, name: '夜に駆ける', artists: [{ name: 'YOASOBI' }] }] },
+          })
+        }
+        if (input.startsWith('https://music.163.com/api/song/lyric?id=501')) {
+          lyricSignal = init?.signal ?? undefined
+          lyricStarted()
+          await abortableDelay(10_000, init?.signal)
+          return Response.json({ lrc: { lyric: '[00:01.00]遅すぎる歌詞' } })
+        }
+        return new Response('', { status: 404 })
+      })
+      vi.stubGlobal('fetch', fetch)
+
+      const pending = spotify(new Request(`https://site.example/api/spotify?url=${yoasobiUrl}&lyrics=1`))
+      await lyricRequested
+      expect(timers.created(NETEASE_TIMEOUT_MS)).toBe(1)
+      expect(lyricSignal!.aborted).toBe(false)
+
+      // Only the attempt timeout fires; the 5s per-call timeouts and the lyrics deadline never do.
+      timers.fire(NETEASE_TIMEOUT_MS)
+      const res = await pending
+
+      // A miss that rests on a timed-out attempt is not a confirmed "no lyrics": mark it and cache it nowhere.
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ incomplete: true })
+      expect(res.headers.get('Cache-Control')).toBe('no-store')
+      expect(lyricSignal!.aborted).toBe(true)
+      expect(searchSignal!.aborted).toBe(true)
+      expect(timers.created(UPSTREAM_TIMEOUT_MS)).toBeGreaterThan(0)
+
+      // Nothing was cached: once NetEase answers, the same track is looked up again and found.
+      fetch.mockImplementation(async (input: string) => {
+        if (input.startsWith('https://open.spotify.com/embed/track/')) return embed(yoasobi)
+        if (input.startsWith('https://lrclib.net/')) return new Response('', { status: 404 })
+        if (input === 'https://music.163.com/api/search/get') {
+          return Response.json({ result: { songs: [{ id: 501, name: '夜に駆ける', artists: [{ name: 'YOASOBI' }] }] } })
+        }
+        if (input.startsWith('https://music.163.com/api/song/lyric?id=501')) {
+          return Response.json({ lrc: { lyric: '[00:01.00]沈むように溶けてゆくように' } })
+        }
+        return new Response('', { status: 404 })
+      })
+      const retry = await spotify(new Request(`https://site.example/api/spotify?url=${yoasobiUrl}&lyrics=1`))
+      expect(await retry.json()).toEqual({ lyrics: '沈むように溶けてゆくように' })
+    } finally {
+      timers.restore()
+    }
+  })
+
+  it('marks the miss incomplete and uncacheable when an LRCLIB request timed out and nothing else found lyrics', async () => {
+    vi.stubGlobal('fetch', upstream({
+      'https://open.spotify.com/embed/track/': () => embed(yoasobi),
+      'https://lrclib.net/': () => Promise.reject(new DOMException('timed out', 'TimeoutError')),
+      'https://music.163.com/api/search/get': () => Response.json({ result: { songs: [] } }),
+    }))
+    const res = await spotify(new Request(`https://site.example/api/spotify?url=${yoasobiUrl}&lyrics=1`))
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ incomplete: true })
+    expect(res.headers.get('Cache-Control')).toBe('no-store')
+  })
+
+  it('enforces the aggregate lyrics deadline when all upstream providers hang, failing with no-store instead of a miss', async () => {
+    const timers = manualTimeouts()
+    try {
+      const upstreamSignals: AbortSignal[] = []
+      let hangUpstreams = true
+      let fetchStarted!: () => void
+      const firstFetch = new Promise<void>((resolve) => { fetchStarted = resolve })
+      const fetch = vi.fn().mockImplementation(async (input: string, init?: RequestInit) => {
+        if (hangUpstreams) {
+          if (init?.signal) upstreamSignals.push(init.signal)
+          fetchStarted()
+          return await new Promise<Response>((_, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(init.signal?.reason ?? new DOMException('Aborted', 'AbortError')), {
+              once: true,
+            })
+          })
+        }
+        if (input.startsWith('https://open.spotify.com/embed/track/')) return embed(yoasobi)
+        if (input.startsWith('https://lrclib.net/api/get?')) {
+          return Response.json({ trackName: '夜に駆ける', artistName: 'YOASOBI', plainLyrics: '沈むように溶けてゆくように' })
+        }
+        return new Response('', { status: 404 })
+      })
+      vi.stubGlobal('fetch', fetch)
+
+      const pending = spotify(new Request(`https://site.example/api/spotify?url=${yoasobiUrl}&lyrics=1`))
+      await firstFetch
+      expect(timers.created(LYRICS_BUDGET_MS)).toBe(1)
+      timers.fire(LYRICS_BUDGET_MS)
+      const res = await pending
+
+      expect(res.status).toBe(504)
+      expect(await res.json()).toEqual({ error: 'Lyrics lookup timed out', code: 'lyrics_failed' })
+      expect(res.headers.get('Cache-Control')).toBe('no-store')
+      expect(upstreamSignals.length).toBeGreaterThan(0)
+      expect(upstreamSignals.every((s) => s.aborted)).toBe(true)
+
+      // Timed-out lookup must not poison the origin cache; a retry succeeds immediately once upstream recovers.
+      hangUpstreams = false
+      const retryRes = await spotify(new Request(`https://site.example/api/spotify?url=${yoasobiUrl}&lyrics=1`))
+      expect(retryRes.status).toBe(200)
+      expect(await retryRes.json()).toEqual({ lyrics: '沈むように溶けてゆくように' })
+      expect(retryRes.headers.get('cache-control')).toContain('s-maxage=86400')
+    } finally {
+      timers.restore()
+    }
+  })
 })
 
 describe('trackMetaCache', () => {
@@ -1285,6 +1661,75 @@ describe('trackMetaCache', () => {
     c2.abort()
     expect(await p2).toBeUndefined()
     expect(upstreamSignal?.aborted).toBe(true)
+  })
+
+  it('resolves to undefined without caching on fetcher errors, undefined results, or pre-aborted signals', async () => {
+    const cache = createTrackMetaCache()
+    let calls = 0
+
+    const aborted = new AbortController()
+    aborted.abort()
+    expect(
+      await cache.getOrFetch(
+        'pre-aborted',
+        async () => {
+          calls++
+          return { title: 'Should not run', artists: [] }
+        },
+        aborted.signal,
+      ),
+    ).toBeUndefined()
+    expect(calls).toBe(0)
+    expect(cache.size()).toBe(0)
+
+    expect(
+      await cache.getOrFetch('err', async () => {
+        calls++
+        throw new Error('upstream failed')
+      }),
+    ).toBeUndefined()
+    expect(cache.size()).toBe(0)
+
+    expect(
+      await cache.getOrFetch('miss', async () => {
+        calls++
+        return undefined
+      }),
+    ).toBeUndefined()
+    expect(cache.size()).toBe(0)
+
+    // Subsequent call after error retries and succeeds.
+    expect(
+      await cache.getOrFetch('err', async () => {
+        calls++
+        return { title: 'Recovered', artists: ['Artist'] }
+      }),
+    ).toEqual({ title: 'Recovered', artists: ['Artist'] })
+    expect(calls).toBe(3)
+    expect(cache.size()).toBe(1)
+  })
+
+  it('clears trackMetaCache and aborts in-flight fetches via resetOriginCaches()', async () => {
+    await trackMetaCache.getOrFetch('cached:ja', async () => ({ title: 'Cached', artists: ['A'] }))
+    expect(trackMetaCache.size()).toBe(1)
+
+    let inFlightSignal: AbortSignal | undefined
+    let release!: () => void
+    const pending = trackMetaCache.getOrFetch('inflight:ja', (signal) => {
+      inFlightSignal = signal
+      return new Promise((resolve) => {
+        release = () => resolve({ title: 'Late', artists: ['B'] })
+      })
+    })
+    await Promise.resolve()
+
+    resetOriginCaches()
+    expect(trackMetaCache.size()).toBe(0)
+    expect(inFlightSignal?.aborted).toBe(true)
+
+    release()
+    await pending
+    expect(trackMetaCache.size()).toBe(0)
   })
 })
 
@@ -1377,6 +1822,132 @@ describe('api/languages', () => {
     }))
     expect(blocked.status).toBe(429)
     expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThanOrEqual(1)
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('exits early with no-store for pre-aborted /api/reader/languages requests without rate-limit charges or DeepL calls', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    const fetch = vi.fn().mockResolvedValue(Response.json([{ language: 'ES', name: 'Spanish' }]))
+    vi.stubGlobal('fetch', fetch)
+
+    for (let i = 0; i < 11; i += 1) {
+      const controller = new AbortController()
+      controller.abort()
+      const res = await languages(
+        new Request('https://site.example/api/reader/languages', {
+          headers: { 'x-vercel-forwarded-for': '203.0.113.88' },
+          signal: controller.signal,
+        }),
+      )
+      expect(res.headers.get('Cache-Control')).toBe('no-store')
+      expect(await res.json()).toEqual({})
+    }
+    expect(fetch).not.toHaveBeenCalled()
+
+    const liveRes = await languages(
+      new Request('https://site.example/api/reader/languages', {
+        headers: { 'x-vercel-forwarded-for': '203.0.113.88' },
+      }),
+    )
+    expect(liveRes.status).toBe(200)
+    expect(await liveRes.json()).toEqual({
+      configured: true,
+      languages: [{ code: 'ES', name: 'Spanish' }],
+    })
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('aborts upstream DeepL call and skips cache when the sole /api/reader/languages waiter aborts mid-flight', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    const upstreamSignals: AbortSignal[] = []
+    let started!: () => void
+    const startedPromise = new Promise<void>((resolve) => {
+      started = resolve
+    })
+
+    const fetch = vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
+      if (init?.signal) upstreamSignals.push(init.signal)
+      if (upstreamSignals.length === 1) {
+        started()
+        return new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+        })
+      }
+      return Promise.resolve(Response.json([{ language: 'FR', name: 'French' }]))
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const controller = new AbortController()
+    const abortedPromise = languages(
+      new Request('https://site.example/api/reader/languages', { signal: controller.signal }),
+    )
+
+    await startedPromise
+    expect(upstreamSignals[0]!.aborted).toBe(false)
+    controller.abort()
+
+    const abortedRes = await abortedPromise
+    expect(abortedRes.headers.get('Cache-Control')).toBe('no-store')
+    expect(await abortedRes.json()).toEqual({})
+    expect(upstreamSignals[0]!.aborted).toBe(true)
+
+    const retryRes = await languages(new Request('https://site.example/api/reader/languages'))
+    expect(retryRes.status).toBe(200)
+    expect(await retryRes.json()).toEqual({
+      configured: true,
+      languages: [{ code: 'FR', name: 'French' }],
+    })
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps shared /api/reader/languages upstream fetch alive and caches result when one of two waiters aborts', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    let upstreamSignal: AbortSignal | undefined
+    let releaseDeepL!: () => void
+    let started!: () => void
+    const startedPromise = new Promise<void>((resolve) => {
+      started = resolve
+    })
+    const gate = new Promise<void>((resolve) => {
+      releaseDeepL = resolve
+    })
+
+    const fetch = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
+      upstreamSignal = init?.signal ?? undefined
+      started()
+      await gate
+      return Response.json([{ language: 'DE', name: 'German' }])
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const controller = new AbortController()
+    const abortedWaiter = languages(
+      new Request('https://site.example/api/reader/languages', { signal: controller.signal }),
+    )
+    const liveWaiter = languages(new Request('https://site.example/api/reader/languages'))
+
+    await startedPromise
+    controller.abort()
+
+    const abortedRes = await abortedWaiter
+    expect(abortedRes.headers.get('Cache-Control')).toBe('no-store')
+    expect(upstreamSignal?.aborted).toBe(false)
+
+    releaseDeepL()
+    const liveRes = await liveWaiter
+    expect(liveRes.status).toBe(200)
+    expect(await liveRes.json()).toEqual({
+      configured: true,
+      languages: [{ code: 'DE', name: 'German' }],
+    })
+    expect(fetch).toHaveBeenCalledTimes(1)
+
+    const cachedRes = await languages(new Request('https://site.example/api/reader/languages'))
+    expect(cachedRes.status).toBe(200)
+    expect(await cachedRes.json()).toEqual({
+      configured: true,
+      languages: [{ code: 'DE', name: 'German' }],
+    })
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 })

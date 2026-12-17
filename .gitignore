@@ -52,9 +52,3 @@ public/wordsets/
 
 # self-hosted CJK fonts published from @fontsource devDependencies
 /public/fonts/
-
-# turborepo
-.turbo
-
-# Bun installed for Vercel CI (scripts/ci/vercel-ci-install.sh)
-.vercel-ci-tools

@@ -1,6 +1,5 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@custom-variant dark (&:is(.dark *));
 
 :root {
   color-scheme: dark;
@@ -30,7 +29,6 @@
   --border: #63737c;
   --input: #63737c;
   --ring: #5cddd0;
-  --radius: 0.75rem;
   --success: #8ae0aa;
   --success-foreground: #102c1a;
   --shadow-popover: 0 2px 6px rgb(0 0 0 / 0.3), 0 14px 32px -12px rgb(0 0 0 / 0.6);
@@ -71,7 +69,6 @@
   --border: #22201c; --input: #22201c; --ring: #b5371f;
   --destructive: #b5371f; --destructive-foreground: #ffffff;
   --success: #2e6b4f; --success-foreground: #ffffff;
-  --radius: 0.25rem;
   --font-display: var(--font-inter-tight), "Inter Tight", var(--font-klee), "Klee One", sans-serif;
   --grid-line: rgb(181 55 31 / 0.09);
 }
@@ -118,7 +115,6 @@
   progress::-moz-progress-bar { background: var(--primary); border-radius: 999px; }
 }
 @layer components {
-  .glass-card { @apply bg-card border border-border; }
   .practice-settings button { white-space: normal; }
 
   /* Notebook primitives — neutral in other themes, ink-and-paper in [data-theme^="notebook"] */
@@ -144,8 +140,7 @@
   background-image: linear-gradient(var(--grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
   background-size: 32px 32px;
 }
-[data-theme^="notebook"] .ink-card,
-[data-theme^="notebook"] .glass-card { border: 2px solid var(--foreground); border-radius: 0; box-shadow: 4px 4px 0 var(--foreground); }
+[data-theme^="notebook"] .ink-card { border: 2px solid var(--foreground); border-radius: 0; box-shadow: 4px 4px 0 var(--foreground); }
 [data-theme^="notebook"] .ink-button { border: 2px solid var(--foreground); border-radius: 4px; box-shadow: 3px 3px 0 var(--foreground); }
 [data-theme^="notebook"] .ink-button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--foreground); }
 @media (prefers-reduced-motion: reduce) {
@@ -155,8 +150,6 @@
 /* ── Notebook practice screens ─────────────────────────────────────────── */
 .notebook-only { display: none !important; }
 [data-theme^="notebook"] .notebook-only { display: inline-flex !important; }
-.session-marks { display: none; }
-[data-theme^="notebook"] .session-marks { display: flex; }
 :root:not([data-theme^="notebook"]) .question-cells .genko-cell { border: 0; background-image: none; margin: 0; width: auto; height: auto; }
 
 [data-theme^="notebook"] .notebook-panel { background: var(--card); border: 2px solid var(--foreground); padding: 0.5rem 0.75rem; }
@@ -172,7 +165,6 @@
 [data-theme^="notebook"] .notebook-answer::placeholder { font-size: clamp(0.875rem, 3.8vw, 1.125rem); }
 @media (min-width: 640px) { [data-theme^="notebook"] .notebook-answer { height: 3.5rem; } }
 [data-theme^="notebook"] .notebook-answer[aria-invalid="true"] { text-decoration: line-through; text-decoration-color: var(--primary); text-decoration-thickness: 3px; color: var(--muted-foreground); }
-[data-theme^="notebook"] .answer-ink { color: var(--primary); }
 
 /* Multiple choice: the right answer gets circled in red pen */
 [data-theme^="notebook"] .guess-option { border: 2px solid var(--foreground); border-radius: 4px; background: var(--card); color: var(--foreground); }
@@ -220,7 +212,6 @@
 [data-theme^="notebook"] .result-sheet .text-success { color: var(--success); }
 [data-theme^="notebook"] .result-user[data-correct="true"] { color: var(--foreground); }
 [data-theme^="notebook"] .result-user[data-correct="false"] { color: var(--muted-foreground); text-decoration: line-through; text-decoration-color: var(--primary); text-decoration-thickness: 2px; }
-[data-theme^="notebook"] .theme-wash { display: none; }
 [data-theme^="notebook"] .choice-card { background: var(--card); border: 2px solid var(--foreground); border-radius: 4px; opacity: 1; }
 [data-theme^="notebook"] .choice-card[data-result="correct"] { border: 3px solid var(--primary); border-radius: 2rem; }
 [data-theme^="notebook"] .choice-card[data-result="wrong"] { border-color: var(--muted-foreground); text-decoration: line-through; text-decoration-color: var(--primary); }
@@ -246,8 +237,7 @@
   --shadow-popover: var(--nb-shadow);
   --shadow-popover-sm: var(--nb-shadow-sm);
 }
-[data-theme^="notebook"] .ink-card,
-[data-theme^="notebook"] .glass-card { border: 1px solid var(--nb-hair); border-radius: var(--nb-radius); box-shadow: var(--nb-shadow); }
+[data-theme^="notebook"] .ink-card { border: 1px solid var(--nb-hair); border-radius: var(--nb-radius); box-shadow: var(--nb-shadow); }
 [data-theme^="notebook"] .ink-card[data-game-card]:focus-within { box-shadow: var(--nb-shadow), 0 0 0 2px color-mix(in srgb, var(--ring) 45%, transparent); }
 [data-theme^="notebook"] .ink-button { border: 1px solid var(--border); border-radius: var(--nb-radius-sm); box-shadow: var(--nb-shadow-sm); transition: transform .15s ease, box-shadow .15s ease, background-color .15s ease; }
 [data-theme^="notebook"] .ink-button.bg-primary,
@@ -354,8 +344,6 @@
 @media (max-width: 399px) { .seg-switch > button { gap: 4px; padding: 0 10px; font-size: 12px; } }
 .reader-tool-button { display: inline-flex; width: 40px; height: 40px; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--foreground); }
 .reader-tool-button:hover { color: var(--primary); }
-.reader-ime-button { font-family: var(--font-display); font-size: 19px; font-weight: 600; }
-.reader-ime-button[aria-pressed="true"] { border-color: var(--foreground); background: var(--foreground); color: var(--card); }
 /* The input method's marks: an underline mirrors the composed kana under the transparent textarea text. */
 .ime-overlay { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; color: transparent; white-space: pre-wrap; overflow-wrap: break-word; }
 .ime-overlay [data-ime] { border-bottom: 1.5px solid var(--muted-foreground); }

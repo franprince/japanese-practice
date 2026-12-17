@@ -86,4 +86,51 @@ describe("MobileWordsetModal", () => {
             expect(document.activeElement).toBe(trigger)
         })
     })
+
+    it("mounts persistent alert and status live regions before error or busy becomes true", () => {
+        const { rerender } = render(
+            <MobileWordsetModal {...baseProps} busy={false} error={null} />
+        )
+
+        const dialog = screen.getByRole("dialog")
+        const alertRegion = dialog.querySelector('[role="alert"]')
+        const statusRegion = dialog.querySelector('[role="status"]')
+
+        expect(alertRegion).not.toBeNull()
+        expect(alertRegion).toHaveAttribute("aria-live", "assertive")
+        expect(alertRegion?.textContent).toBe("")
+
+        expect(statusRegion).not.toBeNull()
+        expect(statusRegion).toHaveAttribute("aria-live", "polite")
+        expect(statusRegion?.textContent).toBe("")
+        // Tailwind v4 space-y-* spaces siblings with margin-block-end, so idle regions must drop it.
+        expect(alertRegion).toHaveClass("!mb-0")
+        expect(statusRegion).toHaveClass("!mb-0")
+
+        rerender(
+            <MobileWordsetModal
+                {...baseProps}
+                busy={true}
+                statusMessage="Downloading…"
+                progress={42}
+                error="Network timeout"
+            />
+        )
+
+        expect(dialog.querySelector('[role="alert"]')).toBe(alertRegion)
+        expect(alertRegion?.textContent).toBe("Network timeout")
+        expect(dialog.querySelector('[role="status"]')).toBe(statusRegion)
+        expect(statusRegion?.textContent).toContain("Downloading… 42%")
+        expect(alertRegion).not.toHaveClass("!mb-0")
+        expect(statusRegion).not.toHaveClass("!mb-0")
+
+        rerender(
+            <MobileWordsetModal {...baseProps} busy={false} error={null} />
+        )
+
+        expect(dialog.querySelector('[role="alert"]')).toBe(alertRegion)
+        expect(alertRegion?.textContent).toBe("")
+        expect(dialog.querySelector('[role="status"]')).toBe(statusRegion)
+        expect(statusRegion?.textContent).toBe("")
+    })
 })
