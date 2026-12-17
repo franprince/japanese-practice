@@ -134,3 +134,36 @@ describe("getNumberReading", () => {
         expect(failures).toEqual([])
     })
 })
+
+describe("getNumberReading speech text", () => {
+    it.each([
+        [42, "よんじゅうに"],
+        [3680, "さんぜんろっぴゃくはちじゅう"],
+        [18300, "いちまんはっせんさんびゃく"],
+        [23456, "にまんさんぜんよんひゃくごじゅうろく"],
+    ])("joins the hiragana for %i into one continuous word", (num, speech) => {
+        expect(getNumberReading(num).hiragana.replace(/ /g, "")).toBe(speech)
+    })
+
+    it("applies the 300/600/800 and 3000/8000 sound changes at every position in the practice range", () => {
+        const irregular: Record<string, Record<number, [string, string]>> = {
+            hundreds: { 3: ["さんびゃく", "sanbyaku"], 6: ["ろっぴゃく", "roppyaku"], 8: ["はっぴゃく", "happyaku"] },
+            thousands: { 3: ["さんぜん", "sanzen"], 8: ["はっせん", "hassen"] },
+        }
+        const forbidden = /さんひゃく|ろくひゃく|はちひゃく|さんせん|はちせん|いちじゅう|いちひゃく|いちせん/
+        const failures: number[] = []
+        for (let value = 1; value <= 99999; value++) {
+            const { hiragana, romaji } = getNumberReading(value)
+            const kana = hiragana.replace(/ /g, "")
+            const hundreds = irregular.hundreds![Math.floor(value / 100) % 10]
+            const thousands = irregular.thousands![Math.floor(value / 1000) % 10]
+            if (
+                !kana ||
+                forbidden.test(kana) ||
+                (hundreds && (!kana.includes(hundreds[0]) || !romaji.includes(hundreds[1]))) ||
+                (thousands && (!kana.includes(thousands[0]) || !romaji.includes(thousands[1])))
+            ) failures.push(value)
+        }
+        expect(failures).toEqual([])
+    })
+})
