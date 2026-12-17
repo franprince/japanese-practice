@@ -1,10 +1,9 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import kuromoji from 'kuromoji'
 import { convert, type Entry, type Lexicon } from '../lib/convert'
-import { commonWords, kuromojiLexicon, kuromojiLexiconAsync } from '../lib/lexicon'
+import type { RawWord } from '../lib/dictionary'
+import { commonWords, commonWordsFromTuples, commonWordTuples, kuromojiLexicon, kuromojiLexiconAsync, type CommonWordTuple } from '../lib/lexicon'
 
 // A tiny hand-made lexicon: costs decide the path, connection ids model grammar.
 const NOUN = 1, PARTICLE = 2
@@ -298,18 +297,10 @@ describe.skipIf(!existsSync(`${DICT}base.dat.gz`) || !existsSync(COMMON))('conve
   })
 
   it('allows tokenize requests to resolve before an in-progress worker lexicon build finishes and retries after failure', async () => {
-    const commonBody = readFileSync(COMMON, 'utf8')
-    const server = createServer((req, res) => {
-      if (req.url === '/broken') {
-        res.writeHead(200, { 'content-type': 'application/json' })
-        res.end('{invalid-json')
-        return
-      }
-      res.writeHead(200, { 'content-type': 'application/json' })
-      res.end(commonBody)
-    })
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-    const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    const rawCommon = JSON.parse(readFileSync(COMMON, 'utf8')) as RawWord[]
+    const tuples = commonWordTuples(rawCommon)
+    expect(commonWordsFromTuples(tuples)).toEqual(commonWords(rawCommon))
+
     const worker = new Worker(new URL('../lib/tokenizer.worker.ts', import.meta.url), { type: 'module' })
     try {
       type WorkerReply = { id: number; tokens?: unknown[]; phrases?: Array<{ candidates: string[] }>; error?: string }
@@ -319,7 +310,7 @@ describe.skipIf(!existsSync(`${DICT}base.dat.gz`) || !existsSync(COMMON))('conve
         completionOrder.push(e.data.id)
         replies.get(e.data.id)?.(e.data)
       }
-      const send = (id: number, msg: { text?: string; convert?: string; commonUrl?: string }) =>
+      const send = (id: number, msg: { text?: string; convert?: string; lexicon?: boolean; commonWords?: CommonWordTuple[] }) =>
         new Promise<WorkerReply>((resolve) => {
           replies.set(id, resolve)
           worker.postMessage({ id, dicPath: DICT, ...msg })
@@ -329,12 +320,12 @@ describe.skipIf(!existsSync(`${DICT}base.dat.gz`) || !existsSync(COMMON))('conve
       const warm = await send(1, {})
       expect(warm.error).toBeUndefined()
 
-      // A failed lexicon build resets the cached lexicon promise so later requests can retry.
-      const failed = await send(2, { commonUrl: `${baseUrl}/broken` })
+      // A failed lexicon build (e.g. missing tuples on first init) resets the cached lexicon promise so later requests can retry.
+      const failed = await send(2, { lexicon: true })
       expect(failed.error).toBeDefined()
 
-      // Start chunked buildLexicon and dispatch tokenize while indexing is in progress.
-      const lexPromise = send(3, { convert: 'かんじ', commonUrl: `${baseUrl}/common.json` })
+      // Start chunked buildLexicon with compact tuples and dispatch tokenize while indexing is in progress.
+      const lexPromise = send(3, { lexicon: true, convert: 'かんじ', commonWords: tuples })
       await new Promise((resolve) => setTimeout(resolve, 25))
       const tokPromise = send(4, { text: '日本語を勉強しています' })
 
@@ -344,9 +335,13 @@ describe.skipIf(!existsSync(`${DICT}base.dat.gz`) || !existsSync(COMMON))('conve
       expect(lexReply.error).toBeUndefined()
       expect(lexReply.phrases?.[0]?.candidates[0]).toBe('漢字')
       expect(completionOrder.indexOf(4)).toBeLessThan(completionOrder.indexOf(3))
+
+      // Subsequent conversion reuses the cached lexicon without resending tuples.
+      const secondLexReply = await send(5, { lexicon: true, convert: 'かんじ' })
+      expect(secondLexReply.error).toBeUndefined()
+      expect(secondLexReply.phrases?.[0]?.candidates[0]).toBe('漢字')
     } finally {
       worker.terminate()
-      server.close()
     }
   }, 30_000)
 })

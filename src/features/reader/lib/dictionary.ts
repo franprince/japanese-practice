@@ -1,3 +1,5 @@
+import { commonWordTuples, type CommonWordTuple } from './lexicon'
+
 type Sense = { pos: string[]; glosses: string[]; notes: string[] }
 export type Word = {
   id: number
@@ -16,7 +18,7 @@ export type Kanji = {
   grade: number | null
   jlpt: string
 }
-export type Meta = { words: string; kanji: string }
+export type Meta = { words: string; kanji: string; restCount?: number }
 
 /** [kanji, kana, senses, flags, jlpt, search-only spellings]; see scripts/build-data.mjs. */
 export type RawWord = [string[], string[], [string[], string[], string[]][], number, string, string[]?]
@@ -36,6 +38,7 @@ const words: Word[] = []
 const byForm = new Map<string, Word[]>()
 const kanjiByChar = new Map<string, Kanji>()
 const glossIndex = new Map<string, GlossPosting[]>()
+let imeCommonTuples: CommonWordTuple[] = []
 let indexedWordCount = 0
 const GLOSS_SLICE_BUDGET_MS = 8
 let glossIndexPromise: Promise<void> | undefined
@@ -84,6 +87,7 @@ async function loadCoreOnce(): Promise<Meta> {
     getJSON<Meta>('meta.json'),
   ])
   addWords(common)
+  imeCommonTuples = commonWordTuples(common)
   for (const [char, meanings, onyomi, kunyomi, strokeCount, grade, jlpt] of kanji) {
     kanjiByChar.set(char, { char, meanings, onyomi, kunyomi, strokeCount, grade, jlpt })
   }
@@ -111,6 +115,17 @@ export const lookup = (form: string): Word[] => byForm.get(form) ?? []
 export const getKanji = (char: string): Kanji | undefined => kanjiByChar.get(char)
 export const wordCount = () => words.length
 
+/** Returns compact common-word tuples derived from words-common.json, awaiting an in-flight core load if one was started. */
+export async function getImeCommonWords(): Promise<CommonWordTuple[]> {
+  if (!core) return imeCommonTuples
+  try {
+    await core
+    return imeCommonTuples
+  } catch {
+    return []
+  }
+}
+
 /** Maps a character to its deterministic stroke bucket (0..63). Exported for tests. */
 export function strokeBucketFor(char: string): number | undefined {
   const codePoint = char.codePointAt(0)
@@ -128,6 +143,7 @@ export function resetDictionary(): void {
   byForm.clear()
   kanjiByChar.clear()
   glossIndex.clear()
+  imeCommonTuples = []
   indexedWordCount = 0
   glossIndexUrgent = false
   glossIndexPromise = undefined

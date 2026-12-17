@@ -1,5 +1,7 @@
 import type { IpadicFeatures } from 'kuromoji'
 import type { Phrase } from './convert'
+import { getImeCommonWords } from './dictionary'
+import type { CommonWordTuple } from './lexicon'
 
 // kuromoji runs in a worker: building its dictionary takes a moment and
 // would otherwise block typing. The worker also converts kana to kanji for the input method.
@@ -13,12 +15,14 @@ type PendingRequest = {
 const DEFAULT_TIMEOUT_MS = 30_000
 let requestTimeoutMs = DEFAULT_TIMEOUT_MS
 let worker: Worker | undefined
+let lexiconSent = false
 let nextId = 0
 const pending = new Map<number, PendingRequest>()
 
 function failWorker(reason: Error) {
   const broken = worker
   worker = undefined
+  lexiconSent = false
   try {
     broken?.terminate()
   } catch {
@@ -64,13 +68,16 @@ function getWorker(): Worker {
   return worker
 }
 
-function send(message: { text?: string; convert?: string; commonUrl?: string }): Promise<Reply> {
+function send(
+  message: { text?: string; convert?: string; lexicon?: boolean; commonWords?: CommonWordTuple[] },
+  target?: Worker,
+): Promise<Reply> {
   const id = nextId++
   const dicPath = new URL('/reader/dict/', location.href).href
   return new Promise((resolve, reject) => {
     let instance: Worker
     try {
-      instance = getWorker()
+      instance = target ?? getWorker()
     } catch (err) {
       reject(err instanceof Error ? err : new Error(String(err)))
       return
@@ -87,12 +94,23 @@ function send(message: { text?: string; convert?: string; commonUrl?: string }):
   })
 }
 
-const commonUrl = () => new URL('/reader/data/words-common.json', location.href).href
+function sendLexicon(convert?: string): Promise<Reply> {
+  if (lexiconSent) return send({ lexicon: true, convert })
+  return getImeCommonWords().then((commonWords) => {
+    if (lexiconSent) return send({ lexicon: true, convert })
+    const target = getWorker()
+    lexiconSent = true
+    return send({ lexicon: true, convert, commonWords }, target).catch((err) => {
+      if (worker === target) lexiconSent = false
+      throw err
+    })
+  })
+}
 
 /** Starts loading the tokenizer dictionary ahead of the first request. */
 export const warmUp = () => send({}).then(() => undefined)
 export const tokenize = (text: string) => send({ text }).then((r) => r.tokens ?? [])
 /** Starts building the kana-to-kanji index ahead of the first conversion. */
-export const prepareConversion = () => send({ commonUrl: commonUrl() }).then(() => undefined)
+export const prepareConversion = () => sendLexicon().then(() => undefined)
 /** Converts kana into phrases with their candidate spellings. */
-export const convertKana = (kana: string) => send({ convert: kana, commonUrl: commonUrl() }).then((r) => r.phrases ?? [])
+export const convertKana = (kana: string) => sendLexicon(kana).then((r) => r.phrases ?? [])

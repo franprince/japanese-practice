@@ -24,27 +24,54 @@ const COMMON_BONUS = 800
 /** JMdict's common words: the bonus for each spelling and reading, and whether it is a noun. */
 export type CommonWords = Map<string, { bonus: number; noun: boolean }>
 
+/** Compact main-thread → worker tuple for IME conversion: [surface, readingHira, bonus, noun]. */
+export type CommonWordTuple = [surface: string, reading: string, bonus: number, noun: boolean]
+
 const key = (surface: string, reading: string) => `${surface}\t${reading}`
 
 // JMdict has no potential verbs (弾ける, can play), which IPADIC lists as words of their own; they
 // take the bonus of the verb they are made from, found by turning the e-row ending back: ける → く.
 const POTENTIAL: Record<string, string> = { え: 'う', け: 'く', げ: 'ぐ', せ: 'す', て: 'つ', ね: 'ぬ', べ: 'ぶ', め: 'む', れ: 'る' }
 
-export function commonWords(raw: RawWord[]): CommonWords {
-  const words: CommonWords = new Map()
+export function commonWordTuples(raw: RawWord[]): CommonWordTuple[] {
+  const deduped = new Map<string, CommonWordTuple>()
   for (const [kanji, kana, senses, flags, jlpt] of raw) {
     const bonus = JLPT_BONUS[jlpt] ?? ((flags & 1) === 1 ? COMMON_BONUS : 0)
-    if (!bonus) continue
+    if (!bonus || !kanji.length) continue
     const noun = senses.some(([pos]) => pos.includes('noun'))
     for (const reading of kana) {
+      const hira = kataToHira(reading)
       for (const surface of kanji) {
-        const k = key(surface, kataToHira(reading))
-        const current = words.get(k)
-        words.set(k, { bonus: Math.max(current?.bonus ?? 0, bonus), noun: noun || !!current?.noun })
+        const k = key(surface, hira)
+        const current = deduped.get(k)
+        if (current) {
+          if (bonus > current[2]) current[2] = bonus
+          if (noun) current[3] = true
+        } else {
+          deduped.set(k, [surface, hira, bonus, noun])
+        }
       }
     }
   }
+  return [...deduped.values()]
+}
+
+export function commonWordsFromTuples(tuples: CommonWordTuple[]): CommonWords {
+  const words: CommonWords = new Map()
+  for (const [surface, reading, bonus, noun] of tuples) {
+    const k = key(surface, reading)
+    const current = words.get(k)
+    if (current) {
+      words.set(k, { bonus: Math.max(current.bonus, bonus), noun: noun || current.noun })
+    } else {
+      words.set(k, { bonus, noun })
+    }
+  }
   return words
+}
+
+export function commonWords(raw: RawWord[]): CommonWords {
+  return commonWordsFromTuples(commonWordTuples(raw))
 }
 
 // JMdict nouns IPADIC lacks for a reading, or has only as a proper noun (日本 read にほん), join as
