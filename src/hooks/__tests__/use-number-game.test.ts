@@ -22,7 +22,7 @@ describe("Number answer syntax", () => {
         expect(result.current.session.sessionSummaryProps.missedCount).toBe(1)
     })
 
-    it("accepts physical keyboard digits 0-9 in kanjiToArabic mode and completes a round", () => {
+    it("accepts physical keyboard digits 0-9 in kanjiToArabic mode only when focused inside [data-game-card] and completes a round", () => {
         const questions = [42]
         const { result } = renderHook(() => {
             const session = useSessionProgress<number>()
@@ -33,45 +33,63 @@ describe("Number answer syntax", () => {
             })
             return { session, game }
         })
+
+        // Digits outside [data-game-card] (e.g. document.body) are ignored
+        ;(document.activeElement as HTMLElement | null)?.blur()
         act(() => {
             window.dispatchEvent(new KeyboardEvent("keydown", { key: "4", bubbles: true }))
-            window.dispatchEvent(new KeyboardEvent("keydown", { key: "9", bubbles: true }))
-            window.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }))
-            window.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true }))
         })
-        expect(result.current.game.userAnswer).toBe("42")
+        expect(result.current.game.userAnswer).toBe("")
 
-        // Modifier keys are ignored
-        act(() => {
-            window.dispatchEvent(new KeyboardEvent("keydown", { key: "5", ctrlKey: true, bubbles: true }))
-            window.dispatchEvent(new KeyboardEvent("keydown", { key: "6", metaKey: true, bubbles: true }))
-            window.dispatchEvent(new KeyboardEvent("keydown", { key: "7", altKey: true, bubbles: true }))
-        })
-        expect(result.current.game.userAnswer).toBe("42")
-
-        // Digits inside a dialog or text input are ignored
+        const card = document.createElement("div")
+        card.setAttribute("data-game-card", "")
+        card.tabIndex = -1
         const dialog = document.createElement("div")
         dialog.setAttribute("role", "dialog")
         const dialogBtn = document.createElement("button")
         dialog.appendChild(dialogBtn)
         const textInput = document.createElement("input")
-        document.body.append(dialog, textInput)
+        card.appendChild(textInput)
+        document.body.append(card, dialog)
         try {
+            card.focus()
+            act(() => {
+                card.dispatchEvent(new KeyboardEvent("keydown", { key: "4", bubbles: true }))
+                card.dispatchEvent(new KeyboardEvent("keydown", { key: "9", bubbles: true }))
+                card.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }))
+                card.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true }))
+            })
+            expect(result.current.game.userAnswer).toBe("42")
+
+            // Modifier keys are ignored
+            act(() => {
+                card.dispatchEvent(new KeyboardEvent("keydown", { key: "5", ctrlKey: true, bubbles: true }))
+                card.dispatchEvent(new KeyboardEvent("keydown", { key: "6", metaKey: true, bubbles: true }))
+                card.dispatchEvent(new KeyboardEvent("keydown", { key: "7", altKey: true, bubbles: true }))
+            })
+            expect(result.current.game.userAnswer).toBe("42")
+
+            // Digits inside a dialog or text input are ignored
+            dialogBtn.focus()
             act(() => {
                 dialogBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "3", bubbles: true }))
+            })
+            textInput.focus()
+            act(() => {
                 textInput.dispatchEvent(new KeyboardEvent("keydown", { key: "8", bubbles: true }))
             })
             expect(result.current.game.userAnswer).toBe("42")
-        } finally {
-            dialog.remove()
-            textInput.remove()
-        }
 
-        // Enter submits, and digits are ignored while showResult is true
-        act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })) })
-        expect(result.current.game).toMatchObject({ showResult: true, isCorrect: true })
-        act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true })) })
-        expect(result.current.game.userAnswer).toBe("42")
+            // Enter submits, and digits are ignored while showResult is true
+            card.focus()
+            act(() => { card.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })) })
+            expect(result.current.game).toMatchObject({ showResult: true, isCorrect: true })
+            act(() => { card.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true })) })
+            expect(result.current.game.userAnswer).toBe("42")
+        } finally {
+            card.remove()
+            dialog.remove()
+        }
     })
 
     it("ignores physical keyboard digits in arabicToKanji mode and when disableNext is true", () => {

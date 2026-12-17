@@ -122,16 +122,26 @@ describe("KanjiGameCard", () => {
         dialog.remove()
       }
 
-      // Pressing "2" selects the second option card
+      // Pressing "2" outside [data-game-card] (e.g. document.body) is ignored
+      ;(document.activeElement as HTMLElement | null)?.blur()
       act(() => {
         window.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true }))
+      })
+      expect(card.getAttribute("data-feedback")).toBeNull()
+      expect(onSessionEvent).not.toHaveBeenCalled()
+
+      // Pressing "2" while focused inside [data-game-card] selects the second option card
+      card.focus()
+      expect(document.activeElement).toBe(card)
+      act(() => {
+        card.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true }))
       })
       expect(card.getAttribute("data-feedback")).not.toBeNull()
       expect(onSessionEvent).toHaveBeenCalledTimes(1)
 
       // Pressing another digit after reveal does nothing
       act(() => {
-        window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))
+        card.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))
       })
       expect(onSessionEvent).toHaveBeenCalledTimes(1)
 
