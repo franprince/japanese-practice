@@ -114,6 +114,16 @@ describe("publish-cjk-fonts", () => {
 
     expect(computeCjkFontsVersion(basePackages)).not.toBe(computeCjkFontsVersion(modifiedPackages))
   })
+
+  it("changes fontsVersion when the emitted CSS changes for the same packages", () => {
+    const packages = CJK_FONT_SPECS.map(spec => ({ spec, version: "5.3.1" }))
+    const css = "@font-face { font-display: swap; }\n"
+
+    expect(computeCjkFontsVersion(packages, css)).toBe(computeCjkFontsVersion(packages, css))
+    expect(computeCjkFontsVersion(packages, css)).not.toBe(
+      computeCjkFontsVersion(packages, css.replace("swap", "optional")),
+    )
+  })
 })
 
 describe("next.config.mjs CJK font CSS cache headers", () => {
