@@ -182,27 +182,6 @@ export default function ReaderApp({ title }: { title: string }) {
   }, [linkKanji, dictVersion])
   const shownKanji = kanji ?? knownLinkKanji
 
-  useEffect(() => {
-    let cancelled = false
-    loadCore()
-      .then((m) => {
-        if (cancelled) return
-        setMeta(m)
-        setDictVersion((v) => v + 1)
-        if (m.restCount === 0) return 0
-        return loadRest()
-      })
-      .then((n) => {
-        if (!cancelled && n) setDictVersion((v) => v + 1)
-      })
-      .catch(() => {
-        if (!cancelled) setLoadError('reader.dictionaryFailed')
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [bootAttempt])
-
   const retryLoad = () => {
     setLoadError(undefined)
     setBootAttempt((n) => n + 1)
@@ -248,9 +227,45 @@ export default function ReaderApp({ title }: { title: string }) {
     spotifyInput.status === 'shortened' || spotifyInput.status === 'malformed'
       ? spotifyInput.status
       : undefined
+  // Empty input or a Spotify link (valid or invalid) shows no analysis; derived here rather than reset from an effect.
+  const suppressAnalysis = !input || Boolean(spotifyLink) || Boolean(invalidSpotify)
+  const needsDictionary = ime || Boolean(linkKanji) || Boolean(kanji) || !suppressAnalysis
   const needsTokenizer = ime || (Boolean(input) && !spotifyLink && !invalidSpotify && resolved !== 'english')
   // In Auto mode, the tab of the detected input type is tinted.
   const detected = mode === 'auto' && input && !spotifyLink && !invalidSpotify ? resolved : undefined
+
+  // Defer dictionary bootstrap until analysis, kanji inspection, or the Japanese IME is active.
+  useEffect(() => {
+    if (!needsDictionary || meta) return
+    let cancelled = false
+    loadCore()
+      .then((m) => {
+        if (cancelled) return
+        setMeta(m)
+        setDictVersion((v) => v + 1)
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError('reader.dictionaryFailed')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [needsDictionary, meta, bootAttempt])
+
+  useEffect(() => {
+    if (!meta || meta.restCount === 0) return
+    let cancelled = false
+    loadRest()
+      .then((n) => {
+        if (!cancelled && n) setDictVersion((v) => v + 1)
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError('reader.dictionaryFailed')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [meta, bootAttempt])
 
   // Defer Kuromoji worker initialization until Japanese/romaji input or the Japanese IME is active.
   useEffect(() => {
@@ -314,8 +329,6 @@ export default function ReaderApp({ title }: { title: string }) {
     )
   }
 
-  // Empty input or a Spotify link (valid or invalid) shows no analysis; derived here rather than reset from an effect.
-  const suppressAnalysis = !input || Boolean(spotifyLink) || Boolean(invalidSpotify)
   const result = suppressAnalysis ? undefined : rawResult
   const visibleAnalysisError = suppressAnalysis ? undefined : analysisError
   const busy = rawBusy && !suppressAnalysis
@@ -457,7 +470,7 @@ export default function ReaderApp({ title }: { title: string }) {
     () => (result?.kind === 'analysis' && !lyrics ? transcriptions(result.segments) : undefined),
     [result, lyrics],
   )
-  const loading = !loadError && (!meta || (needsTokenizer && !tokenizerReady))
+  const loading = !loadError && ((needsDictionary && !meta) || (needsTokenizer && !tokenizerReady))
   const announce = useAnnounce()
   const noMatches = result?.kind === 'english' && result.words.length === 0
   useEffect(() => {
