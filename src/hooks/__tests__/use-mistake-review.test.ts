@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react"
-import { describe, expect, it } from "bun:test"
+import { describe, expect, it, mock } from "bun:test"
 import { useMistakeReview } from "../use-mistake-review"
+import { useSessionProgress } from "../use-session-progress"
 
 type Question = { id: string; prompt: string }
 
@@ -60,5 +61,34 @@ describe("useMistakeReview", () => {
 
     act(() => result.current.clearReview())
     expect(result.current.review).toBeNull()
+  })
+
+  it("persists missed items in both session and infinite modes and removes mastered items during review", () => {
+    const onPersistMissed = mock()
+    const onPersistMastered = mock()
+    const { result } = renderHook(() =>
+      useSessionProgress<Question>({
+        defaultPlayMode: "infinite",
+        defaultTargetCount: 5,
+        questionKey: item => item.id,
+        onPersistMissed,
+        onPersistMastered,
+      }),
+    )
+
+    const q1 = question("inf-1")
+    expect(result.current.onQuestionMissed).toBeDefined()
+    expect(result.current.onQuestionCorrect).toBeUndefined()
+
+    act(() => result.current.onQuestionMissed?.(q1))
+    expect(onPersistMissed).toHaveBeenCalledWith(q1)
+
+    act(() => result.current.startReviewWith([q1]))
+    expect(result.current.reviewing).toBe(true)
+    expect(result.current.reviewQuestions).toEqual([q1])
+    expect(result.current.onQuestionCorrect).toBeDefined()
+
+    act(() => result.current.onQuestionCorrect?.(q1))
+    expect(onPersistMastered).toHaveBeenCalledWith(q1)
   })
 })

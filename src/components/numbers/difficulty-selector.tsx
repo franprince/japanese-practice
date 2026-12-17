@@ -21,12 +21,10 @@ export function DifficultySelector({ difficulty, onDifficultyChange }: Difficult
       className="flex flex-wrap items-center gap-1 rounded-full border border-border/60 bg-card/70 p-1 flex-1 sm:flex-none w-full sm:w-auto"
       options={difficulties.map((d) => ({
         value: d,
-        content: (
-          <>
-            {t(d)} <span className="opacity-60">({difficultyRanges[d].label})</span>
-          </>
-        ),
+        content: t(d),
+        sublabel: `(${difficultyRanges[d].label})`,
       }))}
+      sublabelClassName="text-xs font-normal"
       optionClassName={(_option, selected) =>
         `min-h-11 rounded-full px-2 py-1 text-sm font-medium transition-colors whitespace-nowrap flex-1 basis-0 sm:flex-none sm:basis-auto sm:w-auto text-center ${
           selected

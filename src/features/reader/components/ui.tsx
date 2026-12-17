@@ -1,9 +1,10 @@
 import { useAnnounce } from "@/components/ui/live-region"
-import { Check, Copy, Volume2 } from 'lucide-react'
+import { Check, Copy } from 'lucide-react'
 import { useI18n } from '@/lib/i18n'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { FuriganaPart } from '../lib/japanese'
-import { isSpeechAvailable, speak, stopSpeech } from '../lib/speech'
+
+export { SpeakButton } from '@/components/ui/speak-button'
 
 export function IconButton({
   label,
@@ -84,71 +85,6 @@ export function CopyButton({ text, label }: { text: string; label?: string }) {
   )
 }
 
-export function SpeakButton({ text, label }: { text: string; label?: string }) {
-  const { t } = useI18n()
-  const [status, setStatus] = useState<'idle' | 'speaking' | 'error'>('idle')
-  const [feedback, setFeedback] = useState<string>()
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const available = isSpeechAvailable()
-
-  const speaking = useRef(false)
-
-  useEffect(() => {
-    speaking.current = status === 'speaking'
-  }, [status])
-
-  useEffect(() => () => {
-    clearTimeout(timer.current)
-    if (speaking.current) stopSpeech()
-  }, [])
-
-  const handleSpeak = () => {
-    clearTimeout(timer.current)
-    setFeedback(undefined)
-    if (status === 'speaking') {
-      stopSpeech()
-      setStatus('idle')
-      return
-    }
-    speak(text, 0.9, {
-      onStart: () => {
-        setStatus('speaking')
-        setFeedback(undefined)
-      },
-      onEnd: () => {
-        setStatus('idle')
-      },
-      onError: (message) => {
-        setStatus('error')
-        setFeedback(message)
-        timer.current = setTimeout(() => {
-          setStatus('idle')
-          setFeedback(undefined)
-        }, 2500)
-      },
-    })
-  }
-
-  return (
-    <span className="inline-flex items-center gap-1">
-      <IconButton
-        label={available ? label ?? t('reader.listen') : t('reader.noSpeech')}
-        pressed={status === 'speaking'}
-        onClick={handleSpeak}
-        disabled={!available}
-        className={status === 'speaking' ? 'bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary' : ''}
-      >
-        <Volume2 className={`size-4 ${status === 'speaking' ? 'animate-pulse' : ''}`} />
-      </IconButton>
-      {feedback && (
-        <span role="status" aria-live="polite" className="text-xs text-destructive">
-          {feedback}
-        </span>
-      )}
-    </span>
-  )
-}
-
 export function Ruby({ parts }: { parts: FuriganaPart[] }) {
   return (
     <>
@@ -170,7 +106,7 @@ export function Ruby({ parts }: { parts: FuriganaPart[] }) {
 
 const BADGE = {
   neutral: 'bg-secondary text-muted-foreground',
-  accent: 'bg-primary/10 text-primary',
+  accent: 'bg-primary-soft text-primary-soft-foreground',
   green: 'bg-success/10 text-success',
 }
 
@@ -226,7 +162,7 @@ export function ToggleChip({
       onClick={() => onChange(!pressed)}
       className={`inline-flex h-8 items-center rounded-lg px-2.5 text-sm font-medium transition ${
         pressed
-          ? 'bg-primary/10 text-primary'
+          ? 'bg-primary-soft text-primary-soft-foreground'
           : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
       }`}
     >

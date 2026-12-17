@@ -3,9 +3,15 @@
 import * as React from "react"
 import { cn } from "@/lib/core"
 
+/** State-aware secondary text styling for radio options: muted on card/tinted surfaces, inherited on solid selected buttons. */
+export const RADIO_OPTION_SUBLABEL_CLASS =
+  "radio-option-sublabel text-muted-foreground group-aria-checked:text-inherit"
+
 export interface RadioOption<T extends string> {
   value: T
   content: React.ReactNode
+  sublabel?: React.ReactNode
+  sublabelClassName?: string
   ariaLabel?: string
   disabled?: boolean
   detected?: boolean
@@ -21,6 +27,7 @@ export interface RadioOptionGroupProps<T extends string> {
   ariaDescribedBy?: string
   className?: string
   optionClassName?: string | ((option: RadioOption<T>, selected: boolean) => string)
+  sublabelClassName?: string
 }
 
 /** WAI-ARIA radio group primitive with roving tabindex and wrap-around keyboard navigation. */
@@ -33,6 +40,7 @@ export function RadioOptionGroup<T extends string>({
   ariaDescribedBy,
   className,
   optionClassName,
+  sublabelClassName,
 }: RadioOptionGroupProps<T>) {
   const buttonRefs = React.useRef<(HTMLButtonElement | null)[]>([])
 
@@ -115,11 +123,20 @@ export function RadioOptionGroup<T extends string>({
             }}
             onKeyDown={(event) => handleKeyDown(event, index)}
             className={cn(
+              "group",
               typeof optionClassName === "function" ? optionClassName(option, isSelected) : optionClassName,
               option.className,
             )}
           >
             {option.content}
+            {option.sublabel !== undefined && (
+              <>
+                {" "}
+                <span className={cn(RADIO_OPTION_SUBLABEL_CLASS, "ml-1", sublabelClassName, option.sublabelClassName)}>
+                  {option.sublabel}
+                </span>
+              </>
+            )}
           </button>
         )
       })}
