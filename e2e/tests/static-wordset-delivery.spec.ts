@@ -13,17 +13,28 @@ for (const language of ["en", "es"]) {
         })
         await page.goto("/words")
         await expect(page.getByTestId("question-display")).not.toHaveText("", { timeout: 30000 })
-        await expect.poll(async () => page.evaluate(lang => new Promise(resolve => {
-            const open = indexedDB.open("kana-words", 3)
-            open.onerror = () => resolve(false)
-            open.onsuccess = () => {
-                const db = open.result
-                const tx = db.transaction("wordSets", "readonly")
-                const read = tx.objectStore("wordSets").get(`prod-${lang}`)
-                tx.oncomplete = () => { resolve(typeof read.result?.assetChecksum === "string"); db.close() }
-                tx.onerror = () => { resolve(false); db.close() }
+        await expect.poll(async () => page.evaluate(async lang => {
+            const databases = await indexedDB.databases()
+            if (!databases.some(entry => entry.name === "kana-words" && (entry.version ?? 0) >= 3)) {
+                return false
             }
-        }), language), { timeout: 30000 }).toBe(true)
+            return await new Promise<boolean>(resolve => {
+                const open = indexedDB.open("kana-words")
+                open.onerror = () => resolve(false)
+                open.onsuccess = () => {
+                    const db = open.result
+                    if (!db.objectStoreNames.contains("wordSets")) {
+                        db.close()
+                        resolve(false)
+                        return
+                    }
+                    const tx = db.transaction("wordSets", "readonly")
+                    const read = tx.objectStore("wordSets").get(`prod-${lang}`)
+                    tx.oncomplete = () => { resolve(typeof read.result?.assetChecksum === "string"); db.close() }
+                    tx.onerror = () => { resolve(false); db.close() }
+                }
+            })
+        }, language), { timeout: 30000 }).toBe(true)
         expect(assets).toHaveLength(1)
         expect(assets[0]).toContain(`/wordsets/${language}-`)
         const previous = manifests
