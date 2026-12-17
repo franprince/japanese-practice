@@ -1,7 +1,7 @@
 import { useMistakeReview } from "./use-mistake-review"
 import { useCallback, useReducer } from "react"
 import type { TranslationKey } from "@/lib/i18n"
-import { createSession, sessionReducer, type PlayMode, type SessionOutcomeEvent } from "@/lib/core/game-session"
+import { createSession, pacingChangeRestartsSession, sessionReducer, type PlayMode, type SessionOutcomeEvent } from "@/lib/core/game-session"
 
 export type { PlayMode } from "@/lib/core/game-session"
 
@@ -29,13 +29,21 @@ export function useSessionProgress<Question = never>({
     const handleSessionEvent = useCallback((event: SessionOutcomeEvent) => dispatch(event), [])
     const review = useMistakeReview<Question>(state.sessionId, questionKey, { onPersistMissed, onPersistMastered })
     const { clearReview, setReview } = review
+    const reviewing = !!review.review
     const originalTarget = review.review?.originalTarget
     const resetSession = useCallback((playMode?: PlayMode, targetCount?: number) => {
         clearReview()
         dispatch({ type: "session-restarted", playMode, targetCount: targetCount ?? originalTarget })
     }, [clearReview, originalTarget])
-    const setPlayMode = useCallback((playMode: PlayMode) => resetSession(playMode), [resetSession])
-    const setTargetCount = useCallback((targetCount: number) => resetSession(undefined, targetCount), [resetSession])
+    const updatePacing = useCallback((nextPlayMode?: PlayMode, nextTargetCount?: number) => {
+        if (pacingChangeRestartsSession({ reviewing, playMode }, nextPlayMode)) {
+            resetSession(nextPlayMode, nextTargetCount)
+            return
+        }
+        dispatch({ type: "pacing-updated", playMode: nextPlayMode, targetCount: nextTargetCount })
+    }, [reviewing, playMode, resetSession])
+    const setPlayMode = useCallback((playMode: PlayMode) => updatePacing(playMode), [updatePacing])
+    const setTargetCount = useCallback((targetCount: number) => updatePacing(undefined, targetCount), [updatePacing])
     const accuracy = answeredCount > 0 ? Math.round((correctCount / answeredCount) * 100) : 0
     const submittedCount = answeredCount - skippedCount
     const answerAccuracy = submittedCount > 0 ? Math.round((correctCount / submittedCount) * 100) : 100
@@ -69,10 +77,10 @@ export function useSessionProgress<Question = never>({
         reviewQuestions: review.review?.questions,
         onQuestionMissed: playMode === "session" || onPersistMissed ? review.onQuestionMissed : undefined,
         onQuestionCorrect: review.review && onPersistMastered ? review.onQuestionCorrect : undefined,
-        reviewing: !!review.review,
+        reviewing,
         settingsTargetCount: review.review?.originalTarget ?? targetCount,
         accuracy, submittedCount, answerAccuracy, remainingQuestions,
         remainingLabel, sessionSummaryProps,
-        handleSessionEvent, resetSession, setTargetCount, setPlayMode, startReviewWith,
+        handleSessionEvent, resetSession, updatePacing, setTargetCount, setPlayMode, startReviewWith,
     }
 }

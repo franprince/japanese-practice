@@ -2,9 +2,14 @@
 
 import { useEffect, useRef, useState } from "react"
 import { Volume2 } from "lucide-react"
-import { useI18n } from "@/lib/i18n"
-import { isSpeechAvailable, speak, stopSpeech } from "@/lib/speech"
+import { useI18n, type TranslationKey } from "@/lib/i18n"
+import { isSpeechAvailable, speak, stopSpeech, type SpeechErrorCode } from "@/lib/speech"
 import { cn } from "@/lib/core"
+
+const SPEECH_ERROR_KEYS: Record<SpeechErrorCode, TranslationKey> = {
+  unavailable: "reader.speech.errors.unavailable",
+  playback_failed: "reader.speech.errors.playback_failed",
+}
 
 export interface SpeakButtonProps {
   text: string
@@ -16,7 +21,7 @@ export interface SpeakButtonProps {
 export function SpeakButton({ text, label, showLabel = false, className }: SpeakButtonProps) {
   const { t } = useI18n()
   const [status, setStatus] = useState<"idle" | "speaking" | "error">("idle")
-  const [feedback, setFeedback] = useState<string>()
+  const [errorCode, setErrorCode] = useState<SpeechErrorCode>()
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const available = isSpeechAvailable()
 
@@ -33,7 +38,7 @@ export function SpeakButton({ text, label, showLabel = false, className }: Speak
 
   const handleSpeak = () => {
     clearTimeout(timer.current)
-    setFeedback(undefined)
+    setErrorCode(undefined)
     if (status === "speaking") {
       stopSpeech()
       setStatus("idle")
@@ -42,17 +47,17 @@ export function SpeakButton({ text, label, showLabel = false, className }: Speak
     speak(text, 0.9, {
       onStart: () => {
         setStatus("speaking")
-        setFeedback(undefined)
+        setErrorCode(undefined)
       },
       onEnd: () => {
         setStatus("idle")
       },
-      onError: (message) => {
+      onError: (code) => {
         setStatus("error")
-        setFeedback(message)
+        setErrorCode(code)
         timer.current = setTimeout(() => {
           setStatus("idle")
-          setFeedback(undefined)
+          setErrorCode(undefined)
         }, 2500)
       },
     })
@@ -79,9 +84,9 @@ export function SpeakButton({ text, label, showLabel = false, className }: Speak
         <Volume2 className={cn("size-4", status === "speaking" && "animate-pulse")} aria-hidden="true" />
         {showLabel && <span>{buttonLabel}</span>}
       </button>
-      {feedback && (
+      {errorCode && (
         <span role="status" aria-live="polite" className="text-xs text-destructive">
-          {feedback}
+          {t(SPEECH_ERROR_KEYS[errorCode])}
         </span>
       )}
     </span>

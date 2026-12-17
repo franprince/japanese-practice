@@ -1,10 +1,12 @@
 export const isSpeechAvailable = () => typeof window !== "undefined" && "speechSynthesis" in window
 const canSpeak = isSpeechAvailable()
 
+export type SpeechErrorCode = 'unavailable' | 'playback_failed'
+
 type SpeakCallbacks = {
   onStart?: () => void
   onEnd?: () => void
-  onError?: (message: string) => void
+  onError?: (code: SpeechErrorCode) => void
 }
 
 let voice: SpeechSynthesisVoice | undefined
@@ -24,8 +26,8 @@ export function stopSpeech(): void {
 }
 
 export function speak(text: string, rate = 0.9, callbacks?: SpeakCallbacks): boolean {
-  if (typeof window === "undefined" || !("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
-    callbacks?.onError?.("Audio playback is unavailable in this browser.")
+  if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+    callbacks?.onError?.('unavailable')
     return false
   }
   try {
@@ -42,12 +44,12 @@ export function speak(text: string, rate = 0.9, callbacks?: SpeakCallbacks): boo
         callbacks?.onEnd?.()
         return
       }
-      callbacks?.onError?.("Could not play audio.")
+      callbacks?.onError?.('playback_failed')
     }
     speechSynthesis.speak(u)
     return true
   } catch {
-    callbacks?.onError?.("Could not play audio.")
+    callbacks?.onError?.('playback_failed')
     return false
   }
 }
