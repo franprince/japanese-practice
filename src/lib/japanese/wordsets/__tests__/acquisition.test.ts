@@ -794,6 +794,7 @@ describe("desktop starter-tier bootstrap and background full upgrade", () => {
       },
       mobile: () => false,
       confirmation: () => {},
+      fullTierRetryDelays: [],
       fetch: async input => {
         const url = String(input)
         if (url.endsWith("manifest.json")) return response(manifest)
@@ -813,6 +814,109 @@ describe("desktop starter-tier bootstrap and background full upgrade", () => {
     expect(diagEvent).toMatchObject({ type: "diagnostic", lang: "en", error: { kind: "network" } })
     expect(service.state("en")).toEqual({ lang: "en", status: "ready", persistence: "memory" })
     expect(await service.acquire("en")).toEqual({ ...starter, assetChecksum: manifest.datasets.en.mobile!.checksum })
+  })
+
+  test("background full-tier upgrade retries in the same session after a failed download", async () => {
+    const starter = starterDataset()
+    const full = fullDataset()
+    const manifest = fixtureManifest(full, starter)
+    const entries = new Map<string, unknown>()
+    const upgraded = deferred<void>()
+    let fullAttempts = 0
+    const service = new WordsetAcquisition({
+      storage: {
+        read: async lang => entries.get(lang),
+        write: async (lang, data) => { entries.set(lang, data) },
+        remove: async lang => { entries.delete(lang) },
+      },
+      mobile: () => false,
+      confirmation: () => {},
+      fullTierRetryDelays: [0, 0],
+      fetch: async input => {
+        const url = String(input)
+        if (url.endsWith("manifest.json")) return response(manifest)
+        if (url === manifest.datasets.en.mobile!.url) return response(starter)
+        if (url === manifest.datasets.en.url) {
+          fullAttempts++
+          if (fullAttempts < 3) throw new TypeError("network offline")
+          return response(full)
+        }
+        throw new Error(`Unexpected URL: ${url}`)
+      },
+    })
+    service.subscribeUpdates(event => {
+      if (event.type === "tier-upgraded") upgraded.resolve()
+    })
+
+    expect(await service.acquire("en")).toEqual({ ...starter, assetChecksum: manifest.datasets.en.mobile!.checksum })
+    await upgraded.promise
+
+    expect(fullAttempts).toBe(3)
+    expect(service.state("en")).toEqual({ lang: "en", status: "ready", persistence: "durable" })
+    expect(await service.acquire("en")).toEqual({ ...full, assetChecksum: manifest.datasets.en.checksum })
+  })
+
+  test("background full-tier upgrade stops retrying once the retry budget is spent", async () => {
+    const starter = starterDataset()
+    const full = fullDataset()
+    const manifest = fixtureManifest(full, starter)
+    const diagnostics: WordsetEvent[] = []
+    let fullAttempts = 0
+    const service = new WordsetAcquisition({
+      storage: { read: async () => undefined, write: async () => {}, remove: async () => {} },
+      mobile: () => false,
+      confirmation: () => {},
+      fullTierRetryDelays: [0, 0],
+      fetch: async input => {
+        const url = String(input)
+        if (url.endsWith("manifest.json")) return response(manifest)
+        if (url === manifest.datasets.en.mobile!.url) return response(starter)
+        if (url === manifest.datasets.en.url) { fullAttempts++; throw new TypeError("network offline") }
+        throw new Error(`Unexpected URL: ${url}`)
+      },
+    })
+    service.subscribeUpdates(event => { if (event.type === "diagnostic") diagnostics.push(event) })
+
+    await service.acquire("en")
+    await new Promise(resolve => setTimeout(resolve, 50))
+
+    expect(fullAttempts).toBe(3)
+    expect(diagnostics).toHaveLength(3)
+    expect(service.state("en")).toEqual({ lang: "en", status: "ready", persistence: "memory" })
+    expect(await service.acquire("en")).toEqual({ ...starter, assetChecksum: manifest.datasets.en.mobile!.checksum })
+  })
+
+  test("a manual update to the full tier cancels pending background retries", async () => {
+    const starter = starterDataset()
+    const full = fullDataset()
+    const manifest = fixtureManifest(full, starter)
+    let failFull = true
+    let fullAttempts = 0
+    const service = new WordsetAcquisition({
+      storage: { read: async () => undefined, write: async () => {}, remove: async () => {} },
+      mobile: () => false,
+      confirmation: () => {},
+      fullTierRetryDelays: [20],
+      fetch: async input => {
+        const url = String(input)
+        if (url.endsWith("manifest.json")) return response(manifest)
+        if (url === manifest.datasets.en.mobile!.url) return response(starter)
+        if (url === manifest.datasets.en.url) {
+          fullAttempts++
+          if (failFull) throw new TypeError("network offline")
+          return response(full)
+        }
+        throw new Error(`Unexpected URL: ${url}`)
+      },
+    })
+
+    await service.acquire("en")
+    while (fullAttempts < 1) await new Promise(resolve => setTimeout(resolve, 1))
+    failFull = false
+    await service.update("en")
+    expect(fullAttempts).toBe(2)
+    await new Promise(resolve => setTimeout(resolve, 60))
+    expect(fullAttempts).toBe(2)
   })
 
   test("background full-tier upgrade keeps the full tier in memory when IndexedDB rejects the write", async () => {
