@@ -434,7 +434,7 @@ describe("openDb shared connection lifecycle and recovery", () => {
         }
     })
 
-    it("clears the cached handle on unexpected onclose and onerror and transparently opens a replacement", async () => {
+    it("clears the cached handle on unexpected onclose and transparently opens a replacement", async () => {
         const fake = createFakeIndexedDb()
         try {
             await runDbTransaction("kanjiData", "readwrite", store => store.put("v2", "k2"))
@@ -443,10 +443,21 @@ describe("openDb shared connection lifecycle and recovery", () => {
             fake.instances[0]!.fireDbEvent("close")
             expect(await runDbTransaction<string>("kanjiData", "readonly", store => store.get("k2"))).toBe("v2")
             expect(fake.openCalls).toBe(2)
+        } finally {
+            fake.restore()
+        }
+    })
 
-            fake.instances[1]!.fireDbEvent("error")
-            expect(await runDbTransaction<string>("kanjiData", "readonly", store => store.get("k2"))).toBe("v2")
-            expect(fake.openCalls).toBe(3)
+    it("keeps the shared handle when a request or transaction error bubbles to the database", async () => {
+        const fake = createFakeIndexedDb()
+        try {
+            await runDbTransaction("kanjiData", "readwrite", store => store.put("v4", "k4"))
+            expect(fake.openCalls).toBe(1)
+
+            fake.instances[0]!.fireDbEvent("error")
+            expect(await runDbTransaction<string>("kanjiData", "readonly", store => store.get("k4"))).toBe("v4")
+            expect(fake.openCalls).toBe(1)
+            expect(fake.instances[0]!.close).not.toHaveBeenCalled()
         } finally {
             fake.restore()
         }

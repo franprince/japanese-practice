@@ -80,9 +80,6 @@ export const openDb = (): Promise<IDBDatabase> => {
             db.onclose = () => {
                 clearIfCurrent()
             }
-            db.onerror = () => {
-                clearIfCurrent()
-            }
             resolve(db)
         }
         req.onerror = () => {
