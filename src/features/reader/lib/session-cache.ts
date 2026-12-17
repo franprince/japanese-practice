@@ -156,16 +156,21 @@ export class BoundedSessionCache<T> {
   }
 
   set(key: string, value: T, ttlMs?: number): void {
+    this.setMany([[key, value]], ttlMs)
+  }
+
+  /** Inserts entries in iteration order (last is most recent) and persists once. */
+  setMany(entries: Iterable<[string, T]>, ttlMs?: number): void {
+    if (this.ttl && (ttlMs === undefined || ttlMs <= 0)) return
     this.hydrate()
-    if (this.ttl) {
-      if (ttlMs === undefined || ttlMs <= 0) return
+    const expiresAt = this.ttl ? Date.now() + (ttlMs as number) : undefined
+    let wrote = false
+    for (const [key, value] of entries) {
       this.entries.delete(key)
-      this.entries.set(key, { value, expiresAt: Date.now() + ttlMs })
-    } else {
-      this.entries.delete(key)
-      this.entries.set(key, { value })
+      this.entries.set(key, expiresAt === undefined ? { value } : { value, expiresAt })
+      wrote = true
     }
-    this.persist()
+    if (wrote) this.persist()
   }
 
   clear(): void {

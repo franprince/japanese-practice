@@ -115,6 +115,38 @@ describe('BoundedSessionCache (non-TTL mode)', () => {
     expect(reloaded.get('missing')).toEqual({ hit: false })
   })
 
+  it('setMany inserts entries in order with a single sessionStorage write', () => {
+    let writes = 0
+    const storage = createMemoryStorage((k, value, store) => {
+      writes++
+      store.set(k, value)
+    })
+    withMockSessionStorage(storage, () => {
+      const cache = new BoundedSessionCache<string>({
+        storageKey: key,
+        maxEntries: 2,
+        maxBytes: 4096,
+        validate: isString,
+      })
+      cache.set('a', 'alpha')
+      writes = 0
+
+      cache.setMany([
+        ['b', 'beta'],
+        ['c', 'gamma'],
+      ])
+      expect(writes).toBe(1)
+      expect(JSON.parse(storage.getItem(key)!)).toEqual([
+        ['b', 'beta'],
+        ['c', 'gamma'],
+      ])
+
+      cache.setMany([])
+      expect(writes).toBe(1)
+      expect(cache.get('a')).toEqual({ hit: false })
+    })
+  })
+
   it('removes non-array JSON, ignores invalid items, and survives malformed JSON', () => {
     sessionStorage.setItem(key, JSON.stringify({ not: 'an-array' }))
     const cache1 = new BoundedSessionCache<string>({

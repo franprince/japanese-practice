@@ -433,7 +433,7 @@ async function passageTranslation(text: string, to: string, signal?: AbortSignal
   const result: Translated = { ...passage, provider: 'DeepL' }
   signal?.throwIfAborted()
   pendingWrites.set(key, result)
-  for (const [entryKey, value] of pendingWrites) translationCache.set(entryKey, value)
+  translationCache.setMany(pendingWrites)
   return result
 }
 
