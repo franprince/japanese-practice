@@ -16,6 +16,7 @@ const DEFAULT_MANIFEST_CACHE_TTL_MS = 30_000
 type Options = { consent?: boolean; signal?: AbortSignal; verifyCache?: boolean }
 type Operation = { controller: AbortController; promise: Promise<WordSets>; users: number }
 type ManifestOperation = { controller: AbortController; promise: Promise<WordsetManifest>; users: number }
+const FULL_TIER_RETRY_DELAYS_MS = [5_000, 30_000, 120_000]
 export class WordsetAcquisition {
   private states = new Map<DatasetLanguage, AcquisitionState>()
   private readonly idleStates: Record<DatasetLanguage, AcquisitionState> = {
@@ -27,6 +28,7 @@ export class WordsetAcquisition {
   private refreshing = new Map<DatasetLanguage, Promise<void>>()
   private cachedManifest: { manifest: WordsetManifest; fetchedAt: number } | null = null
   private inFlightManifest: ManifestOperation | null = null
+  private awaitingFullTier = new Set<DatasetLanguage>()
   private stateListeners = new Set<(state: AcquisitionState) => void>()
   private eventListeners = new Set<(event: WordsetEvent) => void>()
   constructor(private deps: {
@@ -35,6 +37,7 @@ export class WordsetAcquisition {
     decoder?: WordsetDecoder
     now?: () => number
     manifestCacheTtlMs?: number
+    fullTierRetryDelays?: readonly number[]
   }) {}
   private get decoder(): WordsetDecoder {
     return this.deps.decoder ?? defaultWordsetDecoder
@@ -277,6 +280,7 @@ export class WordsetAcquisition {
         const { data, envelope } = downloaded
         if (hasStarterTier) {
           this.memory.set(lang, data)
+          this.awaitingFullTier.add(lang)
           publish({ lang, status: "ready", persistence: "memory" })
           void this.upgradeToFull(lang, manifestEntry)
           return data
@@ -314,7 +318,7 @@ export class WordsetAcquisition {
       throw typed
     }
   }
-  private upgradeToFull(lang: DatasetLanguage, manifestEntry: WordsetMetadata): Promise<void> {
+  private upgradeToFull(lang: DatasetLanguage, manifestEntry: WordsetMetadata, attempt = 0): Promise<void> {
     const existing = this.refreshing.get(lang)
     if (existing) return existing
     const pending = (async () => {
@@ -325,9 +329,14 @@ export class WordsetAcquisition {
         })
       } catch (error) {
         this.emit({ type: "diagnostic", lang, error: failure(error, "network") })
+        this.retryFullTier(lang, manifestEntry, attempt)
         return
       }
-      if (typeof result === "string") return
+      if (typeof result === "string") {
+        this.retryFullTier(lang, manifestEntry, attempt)
+        return
+      }
+      this.awaitingFullTier.delete(lang)
       try {
         await this.persistValidated(lang, result.data, result.envelope)
         this.publish({ lang, status: "ready", persistence: "durable" })
@@ -343,6 +352,16 @@ export class WordsetAcquisition {
     })
     this.refreshing.set(lang, pending)
     return pending
+  }
+  private retryFullTier(lang: DatasetLanguage, manifestEntry: WordsetMetadata, attempt: number) {
+    const delay = (this.deps.fullTierRetryDelays ?? FULL_TIER_RETRY_DELAYS_MS)[attempt]
+    if (delay === undefined) return
+    setTimeout(() => {
+      if (!this.awaitingFullTier.has(lang)) return
+      void Promise.resolve(this.refreshing.get(lang)).then(() => {
+        if (this.awaitingFullTier.has(lang)) void this.upgradeToFull(lang, manifestEntry, attempt + 1)
+      })
+    }, delay)
   }
   revalidate(language: string, cached: WordSets): Promise<void> {
     const lang = normalizeLang(language)
@@ -380,6 +399,7 @@ export class WordsetAcquisition {
     const downloaded = await downloadWordsetWithEnvelope(this.deps.fetch, lang, { tier, metadata, decoder: this.decoder })
     if (typeof downloaded === "string") throw new WordsetError("http")
     await this.persistValidated(lang, downloaded.data, downloaded.envelope)
+    if (tier === "full") this.awaitingFullTier.delete(lang)
     this.publish({ lang, status: "ready", persistence: "durable" })
     this.emit({ type: "updated", lang })
     return downloaded.data

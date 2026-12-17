@@ -5,6 +5,7 @@ import { useState, useCallback, useRef, useMemo } from "react"
 import { generateDateQuestion, type DateMode, type DateQuestion } from "@/lib/japanese/dates"
 import { createRandomSeed, createSeededRandom } from "@/lib/core/random"
 import { useBaseGame } from "./use-base-game"
+import { useHydrated } from "./use-hydrated"
 import type { GameSessionProps } from "@/lib/core/game-session"
 import { useKeyboardNavigation } from "./use-keyboard-navigation"
 import type { TranslationKey } from "@/lib/i18n/translations"
@@ -44,9 +45,13 @@ export function useDateGame({
     onQuestionMissed,
     t,
 }: UseDateGameProps): UseDateGameReturn {
-    const [round, setRound] = useState(() => ({ sessionId, mode, index: 0, id: 1, seed: INITIAL_DATE_SEED, input: "" }))
+    const [round, setRound] = useState<{ sessionId: number; mode: DateMode; index: number; id: number; seed: number; input: string; fresh?: boolean }>(() => ({ sessionId, mode, index: 0, id: 1, seed: INITIAL_DATE_SEED, input: "", fresh: true }))
     if (round.sessionId !== sessionId || (!disableNext && round.mode !== mode)) {
-        setRound({ sessionId, mode, index: 0, id: round.id + 1, seed: round.seed + 1, input: "" })
+        setRound({ sessionId, mode, index: 0, id: round.id + 1, seed: round.seed + 1, input: "", fresh: round.fresh })
+    }
+    const hydrated = useHydrated()
+    if (hydrated && round.fresh) {
+        setRound(previous => ({ ...previous, fresh: false, seed: previous.index === 0 && previous.input === "" ? createRandomSeed() : previous.seed }))
     }
     const generated = useMemo(() => generateDateQuestion(round.mode, t, createSeededRandom(round.seed)),
         [round.mode, t, round.seed])

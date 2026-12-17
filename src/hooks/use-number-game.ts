@@ -12,6 +12,7 @@ import {
 } from "@/lib/japanese/numbers"
 import { createRandomSeed, createSeededRandom } from "@/lib/core/random"
 import { useBaseGame } from "./use-base-game"
+import { useHydrated } from "./use-hydrated"
 import type { GameSessionProps } from "@/lib/core/game-session"
 import { useKeyboardNavigation } from "./use-keyboard-navigation"
 
@@ -56,9 +57,13 @@ export function useNumberGame({
     onQuestionMissed,
 }: UseNumberGameProps): UseNumberGameReturn {
     const isReady = true
-    const [round, setRound] = useState(() => ({ sessionId, difficulty, index: 0, id: 1, seed: INITIAL_NUMBER_SEED, input: "" }))
+    const [round, setRound] = useState<{ sessionId: number; difficulty: Difficulty; index: number; id: number; seed: number; input: string; fresh?: boolean }>(() => ({ sessionId, difficulty, index: 0, id: 1, seed: INITIAL_NUMBER_SEED, input: "", fresh: true }))
     if (round.sessionId !== sessionId || round.difficulty !== difficulty) {
-        setRound({ sessionId, difficulty, index: 0, id: round.id + 1, seed: round.seed + 1, input: "" })
+        setRound({ sessionId, difficulty, index: 0, id: round.id + 1, seed: round.seed + 1, input: "", fresh: round.fresh })
+    }
+    const hydrated = useHydrated()
+    if (hydrated && round.fresh) {
+        setRound(previous => ({ ...previous, fresh: false, seed: previous.index === 0 && previous.input === "" ? createRandomSeed() : previous.seed }))
     }
     const currentNumber = useMemo(() => {
         if (reviewQuestions?.length) return reviewQuestions[round.index % reviewQuestions.length]!

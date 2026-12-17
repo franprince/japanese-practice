@@ -4,6 +4,7 @@ import type { PracticeReviewProps } from "./use-mistake-review"
 import { useState, useEffect, useCallback, useRef } from "react"
 import { getRandomKanji, getRandomOptions, loadKanjiByLevels, type KanjiEntry, type KanjiDifficulty } from "@/lib/japanese/kanji"
 import { useBaseGame } from "./use-base-game"
+import { useHydrated } from "./use-hydrated"
 import type { GameSessionProps } from "@/lib/core/game-session"
 import { useKeyboardNavigation } from "./use-keyboard-navigation"
 
@@ -73,6 +74,17 @@ export function useKanjiGame({
         canUseInitial ? initialEasyData!.question.options : [],
     )
     const [selectedOption, setSelectedOption] = useState<KanjiEntry | null>(null)
+    const hydrated = useHydrated()
+    const [showingServerQuestion, setShowingServerQuestion] = useState(canUseInitial)
+    if (hydrated && showingServerQuestion) {
+        setShowingServerQuestion(false)
+        const entries = initialEasyData?.entries
+        if (entries?.length && ready && loaded?.id === 1 && selectedOption === null && currentKanji === initialEasyData?.question.currentKanji) {
+            const nextKanji = getRandomKanji(entries, currentKanji)
+            setCurrentKanji(nextKanji)
+            setOptions(getRandomOptions(entries, nextKanji, 3))
+        }
+    }
 
     
     const {
