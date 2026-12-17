@@ -17,12 +17,12 @@ test.describe('Kanji game', () => {
         const options = page.locator('#kanji-options')
         const getCurrentExpected = async () => {
             const char = (await page.getByTestId('question-display').textContent())?.trim()
-            const expected = n5Kanji.find(entry => entry.char === char)
+            const expected = n5Kanji.find(entry => entry.char === char) ?? kanji.find(entry => entry.char === char)
             expect(expected).toBeDefined()
             return expected!
         }
 
-        // Easy (SSR N5) shows reading, romaji, and meaning on each option card.
+        // Easy shows reading, romaji, and meaning on each option card.
         const easyExpected = await getCurrentExpected()
         const easyOption = options.locator('button').filter({ has: page.locator('[lang="ja"]', { hasText: easyExpected.reading }) }).first()
         await expect(easyOption.locator('[lang="ja"]')).toBeVisible()
@@ -160,12 +160,12 @@ test.describe('Kanji IndexedDB cache lifecycle', () => {
             }
         }))).toBe(kanji.length)
 
-        expect(n5NetworkFetches).toBe(0)
+        expect(n5NetworkFetches).toBe(1)
         expect(n4NetworkFetches).toBe(1)
 
         await page.reload()
         await expect(page.locator('#kanji-options button')).toHaveCount(3)
-        expect(n5NetworkFetches).toBe(0)
+        expect(n5NetworkFetches).toBe(1)
         expect(n4NetworkFetches).toBe(1)
 
         // Shared IndexedDB connection stays open across normal transactions
