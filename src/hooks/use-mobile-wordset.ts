@@ -18,6 +18,7 @@ export const useMobileWordset = (lang: Language, acquisition: WordsetAcquisition
     const [selectedType, setSelectedType] = useState<WordsGameType | null>(null)
     const [modal, setModal] = useState({ lang: datasetLang, open: false, dismissed: false })
     const [size, setSize] = useState<{ lang: string; mb: number } | null>(null)
+    const [checkedLang, setCheckedLang] = useState<string | null>(null)
     const active = useRef<AbortController | null>(null)
     const selected = useRef<WordsGameType | null>(null)
     const preferredRef = useRef<WordsGameType | null>(preferredType)
@@ -40,7 +41,7 @@ export const useMobileWordset = (lang: Language, acquisition: WordsetAcquisition
     const dismissed = modal.lang === datasetLang && modal.dismissed
     const mobileConfirmOpen =
         (modal.lang === datasetLang && modal.open) ||
-        (isMobile && !dismissed && selectedType === null && preferredType === "words" && currentState.status === "awaiting-consent")
+        (isMobile && checkedLang === datasetLang && !dismissed && selectedType === null && preferredType === "words" && currentState.status === "awaiting-consent")
 
     useEffect(() => {
         preferredRef.current = preferredType
@@ -52,6 +53,7 @@ export const useMobileWordset = (lang: Language, acquisition: WordsetAcquisition
         active.current = controller
         acquisition.acquire(datasetLang, { signal: controller.signal, verifyCache: true }).catch(error => {
             if (controller.signal.aborted) return
+            setCheckedLang(datasetLang)
             if (!(error instanceof ConsentRequired)) console.warn("Wordset cache check failed", error)
             if ((selected.current ?? preferredRef.current) === "words") setModal({ lang: datasetLang, open: true, dismissed: false })
         })

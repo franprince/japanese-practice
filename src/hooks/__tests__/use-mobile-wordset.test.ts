@@ -2,7 +2,7 @@ import { StrictMode } from "react"
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test"
 import { act, renderHook, waitFor } from "@testing-library/react"
 import { useMobileWordset } from "../use-mobile-wordset"
-import { WordsetAcquisition, type WordsetFetch } from "@/lib/japanese/wordsets"
+import { ConsentRequired, WordsetAcquisition, type WordsetFetch } from "@/lib/japanese/wordsets"
 import { fixtureManifest } from "@/test/wordset-fixture"
 import type { WordSets } from "@/types/api"
 import type { Language } from "@/lib/i18n"
@@ -380,5 +380,49 @@ describe("manifest coordination and post-hydration preference reconciliation", (
         act(() => result.current.cancelConfirm())
         expect(result.current.mobileConfirmOpen).toBe(false)
         expect(result.current.gameType).toBe("characters")
+    })
+    test("a remount after an earlier awaiting-consent keeps the modal closed until its own cache check settles", async () => {
+        const manifest = fixtureManifest(data)
+        const reads: Array<(value: unknown) => void> = []
+        const storageRead = mock(() => new Promise<unknown>(resolve => { reads.push(resolve) }))
+        const manifestFetch = mock(async (_input: RequestInfo | URL, init?: RequestInit) => {
+            await new Promise(resolve => setTimeout(resolve, 5))
+            init?.signal?.throwIfAborted()
+            return new Response(JSON.stringify(manifest))
+        })
+        const service = new WordsetAcquisition({
+            storage: { read: storageRead, write: async () => {}, remove: async () => {} },
+            fetch: (input, init) => String(input).endsWith("manifest.json")
+                ? manifestFetch(input, init)
+                : Promise.resolve(new Response(JSON.stringify(data))),
+            mobile: () => true,
+            confirmation: () => {},
+        })
+
+        const first = service.acquire("en")
+        await waitFor(() => expect(reads).toHaveLength(1))
+        reads[0]!(undefined)
+        await expect(first).rejects.toBeInstanceOf(ConsentRequired)
+        expect(service.state("en").status).toBe("awaiting-consent")
+
+        const openHistory: boolean[] = []
+        const { result } = renderHook(() => {
+            const value = useMobileWordset("en", service, "words")
+            openHistory.push(value.mobileConfirmOpen)
+            return value
+        })
+        await waitFor(() => expect(reads).toHaveLength(2))
+        expect(openHistory.every(open => !open)).toBe(true)
+
+        await act(async () => {
+            reads[1]!(undefined)
+            await new Promise(resolve => setTimeout(resolve, 0))
+        })
+        await waitFor(() => expect(result.current.mobileConfirmOpen).toBe(true))
+        await new Promise(resolve => setTimeout(resolve, 20))
+
+        expect(openHistory.slice(openHistory.indexOf(true)).every(Boolean)).toBe(true)
+        expect(manifestFetch).toHaveBeenCalledTimes(1)
+        expect(manifestFetch.mock.calls.every(([, init]) => !init?.signal?.aborted)).toBe(true)
     })
 })
