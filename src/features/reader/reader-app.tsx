@@ -296,8 +296,12 @@ export default function ReaderApp({ title }: { title: string }) {
     if (!trimmed) {
       lyricsRequest.current?.abort()
       setSpotify(undefined)
-    } else if (classifySpotifyInput(trimmed).status === 'valid') {
-      lyricsRequest.current?.abort()
+    } else {
+      const next = classifySpotifyInput(trimmed)
+      if (next.status === 'valid') {
+        lyricsRequest.current?.abort()
+        setSpotify((current) => (current && current.link.url !== next.link.url ? undefined : current))
+      }
     }
   }, [])
   const dismissSpotify = useCallback(() => {
