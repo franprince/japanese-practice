@@ -11,6 +11,25 @@ export type Provider = 'DeepL'
 export type Translated = { text: string; provider: Provider; lines?: string[]; groups?: TranslationGroup[] }
 type Passage = Omit<Translated, 'provider'>
 
+const TRANSLATION_ERROR_CODES = new Set<TranslationErrorCode>([
+  'unconfigured',
+  'invalid_input',
+  'unsupported_language',
+  'quota_exceeded',
+  'rate_limited',
+  'auth_failed',
+  'timeout',
+  'unreachable',
+  'upstream_error',
+  'empty_response',
+])
+
+function parseTranslationErrorCode(value: unknown): TranslationErrorCode | undefined {
+  return typeof value === 'string' && TRANSLATION_ERROR_CODES.has(value as TranslationErrorCode)
+    ? (value as TranslationErrorCode)
+    : undefined
+}
+
 export class TranslationError extends Error {
   readonly code?: TranslationErrorCode
   readonly retryable: boolean
@@ -70,7 +89,8 @@ async function viaDeepL(q: string, to: string, signal?: AbortSignal, paired = fa
   }
   const data = await res.json().catch(() => undefined)
   if (!res.ok || typeof data?.text !== 'string') {
-    const code = typeof data?.code === 'string' ? (data.code as TranslationErrorCode) : undefined
+    const code: TranslationErrorCode =
+      parseTranslationErrorCode(data?.code) ?? (res.status === 429 ? 'rate_limited' : 'upstream_error')
     const retryable =
       typeof data?.retryable === 'boolean'
         ? data.retryable

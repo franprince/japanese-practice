@@ -2,6 +2,7 @@ import { describe, expect, it, mock } from "bun:test"
 import { act, fireEvent, render, screen } from "@testing-library/react"
 import { WordsSettingsOverlay } from "./words-settings-overlay"
 import { I18nProvider } from "@/lib/i18n"
+import en from "@/locales/en.json"
 import type { CharacterGroup } from "@/lib/japanese/words"
 
 const filter = { selectedGroups: ["a"], minLength: 3, maxLength: 6 }
@@ -93,5 +94,49 @@ describe("Words settings drafts", () => {
         fireEvent.click(screen.getByRole("button", { name: "Any" }))
         fireEvent.click(screen.getByRole("button", { name: "Save Settings" }))
         expect(apply).toHaveBeenCalledWith("custom", "characters", "session", 10, { ...filter, minLength: 1, maxLength: 100 })
+    })
+
+    it("shows restartNotice only when hasActiveSession is true and a subject setting changed", () => {
+        const { rerender } = render(
+            <I18nProvider initialLang="en">
+                <WordsSettingsOverlay {...base} open onOpenChange={mock()} onApply={mock()} hasActiveSession={false} />
+            </I18nProvider>,
+        )
+        fireEvent.click(screen.getByRole("radio", { name: /katakana/i }))
+        expect(screen.queryByText(en["practice.restartNotice"])).toBeNull()
+
+        rerender(
+            <I18nProvider initialLang="en">
+                <WordsSettingsOverlay {...base} open onOpenChange={mock()} onApply={mock()} hasActiveSession />
+            </I18nProvider>,
+        )
+        expect(screen.getByText(en["practice.restartNotice"])).toBeTruthy()
+
+        // Reverting subject change and only editing pacing hides the notice
+        fireEvent.click(screen.getByRole("radio", { name: /hiragana/i }))
+        fireEvent.click(screen.getByRole("button", { name: "20" }))
+        fireEvent.click(screen.getByRole("button", { name: "Infinite" }))
+        expect(screen.queryByText(en["practice.restartNotice"])).toBeNull()
+    })
+
+    it("shows restartNotice for pacing edits that restart an active session", () => {
+        const { unmount } = render(
+            <I18nProvider initialLang="en">
+                <WordsSettingsOverlay {...base} open onOpenChange={mock()} onApply={mock()} hasActiveSession reviewing />
+            </I18nProvider>,
+        )
+        expect(screen.queryByText(en["practice.restartNotice"])).toBeNull()
+        fireEvent.click(screen.getByRole("button", { name: "20" }))
+        expect(screen.getByText(en["practice.restartNotice"])).toBeTruthy()
+        unmount()
+
+        render(
+            <I18nProvider initialLang="en">
+                <WordsSettingsOverlay {...base} playMode="infinite" open onOpenChange={mock()} onApply={mock()} hasActiveSession />
+            </I18nProvider>,
+        )
+        expect(screen.queryByText(en["practice.restartNotice"])).toBeNull()
+        fireEvent.click(screen.getByRole("button", { name: "Session" }))
+        expect(screen.getByText(en["practice.restartNotice"])).toBeTruthy()
     })
 })

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test'
-import { classifySpotifyInput, fetchSpotifyInfo, fetchSpotifyLyrics, parseLrc, parseSpotifyLink, resetSpotifyCacheForTests } from '../lib/spotify'
+import { classifySpotifyInput, fetchSpotifyInfo, fetchSpotifyLyrics, parseLrc, parseSpotifyLink, resetSpotifyCacheForTests, SpotifyError } from '../lib/spotify'
 import { chunk } from '../lib/translate'
 import { vi } from './vi'
 
@@ -159,10 +159,16 @@ describe('fetchSpotifyInfo', () => {
     expect(fetch.mock.calls[1]![0]).toStartWith('https://open.spotify.com/oembed?url=')
   })
 
-  it("reports our function's error instead of retrying Spotify directly", async () => {
-    const fetch = vi.fn().mockResolvedValue(Response.json({ error: 'Spotify answered 500' }, { status: 502 }))
+  it("reports our function's error with typed SpotifyError code instead of retrying Spotify directly", async () => {
+    const fetch = vi.fn().mockResolvedValue(
+      Response.json({ error: 'Spotify answered 500', code: 'load_failed' }, { status: 502 }),
+    )
     vi.stubGlobal('fetch', fetch)
-    await expect(fetchSpotifyInfo(link)).rejects.toThrow('Spotify answered 500')
+    await expect(fetchSpotifyInfo(link)).rejects.toMatchObject({
+      name: 'SpotifyError',
+      code: 'load_failed',
+      message: 'Spotify answered 500',
+    })
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
@@ -179,6 +185,18 @@ describe('fetchSpotifyInfo', () => {
     expect(second).toEqual(first)
     expect(fetch).toHaveBeenCalledTimes(2)
     expect(sessionStorage.getItem('reader-cache-spotify-info')).toContain('花鬘')
+  })
+
+  it('maps HTTP 429 and 404 responses to typed SpotifyError codes', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ error: 'Too many requests' }, { status: 429 })))
+    const rateLimited = await fetchSpotifyInfo(link).catch((err) => err)
+    expect(rateLimited).toBeInstanceOf(SpotifyError)
+    expect(rateLimited.code).toBe('rate_limited')
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({}, { status: 404 })))
+    const notFound = await fetchSpotifyInfo(link).catch((err) => err)
+    expect(notFound).toBeInstanceOf(SpotifyError)
+    expect(notFound.code).toBe('not_found')
   })
 })
 
@@ -197,9 +215,29 @@ describe('fetchSpotifyLyrics', () => {
     expect(await fetchSpotifyLyrics(link)).toBeUndefined()
   })
 
-  it('fails clearly without our function', async () => {
+  it('fails clearly with lyrics_unavailable without our function', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html></html>', { headers: { 'content-type': 'text/html' } })))
-    await expect(fetchSpotifyLyrics(link)).rejects.toThrow('Lyrics are not available on this site')
+    const err = await fetchSpotifyLyrics(link).catch((e) => e)
+    expect(err).toBeInstanceOf(SpotifyError)
+    expect(err.code).toBe('lyrics_unavailable')
+    expect(err.message).toBe('Lyrics are not available on this site')
+  })
+
+  it('preserves server error code or falls back to lyrics_failed', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(Response.json({ error: 'Only songs have lyrics', code: 'lyrics_unsupported' }, { status: 400 })),
+    )
+    await expect(fetchSpotifyLyrics(link)).rejects.toMatchObject({
+      name: 'SpotifyError',
+      code: 'lyrics_unsupported',
+    })
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ error: 'Boom' }, { status: 500 })))
+    await expect(fetchSpotifyLyrics(link)).rejects.toMatchObject({
+      name: 'SpotifyError',
+      code: 'lyrics_failed',
+    })
   })
 
   it('caches lyrics hits and misses across repeat calls without caching errors', async () => {

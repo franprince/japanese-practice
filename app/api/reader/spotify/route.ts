@@ -2,7 +2,7 @@
 // Only canonical open.spotify.com links are accepted, so it cannot be used as an open proxy.
 
 import { japaneseGlyphs } from '@/features/reader/lib/japanese'
-import { parseLrc } from '@/features/reader/lib/spotify'
+import { parseLrc, type SpotifyErrorCode } from '@/features/reader/lib/spotify'
 import { SITE_URL } from '@/lib/seo'
 
 import { createOriginCache } from '../cache'
@@ -413,18 +413,21 @@ async function fetchOEmbed(url: string, signal?: AbortSignal): Promise<OEmbedRes
   }
 }
 
+function spotifyErrorResponse(error: string, code: SpotifyErrorCode, status: number): Response {
+  return Response.json({ error, code }, { status })
+}
+
 function oembedErrorResponse(oembed: Extract<OEmbedResult, { ok: false }>): Response {
   if (oembed.invalidJson) {
-    return Response.json({ error: 'Could not read Spotify details' }, { status: 502 })
+    return spotifyErrorResponse('Could not read Spotify details', 'parse_failed', 502)
   }
-  return Response.json(
-    { error: oembed.status === 404 ? 'Spotify has nothing at this link' : 'Could not load Spotify details' },
-    { status: oembed.status === 404 ? 404 : 502 },
-  )
+  return oembed.status === 404
+    ? spotifyErrorResponse('Spotify has nothing at this link', 'not_found', 404)
+    : spotifyErrorResponse('Could not load Spotify details', 'load_failed', 502)
 }
 
 async function lyricsResponse(url: string, kind: string, id: string, signal?: AbortSignal): Promise<Response> {
-  if (kind !== 'track') return Response.json({ error: 'Only songs have lyrics' }, { status: 400 })
+  if (kind !== 'track') return spotifyErrorResponse('Only songs have lyrics', 'lyrics_unsupported', 400)
   if (signal?.aborted) return Response.json({}, { headers: { 'Cache-Control': 'no-store' } })
 
   let result: SpotifyCacheResult
@@ -499,7 +502,7 @@ export async function GET(request: Request): Promise<Response> {
 
   const url = params.get('url') ?? ''
   const match = ALLOWED.exec(url)
-  if (!match) return Response.json({ error: 'Not a Spotify link' }, { status: 400 })
+  if (!match) return spotifyErrorResponse('Not a Spotify link', 'invalid_link', 400)
   const [, kind = '', id = ''] = match
 
   const limited = await checkRateLimit(request, SPOTIFY_LIMIT)
@@ -508,7 +511,6 @@ export async function GET(request: Request): Promise<Response> {
   if (lyricsParam === '1') return lyricsResponse(url, kind, id, request.signal)
 
   if (request.signal.aborted) return Response.json({}, { headers: { 'Cache-Control': 'no-store' } })
-
   let result: SpotifyCacheResult
   try {
     result = await spotifyCache.getOrFetch(
@@ -532,7 +534,7 @@ export async function GET(request: Request): Promise<Response> {
           return {
             value: {
               ok: false,
-              buildResponse: () => Response.json({ error: 'Could not read Spotify details' }, { status: 502 }),
+              buildResponse: () => spotifyErrorResponse('Could not read Spotify details', 'parse_failed', 502),
             },
             cache: false,
           }
