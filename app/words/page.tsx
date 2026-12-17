@@ -21,8 +21,7 @@ import { useSessionProgress } from "@/hooks/use-session-progress"
 import { useI18n } from "@/lib/i18n"
 import { useMobileWordset } from "@/hooks/use-mobile-wordset"
 import { wordReviewKey } from "@/lib/review-deck"
-
-const questionKey = (question: WordQuestion) => wordReviewKey(question)
+import { useAnnounce } from "@/components/ui/live-region"
 
 function WordsShellFallback() {
   const { t } = useI18n()
@@ -49,18 +48,33 @@ function WordsPractice() {
   const searchParams = useSearchParams()
   const [beginner] = useState(() => searchParams.get("preset") === "beginner")
   const [settings, saveSettings] = usePracticePreferences("words", beginner ? beginnerSettings : undefined)
+  const announce = useAnnounce()
+  const {
+    gameType, isMobile, mobileConfirmOpen, downloadProgress, busy, downloadError,
+    persisting, wordsetSizeMB, setGameType, confirmWordMode, cancelConfirm,
+  } = useMobileWordset(lang, undefined, settings.gameType)
   const wordsDeck = useReviewDeck("words")
-  const onPersistMissed = useCallback((question: WordQuestion) => wordsDeck.save(question, "missed"), [wordsDeck])
-  const onPersistMastered = useCallback((question: WordQuestion) => wordsDeck.remove(question), [wordsDeck])
+  const { save: saveWord, remove: removeWord, questions: deckQuestions } = wordsDeck
+  const onPersistMissed = useCallback((question: WordQuestion) => {
+    if (gameType === "words") saveWord(question, "missed")
+  }, [gameType, saveWord])
   const session = useSessionProgress<WordQuestion>({
     t,
     basePoints: 1,
     defaultTargetCount: settings.targetCount,
     defaultPlayMode: settings.playMode,
-    questionKey,
+    questionKey: wordReviewKey,
     onPersistMissed,
-    onPersistMastered,
+    onPersistMastered: removeWord,
   })
+  const { startReviewWith } = session
+  const [incorrectChars, setIncorrectChars] = useState<Map<string, { count: number; romaji: string }>>(new Map())
+  const startDeckReview = useCallback(() => {
+    if (!deckQuestions.length) return
+    setIncorrectChars(new Map())
+    startReviewWith(deckQuestions)
+    announce(t("reviewDeck.reviewStarted", { count: deckQuestions.length }))
+  }, [deckQuestions, startReviewWith, announce, t])
   const autoReviewedRef = useRef(false)
   useEffect(() => {
     if (beginner && searchParams.has("preset")) router.replace("/words", { scroll: false })
@@ -68,16 +82,13 @@ function WordsPractice() {
   useEffect(() => {
     if (autoReviewedRef.current || searchParams.get("review") !== "1") return
     autoReviewedRef.current = true
-    if (wordsDeck.questions.length > 0) {
-      session.startReviewWith(wordsDeck.questions)
-    }
+    startDeckReview()
     router.replace("/words", { scroll: false })
-  }, [searchParams, wordsDeck.questions, session, router])
+  }, [searchParams, startDeckReview, router])
   const [characterGroups, setCharacterGroups] = useState<CharacterGroup[]>([])
   const [groupsReady, setGroupsReady] = useState(false)
   const [groupError, setGroupError] = useState(false)
   const [attempt, setAttempt] = useState(0)
-  const [incorrectChars, setIncorrectChars] = useState<Map<string, { count: number; romaji: string }>>(new Map())
   const [settingsOpen, setSettingsOpen] = useState(false)
   const filter = useMemo<WordFilter>(
     () => settings.filter ?? { selectedGroups: characterGroups.map(group => group.id), minLength: 3, maxLength: 6 },
@@ -93,10 +104,6 @@ function WordsPractice() {
     getCharacterGroups().then(groups => { if (active) { setCharacterGroups(groups); setGroupsReady(true) } }).catch(() => { if (active) setGroupError(true) })
     return () => { active = false }
   }, [attempt])
-  const {
-    gameType, isMobile, mobileConfirmOpen, downloadProgress, busy, downloadError,
-    persisting, wordsetSizeMB, setGameType, confirmWordMode, cancelConfirm,
-  } = useMobileWordset(lang, undefined, settings.gameType)
   const reset = (mode?: "infinite" | "session", count?: number) => { session.resetSession(mode, count); setIncorrectChars(new Map()) }
   const apply = (mode: GameMode, nextType: WordsGameType, playMode: "session" | "infinite", targetCount: number, nextFilter: WordFilter) => {
     const changed = mode !== settings.mode || nextType !== gameType || playMode !== session.playMode || targetCount !== session.settingsTargetCount || JSON.stringify(nextFilter) !== JSON.stringify(filter)
@@ -114,18 +121,16 @@ function WordsPractice() {
       <ReviewDeckBanner
         count={wordsDeck.count}
         reviewing={session.reviewing}
-        onStartReview={() => {
-          setIncorrectChars(new Map())
-          session.startReviewWith(wordsDeck.questions)
-        }}
-        onExitReview={() => reset()}
+        inProgress={session.answeredCount > 0 && !session.sessionComplete}
+        onStartReview={startDeckReview}
+        onExitReview={() => reset(settings.playMode, settings.targetCount)}
       />
     }
     stats={<StatsDisplay {...session} />}
     footer={isMobile && gameType === "characters" ? <p className="text-sm leading-relaxed text-muted-foreground">{t("practice.mobileWords")}</p> : undefined}
   >
     <WordsSettingsOverlay open={settingsOpen} onOpenChange={setSettingsOpen} mode={settings.mode} gameType={gameType} playMode={session.playMode} targetCount={session.settingsTargetCount} filter={filter} onApply={apply} characterGroups={characterGroups} />
-    {session.sessionComplete && <SessionSummaryCard {...session.sessionSummaryProps} onRestart={() => reset()} onSwitchToInfinite={() => { saveSettings({ ...settings, playMode: "infinite" }); reset("infinite") }} incorrectChars={incorrectChars} incorrectCharsLabel={t("incorrectChars")} tableCharacterLabel={t("tableCharacter")} tableErrorsLabel={t("tableErrors")} />}
+    {session.sessionComplete && <SessionSummaryCard {...session.sessionSummaryProps} onRestart={() => reset(settings.playMode, settings.targetCount)} onSwitchToInfinite={() => { saveSettings({ ...settings, playMode: "infinite" }); reset("infinite") }} incorrectChars={incorrectChars} incorrectCharsLabel={t("incorrectChars")} tableCharacterLabel={t("tableCharacter")} tableErrorsLabel={t("tableErrors")} />}
     {groupError ? <div role="alert" className="space-y-3 rounded-xl border p-5"><p>{t("practice.loadingError")}</p><button className="min-h-11 underline" onClick={() => { setGroupError(false); setAttempt(value => value + 1) }}>{t("practice.retry")}</button></div>
       : !groupsReady ? (
         <div className="w-full max-w-none mx-auto" role="status" aria-busy="true">

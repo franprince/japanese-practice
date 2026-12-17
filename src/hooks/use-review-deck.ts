@@ -2,7 +2,6 @@
 
 import { useCallback, useMemo, useSyncExternalStore } from "react"
 import {
-  clearReviewDeck,
   parseReviewDeck,
   removeReviewItem,
   REVIEW_DECK_EVENT,
@@ -68,66 +67,69 @@ function subscribeDeck(kind: ReviewDeckKind, notify: () => void) {
   }
 }
 
-export function useReviewDeck<Kind extends ReviewDeckKind>(kind: Kind) {
-  const subscribe = useCallback((notify: () => void) => subscribeDeck(kind, notify), [kind])
-  const getSnapshot = useCallback(() => getDeckSnapshot(kind), [kind])
-  const getServerSnapshot = useCallback(
-    () => (kind === "words" ? EMPTY_WORDS : EMPTY_KANJI) as ReviewDeckItem<Kind>[],
-    [kind],
-  )
+export interface ReviewDeck<Question> {
+  questions: readonly Question[]
+  count: number
+  keyOf: (question: Question) => string
+  has: (keyOrQuestion: string | Question) => boolean
+  save: (question: Question, source?: ReviewItemSource) => void
+  remove: (keyOrQuestion: string | Question) => void
+  toggle: (question: Question, source?: ReviewItemSource) => { saved: boolean }
+}
 
-  const items = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
+/** The deck kind whose stored questions have exactly this type, if any. */
+export type ReviewDeckKindFor<Question> = {
+  [Kind in ReviewDeckKind]: [Question] extends [ReviewDeckQuestionByKind[Kind]]
+    ? [ReviewDeckQuestionByKind[Kind]] extends [Question] ? Kind : never
+    : never
+}[ReviewDeckKind]
 
-  const questions = useMemo(
-    () => items.map((item) => item.question),
-    [items],
-  )
+type DeckQuestion = ReviewDeckQuestionByKind[ReviewDeckKind]
 
-  const keySet = useMemo(() => new Set(items.map((item) => item.key)), [items])
+const noopSubscribe = () => () => {}
+const emptySnapshot = () => EMPTY_WORDS
 
-  const has = useCallback(
-    (keyOrQuestion: string | ReviewDeckQuestionByKind[Kind]) => {
-      const key = typeof keyOrQuestion === "string" ? keyOrQuestion : reviewItemKey(kind, keyOrQuestion)
-      return key ? keySet.has(key) : false
-    },
-    [kind, keySet],
-  )
+export function useReviewDeck<Kind extends ReviewDeckKind>(kind: Kind): ReviewDeck<ReviewDeckQuestionByKind[Kind]>
+export function useReviewDeck<Question>(kind: ReviewDeckKindFor<Question> | undefined): ReviewDeck<Question>
+export function useReviewDeck(kind: ReviewDeckKind | undefined): ReviewDeck<DeckQuestion> {
+  const subscribe = useCallback((notify: () => void) => (kind ? subscribeDeck(kind, notify) : noopSubscribe()), [kind])
+  const getSnapshot = useCallback(() => (kind ? getDeckSnapshot(kind) : EMPTY_WORDS), [kind])
+  const items: readonly ReviewDeckItem[] = useSyncExternalStore(subscribe, getSnapshot, emptySnapshot)
 
+  const keyOf = useCallback((question: DeckQuestion) => (kind ? reviewItemKey(kind, question) : ""), [kind])
   const save = useCallback(
-    (question: ReviewDeckQuestionByKind[Kind], source: ReviewItemSource = "saved") => {
-      saveReviewItem(kind, question, source)
+    (question: DeckQuestion, source: ReviewItemSource = "saved") => {
+      if (kind) saveReviewItem(kind, question, source)
     },
     [kind],
   )
-
   const remove = useCallback(
-    (keyOrQuestion: string | ReviewDeckQuestionByKind[Kind]) => {
-      removeReviewItem(kind, keyOrQuestion)
+    (keyOrQuestion: string | DeckQuestion) => {
+      if (kind) removeReviewItem(kind, keyOrQuestion)
     },
     [kind],
   )
-
   const toggle = useCallback(
-    (question: ReviewDeckQuestionByKind[Kind], source: ReviewItemSource = "saved") => {
-      return toggleReviewItem(kind, question, source)
-    },
+    (question: DeckQuestion, source: ReviewItemSource = "saved") =>
+      kind ? toggleReviewItem(kind, question, source) : { saved: false },
     [kind],
   )
 
-  const clear = useCallback(() => {
-    clearReviewDeck(kind)
-  }, [kind])
-
-  return {
-    items,
-    questions,
-    count: items.length,
-    has,
-    save,
-    remove,
-    toggle,
-    clear,
-  }
+  return useMemo(() => {
+    const keys = new Set(items.map((item) => item.key))
+    return {
+      questions: items.map((item) => item.question),
+      count: items.length,
+      keyOf,
+      has: (keyOrQuestion) => {
+        const key = typeof keyOrQuestion === "string" ? keyOrQuestion : keyOf(keyOrQuestion)
+        return key ? keys.has(key) : false
+      },
+      save,
+      remove,
+      toggle,
+    }
+  }, [items, keyOf, save, remove, toggle])
 }
 
 export function useReviewDeckCounts() {

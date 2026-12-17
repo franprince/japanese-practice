@@ -401,5 +401,8 @@
     "reviewDeck.startReview": "Review saved & missed",
     "reviewDeck.reviewingBanner": "Reviewing saved & missed items",
     "reviewDeck.exitReview": "Back to practice",
-    "reviewDeck.removedFromReview": "Removed from review"
+    "reviewDeck.removedFromReview": "Removed from review",
+    "reviewDeck.reviewStarted": "Reviewing {count} saved & missed items",
+    "reviewDeck.confirmStart": "This ends your current session.",
+    "reviewDeck.confirmStartAction": "End session & review"
 }

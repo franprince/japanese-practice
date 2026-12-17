@@ -1,12 +1,16 @@
 "use client"
 
+import { useId, useState } from "react"
 import { Bookmark, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { useAnnounce } from "@/components/ui/live-region"
 import { useI18n } from "@/lib/i18n"
 
 interface ReviewDeckBannerProps {
   count: number
   reviewing: boolean
+  /** Starting a review would discard answers in the current session, so it asks first. */
+  inProgress: boolean
   onStartReview: () => void
   onExitReview: () => void
 }
@@ -14,12 +18,26 @@ interface ReviewDeckBannerProps {
 export function ReviewDeckBanner({
   count,
   reviewing,
+  inProgress,
   onStartReview,
   onExitReview,
 }: ReviewDeckBannerProps) {
   const { t } = useI18n()
+  const announce = useAnnounce()
+  const confirmId = useId()
+  const [confirming, setConfirming] = useState(false)
 
   if (!reviewing && count === 0) return null
+
+  const start = () => {
+    if (inProgress && !confirming) {
+      setConfirming(true)
+      announce(t("reviewDeck.confirmStart"))
+      return
+    }
+    setConfirming(false)
+    onStartReview()
+  }
 
   return (
     <div
@@ -49,15 +67,34 @@ export function ReviewDeckBanner({
           {t("reviewDeck.exitReview")}
         </Button>
       ) : (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="min-h-9 border-primary/35 bg-primary/10 text-xs font-semibold text-primary hover:bg-primary/15 hover:text-primary"
-          onClick={onStartReview}
-        >
-          {t("reviewDeck.startReview")}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {confirming && (
+            <span id={confirmId} className="text-xs text-muted-foreground">
+              {t("reviewDeck.confirmStart")}
+            </span>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-describedby={confirming ? confirmId : undefined}
+            className="min-h-9 border-primary/35 bg-primary/10 text-xs font-semibold text-primary hover:bg-primary/15 hover:text-primary"
+            onClick={start}
+          >
+            {t(confirming ? "reviewDeck.confirmStartAction" : "reviewDeck.startReview")}
+          </Button>
+          {confirming && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="min-h-9 text-xs"
+              onClick={() => setConfirming(false)}
+            >
+              {t("common.cancel")}
+            </Button>
+          )}
+        </div>
       )}
     </div>
   )

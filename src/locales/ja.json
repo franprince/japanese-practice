@@ -401,5 +401,8 @@
     "reviewDeck.startReview": "保存・ミスを復習",
     "reviewDeck.reviewingBanner": "保存・間違えた項目を復習中",
     "reviewDeck.exitReview": "通常練習に戻る",
-    "reviewDeck.removedFromReview": "復習から削除しました"
+    "reviewDeck.removedFromReview": "復習から削除しました",
+    "reviewDeck.reviewStarted": "保存・間違えた項目{count}件を復習中",
+    "reviewDeck.confirmStart": "現在のセッションは終了します。",
+    "reviewDeck.confirmStartAction": "セッションを終えて復習"
 }

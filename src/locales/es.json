@@ -401,5 +401,8 @@
     "reviewDeck.startReview": "Repasar guardados y fallados",
     "reviewDeck.reviewingBanner": "Repasando elementos guardados y fallados",
     "reviewDeck.exitReview": "Volver a la práctica",
-    "reviewDeck.removedFromReview": "Quitado del repaso"
+    "reviewDeck.removedFromReview": "Quitado del repaso",
+    "reviewDeck.reviewStarted": "Repasando {count} elementos guardados y fallados",
+    "reviewDeck.confirmStart": "Esto termina tu sesión actual.",
+    "reviewDeck.confirmStartAction": "Terminar sesión y repasar"
 }
