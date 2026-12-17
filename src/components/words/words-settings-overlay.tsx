@@ -12,11 +12,12 @@ interface WordsSettingsOverlayProps {
   mode: GameMode; gameType: WordsGameType; playMode: "infinite" | "session"; targetCount: number; filter: WordFilter
   onApply: (mode: GameMode, gameType: WordsGameType, playMode: "infinite" | "session", targetCount: number, filter: WordFilter) => void
   characterGroups: CharacterGroup[]
+  hasActiveSession?: boolean
 }
 export function WordsSettingsOverlay(props: WordsSettingsOverlayProps) {
   return props.open ? <WordsSettingsDraft {...props} /> : null
 }
-function WordsSettingsDraft({ onOpenChange, mode, gameType, playMode, targetCount, filter, onApply, characterGroups }: WordsSettingsOverlayProps) {
+function WordsSettingsDraft({ onOpenChange, mode, gameType, playMode, targetCount, filter, onApply, characterGroups, hasActiveSession = false }: WordsSettingsOverlayProps) {
   const { t } = useI18n()
   const ref = useRef<HTMLDivElement>(null)
   const [localMode, setLocalMode] = useState(mode)
@@ -24,8 +25,8 @@ function WordsSettingsDraft({ onOpenChange, mode, gameType, playMode, targetCoun
   const [localPlayMode, setLocalPlayMode] = useState(playMode)
   const [localTargetCount, setLocalTargetCount] = useState(targetCount)
   const [localFilter, setLocalFilter] = useState(filter)
-  const changed = JSON.stringify([localMode, localGameType, localPlayMode, localTargetCount, localFilter]) !== JSON.stringify([mode, gameType, playMode, targetCount, filter])
-  return <PracticeSettingsDialog open onOpenChange={onOpenChange} changed={changed} invalid={localMode === "custom" && !localFilter.selectedGroups.length} onApply={() => {
+  const subjectChanged = localMode !== mode || localGameType !== gameType || JSON.stringify(localFilter) !== JSON.stringify(filter)
+  return <PracticeSettingsDialog open onOpenChange={onOpenChange} showRestartNotice={hasActiveSession && subjectChanged} invalid={localMode === "custom" && !localFilter.selectedGroups.length} onApply={() => {
     onApply(localMode, localGameType, localPlayMode, localTargetCount, localFilter); onOpenChange(false)
   }}>
     <ModeSection mode={localMode} gameType={localGameType} onModeChange={setLocalMode} onGameTypeChange={setLocalGameType} />

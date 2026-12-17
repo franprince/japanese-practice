@@ -5,6 +5,7 @@ import type { WordQuestion } from "@/lib/japanese/words"
 import { useState, useEffect, useRef, useCallback, useTransition, useMemo, useLayoutEffect } from "react"
 import type { JapaneseWord, WordFilter } from "@/lib/japanese/words"
 import { loadWordQuestion, evaluateWordAnswer } from "@/lib/japanese/words"
+import { normalizeLang } from "@/lib/japanese/wordsets"
 import type { ErrorDetectionResult } from "@/types/japanese"
 import type { GameMode, WordsGameType } from "@/types/game"
 import type { GameSessionProps } from "@/lib/core/game-session"
@@ -68,10 +69,21 @@ export function useWordGame({
     const [noWordsAvailable, setNoWordsAvailable] = useState(false)
     const [loadError, setLoadError] = useState(false)
     const [pending, setPending] = useState(false)
+    const datasetLang = normalizeLang(lang)
     const filterKey = JSON.stringify({ ...filter, selectedGroups: [...filter.selectedGroups].sort() })
     const stableFilter = useMemo<WordFilter>(() => JSON.parse(filterKey), [filterKey])
-    const configKey = JSON.stringify([mode, gameType, lang, sessionId, filterKey])
-    const [loaded, setLoaded] = useState<{ configKey: string; sessionId: number; questionId: number } | null>(null)
+    const baseConfigKey = JSON.stringify([mode, gameType, sessionId, filterKey])
+    const [loaded, setLoaded] = useState<{ configKey: string; baseConfigKey: string; sessionId: number; questionId: number } | null>(null)
+    const loadedRef = useRef(loaded)
+    const [activeDatasetLang, setActiveDatasetLang] = useState(datasetLang)
+    const shouldSyncDatasetLang = activeDatasetLang !== datasetLang && (
+        !loaded || loaded.baseConfigKey !== baseConfigKey || loadError || noWordsAvailable
+    )
+    if (shouldSyncDatasetLang) {
+        setActiveDatasetLang(datasetLang)
+    }
+    const effectiveDatasetLang = shouldSyncDatasetLang ? datasetLang : activeDatasetLang
+    const configKey = JSON.stringify([mode, gameType, effectiveDatasetLang, sessionId, filterKey])
     const isLoading = pending || !loaded || (!disableNext && loaded.configKey !== configKey)
     const generation = useRef<string | null>(configKey)
     useLayoutEffect(() => {
@@ -109,7 +121,7 @@ export function useWordGame({
         validationRequestRef.current = null
         const index = reviewCursor.current.sessionId === sessionId ? reviewCursor.current.index : 0
         const question = reviewQuestions?.length ? reviewQuestions[index % reviewQuestions.length]! : await loadWordQuestion({
-            mode, gameType, filter: stableFilter, lang,
+            mode, gameType, filter: stableFilter, lang: effectiveDatasetLang,
         })
         const { word, options: nextOptions } = question
         if ("error" in question) console.error("Failed to load word:", question.error)
@@ -119,7 +131,9 @@ export function useWordGame({
         if (requestId !== requestIdRef.current || generation.current !== configKey) return
         reviewCursor.current = { sessionId, index: index + 1 }
         setPending(false)
-        setLoaded({ configKey, sessionId, questionId: requestId })
+        const nextLoaded = { configKey, baseConfigKey, sessionId, questionId: requestId }
+        loadedRef.current = nextLoaded
+        setLoaded(nextLoaded)
         if (diagnosticsSessionRef.current !== sessionId) {
             diagnosticsSessionRef.current = sessionId
             setIncorrectChars(new Map())
@@ -149,14 +163,18 @@ export function useWordGame({
             setOptions(null)
         }
 
-    }, [mode, stableFilter, lang, gameType, sessionId, configKey, reviewQuestions])
+    }, [mode, stableFilter, effectiveDatasetLang, gameType, sessionId, baseConfigKey, configKey, reviewQuestions])
 
     const loadNewWord = useCallback(async () => {
         if (disableNext || generation.current !== configKey) return
         setLoadError(false)
         setPending(true)
+        if (activeDatasetLang !== datasetLang) {
+            setActiveDatasetLang(datasetLang)
+            return
+        }
         await generateWord()
-    }, [disableNext, configKey, generateWord])
+    }, [disableNext, configKey, activeDatasetLang, datasetLang, generateWord])
 
     const checkAnswer = useCallback(async (value?: string | React.MouseEvent) => {
         const answerToTest = (typeof value === "string" ? value : userInput).trim()
@@ -218,9 +236,9 @@ export function useWordGame({
 
     
     useEffect(() => {
-        if (!disableNext) void generateWord()
+        if (!disableNext && loadedRef.current?.configKey !== configKey) void generateWord()
         return () => { requestIdRef.current += 1 }
-    }, [generateWord, disableNext])
+    }, [generateWord, disableNext, configKey])
 
     
     useEffect(() => {

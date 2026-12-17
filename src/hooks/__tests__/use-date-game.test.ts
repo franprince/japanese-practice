@@ -86,4 +86,75 @@ describe("useDateGame", () => {
         expect(result.current.question).toBe(questionBefore)
         expect(result.current.userInput).toBe("ge")
     })
+
+    it("preserves question, typed input, feedback, and review index across en/es/ja locale switches", () => {
+        const locales = {
+            en: (key: string) => `en:${key}`,
+            es: (key: string) => `es:${key}`,
+            ja: (key: string) => `ja:${key}`,
+        }
+        const { result, rerender } = renderHook(
+            ({ lang }: { lang: keyof typeof locales }) => useDateGame({
+                mode: "week_days",
+                sessionId: 0,
+                onSessionEvent: mock(),
+                t: locales[lang],
+            }),
+            { initialProps: { lang: "en" as keyof typeof locales } },
+        )
+
+        const initial = result.current.question!
+        expect(initial.display).toStartWith("en:")
+        act(() => result.current.setUserInput("ge"))
+
+        rerender({ lang: "es" })
+        expect(result.current.question).toMatchObject({
+            answer: initial.answer,
+            romaji: initial.romaji,
+            kanji: initial.kanji,
+            displayNumber: initial.displayNumber,
+        })
+        expect(result.current.question!.display).toStartWith("es:")
+        expect(result.current.userInput).toBe("ge")
+        expect(result.current.showResult).toBe(false)
+
+        // Submit answer, then switch to Japanese and verify feedback & input stay intact
+        act(() => result.current.setUserInput(initial.romaji))
+        act(() => result.current.handleSubmit())
+        expect(result.current).toMatchObject({ showResult: true, isCorrect: true })
+
+        rerender({ lang: "ja" })
+        expect(result.current.question).toMatchObject({
+            answer: initial.answer,
+            romaji: initial.romaji,
+            kanji: initial.kanji,
+            displayNumber: initial.displayNumber,
+        })
+        expect(result.current.question!.display).toStartWith("ja:")
+        expect(result.current).toMatchObject({ userInput: initial.romaji, showResult: true, isCorrect: true })
+    })
+
+    it("preserves mistake review index across locale switches", () => {
+        const reviewQuestions: DateQuestion[] = [
+            { display: "Monday", displayName: "Monday", displayNumber: "2", answer: "げつようび", romaji: "getsuyoubi", kanji: "月曜日" },
+            { display: "Tuesday", displayName: "Tuesday", displayNumber: "3", answer: "かようび", romaji: "kayoubi", kanji: "火曜日" },
+        ]
+        const { result, rerender } = renderHook(
+            ({ translate }: { translate: (key: string) => string }) => useDateGame({
+                mode: "week_days",
+                sessionId: 1,
+                onSessionEvent: mock(),
+                reviewQuestions,
+                t: translate,
+            }),
+            { initialProps: { translate: (key: string) => `en:${key}` } },
+        )
+
+        expect(result.current.question).toBe(reviewQuestions[0]!)
+        act(() => result.current.generateNewQuestion())
+        expect(result.current.question).toBe(reviewQuestions[1]!)
+
+        rerender({ translate: (key: string) => `es:${key}` })
+        expect(result.current.question).toBe(reviewQuestions[1]!)
+    })
 })

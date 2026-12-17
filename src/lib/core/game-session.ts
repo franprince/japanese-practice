@@ -32,6 +32,7 @@ export type SessionOutcomeEvent =
 
 export type SessionEvent = SessionOutcomeEvent
     | { type: "session-restarted"; playMode?: PlayMode; targetCount?: number }
+    | { type: "pacing-updated"; playMode?: PlayMode; targetCount?: number }
     | { type: "mode-changed"; playMode: PlayMode }
     | { type: "target-changed"; targetCount: number }
 
@@ -55,6 +56,17 @@ export function createSession({ targetCount = 10, playMode = "session", basePoin
 
 export function sessionReducer(state: SessionState, event: SessionEvent): SessionState {
     switch (event.type) {
+        case "pacing-updated": {
+            const targetCount = event.targetCount ?? state.targetCount
+            if (!validTarget(targetCount)) return state
+            const playMode = event.playMode ?? state.playMode
+            return {
+                ...state,
+                playMode,
+                targetCount,
+                sessionComplete: playMode === "session" && state.answeredCount >= targetCount,
+            }
+        }
         case "session-restarted":
         case "mode-changed":
         case "target-changed": {

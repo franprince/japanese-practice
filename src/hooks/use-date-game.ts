@@ -43,12 +43,12 @@ export function useDateGame({
     t,
 }: UseDateGameProps): UseDateGameReturn {
     const hydrated = useHydrated()
-    const [round, setRound] = useState(() => ({ sessionId, mode, translate: t, index: 0, id: 1, seed: createRandomSeed(), input: "" }))
-    if (round.sessionId !== sessionId || (!disableNext && (round.mode !== mode || round.translate !== t))) {
-        setRound({ sessionId, mode, translate: t, index: 0, id: round.id + 1, seed: round.seed + 1, input: "" })
+    const [round, setRound] = useState(() => ({ sessionId, mode, index: 0, id: 1, seed: createRandomSeed(), input: "" }))
+    if (round.sessionId !== sessionId || (!disableNext && round.mode !== mode)) {
+        setRound({ sessionId, mode, index: 0, id: round.id + 1, seed: round.seed + 1, input: "" })
     }
-    const generated = useMemo(() => generateDateQuestion(round.mode, round.translate, createSeededRandom(round.seed)),
-        [round.mode, round.translate, round.seed])
+    const generated = useMemo(() => generateDateQuestion(round.mode, t, createSeededRandom(round.seed)),
+        [round.mode, t, round.seed])
     const question = hydrated ? (reviewQuestions?.length ? reviewQuestions[round.index % reviewQuestions.length]! : generated) : null
     const userInput = round.input
     const setUserInput = useCallback((input: string) => setRound(previous => ({ ...previous, input })), [])
@@ -72,8 +72,8 @@ export function useDateGame({
 
     const generateNewQuestion = useCallback(() => {
         if (!isCurrentQuestion()) return
-        setRound({ sessionId, mode, translate: t, index: round.index + 1, id: round.id + 1, seed: createRandomSeed(), input: "" })
-    }, [sessionId, mode, t, round.index, round.id, isCurrentQuestion])
+        setRound({ sessionId, mode, index: round.index + 1, id: round.id + 1, seed: createRandomSeed(), input: "" })
+    }, [sessionId, mode, round.index, round.id, isCurrentQuestion])
 
     useEffect(() => {
         if (!showResult && !disableNext && inputRef.current) {

@@ -93,4 +93,27 @@ describe("Words settings drafts", () => {
         fireEvent.click(screen.getByRole("button", { name: "Save Settings" }))
         expect(apply).toHaveBeenCalledWith("custom", "characters", "session", 10, { ...filter, minLength: 1, maxLength: 100 })
     })
+
+    it("shows restartNotice only when hasActiveSession is true and a subject setting changed", () => {
+        const { rerender } = render(
+            <I18nProvider initialLang="en">
+                <WordsSettingsOverlay {...base} open onOpenChange={mock()} onApply={mock()} hasActiveSession={false} />
+            </I18nProvider>,
+        )
+        fireEvent.click(screen.getByRole("radio", { name: /katakana/i }))
+        expect(screen.queryByText("Changing settings starts a new session. Your current session will end.")).toBeNull()
+
+        rerender(
+            <I18nProvider initialLang="en">
+                <WordsSettingsOverlay {...base} open onOpenChange={mock()} onApply={mock()} hasActiveSession />
+            </I18nProvider>,
+        )
+        expect(screen.getByText("Changing settings starts a new session. Your current session will end.")).toBeTruthy()
+
+        // Reverting subject change and only editing pacing hides the notice
+        fireEvent.click(screen.getByRole("radio", { name: /hiragana/i }))
+        fireEvent.click(screen.getByRole("button", { name: "20" }))
+        fireEvent.click(screen.getByRole("button", { name: "Infinite" }))
+        expect(screen.queryByText("Changing settings starts a new session. Your current session will end.")).toBeNull()
+    })
 })
