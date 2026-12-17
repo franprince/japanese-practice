@@ -1,18 +1,27 @@
-"use client"
-import { KanjiGameCard } from "@/components/kanji/kanji-game-card"
-import { KanjiDifficultySelector } from "@/components/kanji/kanji-difficulty-selector"
-import { PracticePageShell } from "@/components/game/practice-page-shell"
-import type { KanjiEntry } from "@/lib/japanese/kanji"
+import { readFileSync } from "node:fs"
+import path from "node:path"
+import { KanjiPracticeClient } from "@/components/kanji/kanji-practice-client"
+import type { InitialKanjiEasyData } from "@/hooks/use-kanji-game"
+import { createSeededRandom } from "@/lib/core/random"
+import { getRandomKanji, getRandomOptions, type KanjiEntry } from "@/lib/japanese/kanji"
+
+const INITIAL_KANJI_SEED = 0x2c4e6a81
+
+function loadInitialKanjiEasyData(): InitialKanjiEasyData | undefined {
+  const filePath = path.join(process.cwd(), "public", "kanji-n5.json")
+  const raw = readFileSync(filePath, "utf8")
+  const parsed = JSON.parse(raw) as KanjiEntry[]
+  const entries = parsed.filter(entry => Boolean(entry.reading))
+  if (!entries.length) return undefined
+
+  const random = createSeededRandom(INITIAL_KANJI_SEED)
+  const currentKanji = getRandomKanji(entries, undefined, random)
+  const options = getRandomOptions(entries, currentKanji, 3, random)
+  return { entries, question: { currentKanji, options } }
+}
+
+const initialEasyData = loadInitialKanjiEasyData()
 
 export default function Page() {
-  return <PracticePageShell<"kanji", KanjiEntry>
-    kind="kanji"
-    kicker="漢字の練習"
-    titleKey="kanjiTitle"
-    subtitleKey="kanjiSubtitle"
-    reviewDeck="kanji"
-    formatConfiguration={(settings, t) => `${t(settings.difficulty)} · ${settings.difficulty === "easy" ? "N5" : settings.difficulty === "medium" ? "N5–N3" : "N5–N1"}`}
-    renderSubjectSettings={(draft, update) => <KanjiDifficultySelector difficulty={draft.difficulty} onDifficultyChange={difficulty => update({ difficulty })} />}
-    renderGameCard={(sessionProps, settings) => <KanjiGameCard {...sessionProps} difficulty={settings.difficulty} />}
-  />
+  return <KanjiPracticeClient initialEasyData={initialEasyData} />
 }

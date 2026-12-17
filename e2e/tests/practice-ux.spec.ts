@@ -1,6 +1,12 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { test, expect } from '../fixtures'
-import { mockWordset, kanji, fiveQuestionSession } from '../fixtures/practice'
+import { mockWordset, mockWordsetManifest, kanji, fiveQuestionSession } from '../fixtures/practice'
 import type { Page } from '@playwright/test'
+
+const n5Kanji = JSON.parse(
+    readFileSync(path.join(process.cwd(), 'public', 'kanji-n5.json'), 'utf8'),
+) as Array<{ char: string; reading: string }>
 
 const settings = (page: Page) => page.getByRole('dialog', { name: 'Practice Settings', exact: true })
 const question = (page: Page) => page.getByTestId('question-display')
@@ -24,8 +30,8 @@ for (const game of ['words', 'numbers', 'dates', 'kanji'] as const) {
                 await page.locator('#number-pad').getByRole('button', { name: '万', exact: true }).click()
                 await page.getByRole('button', { name: 'Check', exact: true }).click()
             } else {
-                const wrong = kanji.find(item => item.char !== prompt)!
-                await page.locator('#kanji-options').getByRole('button', { name: new RegExp(wrong.reading) }).click()
+                const expected = n5Kanji.find(item => item.char === prompt)!
+                await page.locator('#kanji-options button').filter({ hasNot: page.locator('[lang="ja"]', { hasText: expected.reading }) }).first().click()
             }
             await expect(page.getByText('Incorrect', { exact: true })).toBeVisible()
             if (index < 4) await page.getByRole('button', { name: next, exact: true }).click()
@@ -47,8 +53,8 @@ for (const game of ['words', 'numbers', 'dates', 'kanji'] as const) {
                 await page.locator('#number-pad').getByRole('button', { name: symbols[Number(prompt)]!, exact: true }).click()
                 await page.getByRole('button', { name: 'Check', exact: true }).click()
             } else if (game === 'kanji') {
-                const answer = kanji.find(item => item.char === prompt)!
-                await page.locator('#kanji-options').getByRole('button', { name: new RegExp(answer.reading) }).click()
+                const answer = n5Kanji.find(item => item.char === prompt)!
+                await page.locator('#kanji-options button').filter({ has: page.locator('[lang="ja"]', { hasText: answer.reading }) }).first().click()
             } else await page.getByRole('button', { name: 'Skip', exact: true }).click()
             if (game !== 'dates') {
                 await expect(page.getByText('Correct!', { exact: true })).toBeVisible()
@@ -208,4 +214,56 @@ test('beginner preset remains usable without local storage', async ({ browser, b
     await expect(page.getByTestId('guess-option')).toHaveCount(3)
     await expect(page.getByTestId('session-progress').locator('progress')).toHaveAttribute('max', '5')
     await context.close()
+})
+
+const kanjiDeck = {
+    version: 1,
+    items: kanji.slice(0, 2).map((entry, index) => ({ key: entry.char, source: 'saved', addedAt: index + 1, question: entry })),
+}
+const wordsDeck = {
+    version: 1,
+    items: [
+        { key: 'hiragana:あいう:', source: 'saved', addedAt: 1, question: { word: { kana: 'あいう', romaji: 'aiu', type: 'hiragana', groups: ['h1'] }, options: null } },
+        { key: 'hiragana:かき:', source: 'missed', addedAt: 2, question: { word: { kana: 'かき', romaji: 'kaki', type: 'hiragana', groups: ['h2'] }, options: null } },
+    ],
+}
+
+for (const storedPacing of [null, { playMode: 'infinite', targetCount: 20 }] as const) {
+    const label = storedPacing ? 'with saved non-default pacing' : 'with default preferences'
+
+    test(`/kanji?review=1 starts the saved deck on a hard load ${label}`, async ({ page }) => {
+        await page.route('**/kanji-n*.json', route => route.fulfill({ json: kanji }))
+        await page.addInitScript(([deck, pacing]) => {
+            localStorage.setItem('review-deck-kanji-v1', JSON.stringify(deck))
+            if (pacing) localStorage.setItem('practice-settings-kanji-v1', JSON.stringify({ version: 1, difficulty: 'easy', ...pacing }))
+        }, [kanjiDeck, storedPacing] as const)
+        await page.goto('/kanji?review=1')
+        await expect(page.getByText('Reviewing saved & missed items')).toBeVisible()
+        await expect(page.getByTestId('stats-display')).toContainText('2 rounds left')
+        await expect(page).toHaveURL('/kanji')
+    })
+
+    test(`/words?review=1 starts the saved deck on a hard load ${label}`, async ({ page }) => {
+        await mockWordset(page)
+        await page.addInitScript(([deck, pacing]) => {
+            localStorage.setItem('review-deck-words-v1', JSON.stringify(deck))
+            if (pacing) localStorage.setItem('practice-settings-words-v1', JSON.stringify({ version: 1, mode: 'hiragana', gameType: 'words', filter: null, ...pacing }))
+        }, [wordsDeck, storedPacing] as const)
+        await page.goto('/words?review=1')
+        await expect(page.getByText('Reviewing saved & missed items')).toBeVisible()
+        await expect(page.getByTestId('stats-display')).toContainText('2 rounds left')
+        await expect(page).toHaveURL('/words')
+    })
+}
+
+test('a miss on the server-rendered kana question before the desktop wordset loads stays out of the words deck', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await mockWordsetManifest(page)
+    await page.route('**/wordsets/*-*.json', () => new Promise(() => {}))
+    await page.goto('/words')
+    await expect(question(page)).toBeVisible()
+    await page.getByRole('textbox').fill('zzzz')
+    await page.getByRole('button', { name: 'Check', exact: true }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Incorrect' })).toBeVisible()
+    expect(await page.evaluate(() => localStorage.getItem('review-deck-words-v1'))).toBeNull()
 })

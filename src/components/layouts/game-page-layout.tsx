@@ -1,6 +1,5 @@
 "use client"
 
-import { PracticeReady } from "@/components/game/practice-ready"
 import { SiteHeader } from "@/components/layouts/site-header"
 import { useLanguage } from "@/lib/i18n"
 import type { GamePageLayoutProps } from "@/types/ui"
@@ -30,7 +29,7 @@ export function GamePageLayout({ title, kicker, subtitle, children, controls, to
         </div>}
       </header>
       <div className="space-y-3 sm:space-y-4">
-        <PracticeReady>{children}</PracticeReady>
+        {children}
       </div>
       {footer && <div className="mt-5 border-t pt-4">{footer}</div>}
     </div>

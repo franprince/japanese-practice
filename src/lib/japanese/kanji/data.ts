@@ -121,16 +121,16 @@ export async function loadKanjiByLevels(levels: string[]): Promise<KanjiEntry[]>
   return results.flat()
 }
 
-export function getRandomKanji(list: KanjiEntry[], exclude?: KanjiEntry): KanjiEntry {
+export function getRandomKanji(list: KanjiEntry[], exclude?: KanjiEntry, random: () => number = Math.random): KanjiEntry {
   if (!list.length) throw new Error("Kanji list is empty")
   const candidates = exclude ? list.filter(k => k.char !== exclude.char) : list
   // Fall back to the full list if excluding leaves nothing (e.g. a
   // single-entry list equal to `exclude`) rather than hanging forever.
   const pool = candidates.length ? candidates : list
-  return pool[Math.floor(Math.random() * pool.length)]!
+  return pool[Math.floor(random() * pool.length)]!
 }
 
-export function getRandomOptions(list: KanjiEntry[], correct: KanjiEntry, count = 3): KanjiEntry[] {
+export function getRandomOptions(list: KanjiEntry[], correct: KanjiEntry, count = 3, random: () => number = Math.random): KanjiEntry[] {
   const options: KanjiEntry[] = [correct]
   const readingKey = (entry: KanjiEntry) => entry.reading?.trim() ?? ""
   let available = list.filter(
@@ -138,7 +138,7 @@ export function getRandomOptions(list: KanjiEntry[], correct: KanjiEntry, count 
   )
 
   while (options.length < count && available.length > 0) {
-    const randomIndex = Math.floor(Math.random() * available.length)
+    const randomIndex = Math.floor(random() * available.length)
     const option = available[randomIndex]!
     options.push(option)
     // Readings are the answer shown at every difficulty. Alternate characters
@@ -148,5 +148,5 @@ export function getRandomOptions(list: KanjiEntry[], correct: KanjiEntry, count 
     )
   }
 
-  return shuffleArray(options)
+  return shuffleArray(options, random)
 }
