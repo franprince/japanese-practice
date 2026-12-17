@@ -76,7 +76,7 @@ export function CopyButton({ text, label }: { text: string; label?: string }) {
         {status === 'copied' ? <Check className="size-4 text-success" /> : <Copy className="size-4" />}
       </IconButton>
       {status === 'error' && (
-        <span role="status" aria-live="polite" className="text-xs text-primary">
+        <span role="status" aria-live="polite" className="text-xs text-destructive">
           {t('reader.copyBlocked')}
         </span>
       )}
@@ -132,7 +132,7 @@ export function SpeakButton({ text, label }: { text: string; label?: string }) {
         <Volume2 className={`size-4 ${status === 'speaking' ? 'animate-pulse' : ''}`} />
       </IconButton>
       {feedback && (
-        <span role="status" aria-live="polite" className="text-xs text-primary">
+        <span role="status" aria-live="polite" className="text-xs text-destructive">
           {feedback}
         </span>
       )}

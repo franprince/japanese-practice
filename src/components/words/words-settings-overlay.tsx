@@ -31,7 +31,7 @@ function WordsSettingsDraft({ onOpenChange, mode, gameType, playMode, targetCoun
     <ModeSection mode={localMode} gameType={localGameType} onModeChange={setLocalMode} onGameTypeChange={setLocalGameType} />
     {localGameType === "words" && <p className="text-sm text-muted-foreground">{t("practice.downloadHint")}</p>}
     <SessionSection playMode={localPlayMode} targetCount={localTargetCount} onPlayModeChange={setLocalPlayMode} onTargetCountChange={setLocalTargetCount} />
-    {localMode === "custom" && <section className="space-y-3"><h2 className="font-semibold">{t("practice.advanced")}</h2>
+    {localMode === "custom" && <section className="space-y-3"><h3 className="font-semibold">{t("practice.advanced")}</h3>
       <FilterSection mode={localMode} gameType={localGameType} filter={localFilter} characterGroups={characterGroups} onFilterChange={setLocalFilter} sectionRef={ref} />
     </section>}
   </PracticeSettingsDialog>

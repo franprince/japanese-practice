@@ -144,8 +144,12 @@ describe('translation unavailable and retryable error views', () => {
       />,
     )
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Translation timed out. Please try again.')
-    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('Translation timed out. Please try again.')
+    expect(alert).toHaveClass('text-destructive', 'border-destructive/25', 'bg-destructive/5')
+    const retryButton = screen.getByRole('button', { name: 'Retry' })
+    expect(retryButton).toHaveClass('border-destructive/30')
+    await user.click(retryButton)
     expect(onRetry).toHaveBeenCalledTimes(1)
   })
 
@@ -185,7 +189,9 @@ describe('CopyButton and SpeakButton feedback', () => {
     await user.click(screen.getByRole('button', { name: 'Copy text' }))
 
     await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent('Copy blocked')
+      const status = screen.getByRole('status')
+      expect(status).toHaveTextContent('Copy blocked')
+      expect(status).toHaveClass('text-destructive')
     })
   })
 
@@ -232,7 +238,9 @@ describe('CopyButton and SpeakButton feedback', () => {
       lastUtterance!.onerror?.({ error: 'synthesis-failed' })
     })
     await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent('Could not play audio.')
+      const status = screen.getByRole('status')
+      expect(status).toHaveTextContent('Could not play audio.')
+      expect(status).toHaveClass('text-destructive')
     })
   })
 

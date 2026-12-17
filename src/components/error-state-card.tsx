@@ -172,7 +172,6 @@ export function ErrorStateCard({
           className="ink-button min-h-11 gap-2 px-5"
         >
           {useNativeHomeLink ? (
-            // eslint-disable-next-line @next/next/no-html-link-for-pages
             <a href={homeHref}>{homeButtonContent}</a>
           ) : (
             <Link href={homeHref}>{homeButtonContent}</Link>
