@@ -10,6 +10,7 @@ export default function NotFoundPage() {
     <ErrorStateCard
       showHeader
       isError={false}
+      brandSubtitle={t("brand.subtitle")}
       kickerJa="404"
       kicker={t("notFound.kicker")}
       title={t("notFound.title")}

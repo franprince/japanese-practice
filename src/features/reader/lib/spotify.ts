@@ -84,6 +84,43 @@ export function parseSpotifyLink(text: string): SpotifyLink | undefined {
   return { kind, url: `https://open.spotify.com/${kind}/${m[2]}` }
 }
 
+export type SpotifyErrorCode =
+  | 'invalid_link'
+  | 'not_found'
+  | 'load_failed'
+  | 'parse_failed'
+  | 'rate_limited'
+  | 'lyrics_unsupported'
+  | 'lyrics_unavailable'
+  | 'lyrics_failed'
+
+const SPOTIFY_ERROR_CODES = new Set<SpotifyErrorCode>([
+  'invalid_link',
+  'not_found',
+  'load_failed',
+  'parse_failed',
+  'rate_limited',
+  'lyrics_unsupported',
+  'lyrics_unavailable',
+  'lyrics_failed',
+])
+
+function parseSpotifyErrorCode(value: unknown): SpotifyErrorCode | undefined {
+  return typeof value === 'string' && SPOTIFY_ERROR_CODES.has(value as SpotifyErrorCode)
+    ? (value as SpotifyErrorCode)
+    : undefined
+}
+
+export class SpotifyError extends Error {
+  readonly code: SpotifyErrorCode
+
+  constructor(code: SpotifyErrorCode, message: string) {
+    super(message)
+    this.name = 'SpotifyError'
+    this.code = code
+  }
+}
+
 /** Classifies standalone Spotify input as valid, shortened, malformed, or non-Spotify text. */
 export function classifySpotifyInput(text: string): SpotifyInputClassification {
   const trimmed = text.trim()
@@ -97,10 +134,21 @@ export function classifySpotifyInput(text: string): SpotifyInputClassification {
 
 async function read(res: Response): Promise<SpotifyInfo> {
   const data = await res.json().catch(() => ({}))
-  if (res.status === 404) throw new Error('Spotify has nothing at this link')
-  if (!res.ok) throw new Error(typeof data.error === 'string' ? data.error : `Spotify answered ${res.status}`)
+  const parsedCode = parseSpotifyErrorCode(data.code)
+  if (res.status === 404) {
+    throw new SpotifyError(
+      parsedCode ?? 'not_found',
+      typeof data.error === 'string' ? data.error : 'Spotify has nothing at this link',
+    )
+  }
+  if (!res.ok) {
+    const code: SpotifyErrorCode = parsedCode ?? (res.status === 429 ? 'rate_limited' : 'load_failed')
+    throw new SpotifyError(code, typeof data.error === 'string' ? data.error : `Spotify answered ${res.status}`)
+  }
   const title = data.title
-  if (typeof title !== 'string' || !title) throw new Error('Spotify sent no title')
+  if (typeof title !== 'string' || !title) {
+    throw new SpotifyError('parse_failed', 'Spotify sent no title')
+  }
   const info: SpotifyInfo = { title, thumbnail: data.thumbnail_url ?? data.thumbnail }
   if (typeof data.artist === 'string' && data.artist) info.artist = data.artist
   return info
@@ -118,14 +166,31 @@ export async function fetchSpotifyInfo(link: SpotifyLink, signal?: AbortSignal):
   }
   if (isJson(res)) return read(res!)
   // Without our function (GitHub Pages, vite preview) the route is missing or unreachable: ask Spotify directly.
-  return read(await fetch(`https://open.spotify.com/oembed?url=${q}`, { signal }))
+  let direct: Response
+  try {
+    direct = await fetch(`https://open.spotify.com/oembed?url=${q}`, { signal })
+  } catch (err) {
+    if (signal?.aborted) throw err
+    throw new SpotifyError('load_failed', 'Could not load Spotify details')
+  }
+  return read(direct)
 }
 
 /** A song's lyrics as plain text, or undefined when no source has them. Only our function can look them up. */
 export async function fetchSpotifyLyrics(link: SpotifyLink, signal?: AbortSignal): Promise<string | undefined> {
-  const res = await fetch(`/api/reader/spotify?url=${encodeURIComponent(link.url)}&lyrics=1`, { signal })
-  if (!isJson(res)) throw new Error('Lyrics are not available on this site')
-  const data = await res.json()
-  if (!res.ok) throw new Error(typeof data.error === 'string' ? data.error : `Lyrics lookup failed (${res.status})`)
+  let res: Response
+  try {
+    res = await fetch(`/api/reader/spotify?url=${encodeURIComponent(link.url)}&lyrics=1`, { signal })
+  } catch (err) {
+    if (signal?.aborted) throw err
+    throw new SpotifyError('lyrics_failed', 'Could not load lyrics')
+  }
+  if (!isJson(res)) throw new SpotifyError('lyrics_unavailable', 'Lyrics are not available on this site')
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    const parsedCode = parseSpotifyErrorCode(data.code)
+    const code: SpotifyErrorCode = parsedCode ?? (res.status === 429 ? 'rate_limited' : 'lyrics_failed')
+    throw new SpotifyError(code, typeof data.error === 'string' ? data.error : `Lyrics lookup failed (${res.status})`)
+  }
   return typeof data.lyrics === 'string' && data.lyrics.trim() ? data.lyrics.trim() : undefined
 }
