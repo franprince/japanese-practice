@@ -67,4 +67,98 @@ describe("KanjiGameCard", () => {
       loadSpy.mockRestore()
     }
   })
+
+  it("selects options with keys 1-3 before reveal and advances with Enter after reveal", async () => {
+    const loadSpy = spyOn(kanjiLib, "loadKanjiByLevels").mockResolvedValue(entries)
+    const onSessionEvent = mock()
+    try {
+      const { container } = render(
+        <I18nProvider initialLang="en">
+          <KanjiGameCard
+            difficulty="easy"
+            sessionId={1}
+            onSessionEvent={onSessionEvent}
+            reviewQuestions={[entries[0]!, entries[1]!]}
+          />
+        </I18nProvider>
+      )
+
+      await waitFor(() => expect(screen.getByTestId("question-display").textContent).toBe("日"))
+      const card = container.querySelector(".ink-card") as HTMLElement
+
+      // Out-of-range digits and modifier keys are ignored
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "0", bubbles: true }))
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "4", bubbles: true }))
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", ctrlKey: true, bubbles: true }))
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "2", metaKey: true, bubbles: true }))
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "3", altKey: true, bubbles: true }))
+      })
+      expect(card.getAttribute("data-feedback")).toBeNull()
+      expect(onSessionEvent).not.toHaveBeenCalled()
+
+      // Digits inside a dialog are ignored
+      const dialog = document.createElement("div")
+      dialog.setAttribute("role", "dialog")
+      const dialogChild = document.createElement("div")
+      dialog.appendChild(dialogChild)
+      document.body.appendChild(dialog)
+      try {
+        act(() => {
+          dialogChild.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))
+        })
+        expect(card.getAttribute("data-feedback")).toBeNull()
+      } finally {
+        dialog.remove()
+      }
+
+      // Pressing "2" selects the second option card
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true }))
+      })
+      expect(card.getAttribute("data-feedback")).not.toBeNull()
+      expect(onSessionEvent).toHaveBeenCalledTimes(1)
+
+      // Pressing another digit after reveal does nothing
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))
+      })
+      expect(onSessionEvent).toHaveBeenCalledTimes(1)
+
+      // Pressing Enter after reveal (from window, even if Next button is unfocused) loads next kanji
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+      })
+      await waitFor(() => expect(screen.getByTestId("question-display").textContent).toBe("月"))
+      expect(card.getAttribute("data-feedback")).toBeNull()
+    } finally {
+      loadSpy.mockRestore()
+    }
+  })
+
+  it("ignores digit shortcuts when disableNext is true", async () => {
+    const loadSpy = spyOn(kanjiLib, "loadKanjiByLevels").mockResolvedValue(entries)
+    const onSessionEvent = mock()
+    try {
+      render(
+        <I18nProvider initialLang="en">
+          <KanjiGameCard
+            difficulty="easy"
+            sessionId={1}
+            disableNext
+            onSessionEvent={onSessionEvent}
+            reviewQuestions={[entries[0]!]}
+          />
+        </I18nProvider>
+      )
+
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))
+      })
+      expect(onSessionEvent).not.toHaveBeenCalled()
+    } finally {
+      loadSpy.mockRestore()
+    }
+  })
 })

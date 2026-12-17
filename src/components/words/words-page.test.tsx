@@ -5,7 +5,11 @@ import { StrictMode } from "react"
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import WordsPage from "../../../app/words/page"
 import { GameCard } from "./game-card"
+import { getWordsSubtitleKey } from "./words-subtitle"
 import { I18nProvider } from "@/lib/i18n"
+import en from "@/locales/en.json"
+import es from "@/locales/es.json"
+import ja from "@/locales/ja.json"
 import { ThemeProvider } from "@/lib/theme"
 import * as shared from "@/lib/japanese/shared"
 import * as words from "@/lib/japanese/words"
@@ -151,4 +155,96 @@ describe("Words load error recovery", () => {
             getWord.mockRestore()
         }
     })
+})
+
+describe("Words mode-aware subtitle", () => {
+    it("resolves mode-aware subtitle keys for guess, typed, and custom modes", () => {
+        expect(getWordsSubtitleKey("hiragana", "guess")).toBe("tipGuess")
+        expect(getWordsSubtitleKey("katakana", "guess")).toBe("tipGuess")
+        expect(getWordsSubtitleKey("both", "guess")).toBe("tipGuess")
+        expect(getWordsSubtitleKey("custom", "guess")).toBe("tipGuess")
+        expect(getWordsSubtitleKey("hiragana", "words")).toBe("tipTyping")
+        expect(getWordsSubtitleKey("katakana", "words")).toBe("tipTyping")
+        expect(getWordsSubtitleKey("both", "characters")).toBe("tipTyping")
+        expect(getWordsSubtitleKey("custom", "words")).toBe("tip")
+        expect(getWordsSubtitleKey("custom", "characters")).toBe("tip")
+    })
+
+    it("renders the multiple-choice subtitle for /words?preset=beginner without mentioning typing or filters", async () => {
+        localStorage.clear()
+        const load = spyOn(shared, "getCharacterGroups").mockResolvedValue(groups)
+        const getChar = spyOn(words, "getRandomCharacter").mockResolvedValue({ kana: "あ", romaji: "a", type: "hiragana", groups: [] })
+        const fetcher = spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(fixtureManifest({ version: 1 }))))
+        let unmount: (() => void) | undefined
+        try {
+            ;({ unmount } = render(
+                <AppRouterContext.Provider value={router}>
+                    <SearchParamsContext.Provider value={new URLSearchParams("preset=beginner")}>
+                        <ThemeProvider>
+                            <I18nProvider initialLang="en">
+                                <WordsPage />
+                            </I18nProvider>
+                        </ThemeProvider>
+                    </SearchParamsContext.Provider>
+                </AppRouterContext.Provider>,
+            ))
+            const subtitle = await screen.findByText(en.tipGuess)
+            expect(subtitle).toBeTruthy()
+            expect(subtitle.textContent).not.toMatch(/type|filter/i)
+        } finally {
+            unmount?.()
+            load.mockRestore(); getChar.mockRestore(); fetcher.mockRestore()
+            localStorage.clear()
+        }
+    })
+
+    for (const [lang, locale] of [["en", en], ["es", es], ["ja", ja]] as const) {
+        it(`updates the subtitle across hiragana, katakana, both, and custom modes in ${lang}`, async () => {
+            localStorage.clear()
+            const load = spyOn(shared, "getCharacterGroups").mockResolvedValue(groups)
+            const getWord = spyOn(words, "getRandomWord").mockResolvedValue({ kana: "あいう", romaji: "aiu", type: "hiragana", groups: [] })
+            const fetcher = spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(fixtureManifest({ version: 1 }))))
+            const originalScroll = HTMLElement.prototype.scrollIntoView
+            HTMLElement.prototype.scrollIntoView = () => {}
+            let unmount: (() => void) | undefined
+            try {
+                ;({ unmount } = render(
+                    <AppRouterContext.Provider value={router}>
+                        <SearchParamsContext.Provider value={new URLSearchParams()}>
+                            <ThemeProvider>
+                                <I18nProvider initialLang={lang}>
+                                    <WordsPage />
+                                </I18nProvider>
+                            </ThemeProvider>
+                        </SearchParamsContext.Provider>
+                    </AppRouterContext.Provider>,
+                ))
+                // Default mode is hiragana + words -> tipTyping
+                expect(await screen.findByText(locale.tipTyping)).toBeTruthy()
+
+                // Switch to katakana -> still tipTyping
+                fireEvent.click(screen.getByTestId("settings-trigger"))
+                fireEvent.click(screen.getByRole("radio", { name: new RegExp(locale.katakanaLabel) }))
+                fireEvent.click(screen.getByRole("button", { name: locale["settings.saveSettings"] }))
+                expect(await screen.findByText(locale.tipTyping)).toBeTruthy()
+
+                // Switch to both -> still tipTyping
+                fireEvent.click(screen.getByTestId("settings-trigger"))
+                fireEvent.click(screen.getByRole("radio", { name: new RegExp(locale.bothLabel) }))
+                fireEvent.click(screen.getByRole("button", { name: locale["settings.saveSettings"] }))
+                expect(await screen.findByText(locale.tipTyping)).toBeTruthy()
+
+                // Switch to custom -> tip (typing + filter)
+                fireEvent.click(screen.getByTestId("settings-trigger"))
+                fireEvent.click(screen.getByRole("radio", { name: new RegExp(locale.custom) }))
+                fireEvent.click(screen.getByRole("button", { name: locale["settings.saveSettings"] }))
+                expect(await screen.findByText(locale.tip)).toBeTruthy()
+            } finally {
+                unmount?.()
+                load.mockRestore(); getWord.mockRestore(); fetcher.mockRestore()
+                HTMLElement.prototype.scrollIntoView = originalScroll
+                localStorage.clear()
+            }
+        })
+    }
 })

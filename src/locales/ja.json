@@ -37,6 +37,8 @@
     "roundsLeft": "残り {count} ラウンド",
     "modeLabel": "モード",
     "tip": "ヒント: Enterキーで答えを確認または次の単語へ。フィルターで練習範囲を絞れます。",
+    "tipTyping": "ヒント: ローマ字を入力してEnterキーで答えを確認または次の単語へ。",
+    "tipGuess": "ヒント: 1・2・3キーで選択肢を選び、Enterキーで次の単語へ進めます。",
     "settings": "設定",
     "closeSettings": "設定を閉じる",
     "reset": "リセット",
