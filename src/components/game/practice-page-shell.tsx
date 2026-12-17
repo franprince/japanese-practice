@@ -2,11 +2,12 @@
 
 import type { ReactNode } from "react"
 import { GamePageLayout } from "@/components/layouts/game-page-layout"
-import { PracticeReady } from "@/components/game/practice-ready"
+import { practiceHeaderPlaceholders } from "@/components/game/practice-ready"
 import { PracticeSettings } from "@/components/game/practice-settings"
 import { SessionProgress } from "@/components/game/session-progress"
 import { SessionSummaryCard } from "@/components/game/session-summary-card"
 import { StatsDisplay } from "@/components/game/stats-display"
+import { useHydrated } from "@/hooks/use-hydrated"
 import { usePracticePreferences } from "@/hooks/use-practice-preferences"
 import { useSessionProgress } from "@/hooks/use-session-progress"
 import type { PracticeReviewProps } from "@/hooks/use-mistake-review"
@@ -27,7 +28,21 @@ export interface PracticePageShellProps<Kind extends PracticeKind, Question> {
 }
 
 export function PracticePageShell<Kind extends PracticeKind, Question>(props: PracticePageShellProps<Kind, Question>) {
-  return <PracticeReady><PracticePageContent {...props} /></PracticeReady>
+  const ready = useHydrated()
+  const { t } = useI18n()
+  if (!ready) {
+    return (
+      <GamePageLayout
+        kicker={props.kicker}
+        title={t(props.titleKey)}
+        subtitle={t(props.subtitleKey)}
+        {...practiceHeaderPlaceholders}
+      >
+        {null}
+      </GamePageLayout>
+    )
+  }
+  return <PracticePageContent {...props} />
 }
 
 function PracticePageContent<Kind extends PracticeKind, Question>({ kind, kicker, titleKey, subtitleKey, formatConfiguration, renderSubjectSettings, renderGameCard }: PracticePageShellProps<Kind, Question>) {
