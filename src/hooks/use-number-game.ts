@@ -7,7 +7,7 @@ import {
     arabicToJapanese,
     japaneseToArabic,
     difficultyRanges,
-    japaneseNumbers,
+    getNumberReading,
     type Difficulty,
 } from "@/lib/japanese/numbers"
 import { createRandomSeed, createSeededRandom } from "@/lib/core/random"
@@ -35,6 +35,7 @@ export interface UseNumberGameReturn {
     setShuffleNumbers: (checked: boolean) => void
     correctAnswerKanji: string
     correctAnswerRomaji: string
+    correctAnswerHiragana: string
     questionText: string
     correctAnswerDisplay: string
 
@@ -137,14 +138,10 @@ export function useNumberGame({
     const questionText = mode === "arabicToKanji" ? formattedNumber : correctAnswerKanji
     const correctAnswerDisplay = mode === "arabicToKanji" ? correctAnswerKanji : formattedNumber
 
-    const correctAnswerRomaji = useMemo(() => {
-        const toRomaji = (jp: string) =>
-            jp
-                .split("")
-                .map((char) => japaneseNumbers[char as keyof typeof japaneseNumbers]?.reading ?? char)
-                .join(" ")
-        return toRomaji(correctAnswerKanji)
-    }, [correctAnswerKanji])
+    const { romaji: correctAnswerRomaji, hiragana: correctAnswerHiragana } = useMemo(
+        () => getNumberReading(currentNumber),
+        [currentNumber]
+    )
 
     return {
         
@@ -157,6 +154,7 @@ export function useNumberGame({
         setShuffleNumbers: setShufflePreference,
         correctAnswerKanji,
         correctAnswerRomaji,
+        correctAnswerHiragana,
         questionText,
         correctAnswerDisplay,
 
