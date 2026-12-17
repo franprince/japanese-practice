@@ -156,8 +156,8 @@ export const KanjiDetails = memo(function KanjiDetails({
             }}
             className={
               saved
-                ? 'inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border border-primary/35 bg-primary-soft px-3 py-1.5 text-left text-xs font-medium text-primary-soft-foreground transition hover:bg-primary-soft'
-                : 'inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-left text-xs font-medium text-muted-foreground transition hover:border-primary/40 hover:bg-primary-soft hover:text-primary-soft-foreground'
+                ? 'inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border border-primary bg-primary-soft px-3 py-1.5 text-left text-xs font-medium text-primary-soft-foreground transition hover:bg-primary-soft'
+                : 'inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-left text-xs font-medium text-muted-foreground transition hover:border-primary hover:bg-primary-soft hover:text-primary-soft-foreground'
             }
           >
             <Bookmark aria-hidden="true" className={saved ? 'size-3.5 shrink-0 fill-current' : 'size-3.5 shrink-0'} />
