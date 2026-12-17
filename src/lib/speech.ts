@@ -1,9 +1,9 @@
-export const isSpeechAvailable = () => typeof window !== 'undefined' && 'speechSynthesis' in window
+export const isSpeechAvailable = () => typeof window !== "undefined" && "speechSynthesis" in window
 const canSpeak = isSpeechAvailable()
 
 export type SpeechErrorCode = 'unavailable' | 'playback_failed'
 
-export type SpeakCallbacks = {
+type SpeakCallbacks = {
   onStart?: () => void
   onEnd?: () => void
   onError?: (code: SpeechErrorCode) => void
@@ -11,10 +11,10 @@ export type SpeakCallbacks = {
 
 let voice: SpeechSynthesisVoice | undefined
 function japaneseVoice() {
-  voice ??= speechSynthesis.getVoices().find((v) => v.lang.replace('_', '-').startsWith('ja'))
+  voice ??= speechSynthesis.getVoices().find((v) => v.lang.replace("_", "-").startsWith("ja"))
   return voice
 }
-if (canSpeak) speechSynthesis.addEventListener?.('voiceschanged', () => (voice = undefined))
+if (canSpeak) speechSynthesis.addEventListener?.("voiceschanged", () => (voice = undefined))
 
 export function stopSpeech(): void {
   if (!isSpeechAvailable()) return
@@ -33,14 +33,14 @@ export function speak(text: string, rate = 0.9, callbacks?: SpeakCallbacks): boo
   try {
     speechSynthesis.cancel()
     const u = new SpeechSynthesisUtterance(text)
-    u.lang = 'ja-JP'
+    u.lang = "ja-JP"
     u.rate = rate
     const v = japaneseVoice()
     if (v) u.voice = v
     u.onstart = () => callbacks?.onStart?.()
     u.onend = () => callbacks?.onEnd?.()
     u.onerror = (event) => {
-      if (event?.error === 'canceled' || event?.error === 'interrupted') {
+      if (event?.error === "canceled" || event?.error === "interrupted") {
         callbacks?.onEnd?.()
         return
       }

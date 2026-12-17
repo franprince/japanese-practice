@@ -12,6 +12,7 @@ import { KanjiDetails, KanjiSheet } from './components/KanjiSheet'
 import { targetOf, type LanguageChoice } from './components/LanguagePicker'
 import { LyricsView } from './components/LyricsView'
 import { SentenceView, Transcriptions, type DisplayOptions, type Translation } from './components/SentenceView'
+import { StudyBridgeBar, type StudyBridgeSource } from './components/StudyBridgeBar'
 import { Card, IconButton, ToggleChip } from './components/ui'
 import { ActiveKanji, EntryCard, KanjiHint, SegmentCard } from './components/WordCard'
 import { analyze, readingLines, transcriptions, type Segment } from './lib/analyze'
@@ -109,6 +110,7 @@ export default function ReaderApp({ title }: { title: string }) {
   const [hydratedSynced, setHydratedSynced] = useState(false)
   const [text, setText] = useState('')
   const [mode, setMode] = useState<Mode>('auto')
+  const [fromModule, setFromModule] = useState<StudyBridgeSource | undefined>(undefined)
   const [meta, setMeta] = useState<Meta>()
   const [tokenizerReady, setTokenizerReady] = useState(false)
   const [loadError, setLoadError] = useState<TranslationKey>()
@@ -119,6 +121,7 @@ export default function ReaderApp({ title }: { title: string }) {
   const [analysisRetry, setAnalysisRetry] = useState(0)
   const [rawBusy, setBusy] = useState(false)
   const [kanji, setKanji] = useState<string>()
+  const [linkKanji, setLinkKanji] = useState<string>()
   // Song mode can fold the kanji panel away to give the lyrics the full width.
   const [kanjiOpen, setKanjiOpen] = useState(true)
   const [selected, setSelected] = useState<number>()
@@ -151,14 +154,24 @@ export default function ReaderApp({ title }: { title: string }) {
     const initial = new URLSearchParams(window.location.search)
     const initialQuery = initial.get('q')
     const initialMode = parseMode(initial.get('m'))
+    const initialFrom = initial.get('from')
+    const initialKanji = initial.get('kanji')?.trim()
     if (initialQuery) setText(initialQuery)
     if (initialMode !== 'auto') setMode(initialMode)
+    if (initialFrom === 'words' || initialFrom === 'kanji') setFromModule(initialFrom)
+    if (initialKanji && [...initialKanji].length === 1) setLinkKanji(initialKanji)
     setKanjiOpen(readKanjiOpen())
     setOptions(readDisplayOptions())
     setHistory(readReaderHistory())
     setChoice(readLanguageChoice())
     setIme(readIme())
   }
+  // A ?kanji= link is only honoured once the dictionary knows the character.
+  const knownLinkKanji = useMemo(() => {
+    void dictVersion
+    return linkKanji && getKanji(linkKanji) ? linkKanji : undefined
+  }, [linkKanji, dictVersion])
+  const shownKanji = kanji ?? knownLinkKanji
 
   useEffect(() => {
     let cancelled = false
@@ -387,9 +400,9 @@ export default function ReaderApp({ title }: { title: string }) {
   const urlSync = useMemo(() => createDebouncedUrlSync(), [])
   useEffect(() => {
     if (!hydratedSynced) return
-    urlSync.schedule(input, mode)
+    urlSync.schedule(input, mode, { kanji: shownKanji, from: fromModule })
     return () => urlSync.cancel()
-  }, [hydratedSynced, urlSync, input, mode])
+  }, [hydratedSynced, urlSync, input, mode, shownKanji, fromModule])
 
   useEffect(() => {
     if (!hydratedSynced || suppressAnalysis) return
@@ -415,7 +428,10 @@ export default function ReaderApp({ title }: { title: string }) {
     setKanjiOpen(true)
   }, [])
   const showKanjiPanel = useCallback(() => setKanjiOpen(true), [])
-  const closeKanji = useCallback(() => setKanji(undefined), [])
+  const closeKanji = useCallback(() => {
+    setKanji(undefined)
+    setLinkKanji(undefined)
+  }, [])
 
   const words = useMemo(
     () => (result?.kind === 'analysis' ? result.segments.filter((s) => s.type === 'word') : []),
@@ -450,7 +466,7 @@ export default function ReaderApp({ title }: { title: string }) {
         ? [...(result.words[0]?.kanji[0] ?? '')].find((c) => getKanji(c))
         : undefined
   }, [result, dictVersion])
-  const panelKanji = kanji ?? firstKanji
+  const panelKanji = shownKanji ?? firstKanji
   const folded = lyrics && !kanjiOpen
   useEffect(() => () => clearTimeout(pasteTimer.current), [])
   const showPasteFeedback = (message: string) => {
@@ -741,6 +757,8 @@ export default function ReaderApp({ title }: { title: string }) {
               )}
             </>
           )}
+
+          <StudyBridgeBar fromModule={fromModule} />
       </div>
 
       {(lyrics || words.length > 0 || result?.kind === 'english') && (
@@ -865,7 +883,7 @@ export default function ReaderApp({ title }: { title: string }) {
         <span>{t('reader.attribution.translationsBy', { provider: 'DeepL' })}</span>
       </p>
 
-      <KanjiSheet open={Boolean(kanji && !wide)} char={kanji} dictVersion={dictVersion} onClose={closeKanji} onKanji={setKanji} />
+      <KanjiSheet open={Boolean(shownKanji && !wide)} char={shownKanji} dictVersion={dictVersion} onClose={closeKanji} onKanji={setKanji} />
     </div>
   )
 
