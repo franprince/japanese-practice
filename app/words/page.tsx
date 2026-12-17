@@ -29,6 +29,7 @@ const WordsSettingsOverlay = dynamic(
   () => import("@/components/words/words-settings-overlay").then((m) => m.WordsSettingsOverlay),
   { ssr: false },
 )
+const preloadWordsSettingsOverlay = () => { import("@/components/words/words-settings-overlay").catch(() => {}) }
 const MobileWordsetModal = dynamic(
   () => import("@/components/words/mobile-wordset-modal").then((m) => m.MobileWordsetModal),
   { ssr: false },
@@ -131,7 +132,7 @@ function WordsPractice() {
   const subtitle = t(getWordsSubtitleKey(settings.mode, gameType))
   return <GamePageLayout kicker="ローマ字の練習" title={t("wordsLabel")} subtitle={subtitle}
     configuration={`${modeLabel} · ${typeLabel}`} progress={<SessionProgress {...session} />}
-    settingsTrigger={<PracticeSettingsTrigger onClick={() => setSettingsOpen(true)} />}
+    settingsTrigger={<PracticeSettingsTrigger onClick={() => setSettingsOpen(true)} onPreload={preloadWordsSettingsOverlay} />}
     topbarContent={
       <ReviewDeckBanner
         count={wordsDeck.count}

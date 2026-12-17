@@ -10,6 +10,7 @@ const PracticeSettingsDialog = dynamic(
   () => import("./practice-settings-dialog").then((m) => m.PracticeSettingsDialog),
   { ssr: false },
 )
+const preloadPracticeSettingsDialog = () => { import("./practice-settings-dialog").catch(() => {}) }
 
 export function PracticeSettings<Settings extends CommonPracticeSettings>({ settings, onApply, hasActiveSession = false, reviewing = false, children }: {
   settings: Settings
@@ -19,7 +20,7 @@ export function PracticeSettings<Settings extends CommonPracticeSettings>({ sett
   children: (draft: Settings, update: (next: Partial<Settings>) => void) => ReactNode
 }) {
   const [open, setOpen] = useState(false)
-  return <><PracticeSettingsTrigger onClick={() => setOpen(true)} />
+  return <><PracticeSettingsTrigger onClick={() => setOpen(true)} onPreload={preloadPracticeSettingsDialog} />
     {open && <SettingsDraft settings={settings} onApply={onApply} hasActiveSession={hasActiveSession} reviewing={reviewing} onClose={() => setOpen(false)}>{children}</SettingsDraft>}
   </>
 }

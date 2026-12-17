@@ -462,6 +462,9 @@ export default function ReaderApp({ title }: { title: string }) {
         : undefined
   }, [result, dictVersion])
   const panelKanji = shownKanji ?? firstKanji
+  useEffect(() => {
+    if (!wide && firstKanji) import('./components/KanjiSheet').catch(() => {})
+  }, [wide, firstKanji])
   const folded = lyrics && !kanjiOpen
   useEffect(() => () => clearTimeout(pasteTimer.current), [])
   const showPasteFeedback = (message: string) => {
