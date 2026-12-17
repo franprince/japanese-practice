@@ -359,7 +359,8 @@ export async function fetchSpotifyInfo(link: SpotifyLink, signal?: AbortSignal):
     info = await read(direct)
   }
   signal?.throwIfAborted()
-  infoCache.set(link.url, info, HIT_TTL_MS)
+  // A track without its artist means the server could not read Spotify's embed page; retry it soon.
+  infoCache.set(link.url, info, link.kind === 'track' && !info.artist ? MISS_TTL_MS : HIT_TTL_MS)
   return info
 }
 

@@ -187,6 +187,25 @@ describe('fetchSpotifyInfo', () => {
     expect(sessionStorage.getItem('reader-cache-spotify-info')).toContain('花鬘')
   })
 
+  it('retries track metadata without an artist after the short miss lifetime', async () => {
+    let now = 1_000_000
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json({ title: 'Kakazura', thumbnail: 'https://i.scdn.co/x' }))
+      .mockResolvedValueOnce(Response.json({ title: '花鬘', artist: '植田真梨恵', thumbnail: 'https://i.scdn.co/x' }))
+    vi.stubGlobal('fetch', fetch)
+    try {
+      expect(await fetchSpotifyInfo(link)).toEqual({ title: 'Kakazura', thumbnail: 'https://i.scdn.co/x' })
+      now += 11 * 60_000
+      expect(await fetchSpotifyInfo(link)).toEqual({ title: '花鬘', artist: '植田真梨恵', thumbnail: 'https://i.scdn.co/x' })
+      now += 11 * 60_000
+      expect(await fetchSpotifyInfo(link)).toEqual({ title: '花鬘', artist: '植田真梨恵', thumbnail: 'https://i.scdn.co/x' })
+      expect(fetch).toHaveBeenCalledTimes(2)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
   it('maps HTTP 429 and 404 responses to typed SpotifyError codes', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ error: 'Too many requests' }, { status: 429 })))
     const rateLimited = await fetchSpotifyInfo(link).catch((err) => err)
