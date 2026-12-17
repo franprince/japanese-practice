@@ -1,7 +1,7 @@
 "use client"
 import type { PracticeReviewProps } from "./use-mistake-review"
 
-import { useState, useEffect, useCallback, useRef, useMemo } from "react"
+import { useState, useCallback, useRef, useMemo } from "react"
 import { generateDateQuestion, type DateMode, type DateQuestion } from "@/lib/japanese/dates"
 import { createRandomSeed, createSeededRandom } from "@/lib/core/random"
 import { useHydrated } from "./use-hydrated"
@@ -26,6 +26,7 @@ export interface UseDateGameReturn {
     showNumbers: boolean
     setShowNumbers: (value: boolean) => void
     inputRef: React.RefObject<HTMLInputElement | null>
+    roundId: number
 
     
     handleSubmit: () => void
@@ -77,12 +78,6 @@ export function useDateGame({
         if (!isCurrentQuestion()) return
         setRound({ sessionId, mode, index: round.index + 1, id: round.id + 1, seed: createRandomSeed(), input: "" })
     }, [sessionId, mode, round.index, round.id, isCurrentQuestion])
-
-    useEffect(() => {
-        if (!showResult && !disableNext && inputRef.current) {
-            inputRef.current.focus()
-        }
-    }, [showResult, question, disableNext])
 
     const handleSubmit = useCallback(() => {
         if (!question || showResult || disableNext || !userInput.trim()) return
@@ -137,6 +132,7 @@ export function useDateGame({
         showNumbers,
         setShowNumbers,
         inputRef,
+        roundId: round.id,
 
         
         handleSubmit,
