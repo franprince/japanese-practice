@@ -82,7 +82,7 @@ function drawValidWord(words: JapaneseWord[], validationMap: WordValidationMap):
 }
 
 export function handleWordsetUpdate(event: import("../wordsets").WordsetEvent) {
-  if (event.type !== "updated") return
+  if (event.type !== "updated" && event.type !== "tier-upgraded") return
   const targetLang = normalizeLang(event.lang)
   for (const [key, entry] of filteredWordCache) {
     if (entry.lang === targetLang) {

@@ -9,6 +9,7 @@ type Resolver = (word: JapaneseWord) => void
 let resolvers: Resolver[] = []
 
 import * as words from "@/lib/japanese/words"
+import * as wordsets from "@/lib/japanese/wordsets"
 import { useWordGame } from "../use-word-game"
 
 let restoreSelectors: () => void
@@ -499,6 +500,37 @@ describe("Words load errors and retry", () => {
             })
         } finally {
             getWord.mockRestore()
+        }
+    })
+
+    it("retries an empty pool once the background tier upgrade lands for its language", async () => {
+        let emit: ((event: wordsets.WordsetEvent) => void) | undefined
+        const subscribe = spyOn(wordsets, "subscribeWordsetUpdates").mockImplementation(listener => {
+            emit = listener
+            return () => { emit = undefined }
+        })
+        const getWord = spyOn(words, "getRandomWord")
+            .mockResolvedValueOnce(null)
+            .mockResolvedValueOnce(word("upgraded"))
+        try {
+            const { result } = renderHook(() => useWordGame({
+                mode: "hiragana", filter, gameType: "words",
+                disableNext: false, suppressFocus: true, lang: "en", sessionId: 0, onSessionEvent: mock(),
+            }))
+            await waitFor(() => expect(result.current.noWordsAvailable).toBe(true))
+            expect(emit).toBeDefined()
+
+            await act(async () => { emit?.({ type: "tier-upgraded", lang: "es" }) })
+            expect(getWord).toHaveBeenCalledTimes(1)
+            expect(result.current.noWordsAvailable).toBe(true)
+
+            await act(async () => { emit?.({ type: "tier-upgraded", lang: "en" }) })
+            await waitFor(() => expect(result.current.currentWord?.romaji).toBe("upgraded"))
+            expect(result.current.noWordsAvailable).toBe(false)
+            expect(emit).toBeUndefined()
+        } finally {
+            getWord.mockRestore()
+            subscribe.mockRestore()
         }
     })
 
