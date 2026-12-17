@@ -37,6 +37,8 @@
     "roundsLeft": "Quedan {count} rondas",
     "modeLabel": "Modo",
     "tip": "Tip: Presiona Enter para comprobar o pasar a la siguiente palabra. Usa los filtros para elegir grupos específicos.",
+    "tipTyping": "Tip: Escribe el rōmaji y presiona Enter para comprobar o pasar a la siguiente palabra.",
+    "tipGuess": "Tip: Presiona 1, 2 o 3 para elegir una respuesta y Enter para pasar a la siguiente palabra.",
     "settings": "Ajustes",
     "closeSettings": "Cerrar ajustes",
     "reset": "Reiniciar",

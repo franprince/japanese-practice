@@ -107,6 +107,46 @@ describe("ErrorBoundary", () => {
       consoleErrorSpy.mockRestore()
     }
   })
+
+  it("renders localized default fallback copy when wrapped in I18nProvider and recovers on reset", () => {
+    const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {})
+    window.localStorage.removeItem("kana-words-lang")
+    let shouldThrow = true
+    function ToggleableThrower() {
+      if (shouldThrow) {
+        throw new Error("Localized render crash")
+      }
+      return <div>Contenido recuperado</div>
+    }
+
+    try {
+      render(
+        <I18nProvider initialLang="es">
+          <ErrorBoundary>
+            <ToggleableThrower />
+          </ErrorBoundary>
+        </I18nProvider>,
+      )
+
+      const alert = screen.getByRole("alert")
+      expect(alert).toBeInTheDocument()
+      expect(alert).toHaveTextContent("Algo salió mal")
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+        "Algo interrumpió tu práctica.",
+      )
+      expect(screen.getByRole("link", { name: "Volver al inicio" })).toBeInTheDocument()
+
+      shouldThrow = false
+      const retryButton = screen.getByRole("button", { name: "Intentar de nuevo" })
+      fireEvent.click(retryButton)
+
+      expect(screen.getByText("Contenido recuperado")).toBeInTheDocument()
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    } finally {
+      window.localStorage.removeItem("kana-words-lang")
+      consoleErrorSpy.mockRestore()
+    }
+  })
 })
 
 describe("Error recovery pages localized brand subtitle", () => {

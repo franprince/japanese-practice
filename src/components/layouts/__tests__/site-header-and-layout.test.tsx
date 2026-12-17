@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, mock } from "bun:test"
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime"
-import { fireEvent, render, screen, within } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { SiteHeader } from "@/components/layouts/site-header"
 import { GamePageLayout } from "@/components/layouts/game-page-layout"
 import { ThemeSwitcher } from "@/components/theme-switcher"
@@ -46,6 +46,98 @@ describe("SiteHeader", () => {
     const { unmount } = renderWithProviders(<SiteHeader start={<a href="/">Brand</a>} />, { lang: "en", pathname: "/" })
     expect(screen.getByRole("link", { name: "Brand" })).toBeTruthy()
     expect(screen.queryByRole("navigation", { name: "Practice modules" })).toBeNull()
+    unmount()
+  })
+
+  it("preserves 44px minimum touch target height and renders no edge fades when nav does not overflow", async () => {
+    const { container, unmount } = renderWithProviders(<SiteHeader showModules />, { lang: "es", pathname: "/words" })
+    const nav = screen.getByRole("navigation", { name: "Módulos de práctica" })
+    const links = within(nav).getAllByRole("link")
+
+    for (const link of links) {
+      expect(link.className).toContain("min-h-11")
+    }
+
+    Object.defineProperty(nav, "clientWidth", { configurable: true, value: 360 })
+    Object.defineProperty(nav, "scrollWidth", { configurable: true, value: 360 })
+    Object.defineProperty(nav, "scrollLeft", { configurable: true, writable: true, value: 0 })
+    fireEvent.scroll(nav)
+
+    await waitFor(() => {
+      expect(container.querySelector('[data-scroll-fade="left"]')).toBeNull()
+      expect(container.querySelector('[data-scroll-fade="right"]')).toBeNull()
+    })
+    unmount()
+  })
+
+  it("renders non-blocking left and right scroll fades based on horizontal scroll position", async () => {
+    const { container, unmount } = renderWithProviders(<SiteHeader showModules />, { lang: "es", pathname: "/words" })
+    const nav = screen.getByRole("navigation", { name: "Módulos de práctica" })
+
+    Object.defineProperty(nav, "clientWidth", { configurable: true, value: 300 })
+    Object.defineProperty(nav, "scrollWidth", { configurable: true, value: 380 })
+    Object.defineProperty(nav, "scrollLeft", { configurable: true, writable: true, value: 0 })
+    fireEvent.scroll(nav)
+
+    await waitFor(() => {
+      expect(container.querySelector('[data-scroll-fade="left"]')).toBeNull()
+      const rightFade = container.querySelector('[data-scroll-fade="right"]')
+      expect(rightFade).not.toBeNull()
+      expect(rightFade?.className).toContain("pointer-events-none")
+      expect(rightFade?.getAttribute("aria-hidden")).toBe("true")
+    })
+
+    nav.scrollLeft = 40
+    fireEvent.scroll(nav)
+
+    await waitFor(() => {
+      expect(container.querySelector('[data-scroll-fade="left"]')).not.toBeNull()
+      expect(container.querySelector('[data-scroll-fade="right"]')).not.toBeNull()
+    })
+
+    nav.scrollLeft = 80
+    fireEvent.scroll(nav)
+
+    await waitFor(() => {
+      const leftFade = container.querySelector('[data-scroll-fade="left"]')
+      expect(leftFade).not.toBeNull()
+      expect(leftFade?.className).toContain("pointer-events-none")
+      expect(container.querySelector('[data-scroll-fade="right"]')).toBeNull()
+    })
+    unmount()
+  })
+
+  it("centers the active module tab by scrolling only the nav on route change when overflowing", async () => {
+    const scrollToMock = mock((_options: ScrollToOptions) => {})
+    const windowScrollTo = mock(() => {})
+    const originalWindowScrollTo = window.scrollTo
+    window.scrollTo = windowScrollTo as typeof window.scrollTo
+    const { rerender, unmount } = renderWithProviders(<SiteHeader showModules />, { lang: "es", pathname: "/words" })
+    const nav = screen.getByRole("navigation", { name: "Módulos de práctica" })
+    Object.defineProperty(nav, "clientWidth", { configurable: true, value: 300 })
+    Object.defineProperty(nav, "scrollWidth", { configurable: true, value: 380 })
+
+    const analyzerLink = within(nav).getByRole("link", { name: "Analizador" })
+    nav.scrollTo = scrollToMock as typeof nav.scrollTo
+    nav.getBoundingClientRect = () => ({ left: 0, width: 300 }) as DOMRect
+    analyzerLink.getBoundingClientRect = () => ({ left: 250, width: 60 }) as DOMRect
+
+    rerender(
+      <PathnameContext.Provider value="/analyzer">
+        <ThemeProvider>
+          <I18nProvider initialLang="es">
+            <SiteHeader showModules />
+          </I18nProvider>
+        </ThemeProvider>
+      </PathnameContext.Provider>,
+    )
+
+    await waitFor(() => {
+      expect(scrollToMock).toHaveBeenCalledTimes(1)
+    })
+    expect(scrollToMock.mock.calls[0]![0].left).toBe(250 - (300 - 60) / 2)
+    expect(windowScrollTo).not.toHaveBeenCalled()
+    window.scrollTo = originalWindowScrollTo
     unmount()
   })
 })
