@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { Volume2 } from "lucide-react"
 import { useI18n } from "@/lib/i18n"
-import { isSpeechAvailable, speak } from "@/lib/speech"
+import { isSpeechAvailable, speak, stopSpeech } from "@/lib/speech"
 import { cn } from "@/lib/core"
 
 export interface SpeakButtonProps {
@@ -20,11 +20,25 @@ export function SpeakButton({ text, label, showLabel = false, className }: Speak
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const available = isSpeechAvailable()
 
-  useEffect(() => () => clearTimeout(timer.current), [])
+  const speaking = useRef(false)
+
+  useEffect(() => {
+    speaking.current = status === "speaking"
+  }, [status])
+
+  useEffect(() => () => {
+    clearTimeout(timer.current)
+    if (speaking.current) stopSpeech()
+  }, [])
 
   const handleSpeak = () => {
     clearTimeout(timer.current)
     setFeedback(undefined)
+    if (status === "speaking") {
+      stopSpeech()
+      setStatus("idle")
+      return
+    }
     speak(text, 0.9, {
       onStart: () => {
         setStatus("speaking")
@@ -44,11 +58,7 @@ export function SpeakButton({ text, label, showLabel = false, className }: Speak
     })
   }
 
-  const buttonLabel = status === "speaking"
-    ? t("reader.speaking")
-    : available
-      ? (label ?? t("reader.listen"))
-      : t("reader.noSpeech")
+  const buttonLabel = available ? (label ?? t("reader.listen")) : t("reader.noSpeech")
 
   return (
     <span className="inline-flex items-center gap-1">
@@ -70,7 +80,7 @@ export function SpeakButton({ text, label, showLabel = false, className }: Speak
         {showLabel && <span>{buttonLabel}</span>}
       </button>
       {feedback && (
-        <span role="status" aria-live="polite" className="text-xs text-primary">
+        <span role="status" aria-live="polite" className="text-xs text-destructive">
           {feedback}
         </span>
       )}

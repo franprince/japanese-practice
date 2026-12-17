@@ -83,7 +83,6 @@ export function GameCard({
     selectedOption,
     checkAnswer,
     skipWord,
-    handleKeyDown,
     loadNewWord,
   } = useWordGame({
     mode,
@@ -254,7 +253,6 @@ export function GameCard({
                 type="text"
                 value={userInput}
                 onChange={(e) => setUserInput(e.target.value)}
-                onKeyDown={handleKeyDown}
                 placeholder={t("placeholder")}
                 className={cn(
                   "notebook-answer text-center text-lg h-14 font-mono bg-background/50 border-2",

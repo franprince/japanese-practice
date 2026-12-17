@@ -1,4 +1,5 @@
 /** Language/device selection and browser confirmation policy. */
+import { removeKey, writeRaw } from "@/lib/safe-storage"
 import type { DatasetLanguage } from "./contracts"
 
 export const normalizeLang = (lang?: string): DatasetLanguage =>
@@ -10,7 +11,6 @@ export const isMobileDevice = () => typeof window !== "undefined" && (
 export const getWordsetCacheKey = (lang: string) => `prod-${normalizeLang(lang)}`
 const confirmationKey = (lang: string) => `wordset-confirmed-${normalizeLang(lang)}`
 export function recordConfirmation(lang: string, confirmed: boolean) {
-  if (typeof localStorage === "undefined") return
-  if (confirmed) localStorage.setItem(confirmationKey(lang), "1")
-  else localStorage.removeItem(confirmationKey(lang))
+  if (confirmed) writeRaw(confirmationKey(lang), "1")
+  else removeKey(confirmationKey(lang))
 }

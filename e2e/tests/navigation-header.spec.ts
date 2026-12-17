@@ -4,7 +4,7 @@ import es from '../../src/locales/es.json'
 import ja from '../../src/locales/ja.json'
 
 const INNER_ROUTES = [
-    { href: '/words', label: en['nav.romaji'], subtitle: en['tip'] },
+    { href: '/words', label: en['nav.romaji'], subtitle: en['tipTyping'] },
     { href: '/numbers', label: en['nav.numbers'], subtitle: en['numbersSubtitle'] },
     { href: '/kanji', label: en['nav.kanji'], subtitle: en['kanjiSubtitle'] },
     { href: '/dates', label: en['nav.dates'], subtitle: en['datesSubtitle'] },

@@ -1,6 +1,6 @@
 "use client"
 import { Suspense, useState, useEffect, useMemo, useCallback, useRef } from "react"
-import { GameCard, WordsSettingsOverlay, MobileWordsetModal } from "@/components/words"
+import { GameCard, WordsSettingsOverlay, MobileWordsetModal, getWordsSubtitleKey } from "@/components/words"
 import { Card, CardContent } from "@/components/ui/card"
 import { StatsDisplay } from "@/components/game/stats-display"
 import { resolvePracticeFilter, type WordQuestion, type WordFilter, type CharacterGroup } from "@/lib/japanese/words"
@@ -114,7 +114,8 @@ function WordsPractice() {
   }
   const modeLabel = t(settings.mode === "custom" ? "custom" : settings.mode === "hiragana" ? "hiraganaLabel" : settings.mode === "katakana" ? "katakanaLabel" : "bothLabel")
   const typeLabel = t(gameType === "words" ? "modeWords" : gameType === "characters" ? "modeCharacters" : "modeGuess")
-  return <GamePageLayout kicker="ローマ字の練習" title={t("wordsLabel")} subtitle={t("tip")}
+  const subtitle = t(getWordsSubtitleKey(settings.mode, gameType))
+  return <GamePageLayout kicker="ローマ字の練習" title={t("wordsLabel")} subtitle={subtitle}
     configuration={`${modeLabel} · ${typeLabel}`} progress={<SessionProgress {...session} />}
     settingsTrigger={<PracticeSettingsTrigger onClick={() => setSettingsOpen(true)} />}
     topbarContent={

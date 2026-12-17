@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { ArrowRight, Bookmark, RotateCcw, X } from 'lucide-react'
 import { memo, useEffect, useMemo, useState } from 'react'
 import { Dialog, DialogContent, DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog'
+import { LangText } from '@/components/ui/lang-text'
 import { useAnnounce } from '@/components/ui/live-region'
 import { useI18n } from '@/lib/i18n'
 import { useReviewDeck } from '@/hooks/use-review-deck'
@@ -146,7 +147,9 @@ export const KanjiDetails = memo(function KanjiDetails({
           </div>
           {k && (
             <>
-              <p className="font-hand text-lg font-medium leading-snug">{k.meanings.join(', ')}</p>
+              <p className="font-hand text-lg font-medium leading-snug">
+                <LangText lang="en">{k.meanings.join(', ')}</LangText>
+              </p>
               <div className="flex flex-wrap gap-1.5">
                 <Badge>
                   {k.strokeCount === 1
@@ -189,7 +192,7 @@ export const KanjiDetails = memo(function KanjiDetails({
                   )}
                 </span>
                 <span lang="ja" className="shrink-0 font-hand text-sm text-primary">{w.kana[0]}</span>
-                <span className="min-w-0 truncate text-sm text-muted-foreground">{w.senses[0]?.glosses.slice(0, 3).join(', ')}</span>
+                <LangText lang="en" className="min-w-0 truncate text-sm text-muted-foreground">{w.senses[0]?.glosses.slice(0, 3).join(', ')}</LangText>
               </li>
             ))}
           </ul>

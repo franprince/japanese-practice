@@ -145,9 +145,18 @@ export function useKanjiGame({
         loadNewKanji(currentKanji)
     }, [disableNext, currentKanji, skipQuestion, onQuestionMissed, loadNewKanji])
 
+    const handleDigit = useCallback((digit: string) => {
+        if (isRevealed || disableNext) return
+        const index = Number(digit) - 1
+        if (index < 0 || index >= options.length) return
+        const option = options[index]
+        if (option) handleOptionClick(option)
+    }, [isRevealed, disableNext, options, handleOptionClick])
+
     useKeyboardNavigation(
         {
             onEnter: isRevealed && !disableNext ? handleNext : undefined,
+            onDigit: !isRevealed && !disableNext && options.length > 0 ? handleDigit : undefined,
         },
         !disableNext
     )
