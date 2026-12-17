@@ -215,7 +215,7 @@ function Inflection({ segment, headword, reading }: { segment: Segment; headword
     <span key={i} className="inline-flex items-center gap-1">
       {i > 0 && <span className="text-muted-foreground">+</span>}
       <span lang="ja" className="rounded-md bg-card px-1.5 py-0.5 font-hand shadow-sm">{p.surface}</span>
-      {p.note && <span className="text-xs text-muted-foreground">{p.note}</span>}
+      {p.note && <LangText lang="en" className="text-xs text-muted-foreground">{p.note}</LangText>}
     </span>
   ))
   return (
