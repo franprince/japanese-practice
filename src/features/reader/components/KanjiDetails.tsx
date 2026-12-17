@@ -3,9 +3,10 @@ import { ArrowRight, Bookmark, RotateCcw, X } from 'lucide-react'
 import { memo, useEffect, useMemo, useState } from 'react'
 import { LangText } from '@/components/ui/lang-text'
 import { useAnnounce } from '@/components/ui/live-region'
-import { useI18n } from '@/lib/i18n'
+import { useI18n as useCoreI18n } from '@/lib/i18n'
 import { useReviewDeck } from '@/hooks/use-review-deck'
 import { createKanjiReviewEntry } from '@/lib/review-deck'
+import { useReaderI18n as useI18n } from '../i18n'
 import { getKanji, getStrokes, wordsWithKanji } from '../lib/dictionary'
 import { hepburn, toRomaji } from '../lib/japanese'
 import { Badge, IconButton, SpeakButton } from './ui'
@@ -95,6 +96,7 @@ export const KanjiDetails = memo(function KanjiDetails({
   onClose?: () => void
 }) {
   const { t } = useI18n()
+  const { t: tCore } = useCoreI18n()
   const announce = useAnnounce()
   const kanjiDeck = useReviewDeck('kanji')
   const k = useMemo(() => {
@@ -125,7 +127,7 @@ export const KanjiDetails = memo(function KanjiDetails({
                 aria-pressed={saved}
                 onClick={() => {
                   const result = kanjiDeck.toggle(reviewEntry, 'saved')
-                  announce(t(result.saved ? 'reviewDeck.savedToReview' : 'reviewDeck.removedFromReview'))
+                  announce(tCore(result.saved ? 'reviewDeck.savedToReview' : 'reviewDeck.removedFromReview'))
                 }}
                 className={
                   saved
@@ -134,7 +136,7 @@ export const KanjiDetails = memo(function KanjiDetails({
                 }
               >
                 <Bookmark aria-hidden="true" className={saved ? 'size-3 fill-current' : 'size-3'} />
-                <span>{t('reviewDeck.saveToReview')}</span>
+                <span>{tCore('reviewDeck.saveToReview')}</span>
               </button>
             )}
             <SpeakButton text={char} />
@@ -203,7 +205,7 @@ export const KanjiDetails = memo(function KanjiDetails({
             href="/kanji?review=1"
             className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-border bg-background px-4 py-2.5 text-xs font-semibold text-foreground transition hover:border-primary/40 hover:bg-primary-soft hover:text-primary-soft-foreground"
           >
-            <span>{t('reviewDeck.practiceSavedKanji')}</span>
+            <span>{tCore('reviewDeck.practiceSavedKanji')}</span>
             <ArrowRight className="size-3.5" aria-hidden="true" />
           </Link>
         </div>

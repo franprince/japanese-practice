@@ -138,7 +138,7 @@ describe("LiveAnnouncerProvider and LiveRegion", () => {
 })
 
 describe("Accessible live announcements across components", () => {
-  it("announces loading politely from a card-level PracticeReady fallback inside the page's main landmark", () => {
+  it("renders PracticeReady children directly inside the page's main landmark without an aria-busy skeleton", () => {
     const html = renderToString(
       <ThemeProvider>
         <I18nProvider initialLang="en">
@@ -154,14 +154,8 @@ describe("Accessible live announcements across components", () => {
     wrapper.innerHTML = html
 
     expect(wrapper.querySelectorAll("main")).toHaveLength(1)
-    const busy = wrapper.querySelector('main [aria-busy="true"]')
-    expect(busy).not.toBeNull()
-    expect(busy?.getAttribute("role")).toBeNull()
-
-    const status = busy?.querySelector('p[role="status"]')
-    expect(status).not.toBeNull()
-    expect(status?.getAttribute("aria-live")).toBe("polite")
-    expect(status?.textContent).toBe("Loading...")
+    expect(wrapper.querySelector('main [aria-busy="true"]')).toBeNull()
+    expect(wrapper.querySelector("main p")?.textContent).toBe("Loaded")
   })
 
   it("announces ResultDisplay and SessionSummaryCard without duplicate inline role=status", () => {

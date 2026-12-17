@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, type ReactNode } from "react"
 import { GamePageLayout } from "@/components/layouts/game-page-layout"
-import { practiceHeaderPlaceholders } from "@/components/game/practice-ready"
 import { PracticeSettings } from "@/components/game/practice-settings"
 import { ReviewDeckBanner } from "@/components/game/review-deck-banner"
 import { SessionProgress } from "@/components/game/session-progress"
@@ -32,25 +31,7 @@ export interface PracticePageShellProps<Kind extends PracticeKind, Question> {
   renderGameCard: (sessionProps: PracticeCardSessionProps<Question>, settings: PracticeSettingsByKind[Kind]) => ReactNode
 }
 
-export function PracticePageShell<Kind extends PracticeKind, Question>(props: PracticePageShellProps<Kind, Question>) {
-  const ready = useHydrated()
-  const { t } = useI18n()
-  if (!ready) {
-    return (
-      <GamePageLayout
-        kicker={props.kicker}
-        title={t(props.titleKey)}
-        subtitle={t(props.subtitleKey)}
-        {...practiceHeaderPlaceholders}
-      >
-        {null}
-      </GamePageLayout>
-    )
-  }
-  return <PracticePageContent<Kind, Question> {...props} />
-}
-
-function PracticePageContent<Kind extends PracticeKind, Question>({ kind, kicker, titleKey, subtitleKey, reviewDeck, formatConfiguration, renderSubjectSettings, renderGameCard }: PracticePageShellProps<Kind, Question>) {
+export function PracticePageShell<Kind extends PracticeKind, Question>({ kind, kicker, titleKey, subtitleKey, reviewDeck, formatConfiguration, renderSubjectSettings, renderGameCard }: PracticePageShellProps<Kind, Question>) {
   const { t } = useI18n()
   const announce = useAnnounce()
   const [settings, saveSettings] = usePracticePreferences(kind)
@@ -69,9 +50,10 @@ function PracticePageContent<Kind extends PracticeKind, Question>({ kind, kicker
     startReviewWith(deckQuestions)
     announce(t("reviewDeck.reviewStarted", { count: deckQuestions.length }))
   }, [deckQuestions, startReviewWith, announce, t])
+  const hydrated = useHydrated()
   const autoReviewedRef = useRef(false)
   useEffect(() => {
-    if (!reviewDeck || autoReviewedRef.current) return
+    if (!hydrated || !reviewDeck || autoReviewedRef.current) return
     const params = new URLSearchParams(window.location.search)
     if (params.get("review") !== "1") return
     autoReviewedRef.current = true
@@ -79,7 +61,7 @@ function PracticePageContent<Kind extends PracticeKind, Question>({ kind, kicker
     params.delete("review")
     const qs = params.toString()
     window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname)
-  }, [reviewDeck, startDeckReview])
+  }, [hydrated, reviewDeck, startDeckReview])
   const restart = () => session.resetSession(settings.playMode, settings.targetCount)
   const cardSessionProps: PracticeCardSessionProps<Question> = { sessionId: session.sessionId, onSessionEvent: session.handleSessionEvent, reviewQuestions: session.reviewQuestions, onQuestionMissed: session.onQuestionMissed, onQuestionCorrect: session.onQuestionCorrect, disableNext: session.sessionComplete }
   return <GamePageLayout

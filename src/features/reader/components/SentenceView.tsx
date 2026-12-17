@@ -1,6 +1,6 @@
 import { ExternalLink, Info, RotateCcw } from 'lucide-react'
 import { memo } from 'react'
-import { useI18n, type TranslationKey } from '@/lib/i18n'
+import { useReaderI18n as useI18n, type ReaderTranslationKey } from '../i18n'
 import type { Segment } from '../lib/analyze'
 import type { Provider } from '../lib/translate'
 import type { TranslationErrorCode, TranslationGroup } from '../lib/translationTypes'
@@ -100,7 +100,7 @@ const PROVIDER_URL: Record<Provider, string> = {
   DeepL: 'https://www.deepl.com/',
 }
 
-const TRANSLATION_ERROR_KEYS: Record<TranslationErrorCode, TranslationKey> = {
+const TRANSLATION_ERROR_KEYS: Record<TranslationErrorCode, ReaderTranslationKey> = {
   unconfigured: 'reader.translation.unavailable',
   invalid_input: 'reader.translation.errors.invalid_input',
   unsupported_language: 'reader.translation.errors.unsupported_language',
@@ -260,7 +260,7 @@ export function TranslationContent({
   )
 }
 
-export function TranscriptionRows({ hiragana, romaji }: { hiragana: string; romaji: string }) {
+export const TranscriptionRows = memo(function TranscriptionRows({ hiragana, romaji }: { hiragana: string; romaji: string }) {
   const { t } = useI18n()
   const rows = [
     { key: 'hiragana', copyLabel: t('reader.transcription.copyHiragana'), value: hiragana, jp: true },
@@ -279,7 +279,7 @@ export function TranscriptionRows({ hiragana, romaji }: { hiragana: string; roma
       ))}
     </>
   )
-}
+})
 
 export function DictionaryFootnote({ target }: { target?: string }) {
   const { t } = useI18n()

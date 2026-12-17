@@ -9,10 +9,7 @@ const domainRoot = featureRoots[1]
 const barrelEntryPoints = new Set([...featureRoots.map(root => `${root}/index.ts`), `${datasetRoot}/build.ts`])
 const entryPoints = new Set([
     ...barrelEntryPoints,
-    "src/components/words/game-card.tsx",
-    "src/components/words/words-subtitle.ts",
-    "src/components/words/words-settings-overlay.tsx",
-    "src/components/words/mobile-wordset-modal.tsx",
+    "src/components/words/words-practice-client.tsx",
 ])
 const extensions = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".json"]
 const assetPattern = /\.(?:json|css|scss|sass|less|svg|png|jpe?g|gif|webp|ico|woff2?|ttf|otf)$/i

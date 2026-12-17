@@ -60,10 +60,13 @@ describe("RootLayout and WordsLayout scoping", () => {
     expect(parseStaticValueImports("src/components/cache-invalidator.tsx")).not.toContain("sonner")
 
     const wordsPageImports = parseStaticValueImports("app/words/page.tsx")
+    expect(wordsPageImports).toContain("@/components/words/words-practice-client")
     expect(wordsPageImports).not.toContain("@/components/words")
-    expect(wordsPageImports).not.toContain("@/components/words/words-settings-overlay")
-    expect(wordsPageImports).not.toContain("@/components/words/mobile-wordset-modal")
-    expect(wordsPageImports).not.toContain("@/components/game/practice-settings-dialog")
+
+    const wordsClientImports = parseStaticValueImports("src/components/words/words-practice-client.tsx")
+    expect(wordsClientImports).not.toContain("./words-settings-overlay")
+    expect(wordsClientImports).not.toContain("./mobile-wordset-modal")
+    expect(wordsClientImports).not.toContain("@/components/game/practice-settings-dialog")
 
     expect(parseStaticValueImports("src/components/game/practice-settings.tsx")).not.toContain("./practice-settings-dialog")
     expect(parseStaticValueImports("src/components/game/practice-settings-trigger.tsx")).not.toContain("@radix-ui/react-dialog")

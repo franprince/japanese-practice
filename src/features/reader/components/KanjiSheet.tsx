@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import { Dialog, DialogContent, DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog'
-import { useI18n } from '@/lib/i18n'
+import { useReaderI18n as useI18n } from '../i18n'
 import { KanjiDetails } from './KanjiDetails'
 
 export { KanjiDetails } from './KanjiDetails'

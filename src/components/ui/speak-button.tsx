@@ -7,8 +7,8 @@ import { isSpeechAvailable, speak, stopSpeech, type SpeechErrorCode } from "@/li
 import { cn } from "@/lib/core"
 
 const SPEECH_ERROR_KEYS: Record<SpeechErrorCode, TranslationKey> = {
-  unavailable: "reader.speech.errors.unavailable",
-  playback_failed: "reader.speech.errors.playback_failed",
+  unavailable: "speech.errors.unavailable",
+  playback_failed: "speech.errors.playback_failed",
 }
 
 export interface SpeakButtonProps {
@@ -63,7 +63,7 @@ export function SpeakButton({ text, label, showLabel = false, className }: Speak
     })
   }
 
-  const buttonLabel = available ? (label ?? t("reader.listen")) : t("reader.noSpeech")
+  const buttonLabel = available ? (label ?? t("speech.listen")) : t("speech.noSpeech")
 
   return (
     <span className="inline-flex items-center gap-1">

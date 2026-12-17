@@ -52,4 +52,29 @@ describe("usePracticePreferences", () => {
         expect(result.current[0]).toEqual(nextSettings)
         expect(localStorage.getItem(key)).toBe(JSON.stringify(nextSettings))
     })
+
+    it("does not apply stored settings when hasAnswered is already true", () => {
+        const key = practiceKey("words")
+        localStorage.setItem(key, JSON.stringify(customWordsSettings))
+
+        const { result } = renderHook(() => usePracticePreferences("words", undefined, false, { hasAnswered: true }))
+
+        expect(result.current[0]).toEqual(expect.objectContaining({ mode: "hiragana", targetCount: 10 }))
+    })
+
+    it("reconciles stored settings once and ignores later cross-tab storage events", () => {
+        const key = practiceKey("words")
+        localStorage.setItem(key, JSON.stringify(customWordsSettings))
+
+        const { result } = renderHook(() => usePracticePreferences("words"))
+        expect(result.current[0]).toEqual(customWordsSettings)
+
+        const otherTabSettings: WordsPracticeSettings = { ...customWordsSettings, mode: "both", targetCount: 5 }
+        act(() => {
+            localStorage.setItem(key, JSON.stringify(otherTabSettings))
+            window.dispatchEvent(new StorageEvent("storage", { key, newValue: JSON.stringify(otherTabSettings) }))
+        })
+
+        expect(result.current[0]).toEqual(customWordsSettings)
+    })
 })
