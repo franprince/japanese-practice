@@ -1,10 +1,10 @@
 /** IndexedDB operations complete only when the whole transaction is durable. */
 import { openDb, runDbTransaction, STORE_WORDSETS } from "@/lib/core/db"
-import { encodeCompactWordset, isCompactWordset } from "./compact"
+import { encodeCompactWordset, isCompactWordset, type TransferWordSets } from "./compact"
 import type { DatasetLanguage, StoredWordsetEnvelope, WordsetStorage, WordSets } from "./contracts"
 import { WordsetError } from "./errors"
 import { getWordsetCacheKey } from "./policy"
-import { validateWordset } from "./validation"
+import { validateWordset, validateWordsetForTransfer } from "./validation"
 
 export const STORED_WORDSET_FORMAT = "compact-v1-bytes" as const
 
@@ -40,7 +40,10 @@ export function createWordsetEnvelope(data: WordSets, bytes?: Uint8Array): Store
   return envelope
 }
 
-export function decodeWordsetEnvelope(value: unknown): WordSets {
+function decodeWordsetEnvelopeWith<T extends TransferWordSets>(
+  value: unknown,
+  validate: (parsed: unknown) => T,
+): T {
   if (!hasValidEnvelopeShape(value)) {
     throw new WordsetError("validation")
   }
@@ -50,7 +53,7 @@ export function decodeWordsetEnvelope(value: unknown): WordSets {
   } catch (error) {
     throw new WordsetError("validation", error)
   }
-  const decoded = validateWordset(parsed)
+  const decoded = validate(parsed)
   if (decoded.version !== value.version) {
     throw new WordsetError("validation")
   }
@@ -61,6 +64,14 @@ export function decodeWordsetEnvelope(value: unknown): WordSets {
     decoded.assetChecksum = value.assetChecksum
   }
   return decoded
+}
+
+export function decodeWordsetEnvelope(value: unknown): WordSets {
+  return decodeWordsetEnvelopeWith(value, validateWordset)
+}
+
+export function decodeWordsetEnvelopeForTransfer(value: unknown): TransferWordSets {
+  return decodeWordsetEnvelopeWith(value, validateWordsetForTransfer)
 }
 
 // A successful request only queues a result; durability requires transaction completion.
@@ -91,24 +102,39 @@ export const indexedDbStorage: WordsetStorage = {
   remove: async lang => { await cacheTransaction(lang, "readwrite", (store, key) => store.delete(key)) },
 }
 
-export function decodeDownloadedBytesSync(
+function decodeDownloadedBytesWith<T extends TransferWordSets>(
   bytes: Uint8Array,
   metadata: { version: number; checksum: string },
-): { data: WordSets; envelope: StoredWordsetEnvelope } {
+  validate: (parsed: unknown) => T,
+): { data: T; envelope: StoredWordsetEnvelope } {
   let parsed: unknown
   try {
     parsed = JSON.parse(new TextDecoder().decode(bytes))
   } catch (error) {
     throw new WordsetError("parse", error)
   }
-  const data = validateWordset(parsed)
+  const data = validate(parsed)
   if (data.version !== metadata.version) {
     throw new WordsetError("validation")
   }
   const wordset = data
   wordset.assetChecksum = metadata.checksum
   const envelope = isCompactWordset(parsed)
-    ? createWordsetEnvelope(wordset, bytes)
-    : createWordsetEnvelope(wordset)
+    ? createWordsetEnvelope(wordset as WordSets, bytes)
+    : createWordsetEnvelope(wordset as WordSets)
   return { data: wordset, envelope }
+}
+
+export function decodeDownloadedBytesSync(
+  bytes: Uint8Array,
+  metadata: { version: number; checksum: string },
+): { data: WordSets; envelope: StoredWordsetEnvelope } {
+  return decodeDownloadedBytesWith(bytes, metadata, validateWordset)
+}
+
+export function decodeDownloadedBytesForTransfer(
+  bytes: Uint8Array,
+  metadata: { version: number; checksum: string },
+): { data: TransferWordSets; envelope: StoredWordsetEnvelope } {
+  return decodeDownloadedBytesWith(bytes, metadata, validateWordsetForTransfer)
 }

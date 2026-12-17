@@ -1,10 +1,20 @@
-import { describe, expect, mock, test } from "bun:test"
+import { describe, expect, mock, spyOn, test } from "bun:test"
 import { WordsetAcquisition } from "../acquisition"
-import { encodeCompactWordset } from "../compact"
+import {
+  compactWordPrototype,
+  COMPACT_WORDSET_V2_FORMAT,
+  decodeCompactWordsetForTransfer,
+  encodeCompactWordset,
+  restoreTransferWord,
+} from "../compact"
 import type { StoredWordsetEnvelope, WordsetEvent, WordsetFetch, WordsetStorage, WordSets } from "../contracts"
 import type { WorkerRequest, WorkerResponse } from "../decode.worker"
 import { WordsetError } from "../errors"
-import { createWordsetEnvelope } from "../storage"
+import {
+  createWordsetEnvelope,
+  decodeDownloadedBytesForTransfer,
+  decodeWordsetEnvelopeForTransfer,
+} from "../storage"
 import { createWorkerWordsetDecoder, decodeDownloadedBytesSync, type WordsetDecoder } from "../worker-client"
 import { fixtureChecksum, fixtureManifest } from "@/test/wordset-fixture"
 
@@ -383,7 +393,7 @@ describe("WordsetAcquisition worker decoder delegation", () => {
   })
 })
 
-test("the real worker preserves lazy compact fields across download and cache transfer", async () => {
+test("the real worker preserves lazy compact fields via a shared prototype across download and cache transfer", async () => {
   const decoder = createWorkerWordsetDecoder({
     createWorker: () => new Worker(new URL("../decode.worker.ts", import.meta.url), { type: "module" }),
   })
@@ -396,9 +406,31 @@ test("the real worker preserves lazy compact fields across download and cache tr
     expect(bytes.byteLength).toBe(0)
     const cached = await decoder.decodeEnvelope(envelope)
     for (const result of [data, cached]) {
-      expect(Object.getOwnPropertyDescriptor(result.hiraganaWords[0]!, "romaji")?.get).toBeDefined()
-      expect(Object.getOwnPropertyDescriptor(result.hiraganaWords[0]!, "groups")?.get).toBeDefined()
+      const first = result.hiraganaWords[0]!
+      const second = result.hiraganaWords[1]!
+      // Lazy getters live on the shared prototype, not as per-word own properties
+      expect(Object.getOwnPropertyDescriptor(first, "romaji")).toBeUndefined()
+      expect(Object.getOwnPropertyDescriptor(first, "groups")).toBeUndefined()
+      expect(Object.getPrototypeOf(first)).toBe(compactWordPrototype)
+      expect(Object.getPrototypeOf(second)).toBe(compactWordPrototype)
+      expect(Object.getOwnPropertyDescriptor(compactWordPrototype, "romaji")?.get).toBeTypeOf("function")
+      expect(Object.getOwnPropertyDescriptor(compactWordPrototype, "groups")?.get).toBeTypeOf("function")
       expect(Object.getOwnPropertyDescriptor(result, "bothForms")?.get).toBeDefined()
+
+      // First read derives and memoizes onto the word instance as own data properties
+      expect(first.romaji).toBe("a")
+      expect(Object.getOwnPropertyDescriptor(first, "romaji")?.value).toBe("a")
+      expect(Object.getOwnPropertyDescriptor(first, "romaji")?.get).toBeUndefined()
+      const firstGroups = first.groups
+      expect(firstGroups).toEqual(["h1"])
+      expect(first.groups).toBe(firstGroups)
+      expect(Object.getOwnPropertyDescriptor(first, "groups")?.value).toBe(firstGroups)
+
+      // Accessing remaining words materializes them to match the full WordSets contract
+      for (const word of [...result.hiraganaWords, ...result.katakanaWords]) {
+        void word.romaji
+        void word.groups
+      }
       expect(result.hiraganaWords).toEqual(sample.hiraganaWords)
       expect(result.bothForms).toEqual(sample.bothForms)
     }
@@ -406,6 +438,131 @@ test("the real worker preserves lazy compact fields across download and cache tr
     decoder.terminate()
   }
 }, 15000)
+
+test("regression: worker-side transfer decoding emits plain records without own-property getters and main-thread hydration avoids per-word Object.defineProperty", async () => {
+  const payload = {
+    format: COMPACT_WORDSET_V2_FORMAT,
+    version: 2,
+    deriveBothForms: true as const,
+    hiraganaWords: [
+      ["あ", "a"] as [string, string],
+      ["い", "i", null, "custom-i"] as [string, string, null, string],
+      ["う", "u", null, null, null, ["custom-g"]] as [string, string, null, null, null, string[]],
+    ],
+    katakanaWords: [
+      ["ア", "a"] as [string, string],
+    ],
+  }
+  const bytes = new TextEncoder().encode(JSON.stringify(payload))
+  const checksum = fixtureChecksum(payload)
+
+  const defineSpy = spyOn(Object, "defineProperty")
+  try {
+    // 1. Direct compact transfer decode installs at most 1 descriptor (bothForms on root), never per-word getters
+    defineSpy.mockClear()
+    const transferSet = decodeCompactWordsetForTransfer(payload)
+    expect(defineSpy).toHaveBeenCalledTimes(1)
+    expect(defineSpy.mock.calls[0]?.[1]).toBe("bothForms")
+
+    const [t0, t1, t2] = transferSet.hiraganaWords
+    expect(Object.getPrototypeOf(t0!)).toBe(Object.prototype)
+    expect(Object.getOwnPropertyDescriptor(t0!, "romaji")).toBeUndefined()
+    expect(Object.getOwnPropertyDescriptor(t0!, "groups")).toBeUndefined()
+    expect(Object.getOwnPropertyDescriptor(t1!, "romaji")?.value).toBe("custom-i")
+    expect(Object.getOwnPropertyDescriptor(t1!, "groups")).toBeUndefined()
+    expect(Object.getOwnPropertyDescriptor(t2!, "romaji")).toBeUndefined()
+    expect(Object.getOwnPropertyDescriptor(t2!, "groups")?.value).toEqual(["custom-g"])
+
+    // 2. Storage transfer helpers share the same zero-per-word-getter behavior
+    defineSpy.mockClear()
+    const { data: dlData, envelope } = decodeDownloadedBytesForTransfer(bytes, { version: 2, checksum })
+    expect(defineSpy).toHaveBeenCalledTimes(1)
+    expect(Object.getOwnPropertyDescriptor(dlData.hiraganaWords[0]!, "romaji")).toBeUndefined()
+
+    defineSpy.mockClear()
+    const envData = decodeWordsetEnvelopeForTransfer(envelope)
+    expect(defineSpy).toHaveBeenCalledTimes(1)
+    expect(Object.getOwnPropertyDescriptor(envData.hiraganaWords[0]!, "romaji")).toBeUndefined()
+
+    // 3. Main-thread hydration attaches shared prototype without calling Object.defineProperty per word
+    defineSpy.mockClear()
+    const h0 = restoreTransferWord({ ...t0! })
+    const h1 = restoreTransferWord({ ...t1! })
+    const h2 = restoreTransferWord({ ...t2! })
+    const alreadyComplete = restoreTransferWord({ kana: "え", romaji: "e", type: "hiragana", groups: ["h1"] })
+    expect(defineSpy).not.toHaveBeenCalled()
+
+    expect(Object.getPrototypeOf(h0)).toBe(compactWordPrototype)
+    expect(Object.getPrototypeOf(h1)).toBe(compactWordPrototype)
+    expect(Object.getPrototypeOf(h2)).toBe(compactWordPrototype)
+    expect(Object.getPrototypeOf(alreadyComplete)).toBe(Object.prototype)
+
+    // Explicit overrides shadow prototype getters; missing fields derive and memoize
+    expect(h1.romaji).toBe("custom-i")
+    expect(h1.groups).toEqual(["h1"])
+    expect(h2.romaji).toBe("u")
+    expect(h2.groups).toEqual(["custom-g"])
+    expect(h0.romaji).toBe("a")
+    expect(h0.groups).toEqual(["h1"])
+    expect(Object.getOwnPropertyDescriptor(h0, "romaji")?.value).toBe("a")
+    expect(Object.getOwnPropertyDescriptor(h0, "groups")?.value).toEqual(["h1"])
+  } finally {
+    defineSpy.mockRestore()
+  }
+
+  // 4. End-to-end worker-client chunk hydration calls Object.defineProperty only for bothForms, never per word
+  FakeWorker.instances = []
+  const decoder = createWorkerWordsetDecoder({ createWorker: () => new FakeWorker() as unknown as Worker })
+  const defineClientSpy = spyOn(Object, "defineProperty")
+  try {
+    const env = createWordsetEnvelope(sampleWordset(2))
+    const pending = decoder.decodeEnvelope(env)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    const worker = FakeWorker.instances[0]!
+    const id = worker.sent[0]!.message.id
+
+    defineClientSpy.mockClear()
+    worker.emitMessage({
+      type: "start",
+      id,
+      version: 2,
+      hiraganaCount: 2,
+      katakanaCount: 1,
+      bothFormsCount: null,
+      deriveBothForms: true,
+    })
+    worker.emitMessage({
+      type: "chunk",
+      id,
+      list: "hiraganaWords",
+      offset: 0,
+      words: [
+        { kana: "あ", type: "hiragana", meaning: "a" },
+        { kana: "い", type: "hiragana", meaning: "i" },
+      ],
+    })
+    worker.emitMessage({
+      type: "chunk",
+      id,
+      list: "katakanaWords",
+      offset: 0,
+      words: [{ kana: "ア", type: "katakana", meaning: "a" }],
+    })
+    worker.emitMessage({ type: "result", id, ok: true, streamed: true })
+
+    const assembled = await pending
+    expect(defineClientSpy).toHaveBeenCalledTimes(1)
+    expect(defineClientSpy.mock.calls[0]?.[1]).toBe("bothForms")
+    expect(Object.getPrototypeOf(assembled.hiraganaWords[0]!)).toBe(compactWordPrototype)
+    expect(assembled.hiraganaWords[0]!.romaji).toBe("a")
+    expect(assembled.hiraganaWords[0]!.groups).toEqual(["h1"])
+    expect(assembled.bothForms).toHaveLength(1)
+    expect(assembled.bothForms![0]!.kana).toBe("ア")
+  } finally {
+    defineClientSpy.mockRestore()
+    decoder.terminate()
+  }
+})
 
 test("worker termination rejects pending cache reads without deleting data or revoking consent", async () => {
   const decoder = createWorkerWordsetDecoder({ createWorker: () => new FakeWorker() as unknown as Worker })
