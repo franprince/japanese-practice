@@ -11,15 +11,24 @@ export function parseMode(value: string | null | undefined): Mode {
   return VALID_MODES.includes(value as Mode) ? (value as Mode) : 'auto'
 }
 
+/** Study-bridge context carried alongside the query: the open kanji and the practice page it came from. */
+export interface ReaderUrlContext {
+  kanji?: string
+  from?: string
+}
+
 export function buildReaderUrl(
   pathname: string,
   input: string,
   mode: Mode,
   maxQueryBytes = MAX_URL_QUERY_BYTES,
+  context: ReaderUrlContext = {},
 ): string {
   const params = new URLSearchParams()
   if (input) params.set('q', input)
   if (mode !== 'auto') params.set('m', mode)
+  if (context.kanji) params.set('kanji', context.kanji)
+  if (context.from) params.set('from', context.from)
   const qs = params.toString()
   if (qs && textEncoder.encode(qs).byteLength > maxQueryBytes) {
     params.delete('q')
@@ -37,7 +46,7 @@ export interface DebouncedUrlSyncOptions {
 }
 
 export interface DebouncedUrlSync {
-  schedule: (input: string, mode: Mode) => void
+  schedule: (input: string, mode: Mode, context?: ReaderUrlContext) => void
   cancel: () => void
   flush: () => void
 }
@@ -49,13 +58,13 @@ export function createDebouncedUrlSync(options?: DebouncedUrlSyncOptions): Debou
   const replaceState = options?.replaceState ?? ((url: string) => window.history.replaceState(null, '', url))
 
   let timer: ReturnType<typeof setTimeout> | undefined
-  let pending: { input: string; mode: Mode } | undefined
+  let pending: { input: string; mode: Mode; context?: ReaderUrlContext } | undefined
 
-  const apply = (input: string, mode: Mode) => {
+  const apply = (input: string, mode: Mode, context?: ReaderUrlContext) => {
     if (!options?.getLocation && typeof window === 'undefined') return
     try {
       const loc = getLocation()
-      const nextUrl = buildReaderUrl(loc.pathname, input, mode, maxQueryBytes)
+      const nextUrl = buildReaderUrl(loc.pathname, input, mode, maxQueryBytes, context)
       const currentUrl = `${loc.pathname}${loc.search}`
       if (nextUrl === currentUrl) return
       replaceState(nextUrl)
@@ -79,19 +88,19 @@ export function createDebouncedUrlSync(options?: DebouncedUrlSyncOptions): Debou
     }
     const next = pending
     pending = undefined
-    if (next) apply(next.input, next.mode)
+    if (next) apply(next.input, next.mode, next.context)
   }
 
-  const schedule = (input: string, mode: Mode) => {
+  const schedule = (input: string, mode: Mode, context?: ReaderUrlContext) => {
     if (timer !== undefined) {
       clearTimeout(timer)
     }
-    pending = { input, mode }
+    pending = { input, mode, context }
     timer = setTimeout(() => {
       timer = undefined
       const next = pending
       pending = undefined
-      if (next) apply(next.input, next.mode)
+      if (next) apply(next.input, next.mode, next.context)
     }, delayMs)
   }
 
