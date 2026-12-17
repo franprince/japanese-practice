@@ -6,6 +6,8 @@ import ErrorPage from "../../app/error"
 import GlobalError from "../../app/global-error"
 import NotFoundPage from "../../app/not-found"
 import { ErrorBoundary } from "./error-boundary"
+import { DefaultErrorStateCard } from "./error-state-card"
+import en from "@/locales/en.json"
 
 afterEach(() => {
   cleanup()
@@ -18,6 +20,18 @@ function ThrowingChild({ shouldThrow }: { shouldThrow: boolean }) {
   }
   return <div>Recovered content</div>
 }
+
+describe("DefaultErrorStateCard without an I18nProvider", () => {
+  it("falls back to the English catalog copy", () => {
+    render(<DefaultErrorStateCard onRetry={() => {}} />)
+
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(en["error.title"])
+    expect(screen.getByText(en["error.kicker"])).toBeInTheDocument()
+    expect(screen.getByText(en["error.description"])).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: en["error.retry"] })).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: en["error.backHome"] })).toBeInTheDocument()
+  })
+})
 
 describe("ErrorBoundary", () => {
   it("renders children normally when no error is thrown", () => {
