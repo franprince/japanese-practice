@@ -92,7 +92,7 @@ export function KanjiOptionCard({
                   <LangText lang={meaningLang} className="min-w-0 break-words">{meaning ?? "—"}</LangText>
                   {usedEnglishMeaning && (
                     <span
-                      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/50 px-1.5 py-[1px] text-[10px] text-muted-foreground/80"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/50 px-1.5 py-[1px] text-[10px] text-muted-foreground"
                       title={t("kanji.fallback.englishMeaning")}
                     >
                       <Info className="h-3 w-3" />

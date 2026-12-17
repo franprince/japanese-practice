@@ -109,21 +109,21 @@ export function KanjiChips({ text, extra = '', onKanji }: { text: string; extra?
             onClick={() => onKanji(c)}
             title={label}
             aria-pressed={active !== undefined ? open : undefined}
-            className={`group inline-flex items-center gap-1.5 rounded-lg border p-1 text-left transition hover:border-primary hover:bg-primary/10 ${
-              open ? 'border-primary bg-primary/10' : 'border-border bg-background'
+            className={`group inline-flex items-center gap-1.5 rounded-lg border p-1 text-left transition hover:border-primary hover:bg-primary-soft ${
+              open ? 'border-primary bg-primary-soft' : 'border-border bg-background'
             }`}
           >
             <span lang="ja" className="flex size-7 items-center justify-center rounded-md bg-card font-hand text-lg leading-none shadow-sm">
               {c}
             </span>
             {k && (
-              <LangText lang="en" className={`max-w-[9rem] truncate text-xs group-hover:text-primary ${open ? 'text-primary' : 'text-muted-foreground'}`}>
+              <LangText lang="en" className={`max-w-[9rem] truncate text-xs group-hover:text-primary-soft-foreground ${open ? 'text-primary-soft-foreground' : 'text-muted-foreground'}`}>
                 {k.meanings.slice(0, 2).join(', ')}
               </LangText>
             )}
             <ArrowRight
               aria-hidden="true"
-              className={`mr-0.5 size-3.5 shrink-0 transition group-hover:translate-x-0.5 group-hover:text-primary ${open ? 'text-primary' : 'text-muted-foreground/70'}`}
+              className={`mr-0.5 size-3.5 shrink-0 transition group-hover:translate-x-0.5 group-hover:text-primary-soft-foreground ${open ? 'text-primary-soft-foreground' : 'text-muted-foreground'}`}
             />
           </button>
         )
@@ -176,7 +176,7 @@ function Inflection({ segment, headword, reading }: { segment: Segment; headword
   const headwordParts = useMemo(() => furigana(headword, reading), [headword, reading])
   const pieces: ReactNode[] = segment.parts.map((p, i) => (
     <span key={i} className="inline-flex items-center gap-1">
-      {i > 0 && <span className="text-muted-foreground/70">+</span>}
+      {i > 0 && <span className="text-muted-foreground">+</span>}
       <span lang="ja" className="rounded-md bg-card px-1.5 py-0.5 font-hand shadow-sm">{p.surface}</span>
       {p.note && <span className="text-xs text-muted-foreground">{p.note}</span>}
     </span>

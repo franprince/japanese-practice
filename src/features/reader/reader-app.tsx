@@ -538,7 +538,7 @@ export default function ReaderApp({ title }: { title: string }) {
                   onClick={() => setText(ex.value)}
                   className="inline-flex max-w-full items-center gap-1.5 truncate rounded-full border border-border bg-card px-3 py-1 font-hand text-sm text-muted-foreground transition hover:border-primary hover:text-primary"
                 >
-                  {showingRecent && <Clock className="size-3 shrink-0 opacity-60" />}
+                  {showingRecent && <Clock className="size-3 shrink-0" />}
                   {parseSpotifyLink(ex.value) && <Music className="size-3 shrink-0 text-[#1db954]" />}
                   <span lang={!ex.labelKey && hasJapanese(ex.label ?? ex.value) ? "ja" : undefined} className="truncate">{ex.labelKey ? t(ex.labelKey) : (ex.label ?? ex.value)}</span>
                 </button>
@@ -559,7 +559,7 @@ export default function ReaderApp({ title }: { title: string }) {
                 aria-pressed={ime}
                 className={`ml-auto inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                   ime
-                    ? 'border-primary/40 bg-primary/10 text-primary hover:bg-primary/15'
+                    ? 'border-primary/40 bg-primary-soft text-primary-soft-foreground hover:bg-primary-soft'
                     : 'border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground'
                 }`}
               >
@@ -644,7 +644,7 @@ export default function ReaderApp({ title }: { title: string }) {
           )}
 
           {loadError && (
-            <Card className="border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
+            <Card className="border-destructive/40 bg-destructive-soft p-4 text-sm text-destructive-soft-foreground">
               <div role="alert" className="flex flex-wrap items-center justify-between gap-3">
                 <span>{t(loadError)}</span>
                 <button
@@ -660,7 +660,7 @@ export default function ReaderApp({ title }: { title: string }) {
           )}
 
           {visibleAnalysisError && (
-            <Card className="border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
+            <Card className="border-destructive/40 bg-destructive-soft p-4 text-sm text-destructive-soft-foreground">
               <div role="alert" className="flex flex-wrap items-center justify-between gap-3">
                 <span>{t("reader.analysisFailed")}</span>
                 <button

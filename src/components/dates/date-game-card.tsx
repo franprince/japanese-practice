@@ -105,8 +105,8 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
           placeholder={t("typeHiraganaOrRomaji")}
           className={`
             notebook-answer w-full px-2 sm:px-4 py-2.5 text-base sm:text-lg text-center rounded-xl border-2 bg-background
-            placeholder:text-muted-foreground/50 placeholder:text-sm sm:placeholder:text-base focus:outline-none transition-all
-            ${showResult || disableNext ? "border-border opacity-60" : "border-border focus:border-primary"}
+            placeholder:text-muted-foreground placeholder:text-sm sm:placeholder:text-base focus:outline-none transition-all
+            ${showResult || disableNext ? "border-border text-muted-foreground" : "border-border focus:border-primary"}
           `}
         />
       </div>
