@@ -19,7 +19,7 @@ import type { PracticeKind, PracticeSettingsByKind } from "@/lib/practice-prefer
 import type { KanjiEntry } from "@/types/japanese"
 import { kanjiReviewKey } from "@/lib/review-deck"
 
-export type PracticeCardSessionProps<Question> = GameSessionProps & PracticeReviewProps<Question> & { disableNext: boolean }
+type PracticeCardSessionProps<Question> = GameSessionProps & PracticeReviewProps<Question> & { disableNext: boolean }
 
 export interface PracticePageShellProps<Kind extends PracticeKind, Question> {
   kind: Kind
