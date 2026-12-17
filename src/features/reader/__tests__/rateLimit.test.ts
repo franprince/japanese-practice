@@ -4,6 +4,7 @@ import {
   checkRateLimit,
   REDIS_COOLDOWN_BASE_MS,
   REDIS_COOLDOWN_MAX_MS,
+  REDIS_FAILURE_THRESHOLD,
   REDIS_TIMEOUT_MS,
   resetRateLimiters,
   type RateLimitRule,
@@ -26,6 +27,25 @@ function makeRequest(signal?: AbortSignal): Request {
   return new Request('https://site.example/api/reader/translate?text=%E7%8C%AB', { signal })
 }
 
+/** Replaces AbortSignal.timeout with signals the test fires by hand, so no test waits on the real clock. */
+function manualRedisTimeouts() {
+  const controllers: AbortController[] = []
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+    const controller = new AbortController()
+    controllers.push(controller)
+    return controller.signal
+  })
+  const fire = () => controllers.at(-1)!.abort(new DOMException('The operation timed out.', 'TimeoutError'))
+  return { timeout, fire }
+}
+
+const hangUntilAborted = (_input: string, init?: RequestInit) =>
+  new Promise<Response>((_, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(init.signal!.reason), { once: true })
+  })
+
+const failure = () => Promise.resolve(new Response('bad gateway', { status: 502 }))
+
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
@@ -34,44 +54,75 @@ afterEach(() => {
 })
 
 describe('rateLimit Redis circuit breaker, abort propagation, and EVALSHA', () => {
-  it('opens the circuit breaker on a hanging Redis endpoint so subsequent requests fall back immediately', async () => {
+  it('opens the circuit breaker after REDIS_FAILURE_THRESHOLD consecutive Redis timeouts and then falls back immediately', async () => {
     stubRedisEnv()
-    const fetch = vi.fn().mockImplementation((_input: string, init?: RequestInit) =>
-      new Promise<Response>((_, reject) => {
-        init?.signal?.addEventListener('abort', () => reject(new DOMException('Timeout', 'TimeoutError')), { once: true })
-      }),
-    )
+    const { timeout, fire } = manualRedisTimeouts()
+    let started!: () => void
+    const fetch = vi.fn().mockImplementation((input: string, init?: RequestInit) => {
+      started()
+      return hangUntilAborted(input, init)
+    })
     vi.stubGlobal('fetch', fetch)
 
-    const elapsed: number[] = []
     const results: Array<Response | null> = []
-
-    for (let i = 0; i < 3; i += 1) {
-      const start = performance.now()
-      results.push(await checkRateLimit(makeRequest(), TEST_RULE))
-      elapsed.push(performance.now() - start)
+    for (let i = 0; i < REDIS_FAILURE_THRESHOLD; i += 1) {
+      const fetchStarted = new Promise<void>((resolve) => { started = resolve })
+      const pending = checkRateLimit(makeRequest(), TEST_RULE)
+      await fetchStarted
+      fire()
+      results.push(await pending)
     }
+    expect(REDIS_FAILURE_THRESHOLD).toBe(3)
+    expect(REDIS_TIMEOUT_MS).toBe(1500)
+    expect(timeout).toHaveBeenCalledWith(REDIS_TIMEOUT_MS)
+    expect(fetch).toHaveBeenCalledTimes(REDIS_FAILURE_THRESHOLD)
 
-    // Only the first request hits Redis and stalls up to REDIS_TIMEOUT_MS.
-    expect(fetch).toHaveBeenCalledTimes(1)
-    expect(elapsed[0]!).toBeGreaterThanOrEqual(REDIS_TIMEOUT_MS - 50)
-    expect(elapsed[0]!).toBeLessThan(1200)
+    // The breaker is open: the next request never reaches Redis and resolves without waiting.
+    results.push(await checkRateLimit(makeRequest(), TEST_RULE))
+    expect(fetch).toHaveBeenCalledTimes(REDIS_FAILURE_THRESHOLD)
 
-    // Requests 2 and 3 bypass Redis completely and fall back to in-memory limiting immediately.
-    expect(elapsed[1]!).toBeLessThan(50)
-    expect(elapsed[2]!).toBeLessThan(50)
-
-    // Local memory fallback still enforces maxRequests: 2 with the exact HTTP 429 contract.
+    // Each fallback used local memory, which still enforces maxRequests: 2 with the HTTP 429 contract.
     expect(results[0]).toBeNull()
     expect(results[1]).toBeNull()
-    expect(results[2]).not.toBeNull()
-    expect(results[2]!.status).toBe(429)
-    expect(Number(results[2]!.headers.get('retry-after'))).toBeGreaterThanOrEqual(1)
-    expect(results[2]!.headers.get('cache-control')).toBe('no-store')
-    expect(await results[2]!.json()).toEqual({
+    expect(results[2]?.status).toBe(429)
+    expect(results[3]?.status).toBe(429)
+    expect(Number(results[3]!.headers.get('retry-after'))).toBeGreaterThanOrEqual(1)
+    expect(results[3]!.headers.get('cache-control')).toBe('no-store')
+    expect(await results[3]!.json()).toEqual({
       error: 'Too many requests, please try again later',
       code: 'rate_limited',
     })
+  })
+
+  it('keeps the breaker closed after a single slow or failed call, and a success resets the count', async () => {
+    stubRedisEnv()
+    const { fire } = manualRedisTimeouts()
+    const rule = { ...TEST_RULE, maxRequests: 100, globalMaxRequests: 100 }
+    let started!: () => void
+    const outcomes: Array<(input: string, init?: RequestInit) => Promise<Response>> = [
+      (input, init) => { started(); return hangUntilAborted(input, init) },
+      () => Promise.resolve(Response.json({ result: 0 })),
+      failure,
+      () => Promise.reject(new Error('ECONNRESET')),
+      () => Promise.resolve(Response.json({ result: 0 })),
+      failure,
+      failure,
+      () => Promise.resolve(Response.json({ result: 0 })),
+    ]
+    const fetch = vi.fn().mockImplementation((input: string, init?: RequestInit) => outcomes[fetch.mock.calls.length - 1]!(input, init))
+    vi.stubGlobal('fetch', fetch)
+
+    const fetchStarted = new Promise<void>((resolve) => { started = resolve })
+    const slow = checkRateLimit(makeRequest(), rule)
+    await fetchStarted
+    fire()
+    expect(await slow).toBeNull()
+
+    for (let i = 1; i < outcomes.length; i += 1) {
+      expect(await checkRateLimit(makeRequest(), rule)).toBeNull()
+    }
+    // Every call reached Redis: no run of failures got to REDIS_FAILURE_THRESHOLD.
+    expect(fetch).toHaveBeenCalledTimes(outcomes.length)
   })
 
   it('returns immediately with zero Redis fetches for an already-aborted request', async () => {
@@ -148,28 +199,31 @@ describe('rateLimit Redis circuit breaker, abort propagation, and EVALSHA', () =
 
     const fetch = vi.fn().mockImplementation(() => {
       const callNum = fetch.mock.calls.length
-      if (callNum === 1) return Promise.resolve(new Response('error', { status: 500 }))
-      if (callNum === 2) return probeResponse
+      if (callNum <= REDIS_FAILURE_THRESHOLD) return Promise.resolve(new Response('error', { status: 500 }))
+      if (callNum === REDIS_FAILURE_THRESHOLD + 1) return probeResponse
       return Promise.resolve(Response.json({ result: 0 }))
     })
     vi.stubGlobal('fetch', fetch)
+    const rule = { ...TEST_RULE, maxRequests: REDIS_FAILURE_THRESHOLD + 1 }
 
-    // 1st call fails -> opens breaker for REDIS_COOLDOWN_BASE_MS.
-    expect(await checkRateLimit(makeRequest(), TEST_RULE)).toBeNull()
-    expect(fetch).toHaveBeenCalledTimes(1)
+    // REDIS_FAILURE_THRESHOLD consecutive failures -> opens breaker for REDIS_COOLDOWN_BASE_MS.
+    for (let i = 0; i < REDIS_FAILURE_THRESHOLD; i += 1) {
+      expect(await checkRateLimit(makeRequest(), rule)).toBeNull()
+    }
+    expect(fetch).toHaveBeenCalledTimes(REDIS_FAILURE_THRESHOLD)
 
     // Before cooldown expires, Redis is skipped.
     now += REDIS_COOLDOWN_BASE_MS - 1
-    expect(await checkRateLimit(makeRequest(), TEST_RULE)).toBeNull()
-    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(await checkRateLimit(makeRequest(), rule)).toBeNull()
+    expect(fetch).toHaveBeenCalledTimes(REDIS_FAILURE_THRESHOLD)
 
     // Advance past cooldown -> fire two concurrent requests.
     now += 1
-    const probePromise = checkRateLimit(makeRequest(), TEST_RULE)
-    const concurrentResult = await checkRateLimit(makeRequest(), TEST_RULE)
+    const probePromise = checkRateLimit(makeRequest(), rule)
+    const concurrentResult = await checkRateLimit(makeRequest(), rule)
 
     // Only one half-open probe hits Redis; concurrent caller immediately falls back to memory.
-    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(fetch).toHaveBeenCalledTimes(REDIS_FAILURE_THRESHOLD + 1)
     expect(concurrentResult?.status).toBe(429)
 
     // Probe succeeds -> breaker closes.
@@ -177,8 +231,8 @@ describe('rateLimit Redis circuit breaker, abort propagation, and EVALSHA', () =
     expect(await probePromise).toBeNull()
 
     // Subsequent request hits Redis again.
-    expect(await checkRateLimit(makeRequest(), TEST_RULE)).toBeNull()
-    expect(fetch).toHaveBeenCalledTimes(3)
+    expect(await checkRateLimit(makeRequest(), rule)).toBeNull()
+    expect(fetch).toHaveBeenCalledTimes(REDIS_FAILURE_THRESHOLD + 2)
   })
 
   it('reopens the breaker with exponentially backed-off cooldown capped at REDIS_COOLDOWN_MAX_MS on failed probes', async () => {
@@ -197,14 +251,22 @@ describe('rateLimit Redis circuit breaker, abort propagation, and EVALSHA', () =
       REDIS_COOLDOWN_MAX_MS,
     ]
 
+    const rule = { ...TEST_RULE, maxRequests: 100, globalMaxRequests: 100 }
+    // The failures before the one that opens the breaker do not set a cooldown.
+    for (let i = 1; i < REDIS_FAILURE_THRESHOLD; i += 1) {
+      await checkRateLimit(makeRequest(), rule)
+    }
+    const before = REDIS_FAILURE_THRESHOLD - 1
+    expect(fetch).toHaveBeenCalledTimes(before)
+
     for (let i = 0; i < expectedCooldowns.length; i += 1) {
-      await checkRateLimit(makeRequest(), { ...TEST_RULE, maxRequests: 100, globalMaxRequests: 100 })
-      expect(fetch).toHaveBeenCalledTimes(i + 1)
+      await checkRateLimit(makeRequest(), rule)
+      expect(fetch).toHaveBeenCalledTimes(before + i + 1)
 
       const cooldown = expectedCooldowns[i]!
       now += cooldown - 1
-      await checkRateLimit(makeRequest(), { ...TEST_RULE, maxRequests: 100, globalMaxRequests: 100 })
-      expect(fetch).toHaveBeenCalledTimes(i + 1)
+      await checkRateLimit(makeRequest(), rule)
+      expect(fetch).toHaveBeenCalledTimes(before + i + 1)
 
       now += 1
     }
@@ -222,8 +284,8 @@ describe('rateLimit Redis circuit breaker, abort propagation, and EVALSHA', () =
 
     const fetch = vi.fn().mockImplementation((_input: string, init?: RequestInit) => {
       const callNum = fetch.mock.calls.length
-      if (callNum === 1) return Promise.resolve(new Response('bad gateway', { status: 502 }))
-      if (callNum === 2) {
+      if (callNum <= REDIS_FAILURE_THRESHOLD) return failure()
+      if (callNum === REDIS_FAILURE_THRESHOLD + 1) {
         probeStarted()
         return new Promise<Response>((_, reject) => {
           init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
@@ -234,21 +296,22 @@ describe('rateLimit Redis circuit breaker, abort propagation, and EVALSHA', () =
     vi.stubGlobal('fetch', fetch)
 
     // Open breaker.
-    await checkRateLimit(makeRequest(), TEST_RULE)
-    expect(fetch).toHaveBeenCalledTimes(1)
+    const rule = { ...TEST_RULE, maxRequests: 100, globalMaxRequests: 100 }
+    for (let i = 0; i < REDIS_FAILURE_THRESHOLD; i += 1) await checkRateLimit(makeRequest(), rule)
+    expect(fetch).toHaveBeenCalledTimes(REDIS_FAILURE_THRESHOLD)
 
     // Advance past cooldown and abort the half-open probe from the client side.
     now += REDIS_COOLDOWN_BASE_MS
     const controller = new AbortController()
-    const abortedProbe = checkRateLimit(makeRequest(controller.signal), TEST_RULE)
+    const abortedProbe = checkRateLimit(makeRequest(controller.signal), rule)
     await probeStartedPromise
     controller.abort()
     expect((await abortedProbe)?.status).toBe(499)
-    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(fetch).toHaveBeenCalledTimes(REDIS_FAILURE_THRESHOLD + 1)
 
     // Next request at the same timestamp can probe immediately and close the breaker.
-    expect(await checkRateLimit(makeRequest(), TEST_RULE)).toBeNull()
-    expect(fetch).toHaveBeenCalledTimes(3)
+    expect(await checkRateLimit(makeRequest(), rule)).toBeNull()
+    expect(fetch).toHaveBeenCalledTimes(REDIS_FAILURE_THRESHOLD + 2)
   })
 
   it('sends compact EVALSHA by default and retries once with EVAL on NOSCRIPT errors', async () => {
@@ -303,8 +366,11 @@ describe('rateLimit Redis circuit breaker, abort propagation, and EVALSHA', () =
     const fetch = vi.fn()
       .mockResolvedValueOnce(Response.json({ result: 4200 }))
       .mockRejectedValueOnce(new Error('network down'))
+      .mockRejectedValueOnce(new Error('network down'))
+      .mockRejectedValueOnce(new Error('network down'))
       .mockResolvedValueOnce(Response.json({ result: 0 }))
     vi.stubGlobal('fetch', fetch)
+    const rule = { ...TEST_RULE, maxRequests: 100, globalMaxRequests: 100 }
 
     const limited = await checkRateLimit(makeRequest(), TEST_RULE)
     expect(limited?.status).toBe(429)
@@ -316,12 +382,15 @@ describe('rateLimit Redis circuit breaker, abort propagation, and EVALSHA', () =
     })
 
     // Trip the breaker, then verify resetRateLimiters clears it.
-    expect(await checkRateLimit(makeRequest(), TEST_RULE)).toBeNull()
-    expect(fetch).toHaveBeenCalledTimes(2)
+    for (let i = 0; i < REDIS_FAILURE_THRESHOLD; i += 1) {
+      expect(await checkRateLimit(makeRequest(), rule)).toBeNull()
+    }
+    expect(await checkRateLimit(makeRequest(), rule)).toBeNull()
+    expect(fetch).toHaveBeenCalledTimes(1 + REDIS_FAILURE_THRESHOLD)
 
     resetRateLimiters()
 
-    expect(await checkRateLimit(makeRequest(), TEST_RULE)).toBeNull()
-    expect(fetch).toHaveBeenCalledTimes(3)
+    expect(await checkRateLimit(makeRequest(), rule)).toBeNull()
+    expect(fetch).toHaveBeenCalledTimes(2 + REDIS_FAILURE_THRESHOLD)
   })
 })

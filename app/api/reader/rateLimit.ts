@@ -40,7 +40,9 @@ interface RedisCircuitBreaker {
 }
 
 const MAX_BUCKETS = 2000
-export const REDIS_TIMEOUT_MS = 400
+export const REDIS_TIMEOUT_MS = 1500
+// One slow call (a cold TLS handshake) must not push an instance onto per-instance memory limits.
+export const REDIS_FAILURE_THRESHOLD = 3
 export const REDIS_COOLDOWN_BASE_MS = 10_000
 export const REDIS_COOLDOWN_MAX_MS = 60_000
 const MAX_IP_LENGTH = 128
@@ -255,7 +257,8 @@ function recordRedisFailure(isProbe: boolean, generation: number): void {
   if (generation !== redisBreaker.generation) return
   if (redisBreaker.state === 'open' && !isProbe) return
   redisBreaker.consecutiveFailures += 1
-  const exponent = Math.min(redisBreaker.consecutiveFailures - 1, 10)
+  if (redisBreaker.state === 'closed' && redisBreaker.consecutiveFailures < REDIS_FAILURE_THRESHOLD) return
+  const exponent = Math.min(redisBreaker.consecutiveFailures - REDIS_FAILURE_THRESHOLD, 10)
   const cooldownMs = Math.min(REDIS_COOLDOWN_MAX_MS, REDIS_COOLDOWN_BASE_MS * 2 ** exponent)
   redisBreaker.state = 'open'
   redisBreaker.openUntil = Date.now() + cooldownMs
