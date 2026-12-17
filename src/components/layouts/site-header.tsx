@@ -75,15 +75,16 @@ export function SiteHeader({ start, showModules = false, label, className }: { s
     const activeLink = activeLinkRef.current
     if (!nav || !activeLink || nav.scrollWidth <= nav.clientWidth + SCROLL_EPSILON) return
 
-    if (typeof activeLink.scrollIntoView === "function") {
+    if (typeof nav.scrollTo === "function") {
       const prefersReducedMotion =
         typeof window !== "undefined" &&
         typeof window.matchMedia === "function" &&
         window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      activeLink.scrollIntoView({
+      const navRect = nav.getBoundingClientRect()
+      const linkRect = activeLink.getBoundingClientRect()
+      nav.scrollTo({
+        left: nav.scrollLeft + linkRect.left - navRect.left - (nav.clientWidth - linkRect.width) / 2,
         behavior: prefersReducedMotion ? "auto" : "smooth",
-        block: "nearest",
-        inline: "center",
       })
     }
 

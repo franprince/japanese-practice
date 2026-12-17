@@ -107,15 +107,20 @@ describe("SiteHeader", () => {
     unmount()
   })
 
-  it("scrolls the active module tab into view on route change when overflowing", async () => {
-    const scrollIntoViewMock = mock(() => {})
+  it("centers the active module tab by scrolling only the nav on route change when overflowing", async () => {
+    const scrollToMock = mock((_options: ScrollToOptions) => {})
+    const windowScrollTo = mock(() => {})
+    const originalWindowScrollTo = window.scrollTo
+    window.scrollTo = windowScrollTo as typeof window.scrollTo
     const { rerender, unmount } = renderWithProviders(<SiteHeader showModules />, { lang: "es", pathname: "/words" })
     const nav = screen.getByRole("navigation", { name: "Módulos de práctica" })
     Object.defineProperty(nav, "clientWidth", { configurable: true, value: 300 })
     Object.defineProperty(nav, "scrollWidth", { configurable: true, value: 380 })
 
     const analyzerLink = within(nav).getByRole("link", { name: "Analizador" })
-    analyzerLink.scrollIntoView = scrollIntoViewMock
+    nav.scrollTo = scrollToMock as typeof nav.scrollTo
+    nav.getBoundingClientRect = () => ({ left: 0, width: 300 }) as DOMRect
+    analyzerLink.getBoundingClientRect = () => ({ left: 250, width: 60 }) as DOMRect
 
     rerender(
       <PathnameContext.Provider value="/analyzer">
@@ -128,8 +133,11 @@ describe("SiteHeader", () => {
     )
 
     await waitFor(() => {
-      expect(scrollIntoViewMock).toHaveBeenCalledTimes(1)
+      expect(scrollToMock).toHaveBeenCalledTimes(1)
     })
+    expect(scrollToMock.mock.calls[0]![0].left).toBe(250 - (300 - 60) / 2)
+    expect(windowScrollTo).not.toHaveBeenCalled()
+    window.scrollTo = originalWindowScrollTo
     unmount()
   })
 })
