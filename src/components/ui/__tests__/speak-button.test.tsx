@@ -11,8 +11,11 @@ describe("SpeakButton", () => {
   it("renders a listen button and invokes speechSynthesis when available", () => {
     const cancel = mock()
     const speak = mock()
-    const originalSpeech = window.speechSynthesis
-    const originalUtterance = globalThis.SpeechSynthesisUtterance
+    const originalSpeechDescriptor = Object.getOwnPropertyDescriptor(window, "speechSynthesis")
+    const originalUtteranceDescriptor = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "SpeechSynthesisUtterance",
+    )
 
     class FakeUtterance {
       text: string
@@ -25,9 +28,16 @@ describe("SpeakButton", () => {
 
     Object.defineProperty(window, "speechSynthesis", {
       configurable: true,
+      writable: true,
+      enumerable: true,
       value: { cancel, speak, getVoices: () => [] },
     })
-    ;(globalThis as unknown as Record<string, unknown>).SpeechSynthesisUtterance = FakeUtterance
+    Object.defineProperty(globalThis, "SpeechSynthesisUtterance", {
+      configurable: true,
+      writable: true,
+      enumerable: true,
+      value: FakeUtterance,
+    })
 
     try {
       render(
@@ -42,11 +52,16 @@ describe("SpeakButton", () => {
       expect(cancel).toHaveBeenCalledTimes(1)
       expect(speak).toHaveBeenCalledTimes(1)
     } finally {
-      Object.defineProperty(window, "speechSynthesis", {
-        configurable: true,
-        value: originalSpeech,
-      })
-      ;(globalThis as unknown as Record<string, unknown>).SpeechSynthesisUtterance = originalUtterance
+      if (originalSpeechDescriptor) {
+        Object.defineProperty(window, "speechSynthesis", originalSpeechDescriptor)
+      } else {
+        delete (window as unknown as Record<string, unknown>).speechSynthesis
+      }
+      if (originalUtteranceDescriptor) {
+        Object.defineProperty(globalThis, "SpeechSynthesisUtterance", originalUtteranceDescriptor)
+      } else {
+        delete (globalThis as unknown as Record<string, unknown>).SpeechSynthesisUtterance
+      }
     }
   })
 })
