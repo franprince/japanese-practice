@@ -85,4 +85,28 @@ describe("settings sections", () => {
       expect(screen.getByText(kana)).toHaveAttribute("lang", "ja")
     }
   })
+
+  it("renders Hiragana then Katakana subsections in order and toggles katakana groups", () => {
+    const { onFilterChange, changes } = captureFilterUpdates()
+    const ref = { current: null }
+    const { rerender } = render(wrap(<FilterSection mode="custom" gameType="words" filter={initialFilter} characterGroups={groups} onFilterChange={onFilterChange} sectionRef={ref} />))
+
+    const headings = screen.getAllByRole("heading", { level: 4 }).map(heading => heading.textContent)
+    expect(headings.slice(-2)).toEqual(["Hiragana", "Katakana"])
+
+    const katakanaButton = screen.getByRole("button", { name: "ア" })
+    expect(katakanaButton).toHaveAttribute("aria-pressed", "false")
+
+    fireEvent.click(katakanaButton)
+    expect(changes[0]!.selectedGroups).toEqual(["a", "a-k"])
+
+    rerender(wrap(<FilterSection mode="custom" gameType="words" filter={changes[0]!} characterGroups={groups} onFilterChange={onFilterChange} sectionRef={ref} />))
+    expect(screen.getByRole("button", { name: "ア" })).toHaveAttribute("aria-pressed", "true")
+
+    fireEvent.click(screen.getByRole("button", { name: "ア" }))
+    expect(changes[1]!.selectedGroups).toEqual(["a"])
+
+    rerender(wrap(<FilterSection mode="custom" gameType="words" filter={changes[1]!} characterGroups={groups} onFilterChange={onFilterChange} sectionRef={ref} />))
+    expect(screen.getByRole("button", { name: "ア" })).toHaveAttribute("aria-pressed", "false")
+  })
 })
