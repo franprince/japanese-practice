@@ -175,4 +175,237 @@ describe("KanjiGameCard", () => {
       loadSpy.mockRestore()
     }
   })
+
+  it("allows answering Question 1 while background N5 prefetch is pending and preserves Question 1 on resolve", async () => {
+    let resolvePool!: (value: KanjiEntry[]) => void
+    const loadSpy = spyOn(kanjiLib, "loadKanjiByLevels").mockImplementation(
+      () => new Promise<KanjiEntry[]>(resolve => { resolvePool = resolve }),
+    )
+    const onSessionEvent = mock()
+    const onQuestionCorrect = mock()
+    const initialEasyQuestion = {
+      currentKanji: entries[0]!,
+      options: [entries[0]!, entries[1]!, entries[3]!],
+    }
+    const { container, unmount } = render(
+      <I18nProvider initialLang="en">
+        <KanjiGameCard
+          difficulty="easy"
+          sessionId={1}
+          onSessionEvent={onSessionEvent}
+          onQuestionCorrect={onQuestionCorrect}
+          initialEasyQuestion={initialEasyQuestion}
+        />
+      </I18nProvider>
+    )
+    try {
+      expect(screen.getByTestId("question-display").textContent).toBe("日")
+      expect(loadSpy).toHaveBeenCalledTimes(1)
+      expect(loadSpy).toHaveBeenCalledWith(["n5"])
+
+      // Answer Question 1 via digit key while N5 prefetch is still pending
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))
+      })
+      const card = container.querySelector(".ink-card") as HTMLElement
+      expect(card.getAttribute("data-feedback")).toBe("correct")
+      expect(onQuestionCorrect).toHaveBeenCalledWith(entries[0])
+      expect(onSessionEvent).toHaveBeenCalledWith(expect.objectContaining({ type: "answer-submitted", correct: true }))
+
+      // Background prefetch resolves: Question 1 and revealed state must remain intact
+      await act(async () => {
+        resolvePool(entries)
+      })
+      expect(screen.getByTestId("question-display").textContent).toBe("日")
+      expect(card.getAttribute("data-feedback")).toBe("correct")
+
+      // Clicking Next now advances cleanly to Question 2
+      const nextButton = screen.getByRole("button", { name: "Next Kanji" })
+      await act(async () => {
+        fireEvent.click(nextButton)
+      })
+      expect(screen.getByTestId("question-display").textContent).not.toBe("日")
+      expect(card.getAttribute("data-feedback")).toBeNull()
+    } finally {
+      unmount()
+      loadSpy.mockRestore()
+    }
+  })
+
+  it("defers Next and Skip until pending background N5 prefetch resolves", async () => {
+    let resolvePool!: (value: KanjiEntry[]) => void
+    const loadSpy = spyOn(kanjiLib, "loadKanjiByLevels").mockImplementation(
+      () => new Promise<KanjiEntry[]>(resolve => { resolvePool = resolve }),
+    )
+    const onSessionEvent = mock()
+    const onQuestionMissed = mock()
+    const initialEasyQuestion = {
+      currentKanji: entries[0]!,
+      options: [entries[0]!, entries[1]!, entries[3]!],
+    }
+    const { unmount } = render(
+      <I18nProvider initialLang="en">
+        <KanjiGameCard
+          difficulty="easy"
+          sessionId={1}
+          onSessionEvent={onSessionEvent}
+          onQuestionMissed={onQuestionMissed}
+          initialEasyQuestion={initialEasyQuestion}
+        />
+      </I18nProvider>
+    )
+    try {
+      expect(screen.getByTestId("question-display").textContent).toBe("日")
+
+      // Skip before background prefetch finishes
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Skip" }))
+      })
+      expect(onSessionEvent).toHaveBeenCalledWith(expect.objectContaining({ type: "question-skipped" }))
+      expect(onQuestionMissed).toHaveBeenCalledWith(entries[0])
+
+      // Once the background pool resolves, it automatically advances to Question 2
+      await act(async () => {
+        resolvePool(entries)
+      })
+      await waitFor(() => expect(screen.getByTestId("question-display").textContent).not.toBe("日"))
+    } finally {
+      unmount()
+      loadSpy.mockRestore()
+    }
+  })
+
+  it("surfaces retryable error on advance when background N5 fetch fails without crashing Question 1", async () => {
+    let rejectPool!: (reason?: unknown) => void
+    let callCount = 0
+    const loadSpy = spyOn(kanjiLib, "loadKanjiByLevels").mockImplementation(() => {
+      callCount += 1
+      if (callCount === 1) {
+        return new Promise<KanjiEntry[]>((_, reject) => { rejectPool = reject })
+      }
+      return Promise.resolve(entries)
+    })
+    const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {})
+    const onSessionEvent = mock()
+    const initialEasyQuestion = {
+      currentKanji: entries[0]!,
+      options: [entries[0]!, entries[1]!, entries[3]!],
+    }
+    const { container, unmount } = render(
+      <I18nProvider initialLang="en">
+        <KanjiGameCard
+          difficulty="easy"
+          sessionId={1}
+          onSessionEvent={onSessionEvent}
+          initialEasyQuestion={initialEasyQuestion}
+        />
+      </I18nProvider>
+    )
+    try {
+      expect(screen.getByTestId("question-display").textContent).toBe("日")
+
+      // Background fetch fails while user is still on Question 1
+      await act(async () => {
+        rejectPool(new Error("Network error"))
+      })
+
+      // Question 1 must still be visible and answerable without crashing
+      expect(screen.queryByRole("alert")).toBeNull()
+      expect(screen.getByTestId("question-display").textContent).toBe("日")
+
+      const correctOption = screen.getByRole("button", { name: /sun/i })
+      await act(async () => {
+        fireEvent.click(correctOption)
+      })
+      expect(container.querySelector(".ink-card")?.getAttribute("data-feedback")).toBe("correct")
+
+      // Advancing now surfaces the standard retryable error alert
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Next Kanji" }))
+      })
+      expect(screen.getByRole("alert")).toBeTruthy()
+      const retryButton = screen.getByRole("button", { name: "Try again" })
+
+      // Clicking Retry recovers cleanly
+      await act(async () => {
+        fireEvent.click(retryButton)
+      })
+      await waitFor(() => expect(screen.getByTestId("question-display")).toBeTruthy())
+      expect(screen.queryByRole("alert")).toBeNull()
+      expect(loadSpy).toHaveBeenCalledTimes(2)
+    } finally {
+      unmount()
+      loadSpy.mockRestore()
+      consoleErrorSpy.mockRestore()
+    }
+  })
+
+  it("surfaces error alert when background N5 fetch fails after a deferred Next", async () => {
+    let rejectPool!: (reason?: unknown) => void
+    const loadSpy = spyOn(kanjiLib, "loadKanjiByLevels").mockImplementation(
+      () => new Promise<KanjiEntry[]>((_, reject) => { rejectPool = reject }),
+    )
+    const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {})
+    const onSessionEvent = mock()
+    const initialEasyQuestion = {
+      currentKanji: entries[0]!,
+      options: [entries[0]!, entries[1]!, entries[3]!],
+    }
+    const { unmount } = render(
+      <I18nProvider initialLang="en">
+        <KanjiGameCard
+          difficulty="easy"
+          sessionId={1}
+          onSessionEvent={onSessionEvent}
+          initialEasyQuestion={initialEasyQuestion}
+        />
+      </I18nProvider>
+    )
+    try {
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: /sun/i }))
+      })
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Next Kanji" }))
+      })
+      expect(screen.queryByRole("alert")).toBeNull()
+
+      await act(async () => {
+        rejectPool(new Error("Network error"))
+      })
+      expect(screen.getByRole("alert")).toBeTruthy()
+      expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy()
+    } finally {
+      unmount()
+      loadSpy.mockRestore()
+      consoleErrorSpy.mockRestore()
+    }
+  })
+
+  it("skips easy-mode background prefetch on medium difficulty", async () => {
+    const loadSpy = spyOn(kanjiLib, "loadKanjiByLevels").mockResolvedValue(entries)
+    const onSessionEvent = mock()
+    const initialEasyQuestion = {
+      currentKanji: entries[0]!,
+      options: [entries[0]!, entries[1]!, entries[3]!],
+    }
+    const { unmount } = render(
+      <I18nProvider initialLang="en">
+        <KanjiGameCard
+          difficulty="medium"
+          sessionId={1}
+          onSessionEvent={onSessionEvent}
+          initialEasyQuestion={initialEasyQuestion}
+        />
+      </I18nProvider>
+    )
+    try {
+      await waitFor(() => expect(screen.getByTestId("question-display")).toBeTruthy())
+      expect(loadSpy).toHaveBeenCalledTimes(1)
+      expect(loadSpy).toHaveBeenCalledWith(["n5", "n4", "n3"])
+    } finally {
+      unmount()
+      loadSpy.mockRestore()
+    }
+  })
 })

@@ -80,15 +80,26 @@ test.describe('Prerendered SSR HTML', () => {
         })
     }
 
-    test('/kanji renders default easy question without a client /kanji-n5.json fetch', async ({ page }) => {
+    test('/kanji renders default easy question before /kanji-n5.json resolves and prefetches in background', async ({ page }) => {
+        let releaseFetch!: () => void
+        const fetchGate = new Promise<void>(resolve => {
+            releaseFetch = resolve
+        })
         let n5Requests = 0
-        page.on('request', req => {
-            if (req.url().includes('kanji-n5.json')) n5Requests += 1
+        await page.route('**/kanji-n5.json', async route => {
+            n5Requests += 1
+            await fetchGate
+            await route.continue()
         })
 
         await page.goto('/kanji')
         await expect(page.locator('#kanji-options button')).toHaveCount(3)
-        expect(n5Requests).toBe(0)
+        const initialChar = (await page.getByTestId('question-display').textContent())?.trim()
+        expect(initialChar).toBeTruthy()
+        await expect.poll(() => n5Requests).toBe(1)
+
+        releaseFetch()
+        await expect(page.getByTestId('question-display')).toHaveText(initialChar!)
     })
 
     test('/analyzer prerenders ReaderApp workspace without ReaderSkeleton gating', async ({ request }) => {
