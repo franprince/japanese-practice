@@ -400,8 +400,9 @@ function findInteractiveBorderAlphaViolations(content: string, relPath: string):
         if (isInteractive) {
           const tagLines = tagText.split("\n")
           tagLines.forEach((tagLine, offset) => {
-            // Exempt disabled-state styling (WCAG 2.2 SC 1.4.11 excludes inactive/disabled controls).
-            if (/\bopacity-50\b/.test(tagLine)) return
+            // Exempt inactive-state styling (WCAG 2.2 SC 1.4.11 excludes inactive/disabled controls). Only a bare
+            // opacity-50 marks the state as inactive; a variant like disabled:opacity-50 says nothing about the other classes.
+            if (/(?:^|[\s"'`])opacity-50\b/.test(tagLine)) return
             for (const match of tagLine.matchAll(BORDER_ALPHA_REGEX)) {
               const token = match[1] ?? ""
               if (!token.includes("disabled:")) {
@@ -446,14 +447,16 @@ describe("static interactive border alpha contrast guard", () => {
       <Link href="/words" className="border border-primary/35 bg-primary-soft">Practice</Link>
       <button type="button" className="border border-destructive/30">Retry</button>
       <input type="text" className="border border-input/60 focus:border-ring/50" />
+      <button type="button" className="border border-border/40 disabled:opacity-50">Next</button>
     `
     const interactiveViolations = findInteractiveBorderAlphaViolations(interactiveSample, "sample.tsx")
-    expect(interactiveViolations).toHaveLength(5)
+    expect(interactiveViolations).toHaveLength(6)
     expect(interactiveViolations[0]).toContain('disallowed "border-border/50"')
     expect(interactiveViolations[1]).toContain('disallowed "border-primary/35"')
     expect(interactiveViolations[2]).toContain('disallowed "border-destructive/30"')
     expect(interactiveViolations[3]).toContain('disallowed "border-input/60"')
     expect(interactiveViolations[4]).toContain('disallowed "focus:border-ring/50"')
+    expect(interactiveViolations[5]).toContain('disallowed "border-border/40"')
 
     const exemptSample = `
       <div className="pt-2 border-t border-border/50">Divider</div>
