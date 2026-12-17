@@ -37,6 +37,7 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
     setShuffleNumbers,
     questionText,
     correctAnswerDisplay,
+    correctAnswerReading,
     correctAnswerRomaji,
     handleKeyPress,
     handleDelete,
@@ -110,6 +111,7 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
             userAnswer={userAnswer || "—"}
             userAnswerLang={mode === "arabicToKanji" ? "ja" : undefined}
             romaji={correctAnswerRomaji}
+            speechText={correctAnswerReading}
             t={t}
           />
         )}

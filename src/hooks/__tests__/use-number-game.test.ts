@@ -102,4 +102,18 @@ describe("Number answer syntax", () => {
         expect(result.current.currentNumber).toBe(questionBefore)
         expect(result.current.userAnswer).toBe("二")
     })
+
+    it.each([
+        [300, "さんびゃく", "sanbyaku"],
+        [600, "ろっぴゃく", "roppyaku"],
+        [800, "はっぴゃく", "happyaku"],
+        [3000, "さんぜん", "sanzen"],
+        [8000, "はっせん", "hassen"],
+    ])("derives phonetic reading and romaji for %i", (value, expectedReading, expectedRomaji) => {
+        const { result } = renderHook(() =>
+            useNumberGame({ difficulty: "expert", mode: "arabicToKanji", reviewQuestions: [value], sessionId: 1, onSessionEvent: () => {} })
+        )
+        expect(result.current.correctAnswerReading).toBe(expectedReading)
+        expect(result.current.correctAnswerRomaji).toBe(expectedRomaji)
+    })
 })

@@ -140,6 +140,76 @@ export function japaneseToArabic(japanese: string): number {
 }
 
 
+const onesKana = ["", "いち", "に", "さん", "よん", "ご", "ろく", "なな", "はち", "きゅう"]
+const onesRomaji = ["", "ichi", "ni", "san", "yon", "go", "roku", "nana", "hachi", "kyuu"]
+
+const tensKana = ["", "じゅう", "にじゅう", "さんじゅう", "よんじゅう", "ごじゅう", "ろくじゅう", "ななじゅう", "はちじゅう", "きゅうじゅう"]
+const tensRomaji = ["", "juu", "nijuu", "sanjuu", "yonjuu", "gojuu", "rokujuu", "nanajuu", "hachijuu", "kyuujuu"]
+
+const hundredsKana = ["", "ひゃく", "にひゃく", "さんびゃく", "よんひゃく", "ごひゃく", "ろっぴゃく", "ななひゃく", "はっぴゃく", "きゅうひゃく"]
+const hundredsRomaji = ["", "hyaku", "nihyaku", "sanbyaku", "yonhyaku", "gohyaku", "roppyaku", "nanahyaku", "happyaku", "kyuuhyaku"]
+
+const thousandsKana = ["", "せん", "にせん", "さんぜん", "よんせん", "ごせん", "ろくせん", "ななせん", "はっせん", "きゅうせん"]
+const thousandsRomaji = ["", "sen", "nisen", "sanzen", "yonsen", "gosen", "rokusen", "nanasen", "hassen", "kyuusen"]
+
+function readUnderTenThousand(num: number): { kanaParts: string[]; romajiParts: string[] } {
+    const kanaParts: string[] = []
+    const romajiParts: string[] = []
+
+    const thousands = Math.floor(num / 1000) % 10
+    const hundreds = Math.floor(num / 100) % 10
+    const tens = Math.floor(num / 10) % 10
+    const ones = num % 10
+
+    if (thousands > 0) {
+        kanaParts.push(thousandsKana[thousands]!)
+        romajiParts.push(thousandsRomaji[thousands]!)
+    }
+    if (hundreds > 0) {
+        kanaParts.push(hundredsKana[hundreds]!)
+        romajiParts.push(hundredsRomaji[hundreds]!)
+    }
+    if (tens > 0) {
+        kanaParts.push(tensKana[tens]!)
+        romajiParts.push(tensRomaji[tens]!)
+    }
+    if (ones > 0) {
+        kanaParts.push(onesKana[ones]!)
+        romajiParts.push(onesRomaji[ones]!)
+    }
+
+    return { kanaParts, romajiParts }
+}
+
+export function arabicToReading(num: number): { kana: string; romaji: string } {
+    if (!Number.isFinite(num) || num < 0) return { kana: "", romaji: "" }
+    const n = Math.floor(num)
+    if (n === 0) return { kana: "ぜろ", romaji: "zero" }
+
+    const kanaParts: string[] = []
+    const romajiParts: string[] = []
+
+    const man = Math.floor(n / 10000)
+    const rest = n % 10000
+
+    if (man > 0) {
+        const manReading = readUnderTenThousand(man)
+        kanaParts.push(`${manReading.kanaParts.join("")}まん`)
+        romajiParts.push(`${manReading.romajiParts.join(" ")}man`)
+    }
+
+    if (rest > 0) {
+        const restReading = readUnderTenThousand(rest)
+        kanaParts.push(...restReading.kanaParts)
+        romajiParts.push(...restReading.romajiParts)
+    }
+
+    return {
+        kana: kanaParts.join(""),
+        romaji: romajiParts.join(" "),
+    }
+}
+
 export function generateRandomNumber(min: number, max: number, random: () => number = Math.random): number {
     return Math.floor(random() * (max - min + 1)) + min
 }

@@ -15,7 +15,6 @@ import { BookOpen, Check, ExternalLink, X } from "lucide-react"
 import { useWordGame, type InitialWordQuestion } from "@/hooks/use-word-game"
 import { useGameFocusHandoff } from "@/hooks/use-game-focus-handoff"
 import { GameCardContainer, QuestionDisplay, AnswerSection, ResultDisplay, ActionBar, OptionStateIndicator } from "@/components/game/primitives"
-import { SpeakButton } from "@/components/ui/speak-button"
 import { useAnnounce } from "@/components/ui/live-region"
 import { useEffect, useRef } from "react"
 import { preloadKanaDictionary } from "@/lib/japanese/shared"
@@ -270,96 +269,100 @@ export function GameCard({
             </div>
           )}
 
-          {feedback !== null && (
-            <ResultDisplay
-              isCorrect={feedback === "correct"}
-              expectedAnswer={displayRomaji || currentWord.romaji}
-              userAnswer={userInput}
-              t={t}
-              additionalInfo={
-                <div className="space-y-3 text-center">
-                  {feedback === "incorrect" && errorDetails && errorDetails.characters.length > 0 && (
-                    <div>
-                      <p className="text-xs text-muted-foreground mb-2">{t("yourAnswer") || "Your Answer"}</p>
-                      <div className="flex flex-wrap justify-center gap-1">
-                        {errorDetails.characters.map((char, idx) => (
-                          <div
-                            key={idx}
-                            className={cn(
-                              "flex flex-col items-center px-2 py-1 rounded-md text-sm font-mono bg-card border",
-                              char.isCorrect
-                                ? "text-success border-success"
-                                : "text-destructive border-destructive"
+          {feedback !== null && (() => {
+            const query = currentWord.kanji || currentWord.kana
+            const firstKanji = extractFirstKanji(currentWord.kanji)
+            const params = new URLSearchParams({ q: query, from: "words" })
+            if (firstKanji) params.set("kanji", firstKanji)
+            const analyzerHref = `/analyzer?${params.toString()}`
+            const hasErrors = feedback === "incorrect" && Boolean(errorDetails && errorDetails.characters.length > 0)
+            const hasDetails = hasErrors || Boolean(currentWord.meaning) || Boolean(currentWord.kanji)
+
+            return (
+              <ResultDisplay
+                isCorrect={feedback === "correct"}
+                expectedAnswer={displayRomaji || currentWord.romaji}
+                userAnswer={userInput}
+                speechText={query}
+                t={t}
+                additionalInfo={
+                  hasDetails && (
+                    <div className="space-y-3 text-center">
+                      {hasErrors && errorDetails && (
+                        <div>
+                          <p className="text-xs text-muted-foreground mb-2">{t("yourAnswer") || "Your Answer"}</p>
+                          <div className="flex flex-wrap justify-center gap-1">
+                            {errorDetails.characters.map((char, idx) => (
+                              <div
+                                key={idx}
+                                className={cn(
+                                  "flex flex-col items-center px-2 py-1 rounded-md text-sm font-mono bg-card border",
+                                  char.isCorrect
+                                    ? "text-success border-success"
+                                    : "text-destructive border-destructive"
+                                )}
+                              >
+                                <span lang="ja" className="text-lg">{char.kana}</span>
+                                <span className="break-all text-xs">
+                                  {char.userInput || "—"}
+                                  {!char.isCorrect && char.expectedRomaji[0] && (
+                                    <span className="text-foreground"> → {char.expectedRomaji[0]}</span>
+                                  )}
+                                </span>
+                              </div>
+                            ))}
+                            {errorDetails.extraInput && (
+                              <div className="flex flex-col items-center px-2 py-1 rounded-md text-sm font-mono bg-card text-destructive border border-destructive">
+                                <span className="text-lg">?</span>
+                                <span className="break-all text-xs">{errorDetails.extraInput}</span>
+                              </div>
                             )}
-                          >
-                            <span lang="ja" className="text-lg">{char.kana}</span>
-                            <span className="break-all text-xs">
-                              {char.userInput || "—"}
-                              {!char.isCorrect && char.expectedRomaji[0] && (
-                                <span className="text-foreground"> → {char.expectedRomaji[0]}</span>
-                              )}
-                            </span>
                           </div>
-                        ))}
-                        {errorDetails.extraInput && (
-                          <div className="flex flex-col items-center px-2 py-1 rounded-md text-sm font-mono bg-card text-destructive border border-destructive">
-                            <span className="text-lg">?</span>
-                            <span className="break-all text-xs">{errorDetails.extraInput}</span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
+                        </div>
+                      )}
 
-                  {currentWord.meaning && (
-                    <div className={cn(feedback === "incorrect" && errorDetails && errorDetails.characters.length > 0 && "pt-2 border-t border-border/30")}>
-                      <p className="text-xs text-muted-foreground mb-1">{t("meaning")}</p>
-                      <p className="text-base text-foreground">{currentWord.meaning}</p>
-                    </div>
-                  )}
+                      {currentWord.meaning && (
+                        <div className={cn(hasErrors && "pt-2 border-t border-border/30")}>
+                          <p className="text-xs text-muted-foreground mb-1">{t("meaning")}</p>
+                          <p className="text-base text-foreground">{currentWord.meaning}</p>
+                        </div>
+                      )}
 
-                  {currentWord.kanji && (
-                    <div className={cn(((feedback === "incorrect" && errorDetails && errorDetails.characters.length > 0) || currentWord.meaning) && "pt-2 border-t border-border/30")}>
-                      <p className="text-xs text-muted-foreground mb-1">{t("word")}</p>
-                      <p lang="ja" className="text-lg font-medium text-foreground">{currentWord.kanji}</p>
+                      {currentWord.kanji && (
+                        <div className={cn((hasErrors || currentWord.meaning) && "pt-2 border-t border-border/30")}>
+                          <p className="text-xs text-muted-foreground mb-1">{t("word")}</p>
+                          <p lang="ja" className="text-lg font-medium text-foreground">{currentWord.kanji}</p>
+                        </div>
+                      )}
                     </div>
-                  )}
-
-                  {(() => {
-                    const query = currentWord.kanji || currentWord.kana
-                    const firstKanji = extractFirstKanji(currentWord.kanji)
-                    const params = new URLSearchParams({ q: query, from: "words" })
-                    if (firstKanji) params.set("kanji", firstKanji)
-                    const analyzerHref = `/analyzer?${params.toString()}`
-                    return (
-                      <div className="flex flex-wrap items-center justify-center gap-2 pt-2 border-t border-border/30">
-                        <SpeakButton text={query} showLabel className="border border-border bg-card/80" />
-                        <Link
-                          href={analyzerHref}
-                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary/35 bg-primary-soft px-3 text-xs font-semibold text-primary-soft-foreground transition hover:bg-primary-soft"
-                        >
-                          <BookOpen className="size-3.5" aria-hidden="true" />
-                          <span>{t("studyBridge.inspectInAnalyzer")}</span>
-                        </Link>
-                        {currentWord.kanji && (
-                          <a
-                            href={`https://jisho.org/search/${encodeURIComponent(currentWord.kanji)}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs text-muted-foreground transition hover:text-foreground hover:underline"
-                          >
-                            <span>{t("studyBridge.openInJisho")}</span>
-                            <span className="sr-only"> {t("common.opensInNewTab")}</span>
-                            <ExternalLink className="size-3" aria-hidden="true" />
-                          </a>
-                        )}
-                      </div>
-                    )
-                  })()}
-                </div>
-              }
-            />
-          )}
+                  )
+                }
+                actions={
+                  <>
+                    <Link
+                      href={analyzerHref}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary/35 bg-primary-soft px-3 text-xs font-semibold text-primary-soft-foreground transition hover:bg-primary-soft"
+                    >
+                      <BookOpen className="size-3.5" aria-hidden="true" />
+                      <span>{t("studyBridge.inspectInAnalyzer")}</span>
+                    </Link>
+                    {currentWord.kanji && (
+                      <a
+                        href={`https://jisho.org/search/${encodeURIComponent(currentWord.kanji)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs text-muted-foreground transition hover:text-foreground hover:underline"
+                      >
+                        <span>{t("studyBridge.openInJisho")}</span>
+                        <span className="sr-only"> {t("common.opensInNewTab")}</span>
+                        <ExternalLink className="size-3" aria-hidden="true" />
+                      </a>
+                    )}
+                  </>
+                }
+              />
+            )
+          })()}
 
           <ActionBar
             showResult={feedback !== null}

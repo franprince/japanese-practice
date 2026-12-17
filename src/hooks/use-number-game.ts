@@ -5,9 +5,9 @@ import { useState, useCallback, useMemo } from "react"
 import {
     generateRandomNumber,
     arabicToJapanese,
+    arabicToReading,
     japaneseToArabic,
     difficultyRanges,
-    japaneseNumbers,
     type Difficulty,
 } from "@/lib/japanese/numbers"
 import { createRandomSeed, createSeededRandom } from "@/lib/core/random"
@@ -34,6 +34,7 @@ export interface UseNumberGameReturn {
     shuffleNumbers: boolean
     setShuffleNumbers: (checked: boolean) => void
     correctAnswerKanji: string
+    correctAnswerReading: string
     correctAnswerRomaji: string
     questionText: string
     correctAnswerDisplay: string
@@ -137,14 +138,10 @@ export function useNumberGame({
     const questionText = mode === "arabicToKanji" ? formattedNumber : correctAnswerKanji
     const correctAnswerDisplay = mode === "arabicToKanji" ? correctAnswerKanji : formattedNumber
 
-    const correctAnswerRomaji = useMemo(() => {
-        const toRomaji = (jp: string) =>
-            jp
-                .split("")
-                .map((char) => japaneseNumbers[char as keyof typeof japaneseNumbers]?.reading ?? char)
-                .join(" ")
-        return toRomaji(correctAnswerKanji)
-    }, [correctAnswerKanji])
+    const { kana: correctAnswerReading, romaji: correctAnswerRomaji } = useMemo(
+        () => arabicToReading(currentNumber),
+        [currentNumber],
+    )
 
     return {
         
@@ -156,6 +153,7 @@ export function useNumberGame({
         shuffleNumbers,
         setShuffleNumbers: setShufflePreference,
         correctAnswerKanji,
+        correctAnswerReading,
         correctAnswerRomaji,
         questionText,
         correctAnswerDisplay,

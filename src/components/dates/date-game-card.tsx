@@ -122,6 +122,7 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
             userAnswerLang={userAnswerLang}
             romaji={question.romaji}
             additionalInfo={question.kanji && <p lang="ja" className="text-lg text-primary">{question.kanji}</p>}
+            speechText={question.answer}
             t={t}
           />
         </div>

@@ -1,15 +1,24 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { Volume2 } from "lucide-react"
 import { useI18n, type TranslationKey } from "@/lib/i18n"
-import { isSpeechAvailable, speak, stopSpeech, type SpeechErrorCode } from "@/lib/speech"
+import {
+  getJapaneseVoiceStatus,
+  speak,
+  stopSpeech,
+  subscribeJapaneseVoiceStatus,
+  type JapaneseVoiceStatus,
+  type SpeechErrorCode,
+} from "@/lib/speech"
 import { cn } from "@/lib/core"
 
 const SPEECH_ERROR_KEYS: Record<SpeechErrorCode, TranslationKey> = {
   unavailable: "speech.errors.unavailable",
   playback_failed: "speech.errors.playback_failed",
 }
+
+const getServerVoiceStatus = (): JapaneseVoiceStatus => "unsupported"
 
 export interface SpeakButtonProps {
   text: string
@@ -23,7 +32,12 @@ export function SpeakButton({ text, label, showLabel = false, className }: Speak
   const [status, setStatus] = useState<"idle" | "speaking" | "error">("idle")
   const [errorCode, setErrorCode] = useState<SpeechErrorCode>()
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const available = isSpeechAvailable()
+  const voiceStatus = useSyncExternalStore(
+    subscribeJapaneseVoiceStatus,
+    getJapaneseVoiceStatus,
+    getServerVoiceStatus,
+  )
+  const available = voiceStatus === "available"
 
   const speaking = useRef(false)
 
@@ -63,7 +77,12 @@ export function SpeakButton({ text, label, showLabel = false, className }: Speak
     })
   }
 
-  const buttonLabel = available ? (label ?? t("speech.listen")) : t("speech.noSpeech")
+  const buttonLabel =
+    voiceStatus === "available"
+      ? (label ?? t("speech.listen"))
+      : voiceStatus === "no_ja_voice"
+        ? t("speech.noJapaneseVoice")
+        : t("speech.noSpeech")
 
   return (
     <span className="inline-flex items-center gap-1">
