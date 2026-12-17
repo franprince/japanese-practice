@@ -1,5 +1,6 @@
 "use client"
 
+import { useId } from "react"
 import { useI18n, type TranslationKey } from "@/lib/i18n"
 import type { KanjiDifficulty } from "@/lib/japanese/kanji"
 import { RadioOptionGroup } from "@/components/ui/radio-option-group"
@@ -17,6 +18,7 @@ const difficulties: { value: KanjiDifficulty; level: string; hintKey: Translatio
 
 export function KanjiDifficultySelector({ difficulty, onDifficultyChange }: KanjiDifficultySelectorProps) {
   const { t } = useI18n()
+  const hintId = useId()
   const activeHintKey = difficulties.find((d) => d.value === difficulty)?.hintKey ?? "kanjiEasyHint"
 
   return (
@@ -25,6 +27,7 @@ export function KanjiDifficultySelector({ difficulty, onDifficultyChange }: Kanj
         value={difficulty}
         onValueChange={onDifficultyChange}
         ariaLabel={t("selectDifficulty")}
+        ariaDescribedBy={hintId}
         className="flex flex-wrap items-center gap-0.5 p-1 rounded-full bg-card/70 border border-border/60"
         options={difficulties.map((d) => ({
           value: d.value,
@@ -43,7 +46,7 @@ export function KanjiDifficultySelector({ difficulty, onDifficultyChange }: Kanj
           }`
         }
       />
-      <p className="text-xs text-muted-foreground">{t(activeHintKey)}</p>
+      <p id={hintId} className="text-xs text-muted-foreground">{t(activeHintKey)}</p>
     </div>
   )
 }

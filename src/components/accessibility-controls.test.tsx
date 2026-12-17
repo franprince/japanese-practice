@@ -99,6 +99,8 @@ describe("Accessible practice controls", () => {
     expect(screen.getByText("Reading + Meaning")).toBeTruthy()
 
     rerender(wrap(<KanjiDifficultySelector difficulty="hard" onDifficultyChange={onChange} />))
-    expect(screen.getByText("Reading only")).toBeTruthy()
+    const hint = screen.getByText("Reading only")
+    expect(hint.id).toBeTruthy()
+    expect(screen.getByRole("radiogroup").getAttribute("aria-describedby")).toBe(hint.id)
   })
 })

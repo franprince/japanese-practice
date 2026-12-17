@@ -18,6 +18,7 @@ export interface RadioOptionGroupProps<T extends string> {
   options: readonly RadioOption<T>[]
   ariaLabel?: string
   ariaLabelledBy?: string
+  ariaDescribedBy?: string
   className?: string
   optionClassName?: string | ((option: RadioOption<T>, selected: boolean) => string)
 }
@@ -29,6 +30,7 @@ export function RadioOptionGroup<T extends string>({
   options,
   ariaLabel,
   ariaLabelledBy,
+  ariaDescribedBy,
   className,
   optionClassName,
 }: RadioOptionGroupProps<T>) {
@@ -90,6 +92,7 @@ export function RadioOptionGroup<T extends string>({
       role="radiogroup"
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
+      aria-describedby={ariaDescribedBy}
       className={className}
     >
       {options.map((option, index) => {
