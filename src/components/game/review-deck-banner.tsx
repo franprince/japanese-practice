@@ -13,6 +13,7 @@ interface ReviewDeckBannerProps {
   inProgress: boolean
   onStartReview: () => void
   onExitReview: () => void
+  onManage?: () => void
 }
 
 export function ReviewDeckBanner({
@@ -21,6 +22,7 @@ export function ReviewDeckBanner({
   inProgress,
   onStartReview,
   onExitReview,
+  onManage,
 }: ReviewDeckBannerProps) {
   const { t } = useI18n()
   const announce = useAnnounce()
@@ -54,7 +56,7 @@ export function ReviewDeckBanner({
         <span className="font-medium text-foreground">
           {reviewing
             ? t("reviewDeck.reviewingBanner")
-            : t("reviewDeck.bannerCount", { count })}
+            : t(count === 1 ? "reviewDeck.bannerCountOne" : "reviewDeck.bannerCount", { count })}
         </span>
       </div>
       {reviewing ? (
@@ -74,6 +76,17 @@ export function ReviewDeckBanner({
             <span id={confirmId} className="text-xs text-muted-foreground">
               {t("reviewDeck.confirmStart")}
             </span>
+          )}
+          {onManage && !confirming && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="min-h-9 text-xs font-semibold"
+              onClick={onManage}
+            >
+              {t("reviewDeck.manage")}
+            </Button>
           )}
           <Button
             type="button"
