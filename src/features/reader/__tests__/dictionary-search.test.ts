@@ -336,27 +336,19 @@ describe('searchEnglishAsync and incremental gloss indexing', () => {
     }
   })
 
-  it('schedules idle warm-up after loadCore/loadRest and escalates promptly when searchEnglishAsync is called', async () => {
-    const dict = await loadFreshDictionary('async-idle-warmup')
+  it('does not schedule idle gloss warm-up on loadCore/loadRest and builds glossIndex lazily on searchEnglishAsync', async () => {
+    const dict = await loadFreshDictionary('async-lazy-gloss')
     const g = globalThis as GlobalScheduling
     const prevFetch = globalThis.fetch
     const prevRic = g.requestIdleCallback
     const prevCancelRic = g.cancelIdleCallback
 
-    let nextHandle = 1
-    const pendingIdle = new Map<number, IdleRequestCallback>()
     let idleRequests = 0
-    let idleCancels = 0
-
-    g.requestIdleCallback = (cb) => {
+    g.requestIdleCallback = () => {
       idleRequests++
-      const handle = nextHandle++
-      pendingIdle.set(handle, cb)
-      return handle
+      return idleRequests
     }
-    g.cancelIdleCallback = (handle) => {
-      if (pendingIdle.delete(handle)) idleCancels++
-    }
+    g.cancelIdleCallback = () => {}
 
     const coreSample: RawWord[] = [
       makeWord('記憶', 'きおく', [['memory', 'recollection']], { common: true, jlpt: 'N3' }),
@@ -376,28 +368,21 @@ describe('searchEnglishAsync and incremental gloss indexing', () => {
 
     try {
       await dict.loadCore()
-      expect(idleRequests).toBe(1)
-      expect(pendingIdle.size).toBe(1)
+      expect(idleRequests).toBe(0)
 
-      // Calling searchEnglishAsync while idle warm-up is waiting should cancel the idle callback and run urgently.
+      // First English search lazily indexes the core words.
       const coreResults = await dict.searchEnglishAsync('recollection')
-      expect(idleCancels).toBe(1)
+      expect(idleRequests).toBe(0)
       expect(coreResults.map((w) => w.kanji[0])).toEqual(['記憶'])
 
-      // loadRest should schedule another idle warm-up for the newly appended entries.
+      // loadRest appends words without scheduling idle gloss warm-up.
       const loadedRest = await dict.loadRest()
       expect(loadedRest).toBe(1)
-      expect(idleRequests).toBe(2)
-      expect(pendingIdle.size).toBe(1)
+      expect(idleRequests).toBe(0)
 
-      // Flush the scheduled idle callback and confirm the rest entry becomes indexed without extra urgent work.
-      for (const [handle, cb] of [...pendingIdle]) {
-        pendingIdle.delete(handle)
-        cb({ didTimeout: false, timeRemaining: () => 8 })
-      }
-      await new Promise<void>((resolve) => setTimeout(resolve, 0))
-
+      // Next English search lazily indexes the newly appended rest entries.
       const allResults = await dict.searchEnglishAsync('recollection')
+      expect(idleRequests).toBe(0)
       expect(allResults.map((w) => w.kanji[0])).toEqual(['記憶', '回想'])
     } finally {
       globalThis.fetch = prevFetch
@@ -405,6 +390,64 @@ describe('searchEnglishAsync and incremental gloss indexing', () => {
       g.cancelIdleCallback = prevCancelRic
     }
   })
+
+  it('indexes loadCore and loadRest in cooperative slices under 16 ms without triggering gloss indexing', async () => {
+    const dict = await loadFreshDictionary('async-chunked-load')
+    const g = globalThis as GlobalScheduling
+    const prevFetch = globalThis.fetch
+    const prevScheduler = g.scheduler
+    const prevRic = g.requestIdleCallback
+
+    let idleRequests = 0
+    g.requestIdleCallback = () => {
+      idleRequests++
+      return idleRequests
+    }
+
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      if (url.endsWith('words-common.json')) return Response.json(commonRaw)
+      if (url.endsWith('words-rest.json')) return Response.json(commonRaw)
+      if (url.endsWith('kanji.json')) return Response.json([])
+      if (url.endsWith('meta.json')) return Response.json({ words: 'test', kanji: 'test', restCount: commonRaw.length })
+      return new Response('not found', { status: 404 })
+    }) as typeof fetch
+
+    const measureLoad = async (fn: () => Promise<unknown>) => {
+      const slices: number[] = []
+      let sliceStart = performance.now()
+      g.scheduler = {
+        yield: async () => {
+          slices.push(performance.now() - sliceStart)
+          await new Promise<void>((resolve) => setTimeout(resolve, 0))
+          sliceStart = performance.now()
+        },
+      }
+      await fn()
+      slices.push(performance.now() - sliceStart)
+      const sorted = [...slices].sort((a, b) => a - b)
+      const p50SliceMs = sorted[Math.floor(sorted.length * 0.5)]!
+      return { yieldCount: slices.length - 1, p50SliceMs }
+    }
+
+    try {
+      const coreRun = await measureLoad(() => dict.loadCore())
+      expect(coreRun.yieldCount).toBeGreaterThan(0)
+      expect(coreRun.p50SliceMs).toBeLessThan(16)
+      expect(dict.wordCount()).toBe(commonRaw.length)
+      expect(idleRequests).toBe(0)
+
+      const restRun = await measureLoad(() => dict.loadRest())
+      expect(restRun.yieldCount).toBeGreaterThan(0)
+      expect(restRun.p50SliceMs).toBeLessThan(16)
+      expect(dict.wordCount()).toBe(commonRaw.length * 2)
+      expect(idleRequests).toBe(0)
+    } finally {
+      globalThis.fetch = prevFetch
+      g.scheduler = prevScheduler
+      g.requestIdleCallback = prevRic
+    }
+  }, 15_000)
 
   it('keeps single-slice blocking duration under 16 ms on words-common.json and simulated full JMdict scale', async () => {
     const dict = await loadFreshDictionary('async-slice-budget')
