@@ -231,6 +231,7 @@ export default function ReaderApp({ title }: { title: string }) {
       },
       (err) => {
         if (!controller.signal.aborted) {
+          if (!(err instanceof SpotifyError)) console.error('Unexpected Spotify details error', err)
           const code: SpotifyErrorCode = err instanceof SpotifyError ? err.code : 'load_failed'
           setSpotify({ status: 'error', link: spotifyLink, code })
         }
@@ -257,6 +258,7 @@ export default function ReaderApp({ title }: { title: string }) {
       },
       (err) => {
         if (!controller.signal.aborted) {
+          if (!(err instanceof SpotifyError)) console.error('Unexpected Spotify lyrics error', err)
           const code: SpotifyErrorCode = err instanceof SpotifyError ? err.code : 'lyrics_failed'
           update({ status: 'error', code })
         }
@@ -339,6 +341,9 @@ export default function ReaderApp({ title }: { title: string }) {
           if (err instanceof TranslationError && err.code === 'unconfigured') {
             publish({ status: 'unavailable' })
             return
+          }
+          if (!(err instanceof TranslationError) && !controller.signal.aborted) {
+            console.error('Unexpected translation error', err)
           }
           const code: TranslationErrorCode =
             err instanceof TranslationError && err.code ? err.code : 'upstream_error'
