@@ -1,3 +1,21 @@
+# [3.25.0](https://github.com/franprince/nihongo-renshuu/compare/v3.24.3...v3.25.0) (2026-12-17)
+
+
+### Bug Fixes
+
+* **a11y:** align speak button and Jisho link names ([95720d1](https://github.com/franprince/nihongo-renshuu/commit/95720d158657a3a9ade6490f5e3c9c4e84e91d3a))
+* **practice:** share review deck wiring and protect sessions ([c328f34](https://github.com/franprince/nihongo-renshuu/commit/c328f34d02272d7cd9a226279f8904f71490b0ae))
+* **reader:** keep analyzer saves playable and accessible ([e72e81c](https://github.com/franprince/nihongo-renshuu/commit/e72e81c48d45ca9af6b388eab59eb9ea24c35f3d))
+* **reader:** validate only the linked kanji against the dictionary ([cb676bb](https://github.com/franprince/nihongo-renshuu/commit/cb676bb0a3a86becb670de6394f3cedebcb5a747))
+* **review-deck:** evict missed items before saved ones ([19d7b4e](https://github.com/franprince/nihongo-renshuu/commit/19d7b4e3174b3ee1387e1a2e5a0612309ded2d79))
+* **review-deck:** keep saved items and saved play mode during reviews ([9b8ff8d](https://github.com/franprince/nihongo-renshuu/commit/9b8ff8da4f2f2349890e86bd49ccd4f50bc9025d))
+* **test:** restore speechSynthesis property descriptor cleanly in speak-button.test.tsx ([96b7a20](https://github.com/franprince/nihongo-renshuu/commit/96b7a20ba269b6c74c06dca8b14256e3e93abc38))
+
+
+### Features
+
+* add closed-loop study bridge and persisted review deck ([d642ea9](https://github.com/franprince/nihongo-renshuu/commit/d642ea9074bca3d7be165adf19a60c6a29d3d162))
+
 ## [3.24.3](https://github.com/franprince/nihongo-renshuu/compare/v3.24.2...v3.24.3) (2026-12-17)
 
 
