@@ -1,3 +1,13 @@
+## [3.24.3](https://github.com/franprince/nihongo-renshuu/compare/v3.24.2...v3.24.3) (2026-12-17)
+
+
+### Bug Fixes
+
+* preserve session progress on pacing and locale changes ([c40d380](https://github.com/franprince/nihongo-renshuu/commit/c40d38017c0e582b6190903731a6f08e23ac0aac))
+* **reader:** log unexpected errors before showing the generic message ([fd586d1](https://github.com/franprince/nihongo-renshuu/commit/fd586d17bc2c07faef88012aa52fee39b4b5e4be))
+* **session:** restart on pacing edits during review or infinite-to-session ([bae6a3d](https://github.com/franprince/nihongo-renshuu/commit/bae6a3d5515298001eac250a65344b3eb7ddee2b))
+* **words:** reload when a discarded request leaves the question pending ([88cf00b](https://github.com/franprince/nihongo-renshuu/commit/88cf00b53d404927017827c9f0c4981c2b01e596))
+
 ## [3.24.2](https://github.com/franprince/nihongo-renshuu/compare/v3.24.1...v3.24.2) (2026-12-17)
 
 
