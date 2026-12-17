@@ -33,6 +33,8 @@ export interface ErrorStateCardProps {
   showHeader?: boolean
   /** When true, uses a plain <a> tag instead of Next.js <Link> (for global-error.tsx). */
   useNativeHomeLink?: boolean
+  /** Localized subtitle shown below the brand name in the header. */
+  brandSubtitle?: string
   className?: string
 }
 
@@ -95,6 +97,7 @@ export function ErrorStateCard({
   isError = true,
   showHeader = false,
   useNativeHomeLink = false,
+  brandSubtitle,
   className,
 }: ErrorStateCardProps) {
   const showKickerSuffix = Boolean(kicker && kicker !== kickerJa)
@@ -193,7 +196,7 @@ export function ErrorStateCard({
 
   return (
     <>
-      <SiteHeader start={<BrandMark useNativeLink={useNativeHomeLink} />} />
+      <SiteHeader start={<BrandMark useNativeLink={useNativeHomeLink} subtitle={brandSubtitle} />} />
       <main id="main-content" tabIndex={-1} className="flex flex-1 items-center justify-center px-4 py-12 sm:px-6">
         {card}
       </main>
@@ -221,6 +224,7 @@ export function DefaultErrorStateCard({
     <ErrorStateCard
       showHeader={showHeader}
       isError
+      brandSubtitle={t ? t("brand.subtitle") : en["brand.subtitle"]}
       kickerJa="エラー"
       kicker={t ? t("error.kicker") : en["error.kicker"]}
       title={t ? t("error.title") : en["error.title"]}
