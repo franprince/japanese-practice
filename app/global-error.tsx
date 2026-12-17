@@ -23,6 +23,8 @@ const ALLOWED_THEMES = new Set([
 const STATIC_COPY: Record<
   SupportedLang,
   {
+    pageTitle: string
+    brandSubtitle: string
     kicker: string
     title: string
     description: string
@@ -31,6 +33,8 @@ const STATIC_COPY: Record<
   }
 > = {
   en: {
+    pageTitle: "Something went wrong | Nihongo Renshū",
+    brandSubtitle: "practice notebook",
     kicker: "Something went wrong",
     title: "Something interrupted your practice.",
     description:
@@ -39,6 +43,8 @@ const STATIC_COPY: Record<
     backHome: "Back to home",
   },
   es: {
+    pageTitle: "Algo salió mal | Nihongo Renshū",
+    brandSubtitle: "cuaderno de práctica",
     kicker: "Algo salió mal",
     title: "Algo interrumpió tu práctica.",
     description:
@@ -47,6 +53,8 @@ const STATIC_COPY: Record<
     backHome: "Volver al inicio",
   },
   ja: {
+    pageTitle: "エラー | Nihongo Renshū",
+    brandSubtitle: "練習ノート",
     kicker: "エラー",
     title: "練習が中断されました。",
     description:
@@ -100,12 +108,19 @@ export default function GlobalError({
 
   const copy = STATIC_COPY[lang]
 
+  useEffect(() => {
+    document.title = copy.pageTitle
+  }, [copy.pageTitle])
+
   return (
     <html lang={lang} data-theme={theme} suppressHydrationWarning>
+      <head>
+        <title>{copy.pageTitle}</title>
+      </head>
       <body className="flex min-h-screen flex-col bg-background text-foreground antialiased">
         <header className="site-header border-b border-border bg-card px-4 sm:px-6">
           <nav className="mx-auto flex max-w-[75rem] flex-wrap items-center justify-between gap-3 py-3 sm:py-4">
-            <BrandMark useNativeLink />
+            <BrandMark useNativeLink subtitle={copy.brandSubtitle} />
           </nav>
         </header>
         <main className="flex flex-1 items-center justify-center px-4 py-12 sm:px-6">

@@ -269,4 +269,91 @@ test.describe('Keyboard focus visibility and contrast', () => {
             expect(audit.outlineWidth).toBeGreaterThanOrEqual(2)
         }
     })
+
+    const LYRICS_24_LINES = Array.from({ length: 24 }, (_, i) =>
+        `第${i + 1}行の音楽を静かな夜に聴いています。`,
+    ).join('\n')
+
+    for (const viewport of [
+        { width: 1280, height: 720, label: 'desktop 1280x720' },
+        { width: 375, height: 812, label: 'mobile 375x812' },
+    ]) {
+        test(`keeps focused lyrics controls below sticky toolbar when reverse-tabbing (${viewport.label})`, async ({ page }) => {
+            await page.setViewportSize({ width: viewport.width, height: viewport.height })
+            await page.goto(`/analyzer?q=${encodeURIComponent(LYRICS_24_LINES)}`)
+
+            const lyricsList = page.getByRole('list', { name: 'Lyrics' })
+            await expect(lyricsList).toBeVisible({ timeout: 30_000 })
+            await expect(lyricsList.locator('ruby').first()).toBeVisible({ timeout: 30_000 })
+            await page.evaluate(() => document.fonts.ready)
+
+            // Verify dynamic --sticky-header-offset is applied on html scroll-padding-top
+            const headerMetrics = await page.evaluate(() => {
+                const toolbar = document.querySelector('.sticky.top-0') as HTMLElement | null
+                const toolbarHeight = toolbar ? toolbar.getBoundingClientRect().height : 0
+                const scrollPaddingTop = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0
+                return { toolbarHeight, scrollPaddingTop }
+            })
+            expect(headerMetrics.toolbarHeight).toBeGreaterThan(0)
+            expect(headerMetrics.scrollPaddingTop).toBeGreaterThanOrEqual(Math.ceil(headerMetrics.toolbarHeight) + 12)
+
+            // Focus the summary immediately after the lyrics list, then reverse-tab through the entire lyrics list
+            const summaryAfterList = page.locator('details > summary').first()
+            await summaryAfterList.scrollIntoViewIfNeeded()
+            await focusViaKeyboard(page, summaryAfterList)
+
+            let wordButtonsChecked = 0
+            let speakButtonsChecked = 0
+            const obscured: Array<{ label: string; top: number; outlineTop: number; toolbarBottom: number }> = []
+
+            for (let step = 0; step < 300; step++) {
+                await page.keyboard.press('Shift+Tab')
+                const info = await page.evaluate(() => {
+                    const list = document.querySelector('[role="list"][aria-label="Lyrics"]')
+                    const toolbar = document.querySelector('.sticky.top-0')
+                    const active = document.activeElement as HTMLElement | null
+                    if (!list || !toolbar || !active || !list.contains(active)) {
+                        return { insideList: false as const }
+                    }
+                    const rect = active.getBoundingClientRect()
+                    const toolbarRect = toolbar.getBoundingClientRect()
+                    const style = getComputedStyle(active)
+                    const outlineWidth = parseFloat(style.outlineWidth) || 0
+                    const outlineOffset = parseFloat(style.outlineOffset) || 0
+                    const outward = Math.max(0, outlineOffset + outlineWidth)
+                    const isSpeakButton = (active.getAttribute('aria-label') ?? '').startsWith('Listen to line')
+                    const isWordButton = active.tagName === 'BUTTON' && active.hasAttribute('aria-pressed') && !isSpeakButton
+                    return {
+                        insideList: true as const,
+                        isWordButton,
+                        isSpeakButton,
+                        label: active.getAttribute('aria-label') || active.textContent?.trim() || active.tagName,
+                        top: rect.top,
+                        bottom: rect.bottom,
+                        outlineTop: rect.top - outward,
+                        toolbarBottom: toolbarRect.bottom,
+                        viewportHeight: window.innerHeight,
+                    }
+                })
+
+                if (!info.insideList) break
+                if (info.isWordButton) wordButtonsChecked++
+                if (info.isSpeakButton) speakButtonsChecked++
+
+                if (info.top < info.toolbarBottom - 0.5 || info.outlineTop < info.toolbarBottom - 0.5) {
+                    obscured.push({
+                        label: info.label,
+                        top: Number(info.top.toFixed(1)),
+                        outlineTop: Number(info.outlineTop.toFixed(1)),
+                        toolbarBottom: Number(info.toolbarBottom.toFixed(1)),
+                    })
+                }
+                expect(info.bottom, `Focused control "${info.label}" should be inside viewport`).toBeLessThanOrEqual(info.viewportHeight + 1)
+            }
+
+            expect(wordButtonsChecked, 'Should have reverse-tabbed through word buttons').toBeGreaterThanOrEqual(24)
+            expect(speakButtonsChecked, 'Should have reverse-tabbed through all 24 SpeakButtons').toBe(24)
+            expect(obscured, `No focused lyrics controls should be obscured by sticky toolbar`).toEqual([])
+        })
+    }
 })

@@ -50,7 +50,7 @@ function HighlightedHeadline({ text }: { text: string }) {
   )
 }
 
-export function BrandMark({ useNativeLink }: { useNativeLink?: boolean }) {
+export function BrandMark({ useNativeLink, subtitle = "practice notebook" }: { useNativeLink?: boolean; subtitle?: string }) {
   const content = (
     <>
       <span
@@ -61,7 +61,7 @@ export function BrandMark({ useNativeLink }: { useNativeLink?: boolean }) {
       </span>
       <span className="hidden flex-col justify-center px-3 py-1 text-[11px] leading-[1.3] text-muted-foreground sm:flex">
         <span>Nihongo Renshū</span>
-        <span>practice notebook</span>
+        <span>{subtitle}</span>
       </span>
     </>
   )
@@ -174,7 +174,6 @@ export function ErrorStateCard({
           className="ink-button min-h-11 gap-2 px-5"
         >
           {useNativeHomeLink ? (
-            // eslint-disable-next-line @next/next/no-html-link-for-pages
             <a href={homeHref}>{homeButtonContent}</a>
           ) : (
             <Link href={homeHref}>{homeButtonContent}</Link>

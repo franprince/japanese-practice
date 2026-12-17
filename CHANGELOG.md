@@ -1,3 +1,13 @@
+## [3.21.13](https://github.com/franprince/nihongo-renshuu/compare/v3.21.12...v3.21.13) (2026-12-17)
+
+
+### Bug Fixes
+
+* **a11y:** add localized global error title and fix settings heading level ([2c5a9b0](https://github.com/franprince/nihongo-renshuu/commit/2c5a9b057fd09b019f04fe71a115dfe92afea82e))
+* **a11y:** apply LangText across kanji, reader, and numbers ([29237be](https://github.com/franprince/nihongo-renshuu/commit/29237beda7ac74d13ae191c7220d9e5d06433b1e))
+* **reader:** add dynamic scroll padding for sticky lyrics toolbar ([47e8201](https://github.com/franprince/nihongo-renshuu/commit/47e820106a3272336290d842fdcbf65be345c576))
+* **reader:** use destructive tokens for errors and theme-agnostic IME shadows ([b293540](https://github.com/franprince/nihongo-renshuu/commit/b29354036789ef797253e62e0119e7f5a9c9fa8d))
+
 ## [3.21.12](https://github.com/franprince/japanese-practice/compare/v3.21.11...v3.21.12) (2026-12-17)
 
 
