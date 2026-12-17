@@ -1,3 +1,11 @@
+## [3.23.1](https://github.com/franprince/nihongo-renshuu/compare/v3.23.0...v3.23.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **header:** center the active module tab without scrolling the page ([a83e3c8](https://github.com/franprince/nihongo-renshuu/commit/a83e3c893645ffa34cde778c56b3d1279a655ae3))
+* **header:** tighten mobile nav spacing and add edge scroll fade ([51237e7](https://github.com/franprince/nihongo-renshuu/commit/51237e7091c7e3c75bf0b096461473b212d49d71))
+
 # [3.23.0](https://github.com/franprince/nihongo-renshuu/compare/v3.22.1...v3.23.0) (2026-12-17)
 
 
