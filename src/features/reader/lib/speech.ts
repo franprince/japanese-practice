@@ -14,6 +14,15 @@ function japaneseVoice() {
 }
 if (canSpeak) speechSynthesis.addEventListener?.('voiceschanged', () => (voice = undefined))
 
+export function stopSpeech(): void {
+  if (!isSpeechAvailable()) return
+  try {
+    speechSynthesis.cancel()
+  } catch {
+    // Ignore errors from unsupported or restricted speech synthesis implementations
+  }
+}
+
 export function speak(text: string, rate = 0.9, callbacks?: SpeakCallbacks): boolean {
   if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
     callbacks?.onError?.('Audio playback is unavailable in this browser.')
