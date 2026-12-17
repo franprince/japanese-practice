@@ -9,6 +9,7 @@ import * as wordsets from "@/lib/japanese/wordsets"
 import type { WordsetEvent } from "@/lib/japanese/wordsets"
 import { ThemeProvider } from "@/lib/theme"
 import WordsLayout from "../../../../app/words/layout"
+import { loadReadyToaster } from "@/components/cache-invalidator"
 
 const REPO_ROOT = path.resolve(import.meta.dir, "../../../..")
 
@@ -108,6 +109,19 @@ describe("RootLayout and WordsLayout scoping", () => {
     } finally {
       unmount?.()
       subscribeSpy.mockRestore()
+    }
+  })
+
+  it("renders nothing instead of throwing when the Toaster chunk fails to load", async () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      const ReadyToaster = await loadReadyToaster(() => Promise.reject(new Error("ChunkLoadError")))
+      const onReady = () => {}
+      const { container } = render(<ReadyToaster onReady={onReady} />)
+      expect(container.innerHTML).toBe("")
+      expect(warn).toHaveBeenCalled()
+    } finally {
+      warn.mockRestore()
     }
   })
 })
