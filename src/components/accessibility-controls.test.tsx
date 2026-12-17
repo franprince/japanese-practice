@@ -89,4 +89,16 @@ describe("Accessible practice controls", () => {
     fireEvent.keyDown(numHard, { key: "ArrowRight" })
     expect(onNumDiff).toHaveBeenCalledWith("expert")
   })
+
+  it("renders the active difficulty hint below KanjiDifficultySelector", () => {
+    const onChange = mock()
+    const { rerender } = render(wrap(<KanjiDifficultySelector difficulty="easy" onDifficultyChange={onChange} />))
+    expect(screen.getByText("Reading + Romaji + Meaning")).toBeTruthy()
+
+    rerender(wrap(<KanjiDifficultySelector difficulty="medium" onDifficultyChange={onChange} />))
+    expect(screen.getByText("Reading + Meaning")).toBeTruthy()
+
+    rerender(wrap(<KanjiDifficultySelector difficulty="hard" onDifficultyChange={onChange} />))
+    expect(screen.getByText("Reading only")).toBeTruthy()
+  })
 })
