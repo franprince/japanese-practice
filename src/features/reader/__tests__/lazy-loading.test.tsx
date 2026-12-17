@@ -354,4 +354,65 @@ describe('compact IME tuple handoff and worker recovery', () => {
     const commonFetchesAfterIme = fetchMock.mock.calls.filter(([url]) => String(url).endsWith('words-common.json')).length
     expect(commonFetchesAfterIme).toBe(1)
   })
+
+  it('loads the dictionary for the input method instead of latching an empty lexicon, and retries after a failed load', async () => {
+    let failCore = true
+    vi.stubGlobal('fetch', vi.fn((input: string | URL | Request) => {
+      const url = String(input)
+      if (failCore) return Promise.resolve(new Response('', { status: 503 }))
+      if (url.endsWith('words-common.json')) return Promise.resolve(Response.json(sampleCommon))
+      if (url.endsWith('kanji.json')) return Promise.resolve(Response.json([]))
+      if (url.endsWith('meta.json')) return Promise.resolve(Response.json({ words: 'test', kanji: 'test', restCount: 0 }))
+      return Promise.reject(new Error(`Unexpected fetch: ${url}`))
+    }))
+    vi.stubGlobal('Worker', FakeWorker as unknown as typeof Worker)
+
+    await expect(tokenizer.prepareConversion()).rejects.toThrow()
+    expect(FakeWorker.instances.flatMap((w) => w.messages)).toHaveLength(0)
+
+    failCore = false
+    const prep = tokenizer.prepareConversion()
+    await waitFor(() => {
+      expect(FakeWorker.instances[0]?.messages).toHaveLength(1)
+    })
+    const worker = FakeWorker.instances[0]!
+    const msg = worker.messages[0]!
+    expect(msg.commonWords as CommonWordTuple[]).toEqual([
+      ['漢字', 'かんじ', 4000, true],
+      ['食べる', 'たべる', 4000, false],
+    ])
+    worker.onmessage?.({ data: { id: msg.id, phrases: [] } } as MessageEvent)
+    await prep
+  })
+
+  it('resends tuples after the worker reports a failed conversion', async () => {
+    stubCoreFetch()
+    vi.stubGlobal('Worker', FakeWorker as unknown as typeof Worker)
+    await dictionary.loadCore()
+
+    const prep = tokenizer.prepareConversion()
+    await waitFor(() => {
+      expect(FakeWorker.instances[0]?.messages).toHaveLength(1)
+    })
+    const worker = FakeWorker.instances[0]!
+    worker.onmessage?.({ data: { id: worker.messages[0]!.id, phrases: [] } } as MessageEvent)
+    await prep
+
+    const failed = tokenizer.convertKana('かんじ').then(() => undefined, (e: Error) => e)
+    await waitFor(() => {
+      expect(worker.messages).toHaveLength(2)
+    })
+    expect(worker.messages[1]!.commonWords).toBeUndefined()
+    worker.onmessage?.({ data: { id: worker.messages[1]!.id, error: 'Error: conversion failed' } } as MessageEvent)
+    expect((await failed)?.message).toBe('Error: conversion failed')
+
+    const retried = tokenizer.convertKana('かんじ')
+    await waitFor(() => {
+      expect(worker.messages).toHaveLength(3)
+    })
+    const retryMsg = worker.messages[2]!
+    expect(retryMsg.commonWords as CommonWordTuple[]).toHaveLength(2)
+    worker.onmessage?.({ data: { id: retryMsg.id, phrases: [] } } as MessageEvent)
+    await expect(retried).resolves.toEqual([])
+  })
 })

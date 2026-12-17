@@ -94,17 +94,21 @@ function send(
   })
 }
 
+// The worker drops its lexicon when a conversion fails, so the next request must carry the tuples again.
+async function sendToLexicon(message: { convert?: string; commonWords?: CommonWordTuple[] }): Promise<Reply> {
+  const target = getWorker()
+  lexiconSent = true
+  try {
+    return await send({ lexicon: true, ...message }, target)
+  } catch (err) {
+    if (worker === target) lexiconSent = false
+    throw err
+  }
+}
+
 function sendLexicon(convert?: string): Promise<Reply> {
-  if (lexiconSent) return send({ lexicon: true, convert })
-  return getImeCommonWords().then((commonWords) => {
-    if (lexiconSent) return send({ lexicon: true, convert })
-    const target = getWorker()
-    lexiconSent = true
-    return send({ lexicon: true, convert, commonWords }, target).catch((err) => {
-      if (worker === target) lexiconSent = false
-      throw err
-    })
-  })
+  if (lexiconSent) return sendToLexicon({ convert })
+  return getImeCommonWords().then((commonWords) => sendToLexicon(lexiconSent ? { convert } : { convert, commonWords }))
 }
 
 /** Starts loading the tokenizer dictionary ahead of the first request. */

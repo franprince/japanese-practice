@@ -38,7 +38,8 @@ const words: Word[] = []
 const byForm = new Map<string, Word[]>()
 const kanjiByChar = new Map<string, Kanji>()
 const glossIndex = new Map<string, GlossPosting[]>()
-let imeCommonTuples: CommonWordTuple[] = []
+let commonRaw: RawWord[] | undefined
+let imeCommonTuples: CommonWordTuple[] | undefined
 let indexedWordCount = 0
 const GLOSS_SLICE_BUDGET_MS = 8
 let glossIndexPromise: Promise<void> | undefined
@@ -87,7 +88,7 @@ async function loadCoreOnce(): Promise<Meta> {
     getJSON<Meta>('meta.json'),
   ])
   addWords(common)
-  imeCommonTuples = commonWordTuples(common)
+  commonRaw = common
   for (const [char, meanings, onyomi, kunyomi, strokeCount, grade, jlpt] of kanji) {
     kanjiByChar.set(char, { char, meanings, onyomi, kunyomi, strokeCount, grade, jlpt })
   }
@@ -115,15 +116,14 @@ export const lookup = (form: string): Word[] => byForm.get(form) ?? []
 export const getKanji = (char: string): Kanji | undefined => kanjiByChar.get(char)
 export const wordCount = () => words.length
 
-/** Returns compact common-word tuples derived from words-common.json, awaiting an in-flight core load if one was started. */
+/** Compact common-word tuples for the input method, derived from words-common.json on first use. */
 export async function getImeCommonWords(): Promise<CommonWordTuple[]> {
-  if (!core) return imeCommonTuples
-  try {
-    await core
-    return imeCommonTuples
-  } catch {
-    return []
+  await loadCore()
+  if (!imeCommonTuples) {
+    imeCommonTuples = commonWordTuples(commonRaw ?? [])
+    commonRaw = undefined
   }
+  return imeCommonTuples
 }
 
 /** Maps a character to its deterministic stroke bucket (0..63). Exported for tests. */
@@ -143,7 +143,8 @@ export function resetDictionary(): void {
   byForm.clear()
   kanjiByChar.clear()
   glossIndex.clear()
-  imeCommonTuples = []
+  commonRaw = undefined
+  imeCommonTuples = undefined
   indexedWordCount = 0
   glossIndexUrgent = false
   glossIndexPromise = undefined
