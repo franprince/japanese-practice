@@ -14,7 +14,6 @@ import {
   encodeCompactWordset,
   decodeCompactWordset,
   deriveWordGroups,
-  COMPACT_WORDSET_FORMAT,
   COMPACT_WORDSET_V1_FORMAT,
   COMPACT_WORDSET_V2_FORMAT,
 } from "../compact"
@@ -200,7 +199,6 @@ describe("compact wordset codec", () => {
     }
     const encoded = encodeCompactWordset(sample)
     expect(encoded.format).toBe(COMPACT_WORDSET_V2_FORMAT)
-    expect(encoded.format).toBe(COMPACT_WORDSET_FORMAT)
     expect(validateWordset(encoded)).toEqual(sample)
   })
 
@@ -478,7 +476,7 @@ describe("static artifact generation", () => {
       expect(next.datasets.es).toEqual(first.datasets.es)
       expect(next.datasets.en.version).toBe(first.datasets.en.version)
       const retained = JSON.parse(await readFile(path.join(directory, first.datasets.en.url.slice(1)), "utf8"))
-      expect(retained.format).toBe(COMPACT_WORDSET_FORMAT)
+      expect(retained.format).toBe(COMPACT_WORDSET_V2_FORMAT)
       expect(validateWordset(retained)).toEqual(data)
       const saved = await readFile(path.join(directory, "wordsets/manifest.json"), "utf8")
       await writeFile(path.join(directory, "wordset-es.json"), "{}")
@@ -500,7 +498,7 @@ describe("static artifact generation", () => {
       expect(manifest.datasets.es.version).toBe(2)
       expect(await readdir(publicDir)).toEqual(["wordsets"])
       const publishedEn = JSON.parse(await readFile(path.join(publicDir, manifest.datasets.en.url.slice(1)), "utf8"))
-      expect(publishedEn.format).toBe(COMPACT_WORDSET_FORMAT)
+      expect(publishedEn.format).toBe(COMPACT_WORDSET_V2_FORMAT)
       expect(validateWordset(publishedEn)).toEqual(data)
     } finally {
       await rm(workspace, { recursive: true, force: true })

@@ -7,25 +7,9 @@ import { WordsetError } from "./errors"
 
 export const COMPACT_WORDSET_V1_FORMAT = "compact-v1" as const
 export const COMPACT_WORDSET_V2_FORMAT = "compact-v2" as const
-export const COMPACT_WORDSET_FORMAT = COMPACT_WORDSET_V2_FORMAT
 export const EMPTY_ROMAJI_KANA_RE = /^[ゝゞゐゑヽヾヰヱー]$/
 
-export type CompactV1WordTuple =
-  | [string, string, number[]]
-  | [string, string, number[], string | null]
-  | [string, string, number[], string | null, string | null]
-  | [string, string, number[], string | null, string | null, 0 | 1]
-
-export interface CompactV1WordsetPayload {
-  format: typeof COMPACT_WORDSET_V1_FORMAT
-  version: number
-  groupTable: string[]
-  hiraganaWords: CompactV1WordTuple[]
-  katakanaWords: CompactV1WordTuple[]
-  bothForms?: CompactV1WordTuple[]
-}
-
-export type CompactV2WordTuple =
+type CompactV2WordTuple =
   | [string]
   | [string, string | null]
   | [string, string | null, string | null]
@@ -41,9 +25,6 @@ export interface CompactV2WordsetPayload {
   deriveBothForms?: true
   bothForms?: CompactV2WordTuple[]
 }
-
-export type CompactWordTuple = CompactV2WordTuple
-export type CompactWordsetPayload = CompactV2WordsetPayload
 
 const KANA_START = 0x3040
 const KANA_RANGE = 0xc0 // 0x3040..0x30ff
@@ -176,7 +157,7 @@ export function deriveWordGroups(kana: string): string[] {
   return out
 }
 
-export function deriveWordRomaji(text: string): string {
+function deriveWordRomaji(text: string): string {
   let romaji = ""
   let i = 0
   const len = text.length

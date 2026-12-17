@@ -18,7 +18,7 @@ import { fixtureManifest } from "@/test/wordset-fixture"
 
 const groups: CharacterGroup[] = [{ id: "vowels", label: "Vowels", labelJp: "あ", type: "hiragana", characters: ["あ"] }]
 const router = { bfcacheId: "test", back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch() {} }
-const ui = <StrictMode><AppRouterContext.Provider value={router}><SearchParamsContext.Provider value={new URLSearchParams()}><ThemeProvider><I18nProvider initialLang="en"><WordsPage /></I18nProvider></ThemeProvider></SearchParamsContext.Provider></AppRouterContext.Provider></StrictMode>
+const ui = <StrictMode><AppRouterContext value={router}><SearchParamsContext value={new URLSearchParams()}><ThemeProvider><I18nProvider initialLang="en"><WordsPage /></I18nProvider></ThemeProvider></SearchParamsContext></AppRouterContext></StrictMode>
 
 describe("Words filter initialization", () => {
     for (const applyBeforeLoad of [false, true]) {

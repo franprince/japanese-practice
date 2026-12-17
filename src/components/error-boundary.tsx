@@ -3,7 +3,7 @@
 import { Component, Fragment, type ErrorInfo, type ReactNode } from "react"
 import { ErrorStateCard } from "@/components/error-state-card"
 
-export interface ErrorBoundaryFallbackProps {
+interface ErrorBoundaryFallbackProps {
   error: Error
   reset: () => void
 }

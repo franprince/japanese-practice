@@ -75,6 +75,7 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
             userAnswer={selectedMeaning?.text ?? ""}
             userAnswerLang={selectedMeaning?.lang}
             romaji={currentKanji.reading ?? t("reading")}
+            romajiLang={currentKanji.reading ? "ja" : undefined}
             t={t}
             additionalInfo={
               (usedEnglishMeaning || levelLabel) ? (
