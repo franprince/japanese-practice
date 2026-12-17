@@ -258,7 +258,7 @@ export function GameCard({
                   "transition-[box-shadow,background-color] duration-200", // Focused transition only for specific props
                   feedback === "correct" && "border-success",
                   feedback === "incorrect" && "border-destructive",
-                  !feedback && "border-border/50 focus:border-primary focus:ring-1 focus:ring-primary/20"
+                  !feedback && "border-border focus:border-primary focus:ring-1 focus:ring-primary/20"
                 )}
                 readOnly={feedback !== null || disableNext}
                 autoComplete="off"
@@ -336,7 +336,7 @@ export function GameCard({
                         <SpeakButton text={query} showLabel className="border border-border bg-card/80" />
                         <Link
                           href={analyzerHref}
-                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary/35 bg-primary-soft px-3 text-xs font-semibold text-primary-soft-foreground transition hover:bg-primary-soft"
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary bg-primary-soft px-3 text-xs font-semibold text-primary-soft-foreground transition hover:bg-primary-soft"
                         >
                           <BookOpen className="size-3.5" aria-hidden="true" />
                           <span>{t("studyBridge.inspectInAnalyzer")}</span>

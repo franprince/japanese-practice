@@ -294,6 +294,176 @@ describe("Button destructive variant and focus ring classes", () => {
     expect(classes).not.toContain("focus-visible:ring-ring/50")
     expect(classes).not.toContain("focus-visible:ring-destructive/20")
   })
+
+  it("uses solid border-border on the outline variant", () => {
+    const classes = buttonVariants({ variant: "outline" })
+    expect(classes).toContain("border-border")
+    expect(classes).not.toMatch(/border-(?:border|input|primary|destructive|ring)\/\d+/)
+  })
+})
+
+const INTERACTIVE_CONTROL_TAGS = new Set([
+  "button",
+  "input",
+  "select",
+  "textarea",
+  "a",
+  "Button",
+  "Input",
+  "Link",
+  "RadioOptionGroup",
+  "SpeakButton",
+  "IconButton",
+  "CopyButton",
+  "JapaneseTextarea",
+])
+
+const INTERACTIVE_ROLE_OR_CLASS_REGEX =
+  /\b(?:role=["'](?:button|radio|radiogroup|combobox|checkbox|switch|tab|textbox)["']|aria-pressed=|aria-checked=|(?:lang-switch|notebook-answer-line|notebook-answer|choice-card|ink-button)\b)/
+
+const BORDER_ALPHA_REGEX =
+  /(?:^|[\s"'`{])((?:[a-z0-9-[\]]+:)*border-(?:border|input|primary|destructive|ring)\/\d+)\b/g
+
+function findInteractiveBorderAlphaViolations(content: string, relPath: string): string[] {
+  const violations: string[] = []
+  const length = content.length
+  let line = 1
+  let i = 0
+
+  while (i < length) {
+    const ch = content[i]
+    if (ch === "\n") {
+      line += 1
+      i += 1
+      continue
+    }
+
+    if (ch === "<" && i + 1 < length && /[A-Za-z]/.test(content[i + 1]!)) {
+      const tagStart = i
+      const tagStartLine = line
+      let j = i + 1
+      while (j < length && /[A-Za-z0-9_.]/.test(content[j]!)) {
+        j += 1
+      }
+      const tagName = content.slice(i + 1, j)
+
+      // Walk to the matching closing `>` of the opening JSX tag, respecting strings and `{...}` expressions.
+      let braceDepth = 0
+      let quote: "'" | '"' | "`" | null = null
+      let tagEnd = -1
+      let scanLine = line
+
+      while (j < length) {
+        const c = content[j]!
+        if (c === "\n") scanLine += 1
+
+        if (quote) {
+          if (c === "\\" && j + 1 < length) {
+            if (content[j + 1] === "\n") scanLine += 1
+            j += 2
+            continue
+          }
+          if (c === quote) {
+            quote = null
+          }
+          j += 1
+          continue
+        }
+
+        if (c === "'" || c === '"' || c === "`") {
+          quote = c
+          j += 1
+          continue
+        }
+        if (c === "{") {
+          braceDepth += 1
+          j += 1
+          continue
+        }
+        if (c === "}" && braceDepth > 0) {
+          braceDepth -= 1
+          j += 1
+          continue
+        }
+        if (c === ">" && braceDepth === 0) {
+          tagEnd = j
+          break
+        }
+        j += 1
+      }
+
+      if (tagEnd !== -1) {
+        const tagText = content.slice(tagStart, tagEnd + 1)
+        const isInteractive =
+          INTERACTIVE_CONTROL_TAGS.has(tagName) || INTERACTIVE_ROLE_OR_CLASS_REGEX.test(tagText)
+
+        if (isInteractive) {
+          const tagLines = tagText.split("\n")
+          tagLines.forEach((tagLine, offset) => {
+            // Exempt disabled-state styling (WCAG 2.2 SC 1.4.11 excludes inactive/disabled controls).
+            if (/\bopacity-50\b/.test(tagLine)) return
+            for (const match of tagLine.matchAll(BORDER_ALPHA_REGEX)) {
+              const token = match[1] ?? ""
+              if (!token.includes("disabled:")) {
+                violations.push(`${relPath}:${tagStartLine + offset} disallowed "${token}" on <${tagName}>`)
+              }
+            }
+          })
+        }
+
+        line = scanLine
+        i = tagEnd + 1
+        continue
+      }
+    }
+
+    i += 1
+  }
+
+  return violations
+}
+
+describe("static interactive border alpha contrast guard", () => {
+  it("rejects border-(border|input|primary|destructive|ring)/<alpha> on interactive controls in src/ and app/", () => {
+    const files = [
+      ...collectSourceFiles(resolve(repoRoot, "src")),
+      ...collectSourceFiles(resolve(repoRoot, "app")),
+    ]
+    const violations: string[] = []
+
+    for (const filePath of files) {
+      const content = readFileSync(filePath, "utf8")
+      const relPath = relative(repoRoot, filePath)
+      violations.push(...findInteractiveBorderAlphaViolations(content, relPath))
+    }
+
+    expect(violations).toEqual([])
+  })
+
+  it("flags injected alpha borders on interactive controls and exempts decorative dividers and disabled states", () => {
+    const interactiveSample = `
+      <button type="button" className="rounded-lg border border-border/50">Skip</button>
+      <Link href="/words" className="border border-primary/35 bg-primary-soft">Practice</Link>
+      <button type="button" className="border border-destructive/30">Retry</button>
+      <input type="text" className="border border-input/60 focus:border-ring/50" />
+    `
+    const interactiveViolations = findInteractiveBorderAlphaViolations(interactiveSample, "sample.tsx")
+    expect(interactiveViolations).toHaveLength(5)
+    expect(interactiveViolations[0]).toContain('disallowed "border-border/50"')
+    expect(interactiveViolations[1]).toContain('disallowed "border-primary/35"')
+    expect(interactiveViolations[2]).toContain('disallowed "border-destructive/30"')
+    expect(interactiveViolations[3]).toContain('disallowed "border-input/60"')
+    expect(interactiveViolations[4]).toContain('disallowed "focus:border-ring/50"')
+
+    const exemptSample = `
+      <div className="pt-2 border-t border-border/50">Divider</div>
+      <Card className="border-border/50 bg-card/80">Card wrapper</Card>
+      <div role="alert" className="border border-destructive/25 bg-destructive/5">Alert box</div>
+      <span className="rounded-full border border-border/50">EN</span>
+      <button type="button" className="border border-border disabled:border-border/50">Disabled</button>
+    `
+    expect(findInteractiveBorderAlphaViolations(exemptSample, "exempt.tsx")).toEqual([])
+  })
 })
 
 describe("static opacity and attenuated text contrast guard", () => {

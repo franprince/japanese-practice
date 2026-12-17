@@ -131,8 +131,8 @@ export const KanjiDetails = memo(function KanjiDetails({
                 }}
                 className={
                   saved
-                    ? 'inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-primary/35 bg-primary-soft px-2 text-[11px] font-medium text-primary-soft-foreground transition hover:bg-primary-soft'
-                    : 'inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-border bg-card px-2 text-[11px] font-medium text-muted-foreground transition hover:border-primary/40 hover:bg-primary-soft hover:text-primary-soft-foreground'
+                    ? 'inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-primary bg-primary-soft px-2 text-[11px] font-medium text-primary-soft-foreground transition hover:bg-primary-soft'
+                    : 'inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-border bg-card px-2 text-[11px] font-medium text-muted-foreground transition hover:border-primary hover:bg-primary-soft hover:text-primary-soft-foreground'
                 }
               >
                 <Bookmark aria-hidden="true" className={saved ? 'size-3 fill-current' : 'size-3'} />
@@ -203,7 +203,7 @@ export const KanjiDetails = memo(function KanjiDetails({
         <div className="pt-1">
           <Link
             href="/kanji?review=1"
-            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-border bg-background px-4 py-2.5 text-xs font-semibold text-foreground transition hover:border-primary/40 hover:bg-primary-soft hover:text-primary-soft-foreground"
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-border bg-background px-4 py-2.5 text-xs font-semibold text-foreground transition hover:border-primary hover:bg-primary-soft hover:text-primary-soft-foreground"
           >
             <span>{tCore('reviewDeck.practiceSavedKanji')}</span>
             <ArrowRight className="size-3.5" aria-hidden="true" />
