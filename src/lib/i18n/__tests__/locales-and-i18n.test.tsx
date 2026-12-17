@@ -11,12 +11,14 @@ import readerJa from "@/locales/reader/ja.json"
 import { SEO_LOCALES } from "@/locales/seo"
 import {
   ReaderI18nProvider,
+  preloadStoredReaderLanguage,
   resetReaderTranslationCacheForTests,
   seedReaderTranslationCacheForTests,
   useReaderI18n,
 } from "@/features/reader/i18n"
 import {
   I18nProvider,
+  preloadStoredLanguage,
   resetTranslationCacheForTests,
   seedTranslationCacheForTests,
   useI18n,
@@ -202,5 +204,31 @@ describe("t interpolation", () => {
     await waitFor(() => expect(screen.getByTestId("strokes")).toHaveTextContent("12画"))
     expect(screen.getByTestId("char")).toHaveTextContent("「読」の書き順")
     expect(screen.getByTestId("provider")).toHaveTextContent("DeepLによる翻訳")
+  })
+})
+
+describe("stored language preload", () => {
+  it("fetches the saved language catalogs ahead of the first client render", async () => {
+    localStorage.setItem("kana-words-lang", "ja")
+    await preloadStoredLanguage()
+    await preloadStoredReaderLanguage()
+
+    render(
+      <I18nProvider>
+        <ReaderI18nProvider>
+          <CoreInterpolationProbe />
+          <ReaderInterpolationProbe />
+        </ReaderI18nProvider>
+      </I18nProvider>
+    )
+    expect(screen.getByTestId("core-loading")).toHaveTextContent("false")
+    expect(screen.getByTestId("core-left")).toHaveTextContent(ja.questionsLeft.replace("{count}", "5"))
+    expect(screen.getByTestId("loading")).toHaveTextContent("false")
+    expect(screen.getByTestId("strokes")).toHaveTextContent("12画")
+  })
+
+  it("does nothing without a saved language", () => {
+    expect(preloadStoredLanguage()).toBeUndefined()
+    expect(preloadStoredReaderLanguage()).toBeUndefined()
   })
 })

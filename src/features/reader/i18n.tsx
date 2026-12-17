@@ -1,7 +1,7 @@
 "use client"
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
-import { DEFAULT_LANG, useI18n, type Language, type TranslationParams } from "@/lib/i18n"
+import { DEFAULT_LANG, readStoredLanguage, useI18n, type Language, type TranslationParams } from "@/lib/i18n"
 import readerEs from "@/locales/reader/es.json"
 import type readerEn from "@/locales/reader/en.json"
 
@@ -28,6 +28,14 @@ export const loadReaderTranslations = async (lang: Language): Promise<Record<str
       return (await import("@/locales/reader/en.json")).default
   }
 }
+
+export function preloadStoredReaderLanguage(): Promise<void> | undefined {
+  const lang = readStoredLanguage()
+  if (!lang || readerTranslationCache.has(lang)) return
+  return loadReaderTranslations(lang).then((messages) => { readerTranslationCache.set(lang, messages) }, () => {})
+}
+
+if (typeof window !== "undefined") void preloadStoredReaderLanguage()
 
 export function seedReaderTranslationCacheForTests(lang: Language, messages: Record<string, string>) {
   readerTranslationCache.set(lang, messages)

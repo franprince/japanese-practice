@@ -34,6 +34,23 @@ const loadTranslations = async (lang: Language): Promise<Record<string, string>>
   }
 }
 
+export function readStoredLanguage(): Language | null {
+  try {
+    const saved = localStorage.getItem(LANG_STORAGE_KEY)
+    return isLanguage(saved) ? saved : null
+  } catch {
+    return null
+  }
+}
+
+export function preloadStoredLanguage(): Promise<void> | undefined {
+  const lang = readStoredLanguage()
+  if (!lang || translationCache.has(lang)) return
+  return loadTranslations(lang).then((messages) => { translationCache.set(lang, messages) }, () => {})
+}
+
+if (typeof window !== "undefined") void preloadStoredLanguage()
+
 export function seedTranslationCacheForTests(lang: Language, messages: Record<string, string>) {
   translationCache.set(lang, messages)
 }
