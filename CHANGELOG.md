@@ -1,3 +1,15 @@
+# [3.22.0](https://github.com/franprince/nihongo-renshuu/compare/v3.21.13...v3.22.0) (2026-12-17)
+
+
+### Bug Fixes
+
+* **reader:** keep valid list entries and longer shared queries ([24c7563](https://github.com/franprince/nihongo-renshuu/commit/24c7563eb2acc0f1daa54440e34ba1c1930d3c98))
+
+
+### Features
+
+* **reader:** add validated safe-storage helper and debounced URL sync manager ([390e9f2](https://github.com/franprince/nihongo-renshuu/commit/390e9f220ef5269e03c5e02d2f968ebbd89b2bc0))
+
 ## [3.21.13](https://github.com/franprince/nihongo-renshuu/compare/v3.21.12...v3.21.13) (2026-12-17)
 
 

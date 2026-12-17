@@ -58,7 +58,7 @@ function buildCharacterGroups(dictionary: KanaDictionary): CharacterGroup[] {
 }
 
 
-function buildKanaRomajiMap(dictionary: KanaDictionary): Record<string, string> {
+export function buildKanaRomajiMap(dictionary: KanaDictionary): Record<string, string> {
     const map: Record<string, string> = {}
         ; (Object.values(dictionary) as Record<string, KanaGroup>[]).forEach(groups => {
             Object.values(groups).forEach((group: KanaGroup) => {
