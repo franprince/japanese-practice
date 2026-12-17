@@ -182,27 +182,6 @@ export default function ReaderApp({ title }: { title: string }) {
   }, [linkKanji, dictVersion])
   const shownKanji = kanji ?? knownLinkKanji
 
-  useEffect(() => {
-    let cancelled = false
-    loadCore()
-      .then((m) => {
-        if (cancelled) return
-        setMeta(m)
-        setDictVersion((v) => v + 1)
-        if (m.restCount === 0) return 0
-        return loadRest()
-      })
-      .then((n) => {
-        if (!cancelled && n) setDictVersion((v) => v + 1)
-      })
-      .catch(() => {
-        if (!cancelled) setLoadError('reader.dictionaryFailed')
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [bootAttempt])
-
   const retryLoad = () => {
     setLoadError(undefined)
     setBootAttempt((n) => n + 1)
@@ -248,9 +227,45 @@ export default function ReaderApp({ title }: { title: string }) {
     spotifyInput.status === 'shortened' || spotifyInput.status === 'malformed'
       ? spotifyInput.status
       : undefined
+  // Empty input or a Spotify link (valid or invalid) shows no analysis; derived here rather than reset from an effect.
+  const suppressAnalysis = !input || Boolean(spotifyLink) || Boolean(invalidSpotify)
+  const needsDictionary = ime || Boolean(linkKanji) || Boolean(kanji) || !suppressAnalysis
   const needsTokenizer = ime || (Boolean(input) && !spotifyLink && !invalidSpotify && resolved !== 'english')
   // In Auto mode, the tab of the detected input type is tinted.
   const detected = mode === 'auto' && input && !spotifyLink && !invalidSpotify ? resolved : undefined
+
+  // Defer dictionary bootstrap until analysis, kanji inspection, or the Japanese IME is active.
+  useEffect(() => {
+    if (!needsDictionary || meta) return
+    let cancelled = false
+    loadCore()
+      .then((m) => {
+        if (cancelled) return
+        setMeta(m)
+        setDictVersion((v) => v + 1)
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError('reader.dictionaryFailed')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [needsDictionary, meta, bootAttempt])
+
+  useEffect(() => {
+    if (!meta || meta.restCount === 0) return
+    let cancelled = false
+    loadRest()
+      .then((n) => {
+        if (!cancelled && n) setDictVersion((v) => v + 1)
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError('reader.dictionaryFailed')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [meta, bootAttempt])
 
   // Defer Kuromoji worker initialization until Japanese/romaji input or the Japanese IME is active.
   useEffect(() => {
@@ -314,8 +329,6 @@ export default function ReaderApp({ title }: { title: string }) {
     )
   }
 
-  // Empty input or a Spotify link (valid or invalid) shows no analysis; derived here rather than reset from an effect.
-  const suppressAnalysis = !input || Boolean(spotifyLink) || Boolean(invalidSpotify)
   const result = suppressAnalysis ? undefined : rawResult
   const visibleAnalysisError = suppressAnalysis ? undefined : analysisError
   const busy = rawBusy && !suppressAnalysis
@@ -457,7 +470,7 @@ export default function ReaderApp({ title }: { title: string }) {
     () => (result?.kind === 'analysis' && !lyrics ? transcriptions(result.segments) : undefined),
     [result, lyrics],
   )
-  const loading = !loadError && (!meta || (needsTokenizer && !tokenizerReady))
+  const loading = !loadError && ((needsDictionary && !meta) || (needsTokenizer && !tokenizerReady))
   const announce = useAnnounce()
   const noMatches = result?.kind === 'english' && result.words.length === 0
   useEffect(() => {
@@ -465,6 +478,35 @@ export default function ReaderApp({ title }: { title: string }) {
       announce(`${t('reader.englishEmpty.title')}. ${t('reader.englishEmpty.description')}`)
     }
   }, [announce, noMatches, t])
+  const prevInvalidSpotify = useRef<typeof invalidSpotify>(undefined)
+  useEffect(() => {
+    if (invalidSpotify && invalidSpotify !== prevInvalidSpotify.current) {
+      const titleKey =
+        invalidSpotify === 'shortened'
+          ? 'reader.spotify.invalid.shortenedTitle'
+          : 'reader.spotify.invalid.malformedTitle'
+      const descKey =
+        invalidSpotify === 'shortened'
+          ? 'reader.spotify.invalid.shortenedDescription'
+          : 'reader.spotify.invalid.malformedDescription'
+      announce(`${t(titleKey)}. ${t(descKey)}`)
+    }
+    prevInvalidSpotify.current = invalidSpotify
+  }, [announce, invalidSpotify, t])
+  const prevLoadError = useRef<ReaderTranslationKey | undefined>(undefined)
+  useEffect(() => {
+    if (loadError && loadError !== prevLoadError.current) {
+      announce(t(loadError), 'assertive')
+    }
+    prevLoadError.current = loadError
+  }, [announce, loadError, t])
+  const prevAnalysisError = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (visibleAnalysisError && visibleAnalysisError !== prevAnalysisError.current) {
+      announce(t('reader.analysisFailed'), 'assertive')
+    }
+    prevAnalysisError.current = visibleAnalysisError
+  }, [announce, visibleAnalysisError, t])
 
   const language = useMemo(
     () => ({ languages: langs?.languages ?? [], detected: langs?.detected, choice, onChoice: setChoice, target }),
@@ -491,6 +533,7 @@ export default function ReaderApp({ title }: { title: string }) {
   const showPasteFeedback = (message: string) => {
     clearTimeout(pasteTimer.current)
     setPasteFeedback(message)
+    announce(message)
     pasteTimer.current = setTimeout(() => setPasteFeedback(undefined), 3000)
   }
   const paste = () => {
@@ -570,7 +613,7 @@ export default function ReaderApp({ title }: { title: string }) {
                 <ClipboardPaste className="size-[18px]" />
               </button>
               {pasteFeedback && (
-                <span role="status" aria-live="polite" className="text-xs text-destructive">
+                <span className="text-xs text-destructive">
                   {pasteFeedback}
                 </span>
               )}
@@ -662,7 +705,7 @@ export default function ReaderApp({ title }: { title: string }) {
                   >
                     <Music className="size-4" />
                   </span>
-                  <LiveRegion role="status" className="min-w-0">
+                  <div className="min-w-0">
                     <h2 className="text-sm font-semibold leading-snug text-foreground">
                       {t(
                         invalidSpotify === 'shortened'
@@ -677,7 +720,7 @@ export default function ReaderApp({ title }: { title: string }) {
                           : 'reader.spotify.invalid.malformedDescription',
                       )}
                     </p>
-                  </LiveRegion>
+                  </div>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-2 self-end md:self-center">
                   <button
@@ -721,7 +764,7 @@ export default function ReaderApp({ title }: { title: string }) {
 
           {loadError && (
             <Card className="border-destructive/40 bg-destructive-soft p-4 text-sm text-destructive-soft-foreground">
-              <div role="alert" className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <span>{t(loadError)}</span>
                 <button
                   type="button"
@@ -737,7 +780,7 @@ export default function ReaderApp({ title }: { title: string }) {
 
           {visibleAnalysisError && (
             <Card className="border-destructive/40 bg-destructive-soft p-4 text-sm text-destructive-soft-foreground">
-              <div role="alert" className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <span>{t("reader.analysisFailed")}</span>
                 <button
                   type="button"

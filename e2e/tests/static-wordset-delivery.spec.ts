@@ -14,8 +14,8 @@ for (const language of ["en", "es"]) {
         await page.goto("/words")
         await expect(page.getByTestId("question-display")).not.toHaveText("", { timeout: 30000 })
         await expect.poll(async () => page.evaluate(async lang => {
-            const databases = await indexedDB.databases()
-            if (!databases.some(entry => entry.name === "kana-words" && (entry.version ?? 0) >= 3)) {
+            const databases = await indexedDB.databases?.()
+            if (databases && !databases.some(entry => entry.name === "kana-words" && (entry.version ?? 0) >= 3)) {
                 return false
             }
             return await new Promise<boolean>(resolve => {

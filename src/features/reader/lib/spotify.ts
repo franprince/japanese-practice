@@ -258,6 +258,7 @@ export async function fetchSpotifyLyrics(link: SpotifyLink, signal?: AbortSignal
   }
   const lyrics = typeof data.lyrics === 'string' && data.lyrics.trim() ? data.lyrics.trim() : undefined
   signal?.throwIfAborted()
-  lyricsCache.set(link.url, lyrics ?? null, lyrics ? HIT_TTL_MS : MISS_TTL_MS)
+  // An incomplete miss means a provider timed out, so the track may still have lyrics: do not remember it.
+  if (lyrics || data.incomplete !== true) lyricsCache.set(link.url, lyrics ?? null, lyrics ? HIT_TTL_MS : MISS_TTL_MS)
   return lyrics
 }
