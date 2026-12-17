@@ -10,6 +10,7 @@ import type { GameMode, WordsGameType } from "@/types/game"
 import type { GameSessionProps } from "@/lib/core/game-session"
 import type { Language } from "@/lib/i18n/translations"
 import { useBaseGame } from "./use-base-game"
+import { useKeyboardNavigation } from "./use-keyboard-navigation"
 
 export interface UseWordGameProps extends GameSessionProps, PracticeReviewProps<WordQuestion> {
     mode: GameMode
@@ -42,7 +43,6 @@ export interface UseWordGameReturn {
     
     checkAnswer: (value?: string) => void
     skipWord: () => void
-    handleKeyDown: (e: React.KeyboardEvent) => void
     loadNewWord: () => Promise<void>
 }
 
@@ -205,16 +205,31 @@ export function useWordGame({
     }, [currentWord, isLoading, skipQuestion, onQuestionMissed, options])
 
     
-    const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
-        if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-            e.preventDefault()
-            if (feedback) {
-                if (!disableNext && !isLoading) loadNewWord()
-            } else if (gameType !== "guess") {
-                checkAnswer()
-            }
-        }
-    }, [feedback, disableNext, isLoading, loadNewWord, checkAnswer, gameType])
+    const handleClear = useCallback(() => {
+        if (feedback !== null || disableNext || isLoading) return
+        setUserInput("")
+    }, [feedback, disableNext, isLoading])
+
+    const handleDigit = useCallback((digit: string) => {
+        if (gameType !== "guess" || feedback !== null || !options) return
+        const index = Number(digit) - 1
+        if (index < 0 || index >= options.length) return
+        const option = options[index]
+        if (!option) return
+        setUserInput(option)
+        void checkAnswer(option)
+    }, [gameType, feedback, options, checkAnswer])
+
+    useKeyboardNavigation(
+        {
+            onEnter: feedback !== null
+                ? () => { void loadNewWord() }
+                : (gameType !== "guess" && userInput.trim() ? () => { void checkAnswer() } : undefined),
+            onEscape: gameType !== "guess" && feedback === null ? handleClear : undefined,
+            onDigit: gameType === "guess" && feedback === null && options?.length ? handleDigit : undefined,
+        },
+        !disableNext && !isLoading && !suppressFocus
+    )
 
     
     useEffect(() => {
@@ -256,7 +271,6 @@ export function useWordGame({
         
         checkAnswer,
         skipWord,
-        handleKeyDown,
         loadNewWord,
     }
 }
