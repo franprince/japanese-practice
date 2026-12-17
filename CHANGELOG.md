@@ -1,3 +1,58 @@
+# [3.25.0](https://github.com/franprince/nihongo-renshuu/compare/v3.24.3...v3.25.0) (2026-12-17)
+
+
+### Bug Fixes
+
+* **a11y:** align speak button and Jisho link names ([95720d1](https://github.com/franprince/nihongo-renshuu/commit/95720d158657a3a9ade6490f5e3c9c4e84e91d3a))
+* **practice:** share review deck wiring and protect sessions ([c328f34](https://github.com/franprince/nihongo-renshuu/commit/c328f34d02272d7cd9a226279f8904f71490b0ae))
+* **reader:** keep analyzer saves playable and accessible ([e72e81c](https://github.com/franprince/nihongo-renshuu/commit/e72e81c48d45ca9af6b388eab59eb9ea24c35f3d))
+* **reader:** validate only the linked kanji against the dictionary ([cb676bb](https://github.com/franprince/nihongo-renshuu/commit/cb676bb0a3a86becb670de6394f3cedebcb5a747))
+* **review-deck:** evict missed items before saved ones ([19d7b4e](https://github.com/franprince/nihongo-renshuu/commit/19d7b4e3174b3ee1387e1a2e5a0612309ded2d79))
+* **review-deck:** keep saved items and saved play mode during reviews ([9b8ff8d](https://github.com/franprince/nihongo-renshuu/commit/9b8ff8da4f2f2349890e86bd49ccd4f50bc9025d))
+* **test:** restore speechSynthesis property descriptor cleanly in speak-button.test.tsx ([96b7a20](https://github.com/franprince/nihongo-renshuu/commit/96b7a20ba269b6c74c06dca8b14256e3e93abc38))
+
+
+### Features
+
+* add closed-loop study bridge and persisted review deck ([d642ea9](https://github.com/franprince/nihongo-renshuu/commit/d642ea9074bca3d7be165adf19a60c6a29d3d162))
+
+## [3.24.3](https://github.com/franprince/nihongo-renshuu/compare/v3.24.2...v3.24.3) (2026-12-17)
+
+
+### Bug Fixes
+
+* preserve session progress on pacing and locale changes ([c40d380](https://github.com/franprince/nihongo-renshuu/commit/c40d38017c0e582b6190903731a6f08e23ac0aac))
+* **reader:** log unexpected errors before showing the generic message ([fd586d1](https://github.com/franprince/nihongo-renshuu/commit/fd586d17bc2c07faef88012aa52fee39b4b5e4be))
+* **session:** restart on pacing edits during review or infinite-to-session ([bae6a3d](https://github.com/franprince/nihongo-renshuu/commit/bae6a3d5515298001eac250a65344b3eb7ddee2b))
+* **words:** reload when a discarded request leaves the question pending ([88cf00b](https://github.com/franprince/nihongo-renshuu/commit/88cf00b53d404927017827c9f0c4981c2b01e596))
+
+## [3.24.2](https://github.com/franprince/nihongo-renshuu/compare/v3.24.1...v3.24.2) (2026-12-17)
+
+
+### Bug Fixes
+
+* **a11y:** centralize round focus handoff and align SiteHeader order ([173604c](https://github.com/franprince/nihongo-renshuu/commit/173604c42a2ea45a53be18b0d66bc6e250848e5e))
+
+## [3.24.1](https://github.com/franprince/nihongo-renshuu/compare/v3.24.0...v3.24.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **a11y:** add semantic soft-surface tokens, shared radio sublabels, and contrast guard ([9991f61](https://github.com/franprince/nihongo-renshuu/commit/9991f616a7d202d999b17b6527b4669ebfed201c))
+
+# [3.24.0](https://github.com/franprince/nihongo-renshuu/compare/v3.23.1...v3.24.0) (2026-12-17)
+
+
+### Bug Fixes
+
+* **reader:** accept Spotify links without a scheme or with www. ([49a0bca](https://github.com/franprince/nihongo-renshuu/commit/49a0bcaca736ec81b62ab1003e2b27276f607c78))
+* **reader:** tidy Spotify and empty-state announcements ([2d6fd2e](https://github.com/franprince/nihongo-renshuu/commit/2d6fd2e276788891775cba037649aa519ab83db8))
+
+
+### Features
+
+* **reader:** add inline Spotify validation and English lookup guidance ([24fc1a3](https://github.com/franprince/nihongo-renshuu/commit/24fc1a3a9c1f537d6a4350c4579c03bf63ff1f5d))
+
 ## [3.23.1](https://github.com/franprince/nihongo-renshuu/compare/v3.23.0...v3.23.1) (2026-12-17)
 
 
