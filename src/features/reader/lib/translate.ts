@@ -72,9 +72,12 @@ export function chunk(text: string, maxBytes = 500, maxChars = Infinity): string
   return out
 }
 
+// Older paired responses contain XML-induced word/line shifts or groups merged by lyric punctuation.
+// Chunk cache keys reuse these versions so a bump also invalidates cached chunks.
+const RESPONSE_VERSION = { lines: '5', text: '2' } as const
+
 async function viaDeepL(q: string, to: string, signal?: AbortSignal, paired = false): Promise<Passage> {
-  // Older paired responses contain XML-induced word/line shifts or groups merged by lyric punctuation.
-  const query = new URLSearchParams({ text: q, to, v: paired ? '5' : '2' })
+  const query = new URLSearchParams({ text: q, to, v: RESPONSE_VERSION[paired ? 'lines' : 'text'] })
   if (paired) query.set('format', 'lines')
   let res: Response
   try {
@@ -228,8 +231,7 @@ function readCachedTranslation(key: string): Translated | undefined {
 }
 
 function chunkCacheKey(mode: 'lines' | 'text', to: string, text: string): string {
-  const version = mode === 'lines' ? '5' : '2'
-  return `chunk\n${mode}\n${version}\n${to}\n${text}`
+  return `chunk\n${mode}\n${RESPONSE_VERSION[mode]}\n${to}\n${text}`
 }
 
 function writeCachedTranslations(entries: Iterable<[string, Translated]>): void {
