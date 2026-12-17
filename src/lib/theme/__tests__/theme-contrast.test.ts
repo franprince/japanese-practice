@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test"
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative, resolve } from "node:path"
 import { buttonVariants } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import type { Theme } from "@/types/ui"
 
 const ALL_THEMES: Theme[] = [
@@ -293,6 +294,17 @@ describe("Button destructive variant and focus ring classes", () => {
     expect(classes).not.toContain("dark:bg-destructive/60")
     expect(classes).not.toContain("focus-visible:ring-ring/50")
     expect(classes).not.toContain("focus-visible:ring-destructive/20")
+  })
+
+  it("omits unreachable dark: utility classes across all Button variants, Input, and app/globals.css", () => {
+    const variants = ["default", "destructive", "outline", "secondary", "success", "ghost", "link"] as const
+    for (const variant of variants) {
+      expect(buttonVariants({ variant })).not.toMatch(/\bdark:/)
+    }
+
+    const inputElement = Input({})
+    expect(inputElement.props.className).not.toMatch(/\bdark:/)
+    expect(globalsCss).not.toContain("@custom-variant dark")
   })
 })
 
