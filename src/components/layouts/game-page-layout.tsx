@@ -1,14 +1,16 @@
 "use client"
 
 import { SiteHeader } from "@/components/layouts/site-header"
+import { useHydrated } from "@/hooks/use-hydrated"
 import { useLanguage } from "@/lib/i18n"
 import type { GamePageLayoutProps } from "@/types/ui"
 
 export function GamePageLayout({ title, kicker, subtitle, children, controls, topbarContent, stats, footer, settingsTrigger, progress, configuration }: GamePageLayoutProps) {
   const { language } = useLanguage()
+  const hydrated = useHydrated()
   return <>
   <SiteHeader showModules />
-  <main id="main-content" tabIndex={-1} className="flex-1 px-4 pb-8 pt-2.5 sm:pb-12 sm:pt-4">
+  <main id="main-content" tabIndex={-1} data-hydrated={hydrated || undefined} className="flex-1 px-4 pb-8 pt-2.5 sm:pb-12 sm:pt-4">
     <div className="mx-auto w-full max-w-[60rem]">
       <header className="mb-2.5 space-y-2.5 sm:mb-4 sm:space-y-3">
         <div className="space-y-1">
