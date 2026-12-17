@@ -1,14 +1,15 @@
 {
   "name": "nihongo-renshuu",
-  "version": "3.21.8",
+  "version": "3.21.10",
   "private": true,
   "scripts": {
-    "dev": "bun run wordset:publish && bun run reader:data && bun --bun next dev",
-    "build": "bun run wordset:publish && bun run reader:data && bun next build",
+    "dev": "bun run wordset:publish && bun run reader:data && bun run fonts:publish && bun --bun next dev",
+    "build": "bun run wordset:publish && bun run reader:data && bun run fonts:publish && bun next build",
     "start": "bun --bun next start",
     "lint": "eslint .",
     "typecheck": "rm -rf .next/types .next/dev/types && bun --bun next typegen && tsc --noEmit",
     "check:boundaries": "bun scripts/check-feature-boundaries.ts",
+    "check:head-css": "bun scripts/check-head-css.ts",
     "test": "bun run test:unit",
     "test:unit": "bun test src",
     "test:e2e": "node node_modules/@playwright/test/cli.js test",
@@ -19,11 +20,11 @@
     "kanji:build": "bunx tsx scripts/build-kanjiset.ts",
     "prepare": "husky",
     "wordset:publish": "bun scripts/publish-wordsets.ts",
-    "reader:data": "bun scripts/reader/build-data.mjs"
+    "reader:data": "bun scripts/reader/build-data.mjs",
+    "fonts:publish": "bun scripts/publish-cjk-fonts.ts"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "1.1.4",
-    "@radix-ui/react-popover": "1.1.4",
     "@radix-ui/react-slider": "1.2.2",
     "@radix-ui/react-slot": "1.1.1",
     "@vercel/analytics": "^1.6.1",
@@ -43,6 +44,9 @@
     "wanakana": "^5.3.1"
   },
   "devDependencies": {
+    "@fontsource/klee-one": "^5.3.2",
+    "@fontsource/shippori-mincho": "^5.3.1",
+    "@fontsource/zen-kaku-gothic-new": "^5.3.2",
     "@happy-dom/global-registrator": "^20.1.0",
     "@playwright/test": "^1.57.0",
     "@semantic-release/changelog": "^6.0.3",

@@ -1,3 +1,30 @@
+## [3.21.10](https://github.com/franprince/japanese-practice/compare/v3.21.9...v3.21.10) (2026-12-17)
+
+
+### Bug Fixes
+
+* **fonts:** regenerate bun.lock from main and assert font faces load ([fbb29e1](https://github.com/franprince/japanese-practice/commit/fbb29e1362164fccf4a32a55d32e358fad9879f7))
+* **fonts:** version CJK font URLs and start loading before hydration ([af8c9f6](https://github.com/franprince/japanese-practice/commit/af8c9f6de5b61883eb46ac284a09f93aab5d77f0))
+* **reader:** restore LOADING_TRANSLATION constant used by main after merge ([af0e7dd](https://github.com/franprince/japanese-practice/commit/af0e7ddca19f2acffd30ad0c83eb633d5729575d))
+
+
+### Performance Improvements
+
+* load self-hosted CJK font stylesheets asynchronously for notebook themes ([be4bdde](https://github.com/franprince/japanese-practice/commit/be4bdde34763259b7234e23473e6e3b9c4b73c07))
+
+## [3.21.9](https://github.com/franprince/japanese-practice/compare/v3.21.8...v3.21.9) (2026-12-17)
+
+
+### Bug Fixes
+
+* **reader:** never keep a finished gloss index pass as the shared promise ([52f6ae5](https://github.com/franprince/japanese-practice/commit/52f6ae5bbd547317525eae8b869ad1116e552ea4))
+* **reader:** restore LOADING_TRANSLATION after main merge and stabilize slice test ([43d5a53](https://github.com/franprince/japanese-practice/commit/43d5a5311ee83f6688ba7e65554ced7ff8c50a44))
+
+
+### Performance Improvements
+
+* **reader:** build gloss index incrementally with time-sliced yielding ([a49673d](https://github.com/franprince/japanese-practice/commit/a49673d4adab2b0b11a4a8f82c7e9a438d22b100))
+
 ## [3.21.8](https://github.com/franprince/japanese-practice/compare/v3.21.7...v3.21.8) (2026-12-16)
 
 
