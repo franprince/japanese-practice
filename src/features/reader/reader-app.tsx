@@ -478,6 +478,35 @@ export default function ReaderApp({ title }: { title: string }) {
       announce(`${t('reader.englishEmpty.title')}. ${t('reader.englishEmpty.description')}`)
     }
   }, [announce, noMatches, t])
+  const prevInvalidSpotify = useRef<typeof invalidSpotify>(undefined)
+  useEffect(() => {
+    if (invalidSpotify && invalidSpotify !== prevInvalidSpotify.current) {
+      const titleKey =
+        invalidSpotify === 'shortened'
+          ? 'reader.spotify.invalid.shortenedTitle'
+          : 'reader.spotify.invalid.malformedTitle'
+      const descKey =
+        invalidSpotify === 'shortened'
+          ? 'reader.spotify.invalid.shortenedDescription'
+          : 'reader.spotify.invalid.malformedDescription'
+      announce(`${t(titleKey)}. ${t(descKey)}`)
+    }
+    prevInvalidSpotify.current = invalidSpotify
+  }, [announce, invalidSpotify, t])
+  const prevLoadError = useRef<ReaderTranslationKey | undefined>(undefined)
+  useEffect(() => {
+    if (loadError && loadError !== prevLoadError.current) {
+      announce(t(loadError), 'assertive')
+    }
+    prevLoadError.current = loadError
+  }, [announce, loadError, t])
+  const prevAnalysisError = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (visibleAnalysisError && visibleAnalysisError !== prevAnalysisError.current) {
+      announce(t('reader.analysisFailed'), 'assertive')
+    }
+    prevAnalysisError.current = visibleAnalysisError
+  }, [announce, visibleAnalysisError, t])
 
   const language = useMemo(
     () => ({ languages: langs?.languages ?? [], detected: langs?.detected, choice, onChoice: setChoice, target }),
@@ -504,6 +533,7 @@ export default function ReaderApp({ title }: { title: string }) {
   const showPasteFeedback = (message: string) => {
     clearTimeout(pasteTimer.current)
     setPasteFeedback(message)
+    announce(message)
     pasteTimer.current = setTimeout(() => setPasteFeedback(undefined), 3000)
   }
   const paste = () => {
@@ -583,7 +613,7 @@ export default function ReaderApp({ title }: { title: string }) {
                 <ClipboardPaste className="size-[18px]" />
               </button>
               {pasteFeedback && (
-                <span role="status" aria-live="polite" className="text-xs text-destructive">
+                <span className="text-xs text-destructive">
                   {pasteFeedback}
                 </span>
               )}
@@ -675,7 +705,7 @@ export default function ReaderApp({ title }: { title: string }) {
                   >
                     <Music className="size-4" />
                   </span>
-                  <LiveRegion role="status" className="min-w-0">
+                  <div className="min-w-0">
                     <h2 className="text-sm font-semibold leading-snug text-foreground">
                       {t(
                         invalidSpotify === 'shortened'
@@ -690,7 +720,7 @@ export default function ReaderApp({ title }: { title: string }) {
                           : 'reader.spotify.invalid.malformedDescription',
                       )}
                     </p>
-                  </LiveRegion>
+                  </div>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-2 self-end md:self-center">
                   <button
@@ -734,7 +764,7 @@ export default function ReaderApp({ title }: { title: string }) {
 
           {loadError && (
             <Card className="border-destructive/40 bg-destructive-soft p-4 text-sm text-destructive-soft-foreground">
-              <div role="alert" className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <span>{t(loadError)}</span>
                 <button
                   type="button"
@@ -750,7 +780,7 @@ export default function ReaderApp({ title }: { title: string }) {
 
           {visibleAnalysisError && (
             <Card className="border-destructive/40 bg-destructive-soft p-4 text-sm text-destructive-soft-foreground">
-              <div role="alert" className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <span>{t("reader.analysisFailed")}</span>
                 <button
                   type="button"
