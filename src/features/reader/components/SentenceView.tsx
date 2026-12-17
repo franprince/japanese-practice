@@ -226,14 +226,14 @@ export function TranslationContent({
       {translation?.status === 'error' && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary/5 px-3.5 py-2.5 text-sm text-primary"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/25 bg-destructive/5 px-3.5 py-2.5 text-sm text-destructive"
         >
           <span>{translation.message}</span>
           {translation.retryable !== false && onRetry && (
             <button
               type="button"
               onClick={onRetry}
-              className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border border-primary/30 bg-card px-2.5 text-xs font-medium text-foreground transition hover:bg-secondary"
+              className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border border-destructive/30 bg-card px-2.5 text-xs font-medium text-foreground transition hover:bg-secondary"
             >
               <RotateCcw className="size-3" aria-hidden="true" />
               {t("reader.spotify.retry")}
