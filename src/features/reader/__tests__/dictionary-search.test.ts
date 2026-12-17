@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, spyOn } from 'bun:test'
 import type { RawWord, Word } from '../lib/dictionary'
 
 // Give this suite its own dictionary so other reader fixtures cannot change rankings.
@@ -391,7 +391,7 @@ describe('searchEnglishAsync and incremental gloss indexing', () => {
     }
   })
 
-  it('indexes loadCore and loadRest in cooperative slices under 16 ms without triggering gloss indexing', async () => {
+  it('indexes loadCore and loadRest in budgeted slices without triggering gloss indexing', async () => {
     const dict = await loadFreshDictionary('async-chunked-load')
     const g = globalThis as GlobalScheduling
     const prevFetch = globalThis.fetch
@@ -413,37 +413,41 @@ describe('searchEnglishAsync and incremental gloss indexing', () => {
       return new Response('not found', { status: 404 })
     }) as typeof fetch
 
+    // A fake clock that advances 1 ms per reading makes slicing independent of machine speed:
+    // the indexer reads the clock every 64 entries, so an 8 ms budget allows at most 8 * 64 entries per slice.
+    let clock = 0
+    const nowSpy = spyOn(performance, 'now').mockImplementation(() => ++clock)
+    const MAX_ENTRIES_PER_SLICE = 8 * 64
+
     const measureLoad = async (fn: () => Promise<unknown>) => {
-      const slices: number[] = []
-      let sliceStart = performance.now()
+      const sliceSizes: number[] = []
+      let sliceStartCount = dict.wordCount()
       g.scheduler = {
         yield: async () => {
-          slices.push(performance.now() - sliceStart)
+          sliceSizes.push(dict.wordCount() - sliceStartCount)
           await new Promise<void>((resolve) => setTimeout(resolve, 0))
-          sliceStart = performance.now()
+          sliceStartCount = dict.wordCount()
         },
       }
       await fn()
-      slices.push(performance.now() - sliceStart)
-      // The first slice also covers fetching and JSON-parsing the file, which chunked indexing cannot split.
-      const sorted = slices.slice(1).sort((a, b) => a - b)
-      const p50SliceMs = sorted[Math.floor(sorted.length * 0.5)]!
-      return { yieldCount: slices.length - 1, p50SliceMs }
+      sliceSizes.push(dict.wordCount() - sliceStartCount)
+      return { yieldCount: sliceSizes.length - 1, maxSliceSize: Math.max(...sliceSizes) }
     }
 
     try {
       const coreRun = await measureLoad(() => dict.loadCore())
       expect(coreRun.yieldCount).toBeGreaterThan(0)
-      expect(coreRun.p50SliceMs).toBeLessThan(16)
+      expect(coreRun.maxSliceSize).toBeLessThanOrEqual(MAX_ENTRIES_PER_SLICE)
       expect(dict.wordCount()).toBe(commonRaw.length)
       expect(idleRequests).toBe(0)
 
       const restRun = await measureLoad(() => dict.loadRest())
       expect(restRun.yieldCount).toBeGreaterThan(0)
-      expect(restRun.p50SliceMs).toBeLessThan(16)
+      expect(restRun.maxSliceSize).toBeLessThanOrEqual(MAX_ENTRIES_PER_SLICE)
       expect(dict.wordCount()).toBe(commonRaw.length * 2)
       expect(idleRequests).toBe(0)
     } finally {
+      nowSpy.mockRestore()
       globalThis.fetch = prevFetch
       g.scheduler = prevScheduler
       g.requestIdleCallback = prevRic
