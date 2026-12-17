@@ -321,6 +321,48 @@ describe("Words lifecycle stability", () => {
         await resolveWord(2, "unmounted")
         expect(result.current.currentWord).toBe(before)
     })
+
+    it("reloads after disableNext toggles while a request is in flight", async () => {
+        resolvers = []
+        const { result, rerender } = renderHook(
+            ({ disableNext }: { disableNext: boolean }) => useWordGame({
+                mode: "hiragana", filter, gameType: "words",
+                disableNext, suppressFocus: true, lang: "en", sessionId: 0, onSessionEvent: mock(),
+            }),
+            { initialProps: { disableNext: false } },
+        )
+        await resolveWord(0, "first")
+        act(() => { void result.current.loadNewWord() })
+        expect(resolvers).toHaveLength(2)
+        expect(result.current.isLoading).toBe(true)
+
+        rerender({ disableNext: true })
+        await resolveWord(1, "discarded")
+        expect(result.current.currentWord?.romaji).toBe("first")
+
+        rerender({ disableNext: false })
+        expect(resolvers).toHaveLength(3)
+        await resolveWord(2, "reloaded")
+        expect(result.current.isLoading).toBe(false)
+        expect(result.current.currentWord?.romaji).toBe("reloaded")
+    })
+
+    it("keeps the loaded question when disableNext toggles with no request in flight", async () => {
+        resolvers = []
+        const { result, rerender } = renderHook(
+            ({ disableNext }: { disableNext: boolean }) => useWordGame({
+                mode: "hiragana", filter, gameType: "words",
+                disableNext, suppressFocus: true, lang: "en", sessionId: 0, onSessionEvent: mock(),
+            }),
+            { initialProps: { disableNext: false } },
+        )
+        await resolveWord(0, "first")
+        rerender({ disableNext: true })
+        rerender({ disableNext: false })
+        expect(resolvers).toHaveLength(1)
+        expect(result.current.isLoading).toBe(false)
+        expect(result.current.currentWord?.romaji).toBe("first")
+    })
 })
 
 

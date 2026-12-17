@@ -103,6 +103,7 @@ export function useWordGame({
     // e.g. double-clicking Next or holding Enter.
     const reviewCursor = useRef({ sessionId, index: 0 })
     const requestIdRef = useRef(0)
+    const requestInFlightRef = useRef(false)
     const validationRequestRef = useRef<number | null>(null)
     const diagnosticsSessionRef = useRef(sessionId)
 
@@ -118,6 +119,7 @@ export function useWordGame({
     const generateWord = useCallback(async () => {
         if (generation.current !== configKey) return
         const requestId = ++requestIdRef.current
+        requestInFlightRef.current = true
         validationRequestRef.current = null
         const index = reviewCursor.current.sessionId === sessionId ? reviewCursor.current.index : 0
         const question = reviewQuestions?.length ? reviewQuestions[index % reviewQuestions.length]! : await loadWordQuestion({
@@ -130,6 +132,7 @@ export function useWordGame({
         // discard this (stale) result instead of overwriting newer state.
         if (requestId !== requestIdRef.current || generation.current !== configKey) return
         reviewCursor.current = { sessionId, index: index + 1 }
+        requestInFlightRef.current = false
         setPending(false)
         const nextLoaded = { configKey, baseConfigKey, sessionId, questionId: requestId }
         loadedRef.current = nextLoaded
@@ -236,7 +239,7 @@ export function useWordGame({
 
     
     useEffect(() => {
-        if (!disableNext && loadedRef.current?.configKey !== configKey) void generateWord()
+        if (!disableNext && (requestInFlightRef.current || loadedRef.current?.configKey !== configKey)) void generateWord()
         return () => { requestIdRef.current += 1 }
     }, [generateWord, disableNext, configKey])
 
