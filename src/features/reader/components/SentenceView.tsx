@@ -35,7 +35,7 @@ export const Reading = memo(function Reading({
             type="button"
             aria-pressed={selected === s.index}
             onClick={() => onSelect(s.index)}
-            className={`mx-px mb-2 inline-flex max-w-full flex-col items-center rounded-lg px-1 align-baseline transition hover:bg-primary/10 ${selected === s.index ? 'bg-primary/10' : ''}`}
+            className={`mx-px mb-2 inline-flex max-w-full scroll-mt-2 flex-col items-center rounded-lg px-1 align-baseline transition hover:bg-primary/10 ${selected === s.index ? 'bg-primary/10' : ''}`}
           >
             <span className="max-w-full break-words leading-[1.9]">
               <Ruby parts={s.furigana} />
