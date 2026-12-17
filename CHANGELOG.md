@@ -1,3 +1,10 @@
+## [3.24.2](https://github.com/franprince/nihongo-renshuu/compare/v3.24.1...v3.24.2) (2026-12-17)
+
+
+### Bug Fixes
+
+* **a11y:** centralize round focus handoff and align SiteHeader order ([173604c](https://github.com/franprince/nihongo-renshuu/commit/173604c42a2ea45a53be18b0d66bc6e250848e5e))
+
 ## [3.24.1](https://github.com/franprince/nihongo-renshuu/compare/v3.24.0...v3.24.1) (2026-12-17)
 
 
