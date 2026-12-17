@@ -1,7 +1,12 @@
-import { RotateCcw, X } from 'lucide-react'
+import Link from 'next/link'
+import { ArrowRight, Bookmark, RotateCcw, X } from 'lucide-react'
 import { memo, useEffect, useMemo, useState } from 'react'
 import { Dialog, DialogContent, DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog'
 import { LangText } from '@/components/ui/lang-text'
+import { useAnnounce } from '@/components/ui/live-region'
+import { useI18n as useCoreI18n } from '@/lib/i18n'
+import { useReviewDeck } from '@/hooks/use-review-deck'
+import { createKanjiReviewEntry } from '@/lib/review-deck'
 import { useReaderI18n as useI18n } from '../i18n'
 import { getKanji, getStrokes, wordsWithKanji } from '../lib/dictionary'
 import { hepburn, toRomaji } from '../lib/japanese'
@@ -92,6 +97,9 @@ export const KanjiDetails = memo(function KanjiDetails({
   onClose?: () => void
 }) {
   const { t } = useI18n()
+  const { t: tCore } = useCoreI18n()
+  const announce = useAnnounce()
+  const kanjiDeck = useReviewDeck('kanji')
   const k = useMemo(() => {
     void dictVersion
     return getKanji(char)
@@ -100,12 +108,38 @@ export const KanjiDetails = memo(function KanjiDetails({
     void dictVersion
     return wordsWithKanji(char)
   }, [char, dictVersion])
+  const reviewEntry = useMemo(
+    () =>
+      k
+        ? createKanjiReviewEntry({ char, meanings: k.meanings, onyomi: k.onyomi, kunyomi: k.kunyomi, jlpt: k.jlpt })
+        : null,
+    [char, k],
+  )
+  const saved = reviewEntry ? kanjiDeck.has(reviewEntry) : false
   return (
     <div className="space-y-5">
-      <div className="flex items-start gap-5">
+      <div className="flex items-start gap-4">
         <StrokeOrder key={char} char={char} />
         <div className="min-w-0 flex-1 space-y-2 pt-1">
-          <div className="flex justify-end gap-1">
+          <div className="flex items-center justify-end gap-1">
+            {reviewEntry && (
+              <button
+                type="button"
+                aria-pressed={saved}
+                onClick={() => {
+                  const result = kanjiDeck.toggle(reviewEntry, 'saved')
+                  announce(tCore(result.saved ? 'reviewDeck.savedToReview' : 'reviewDeck.removedFromReview'))
+                }}
+                className={
+                  saved
+                    ? 'inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-primary/35 bg-primary-soft px-2 text-[11px] font-medium text-primary-soft-foreground transition hover:bg-primary-soft'
+                    : 'inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-border bg-card px-2 text-[11px] font-medium text-muted-foreground transition hover:border-primary/40 hover:bg-primary-soft hover:text-primary-soft-foreground'
+                }
+              >
+                <Bookmark aria-hidden="true" className={saved ? 'size-3 fill-current' : 'size-3'} />
+                <span>{tCore('reviewDeck.saveToReview')}</span>
+              </button>
+            )}
             <SpeakButton text={char} />
             {onClose && (
               <IconButton label={t('reader.close')} onClick={onClose}>
@@ -164,6 +198,17 @@ export const KanjiDetails = memo(function KanjiDetails({
               </li>
             ))}
           </ul>
+        </div>
+      )}
+      {kanjiDeck.count > 0 && (
+        <div className="pt-1">
+          <Link
+            href="/kanji?review=1"
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-border bg-background px-4 py-2.5 text-xs font-semibold text-foreground transition hover:border-primary/40 hover:bg-primary-soft hover:text-primary-soft-foreground"
+          >
+            <span>{tCore('reviewDeck.practiceSavedKanji')}</span>
+            <ArrowRight className="size-3.5" aria-hidden="true" />
+          </Link>
         </div>
       )}
     </div>

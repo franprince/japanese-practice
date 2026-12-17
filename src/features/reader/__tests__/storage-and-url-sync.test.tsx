@@ -180,6 +180,13 @@ describe('buildReaderUrl and createDebouncedUrlSync', () => {
     expect(buildReaderUrl('/analyzer', '', 'auto')).toBe('/analyzer')
   })
 
+  it('carries the study-bridge kanji and source page, keeping them when ?q= is dropped', () => {
+    expect(buildReaderUrl('/analyzer', '月', 'auto', MAX_URL_QUERY_BYTES, { kanji: '月', from: 'kanji' })).toBe(
+      '/analyzer?q=%E6%9C%88&kanji=%E6%9C%88&from=kanji',
+    )
+    expect(buildReaderUrl('/analyzer', '花'.repeat(2000), 'auto', MAX_URL_QUERY_BYTES, { from: 'words' })).toBe('/analyzer?from=words')
+  })
+
   it('keeps ?q= for a long Japanese passage that fits the byte cap', () => {
     const passage = '花'.repeat(600) // 600 Japanese chars -> 5,402 encoded bytes
     const url = buildReaderUrl('/analyzer', passage, 'japanese')

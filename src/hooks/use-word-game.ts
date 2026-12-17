@@ -12,6 +12,29 @@ import type { GameSessionProps } from "@/lib/core/game-session"
 import type { Language } from "@/lib/i18n/translations"
 import { useBaseGame } from "./use-base-game"
 import { useKeyboardNavigation } from "./use-keyboard-navigation"
+import { shuffleArray } from "@/lib/core/random"
+
+const GUESS_FALLBACKS = ["a", "i", "u", "e", "o", "ka", "ki", "ku", "ke", "ko", "sa", "shi", "su", "ta", "na", "ha", "ma", "ya", "ra", "wa"]
+
+function buildReviewGuessOptions(word: JapaneseWord, reviewQuestions?: readonly WordQuestion[]): string[] {
+    const distractors: string[] = []
+    if (reviewQuestions) {
+        for (const q of reviewQuestions) {
+            const candidate = q.word?.romaji
+            if (candidate && candidate !== word.romaji && !distractors.includes(candidate)) {
+                distractors.push(candidate)
+                if (distractors.length === 2) break
+            }
+        }
+    }
+    for (const fallback of GUESS_FALLBACKS) {
+        if (distractors.length >= 2) break
+        if (fallback !== word.romaji && !distractors.includes(fallback)) {
+            distractors.push(fallback)
+        }
+    }
+    return shuffleArray([word.romaji, ...distractors])
+}
 
 export interface UseWordGameProps extends GameSessionProps, PracticeReviewProps<WordQuestion> {
     mode: GameMode
@@ -61,6 +84,7 @@ export function useWordGame({
     onIncorrectCharsChange,
     reviewQuestions,
     onQuestionMissed,
+    onQuestionCorrect,
 }: UseWordGameProps): UseWordGameReturn {
     
     const [currentWord, setCurrentWord] = useState<JapaneseWord | null>(null)
@@ -126,7 +150,10 @@ export function useWordGame({
         const question = reviewQuestions?.length ? reviewQuestions[index % reviewQuestions.length]! : await loadWordQuestion({
             mode, gameType, filter: stableFilter, lang: effectiveDatasetLang,
         })
-        const { word, options: nextOptions } = question
+        const { word, options: rawOptions } = question
+        const nextOptions = gameType === "guess" && word && rawOptions === null && reviewQuestions?.length
+            ? buildReviewGuessOptions(word, reviewQuestions)
+            : rawOptions
         if ("error" in question) console.error("Failed to load word:", question.error)
 
         // A newer loadNewWord() call has already superseded this one —
@@ -195,7 +222,8 @@ export function useWordGame({
         // A skip, new question, restart or unmount invalidates this result.
         if (requestId !== requestIdRef.current || !submitAnswer(isCorrect)) return
         if (gameType === "guess") setSelectedOption(answerToTest)
-        if (!isCorrect) onQuestionMissed?.({ word: currentWord, options })
+        if (isCorrect) onQuestionCorrect?.({ word: currentWord, options })
+        else onQuestionMissed?.({ word: currentWord, options })
         setDisplayRomaji(currentWord.romaji.toLowerCase().trim())
         if (isCorrect) {
             setErrorDetails(null)
@@ -218,7 +246,7 @@ export function useWordGame({
                 })
             })
         }
-    }, [currentWord, userInput, feedback, disableNext, isLoading, submitAnswer, startTransition, gameType, onQuestionMissed, options])
+    }, [currentWord, userInput, feedback, disableNext, isLoading, submitAnswer, startTransition, gameType, onQuestionMissed, onQuestionCorrect, options])
 
     const skipWord = useCallback(() => {
         if (!currentWord || isLoading || !skipQuestion()) return
