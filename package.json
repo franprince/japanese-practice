@@ -15,8 +15,8 @@
     "test:e2e:ui": "node node_modules/@playwright/test/cli.js test --ui",
     "test:e2e:debug": "node node_modules/@playwright/test/cli.js test --debug",
     "test:e2e:headed": "node node_modules/@playwright/test/cli.js test --headed",
-    "wordset:build": "bunx tsx scripts/build-wordset.ts && WORDSET_LANG=en bunx tsx scripts/build-wordset.ts && bun run wordset:publish",
-    "kanji:build": "bunx tsx scripts/build-kanjiset.ts",
+    "wordset:build": "bun scripts/build-wordset.ts && WORDSET_LANG=en bun scripts/build-wordset.ts && bun run wordset:publish",
+    "kanji:build": "bun scripts/build-kanjiset.ts",
     "prepare": "husky",
     "wordset:publish": "bun scripts/publish-wordsets.ts",
     "reader:data": "bun scripts/reader/build-data.mjs"
