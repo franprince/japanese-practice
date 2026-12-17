@@ -15,22 +15,36 @@ test.describe('Kanji game', () => {
     })
     test('difficulty changes the available hints', async ({ page }) => {
         const options = page.locator('#kanji-options')
-        // Easy (SSR N5) shows reading, romaji, and meaning on each option card.
-        const firstEasyOption = options.locator('button').first()
-        await expect(firstEasyOption.locator('[lang="ja"]')).toBeVisible()
-        expect((await firstEasyOption.textContent())?.trim().length).toBeGreaterThan(2)
+        const getCurrentExpected = async () => {
+            const char = (await page.getByTestId('question-display').textContent())?.trim()
+            const expected = n5Kanji.find(entry => entry.char === char)
+            expect(expected).toBeDefined()
+            return expected!
+        }
 
+        // Easy (SSR N5) shows reading, romaji, and meaning on each option card.
+        const easyExpected = await getCurrentExpected()
+        const easyOption = options.locator('button').filter({ has: page.locator('[lang="ja"]', { hasText: easyExpected.reading }) }).first()
+        await expect(easyOption.locator('[lang="ja"]')).toBeVisible()
+        await expect(easyOption.locator('div.text-muted-foreground > span')).toHaveCount(2)
+        await expect(easyOption.getByText(easyExpected.meaning_en!, { exact: true })).toBeVisible()
+
+        // Medium shows reading and meaning without romaji.
         await page.getByTestId('settings-trigger').click()
         let settings = page.getByRole('dialog', { name: 'Practice Settings', exact: true })
         await settings.getByRole('radio', { name: /^Medium/ }).click()
         await settings.getByRole('button', { name: 'Save Settings', exact: true }).click()
-        await expect(options.getByText('sun', { exact: true })).toBeVisible()
-        await expect(options.getByText('hi', { exact: true })).toHaveCount(0)
+        await expect(options.locator('button').first().locator('div.text-muted-foreground > span')).toHaveCount(1)
+        const mediumExpected = await getCurrentExpected()
+        const mediumOption = options.locator('button').filter({ has: page.locator('[lang="ja"]', { hasText: mediumExpected.reading }) }).first()
+        await expect(mediumOption.getByText(mediumExpected.meaning_en!, { exact: true })).toBeVisible()
+
+        // Hard shows only the reading without romaji or meaning.
         await page.getByTestId('settings-trigger').click()
         settings = page.getByRole('dialog', { name: 'Practice Settings', exact: true })
         await settings.getByRole('radio', { name: /^Hard/ }).click()
         await settings.getByRole('button', { name: 'Save Settings', exact: true }).click()
-        await expect(options.getByText('sun', { exact: true })).toHaveCount(0)
+        await expect(options.locator('button div.text-muted-foreground')).toHaveCount(0)
         await expect(options.locator('[lang="ja"]')).toHaveCount(3)
     })
     test('correct and incorrect options produce distinct feedback and lock answers', async ({ page }) => {
@@ -68,20 +82,23 @@ test.describe('Kanji game', () => {
 
 test.describe('Kanji answer choices', () => {
     test('alternate characters never create identical reading choices', async ({ kanjiPage, page }) => {
+        // Place alternate characters with identical readings at the tail of N4 so
+        // Math.random = () => 0.9999 selects '一' and would pick '壱'/'弌' if
+        // duplicate readings were not excluded.
         const entries = [
-            { char: '一', reading: 'いち', meaning_en: 'one' },
-            { char: '壱', reading: 'いち', meaning_en: 'one' },
-            { char: '弌', reading: 'いち', meaning_en: 'one' },
-            { char: '二', reading: 'に', meaning_en: 'two' },
             { char: '三', reading: 'さん', meaning_en: 'three' },
+            { char: '二', reading: 'に', meaning_en: 'two' },
+            { char: '弌', reading: 'いち', meaning_en: 'one' },
+            { char: '壱', reading: 'いち', meaning_en: 'one' },
+            { char: '一', reading: 'いち', meaning_en: 'one' },
         ]
         await page.addInitScript(() => {
-            Math.random = () => 0
+            Math.random = () => 0.9999
             localStorage.setItem('practice-settings-kanji-v1', JSON.stringify({
                 version: 1, playMode: 'session', targetCount: 10, difficulty: 'medium',
             }))
         })
-        await page.route('**/kanji-n*.json', route => route.fulfill({ json: route.request().url().endsWith('kanji-n5.json') ? entries : [] }))
+        await page.route('**/kanji-n*.json', route => route.fulfill({ json: route.request().url().endsWith('kanji-n4.json') ? entries : [] }))
         await kanjiPage.goto()
         await expect(page.getByTestId('question-display')).toHaveText('一')
         const readings = page.locator('#kanji-options button [lang="ja"]')
@@ -108,9 +125,13 @@ test.describe('Kanji IndexedDB cache lifecycle', () => {
         })
 
         let n5NetworkFetches = 0
+        let n4NetworkFetches = 0
         await page.route('**/kanji-n*.json', async route => {
             if (route.request().url().endsWith('kanji-n5.json')) {
                 n5NetworkFetches += 1
+                await route.fulfill({ json: kanji })
+            } else if (route.request().url().endsWith('kanji-n4.json')) {
+                n4NetworkFetches += 1
                 await route.fulfill({ json: kanji })
             } else {
                 await route.fulfill({ json: [] })
@@ -126,7 +147,7 @@ test.describe('Kanji IndexedDB cache lifecycle', () => {
             open.onsuccess = () => {
                 const db = open.result
                 const tx = db.transaction('kanjiData', 'readonly')
-                const read = tx.objectStore('kanjiData').get('kanji-level-n5')
+                const read = tx.objectStore('kanjiData').get('kanji-level-n4')
                 tx.oncomplete = () => {
                     const entries = (read.result as { data?: unknown[] } | undefined)?.data ?? []
                     db.close()
@@ -139,15 +160,19 @@ test.describe('Kanji IndexedDB cache lifecycle', () => {
             }
         }))).toBe(kanji.length)
 
-        expect(n5NetworkFetches).toBe(1)
-
-        await expect.poll(async () => page.evaluate(() => {
-            return (window as unknown as { __kanjiDbStats: { closed: number } }).__kanjiDbStats.closed
-        })).toBeGreaterThanOrEqual(3)
+        expect(n5NetworkFetches).toBe(0)
+        expect(n4NetworkFetches).toBe(1)
 
         await page.reload()
         await expect(page.locator('#kanji-options button')).toHaveCount(3)
-        expect(n5NetworkFetches).toBe(1)
+        expect(n5NetworkFetches).toBe(0)
+        expect(n4NetworkFetches).toBe(1)
+
+        // Shared IndexedDB connection stays open across normal transactions
+        // and closes cleanly in onversionchange when a schema upgrade occurs.
+        expect(await page.evaluate(() => {
+            return (window as unknown as { __kanjiDbStats: { closed: number } }).__kanjiDbStats.closed
+        })).toBe(0)
 
         const upgradeProbe = await page.evaluate(() => new Promise<{ upgraded: boolean; blocked: boolean; version: number }>((resolve, reject) => {
             let upgraded = false
@@ -173,5 +198,9 @@ test.describe('Kanji IndexedDB cache lifecycle', () => {
             blocked: false,
             version: 4,
         })
+
+        await expect.poll(async () => page.evaluate(() => {
+            return (window as unknown as { __kanjiDbStats: { closed: number } }).__kanjiDbStats.closed
+        })).toBeGreaterThanOrEqual(2)
     })
 })
