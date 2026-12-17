@@ -15,6 +15,57 @@ const richWordset: WordSets = {
 }
 
 test.describe('Keyboard focus handoff across practice routes', () => {
+    test('first Tab focuses SkipLink and Enter activates #main-content on all six routes', async ({ page }) => {
+        await page.route('**/wordsets/manifest.json', route => route.fulfill({ json: fixtureManifest(richWordset) }))
+        await page.route('**/wordsets/*-*.json', route => route.fulfill({ json: richWordset }))
+        await page.route('**/data/kanji/n5.json', route => route.fulfill({ json: kanji }))
+
+        for (const route of ['/', '/words', '/kanji', '/numbers', '/dates', '/analyzer'] as const) {
+            await page.goto(route)
+            if (route === '/words') await expect(page.locator('#word-answer')).toBeVisible()
+            if (route === '/dates') await expect(page.locator('#date-answer')).toBeVisible()
+            if (route === '/kanji') await expect(page.getByTestId('question-display')).toBeVisible()
+            if (route === '/numbers') await expect(page.getByTestId('question-display')).toBeVisible()
+            if (route === '/analyzer') await expect(page.getByRole('textbox', { name: 'Text to read' })).toBeVisible()
+
+            await page.keyboard.press('Tab')
+            const skipLink = page.locator('a[href="#main-content"]')
+            await expect(skipLink, `${route} first Tab should focus SkipLink`).toBeFocused()
+
+            await page.keyboard.press('Enter')
+            const active = await page.evaluate(() => ({
+                tag: document.activeElement?.tagName,
+                id: document.activeElement?.id,
+            }))
+            expect(active, `${route} Enter on SkipLink should focus MAIN#main-content`).toEqual({
+                tag: 'MAIN',
+                id: 'main-content',
+            })
+        }
+    })
+
+    test('/dates returns focus to input on Skip and does not steal focus when changing settings', async ({ page }) => {
+        await page.goto('/dates')
+        const input = page.locator('#date-answer')
+        await expect(input).toBeVisible()
+
+        // Pressing Skip from inside the card returns focus to #date-answer
+        const skipBtn = page.getByRole('button', { name: 'Skip', exact: true })
+        await skipBtn.focus()
+        await page.keyboard.press('Enter')
+        await expect(input).toBeFocused()
+
+        // Opening Practice Settings and saving a mode change must not steal focus into #date-answer
+        const settingsTrigger = page.getByTestId('settings-trigger')
+        await settingsTrigger.click()
+        const dialog = page.getByRole('dialog', { name: 'Practice Settings', exact: true })
+        await expect(dialog).toBeVisible()
+        await dialog.getByRole('radio', { name: 'Months', exact: true }).click()
+        await dialog.getByRole('button', { name: 'Save Settings', exact: true }).click()
+        await expect(dialog).toBeHidden()
+        await expect(input).not.toBeFocused()
+    })
+
     test('/numbers keeps focus on Next, first keypad button, and summary heading', async ({ page }) => {
         await page.goto('/numbers')
         await expect(page.getByTestId('question-display')).toBeVisible()

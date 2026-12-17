@@ -15,6 +15,8 @@
   --popover-foreground: #f0f5f5;
   --primary: #5cddd0;
   --primary-foreground: #102825;
+  --primary-soft: color-mix(in srgb, var(--primary) 10%, transparent);
+  --primary-soft-foreground: var(--primary);
   --secondary: #25353e;
   --secondary-foreground: #f0f5f5;
   --muted: #25353e;
@@ -23,6 +25,8 @@
   --accent-foreground: #102825;
   --destructive: #ff9999;
   --destructive-foreground: #351313;
+  --destructive-soft: color-mix(in srgb, var(--destructive) 10%, transparent);
+  --destructive-soft-foreground: var(--destructive);
   --border: #63737c;
   --input: #63737c;
   --ring: #5cddd0;
@@ -83,6 +87,8 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-soft-foreground: var(--primary-soft-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -91,6 +97,8 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-destructive-soft-foreground: var(--destructive-soft-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -276,6 +284,7 @@
 [data-theme^="notebook"] .practice-settings button[aria-checked] { border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--nb-shadow-sm); }
 [data-theme^="notebook"] .practice-settings button[aria-pressed="true"],
 [data-theme^="notebook"] .practice-settings button[aria-checked="true"] { border: 1.5px solid var(--primary); background: color-mix(in srgb, var(--primary) 6%, var(--card)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 12%, transparent); }
+[data-theme^="notebook"] .practice-settings button[aria-checked="true"] .radio-option-sublabel { color: var(--muted-foreground); }
 
 /* Header controls: bordered theme menu + segmented language switch (canvas design) */
 [data-theme^="notebook"] .theme-trigger { border: 1px solid var(--border); border-radius: 9999px; background: var(--card); padding: 0 10px; font-weight: 700; }
@@ -298,11 +307,13 @@
   --card: #211e1b; --card-foreground: #ede6d8;
   --popover: #211e1b; --popover-foreground: #ede6d8;
   --primary: #e06a50; --primary-foreground: #1a1210;
+  --primary-soft-foreground: #f0856d;
   --secondary: #2a2622; --secondary-foreground: #ede6d8;
   --muted: #2a2622; --muted-foreground: #a9a193;
   --accent: #e06a50; --accent-foreground: #1a1210;
   --border: #6e6c68; --input: #77736d; --ring: #e06a50;
   --destructive: #e06a50; --destructive-foreground: #1a1210;
+  --destructive-soft-foreground: #f0856d;
   --success: #6dbb94; --success-foreground: #0f1a14;
   --grid-line: rgb(224 106 80 / 0.06);
   --nb-shadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 14px 32px -18px rgb(0 0 0 / 0.55);
@@ -352,7 +363,8 @@
 .ime-candidate { display: flex; align-items: baseline; gap: 8px; padding: 3px 8px; border-radius: 6px; font-size: 18px; cursor: pointer; }
 .ime-candidate:hover { background: var(--secondary); }
 .ime-candidate[aria-selected="true"] { background: var(--foreground); color: var(--card); }
-.ime-candidate-number { min-width: 1.25em; font-size: 12px; opacity: 0.6; }
+.ime-candidate-number { min-width: 1.25em; font-size: 12px; color: var(--muted-foreground); }
+.ime-candidate[aria-selected="true"] .ime-candidate-number { color: inherit; }
 .ime-hint { position: fixed; z-index: 60; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); box-shadow: var(--shadow-popover-sm); color: var(--muted-foreground); font-size: 12px; white-space: nowrap; }
 .ime-hint:hover { color: var(--foreground); }
 .ime-hint kbd { min-width: 1.5em; padding: 0 4px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; background: var(--background); color: var(--foreground); font-family: inherit; font-size: 11px; text-align: center; }

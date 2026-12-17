@@ -20,6 +20,8 @@ export interface UseGameFocusHandoffOptions {
   returnFocusTarget?: FocusTarget
   /** Whether the game card's interactive controls are mounted and ready to receive focus. */
   isReady?: boolean
+  /** Optional round identifier; records the first ready round without focusing and focuses returnFocusTarget on subsequent round changes. */
+  roundKey?: string | number | null
 }
 
 function resolveTarget(target?: FocusTarget): HTMLElement | null {
@@ -48,9 +50,11 @@ export function useGameFocusHandoff({
   nextButtonRef,
   returnFocusTarget,
   isReady = true,
+  roundKey,
 }: UseGameFocusHandoffOptions) {
   const prevShowResultRef = useRef(showResult)
   const prevDisabledRef = useRef(nextDisabled)
+  const prevRoundKeyRef = useRef<string | number | null | undefined>(undefined)
   const pendingReturnFocusRef = useRef(false)
   const returnTargetRef = useRef(returnFocusTarget)
 
@@ -61,8 +65,19 @@ export function useGameFocusHandoff({
   useEffect(() => {
     const prevShowResult = prevShowResultRef.current
     const prevDisabled = prevDisabledRef.current
+    const prevRoundKey = prevRoundKeyRef.current
     prevShowResultRef.current = showResult
     prevDisabledRef.current = nextDisabled
+
+    let roundChanged = false
+    if (isReady && roundKey !== undefined && roundKey !== null) {
+      if (prevRoundKey === undefined) {
+        prevRoundKeyRef.current = roundKey
+      } else if (prevRoundKey !== roundKey) {
+        prevRoundKeyRef.current = roundKey
+        roundChanged = true
+      }
+    }
 
     if (suppressFocus || nextDisabled) {
       pendingReturnFocusRef.current = false
@@ -86,8 +101,12 @@ export function useGameFocusHandoff({
       return () => cancelAnimationFrame(frame)
     }
 
-    // Result -> Question, or Session Restart (nextDisabled: true -> false)
-    if ((prevShowResult && !showResult) || (prevDisabled && !nextDisabled && !showResult)) {
+    // Result -> Question, Session Restart (nextDisabled: true -> false), or post-mount round change
+    if (
+      (prevShowResult && !showResult) ||
+      (prevDisabled && !nextDisabled && !showResult) ||
+      (roundChanged && !showResult)
+    ) {
       pendingReturnFocusRef.current = true
     }
 
@@ -103,5 +122,5 @@ export function useGameFocusHandoff({
       })
       return () => cancelAnimationFrame(frame)
     }
-  }, [showResult, nextDisabled, suppressFocus, containerRef, nextButtonRef, isReady])
+  }, [showResult, nextDisabled, suppressFocus, containerRef, nextButtonRef, isReady, roundKey])
 }
