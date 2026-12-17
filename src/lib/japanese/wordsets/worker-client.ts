@@ -6,7 +6,7 @@ import { WordsetError } from "./errors"
 import { decodeDownloadedBytesSync, decodeWordsetEnvelope, hasValidEnvelopeShape } from "./storage"
 
 
-export type DecodedDownloadedWordset = {
+type DecodedDownloadedWordset = {
   data: WordSets
   envelope: StoredWordsetEnvelope
 }

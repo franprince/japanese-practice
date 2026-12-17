@@ -5,6 +5,7 @@ import type React from "react"
 import { Check, X } from "lucide-react"
 import { cn } from "@/lib/core"
 import type { Language, TranslationKey } from "@/lib/i18n"
+import { LangText } from "@/components/ui/lang-text"
 import { useAnnounce } from "@/components/ui/live-region"
 
 interface ResultDisplayProps {
@@ -14,6 +15,7 @@ interface ResultDisplayProps {
     userAnswer: string
     userAnswerLang?: Language
     romaji?: string
+    romajiLang?: Language
     additionalInfo?: React.ReactNode
     t: (key: TranslationKey) => string
     className?: string
@@ -27,6 +29,7 @@ export function ResultDisplay({
     userAnswer,
     userAnswerLang,
     romaji,
+    romajiLang,
     additionalInfo,
     t,
     className,
@@ -69,7 +72,11 @@ export function ResultDisplay({
                         <span className="text-muted-foreground">{t("correctAnswer")}:</span>
                         <div className="min-w-0 break-words text-right [overflow-wrap:anywhere]">
                             <p lang={expectedAnswerLang} className="font-hand text-lg font-bold text-foreground">{expectedAnswer}</p>
-                            {romaji && <p className="text-xs text-muted-foreground">{romaji}</p>}
+                            {romaji && (
+                                <p className="text-xs text-muted-foreground">
+                                    <LangText lang={romajiLang}>{romaji}</LangText>
+                                </p>
+                            )}
                         </div>
                     </div>
 
