@@ -2,7 +2,7 @@ import { describe, expect, it, mock } from "bun:test"
 import { renderHook, act } from "@testing-library/react"
 import { useDateGame } from "../use-date-game"
 import { useSessionProgress } from "../use-session-progress"
-import { generateFullDateQuestion, type DateQuestion } from "@/lib/japanese/dates"
+import { generateDateQuestion, generateFullDateQuestion, type DateMode, type DateQuestion } from "@/lib/japanese/dates"
 
 const t = (key: string) => key
 
@@ -157,4 +157,45 @@ describe("useDateGame", () => {
         rerender({ translate: (key: string) => `es:${key}` })
         expect(result.current.question).toBe(reviewQuestions[1]!)
     })
+
+    it("resets showNumbers when switching modes and keeps it false outside months mode", () => {
+        const onSessionEvent = mock()
+        const { result, rerender } = renderHook(
+            ({ mode }: { mode: DateMode }) => useDateGame({ mode, sessionId: 1, onSessionEvent, t }),
+            { initialProps: { mode: "months" as DateMode } }
+        )
+
+        expect(result.current.showNumbers).toBe(false)
+        act(() => result.current.setShowNumbers(true))
+        expect(result.current.showNumbers).toBe(true)
+
+        rerender({ mode: "week_days" })
+        expect(result.current.showNumbers).toBe(false)
+        act(() => result.current.setShowNumbers(true))
+        expect(result.current.showNumbers).toBe(false)
+
+        rerender({ mode: "full" })
+        expect(result.current.showNumbers).toBe(false)
+        act(() => result.current.setShowNumbers(true))
+        expect(result.current.showNumbers).toBe(false)
+
+        rerender({ mode: "months" })
+        expect(result.current.showNumbers).toBe(false)
+    })
+
+    for (const mode of ["months", "week_days", "full"] as const) {
+        it(`accepts both hiragana and romaji answers in ${mode} mode`, () => {
+            const question = generateDateQuestion(mode, t, () => 0.25)
+
+            for (const answer of [question.answer, question.romaji]) {
+                const { result } = renderHook(() =>
+                    useDateGame({ mode, sessionId: 1, onSessionEvent: mock(), t, reviewQuestions: [question] })
+                )
+                act(() => result.current.setUserInput(answer))
+                act(() => result.current.handleSubmit())
+                expect(result.current.showResult).toBe(true)
+                expect(result.current.isCorrect).toBe(true)
+            }
+        })
+    }
 })

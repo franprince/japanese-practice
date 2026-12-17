@@ -1,3 +1,52 @@
+## [3.23.1](https://github.com/franprince/nihongo-renshuu/compare/v3.23.0...v3.23.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **header:** center the active module tab without scrolling the page ([a83e3c8](https://github.com/franprince/nihongo-renshuu/commit/a83e3c893645ffa34cde778c56b3d1279a655ae3))
+* **header:** tighten mobile nav spacing and add edge scroll fade ([51237e7](https://github.com/franprince/nihongo-renshuu/commit/51237e7091c7e3c75bf0b096461473b212d49d71))
+
+# [3.23.0](https://github.com/franprince/nihongo-renshuu/compare/v3.22.1...v3.23.0) (2026-12-17)
+
+
+### Features
+
+* unify shared keyboard shortcuts and mode-aware words subtitles ([ceaaa81](https://github.com/franprince/nihongo-renshuu/commit/ceaaa81dc3a8d09abb8000e4fa291017fda96cbb))
+
+## [3.22.1](https://github.com/franprince/nihongo-renshuu/compare/v3.22.0...v3.22.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **dates:** drop aria-pressed from the month display toggle ([8b0bdda](https://github.com/franprince/nihongo-renshuu/commit/8b0bddaad6a7d9e9839c22c1227974038c81076e))
+* **dates:** gate numeric toggle to months and align toggle and prompt labels ([d60f4ac](https://github.com/franprince/nihongo-renshuu/commit/d60f4ac3ea048b9a718c75f78e0ddf98200a05ae))
+* **kanji:** describe the difficulty radio group with the active hint ([29a004c](https://github.com/franprince/nihongo-renshuu/commit/29a004c58812854b32eba1017eacafe432a48e4c))
+* **kanji:** place feedback below compact options and show difficulty hints ([93956bf](https://github.com/franprince/nihongo-renshuu/commit/93956bfdfcc70f8fa4a9d7a0046ffcc1976c9e16))
+* **reader:** keep SpeakButton's accessible name stable while speaking ([f939f37](https://github.com/franprince/nihongo-renshuu/commit/f939f37dcf4ebff789f6409815020aa048cc349d))
+* **reader:** stop speech when clicking active SpeakButton ([7339222](https://github.com/franprince/nihongo-renshuu/commit/733922206ab55aafa261c4f60ecce31afb70ec77))
+
+# [3.22.0](https://github.com/franprince/nihongo-renshuu/compare/v3.21.13...v3.22.0) (2026-12-17)
+
+
+### Bug Fixes
+
+* **reader:** keep valid list entries and longer shared queries ([24c7563](https://github.com/franprince/nihongo-renshuu/commit/24c7563eb2acc0f1daa54440e34ba1c1930d3c98))
+
+
+### Features
+
+* **reader:** add validated safe-storage helper and debounced URL sync manager ([390e9f2](https://github.com/franprince/nihongo-renshuu/commit/390e9f220ef5269e03c5e02d2f968ebbd89b2bc0))
+
+## [3.21.13](https://github.com/franprince/nihongo-renshuu/compare/v3.21.12...v3.21.13) (2026-12-17)
+
+
+### Bug Fixes
+
+* **a11y:** add localized global error title and fix settings heading level ([2c5a9b0](https://github.com/franprince/nihongo-renshuu/commit/2c5a9b057fd09b019f04fe71a115dfe92afea82e))
+* **a11y:** apply LangText across kanji, reader, and numbers ([29237be](https://github.com/franprince/nihongo-renshuu/commit/29237beda7ac74d13ae191c7220d9e5d06433b1e))
+* **reader:** add dynamic scroll padding for sticky lyrics toolbar ([47e8201](https://github.com/franprince/nihongo-renshuu/commit/47e820106a3272336290d842fdcbf65be345c576))
+* **reader:** use destructive tokens for errors and theme-agnostic IME shadows ([b293540](https://github.com/franprince/nihongo-renshuu/commit/b29354036789ef797253e62e0119e7f5a9c9fa8d))
+
 ## [3.21.12](https://github.com/franprince/japanese-practice/compare/v3.21.11...v3.21.12) (2026-12-17)
 
 

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
 import * as kanjiData from "@/lib/japanese/kanji"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { I18nProvider, DEFAULT_LANG } from "@/lib/i18n"
+import { ThemeProvider } from "@/lib/theme"
 import { LangText } from "@/components/ui/lang-text"
 import { ResultDisplay } from "@/components/game/primitives"
 import { GameSelectorCard } from "@/components/game-selector-card"
@@ -10,6 +11,11 @@ import { DateGameCard } from "@/components/dates/date-game-card"
 import { NumberGameCard } from "@/components/numbers/number-game-card"
 import { KanjiOptionCard } from "@/components/kanji/kanji-option-card"
 import { KanjiGameCard } from "@/components/kanji/kanji-game-card"
+import { SegmentCard } from "@/features/reader/components/WordCard"
+import { KanjiDetails } from "@/features/reader/components/KanjiSheet"
+import * as readerDictionary from "@/features/reader/lib/dictionary"
+import type { Segment } from "@/features/reader/lib/analyze"
+import NumbersPage from "../../../app/numbers/page"
 import { numberPadKeysArabic, numberPadKeysKanji } from "@/lib/japanese/numbers"
 import type { KanjiEntry } from "@/lib/japanese/kanji"
 import type { DateQuestion } from "@/lib/japanese/dates"
@@ -64,11 +70,27 @@ describe("ResultDisplay language attributes", () => {
         expectedAnswer="24"
         userAnswer="—"
         userAnswerLang="ja"
+        romaji="nijuuyon"
         t={t as never}
       />,
     )
     expect(screen.getByText("24")).not.toHaveAttribute("lang")
     expect(screen.getByText("—")).not.toHaveAttribute("lang")
+    expect(screen.getByText("nijuuyon")).not.toHaveAttribute("lang")
+  })
+
+  it("tags romaji with romajiLang when provided", () => {
+    render(
+      <ResultDisplay
+        isCorrect={true}
+        expectedAnswer="water"
+        userAnswer="water"
+        romaji="みず"
+        romajiLang="ja"
+        t={t as never}
+      />,
+    )
+    expect(screen.getByText("みず")).toHaveAttribute("lang", "ja")
   })
 })
 
@@ -285,7 +307,7 @@ describe("KanjiOptionCard and KanjiGameCard fallback meaning language attributes
     expect(screen.getByText("storm")).not.toHaveAttribute("lang")
   })
 
-  it("tags fallback meanings in KanjiGameCard ResultDisplay when active language is not English", async () => {
+  it("tags fallback meanings and kana readings in KanjiGameCard ResultDisplay", async () => {
     const loader = spyOn(kanjiData, "loadKanjiByLevels").mockResolvedValue([kanjiEnOnly, kanjiWithEs])
     try {
       const { container } = render(
@@ -296,6 +318,172 @@ describe("KanjiOptionCard and KanjiGameCard fallback meaning language attributes
       const option = await screen.findByText("storm")
       fireEvent.click(option)
       expect(container.querySelector(".result-sheet p[lang=en]")).toHaveTextContent("storm")
+      const resultReading = container.querySelector(".result-sheet p span[lang='ja']")
+      expect(resultReading).not.toBeNull()
+      expect(resultReading).toHaveTextContent("あらし")
     } finally { loader.mockRestore() }
+  })
+
+  it("omits lang on the fallback reading label when currentKanji.reading is missing", async () => {
+    const kanjiWithoutReading: KanjiEntry = {
+      char: "空",
+      reading: undefined as unknown as string,
+      meaning_en: "sky",
+      meaning_es: "cielo",
+      jlpt: "jlpt-n5",
+    }
+    const loader = spyOn(kanjiData, "loadKanjiByLevels").mockResolvedValue([kanjiWithoutReading, kanjiWithEs])
+    try {
+      render(
+        <I18nProvider initialLang="es">
+          <KanjiGameCard difficulty="easy" sessionId={1} onSessionEvent={mock()} reviewQuestions={[kanjiWithoutReading]} />
+        </I18nProvider>,
+      )
+      const option = await screen.findByText("cielo")
+      fireEvent.click(option)
+      const fallbackReading = screen.getByText("Lectura")
+      expect(fallbackReading).not.toHaveAttribute("lang")
+    } finally { loader.mockRestore() }
+  })
+})
+
+describe("Reader WordCard and KanjiSheet English dictionary language attributes", () => {
+  const sampleKanji: readerDictionary.Kanji = {
+    char: "読",
+    meanings: ["read", "peruse"],
+    onyomi: ["ドク"],
+    kunyomi: ["よ.む"],
+    strokeCount: 14,
+    grade: 2,
+    jlpt: "N5",
+  }
+
+  const sampleWord: readerDictionary.Word = {
+    id: 1,
+    kanji: ["読む"],
+    kana: ["よむ"],
+    senses: [
+      {
+        pos: ["godan verb"],
+        notes: ["transitive"],
+        glosses: ["to read", "to recite"],
+      },
+    ],
+    common: true,
+    jlpt: "N5",
+  }
+
+  const alternateWord: readerDictionary.Word = {
+    id: 2,
+    kanji: ["詠む"],
+    kana: ["よむ"],
+    senses: [
+      {
+        pos: ["godan verb"],
+        notes: [],
+        glosses: ["to compose poetry"],
+      },
+    ],
+    common: false,
+    jlpt: "",
+  }
+
+  for (const locale of ["es", "ja"] as const) {
+    it(`tags JMdict and KANJIDIC English strings with lang='en' in WordCard under ${locale} locale`, () => {
+      const getKanjiSpy = spyOn(readerDictionary, "getKanji").mockImplementation((char) => (char === "読" ? sampleKanji : undefined))
+      try {
+        const segmentWithEntry: Segment = {
+          type: "word",
+          index: 0,
+          surface: "読む",
+          base: "読む",
+          reading: "よむ",
+          romaji: "yomu",
+          furigana: [{ text: "読", rt: "よ" }, { text: "む" }],
+          posLabel: "verb",
+          parts: [],
+          entries: [sampleWord, alternateWord],
+        }
+        const segmentWithoutEntry: Segment = {
+          type: "word",
+          index: 1,
+          surface: "テスト",
+          base: "テスト",
+          reading: "てすと",
+          romaji: "tesuto",
+          furigana: [{ text: "テスト" }],
+          posLabel: "proper noun",
+          parts: [],
+          entries: [],
+        }
+
+        render(
+          <I18nProvider initialLang={locale}>
+            <div>
+              <SegmentCard segment={segmentWithEntry} onKanji={mock()} />
+              <SegmentCard segment={segmentWithoutEntry} onKanji={mock()} />
+            </div>
+          </I18nProvider>,
+        )
+
+        expect(screen.getByText("godan verb")).toHaveAttribute("lang", "en")
+        expect(screen.getByText("transitive")).toHaveAttribute("lang", "en")
+        expect(screen.getByText("to read; to recite")).toHaveAttribute("lang", "en")
+        expect(screen.getByText("read, peruse")).toHaveAttribute("lang", "en")
+        expect(screen.getByText("proper noun")).toHaveAttribute("lang", "en")
+
+        fireEvent.click(screen.getByRole("button", { name: /\+1/ }))
+        expect(screen.getByText("to compose poetry")).toHaveAttribute("lang", "en")
+        expect(screen.getByText("詠む")).toHaveAttribute("lang", "ja")
+      } finally {
+        getKanjiSpy.mockRestore()
+      }
+    })
+
+    it(`tags KANJIDIC meanings and example glosses with lang='en' in KanjiSheet under ${locale} locale`, () => {
+      const getKanjiSpy = spyOn(readerDictionary, "getKanji").mockReturnValue(sampleKanji)
+      const wordsWithKanjiSpy = spyOn(readerDictionary, "wordsWithKanji").mockReturnValue([sampleWord])
+      const getStrokesSpy = spyOn(readerDictionary, "getStrokes").mockResolvedValue(undefined)
+      try {
+        render(
+          <I18nProvider initialLang={locale}>
+            <KanjiDetails char="読" onKanji={mock()} />
+          </I18nProvider>,
+        )
+
+        expect(screen.getByText("read, peruse")).toHaveAttribute("lang", "en")
+        expect(screen.getByText("to read, to recite")).toHaveAttribute("lang", "en")
+        expect(screen.getByText("よむ")).toHaveAttribute("lang", "ja")
+        expect(screen.getByText("ドク")).toHaveAttribute("lang", "ja")
+      } finally {
+        getKanjiSpy.mockRestore()
+        wordsWithKanjiSpy.mockRestore()
+        getStrokesSpy.mockRestore()
+      }
+    })
+  }
+})
+
+describe("Numbers page language attributes", () => {
+  it("wraps 漢 in lang='ja' in the configuration tag and both mode toggle buttons", () => {
+    const { container } = render(
+      <ThemeProvider>
+        <I18nProvider initialLang="es">
+          <NumbersPage />
+        </I18nProvider>
+      </ThemeProvider>,
+    )
+
+    const configKanji = container.querySelector(".config-tag span[lang='ja']")
+    expect(configKanji).not.toBeNull()
+    expect(configKanji).toHaveTextContent("漢")
+
+    const settingsButton = screen.getByRole("button", { name: /Ajustes/i })
+    fireEvent.click(settingsButton)
+
+    const arabicToKanjiBtn = screen.getByRole("button", { name: "123 → 漢" })
+    const kanjiToArabicBtn = screen.getByRole("button", { name: "漢 → 123" })
+    expect(arabicToKanjiBtn.querySelector("span[lang='ja']")).toHaveTextContent("漢")
+    expect(kanjiToArabicBtn.querySelector("span[lang='ja']")).toHaveTextContent("漢")
   })
 })

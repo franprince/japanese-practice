@@ -89,7 +89,7 @@ test('mobile settings cancel preserves input, apply restarts and persists the co
     await expect(page.getByTestId('session-progress')).toContainText('of 20')
     await page.reload()
     await expect(page.getByTestId('session-progress')).toContainText('of 20')
-    await expect(page.getByText('Write the month reading in hiragana', { exact: true })).toBeVisible()
+    await expect(page.getByText('Write the month reading', { exact: true })).toBeVisible()
 })
 
 test('beginner preset preserves saved settings while explicit save persists and practice-again resumes saved session', async ({ page }) => {
