@@ -31,12 +31,16 @@ const getJSON = async <T,>(file: string): Promise<T> => {
 }
 
 type GlossPosting = { word: Word; normalized: string; penalty: number }
+type KanjiWordEntry = { word: Word; rank: number }
+type KanjiWordBucket = { entries: KanjiWordEntry[]; sorted: boolean }
 
 const words: Word[] = []
 const byForm = new Map<string, Word[]>()
 const kanjiByChar = new Map<string, Kanji>()
 const glossIndex = new Map<string, GlossPosting[]>()
 let indexedWordCount = 0
+const wordsByKanji = new Map<string, KanjiWordBucket>()
+let kanjiIndexedWordCount = 0
 const GLOSS_SLICE_BUDGET_MS = 8
 let glossIndexPromise: Promise<void> | undefined
 let glossIndexUrgent = false
@@ -129,6 +133,8 @@ export function resetDictionary(): void {
   kanjiByChar.clear()
   glossIndex.clear()
   indexedWordCount = 0
+  wordsByKanji.clear()
+  kanjiIndexedWordCount = 0
   glossIndexUrgent = false
   glossIndexPromise = undefined
   wakeIdleWaiter?.()
@@ -388,10 +394,62 @@ export async function searchEnglishAsync(query: string, limit = 40): Promise<Wor
   return queryGlossIndex(q, trimmed, limit)
 }
 
+const kanjiWordRank = (w: Word) =>
+  (w.common ? 0 : 2) + (w.jlpt ? 0 : 1) + (w.kanji[0]?.length ?? 0) / 10
+
+function isSingleCodePoint(value: string): boolean {
+  if (value.length === 0 || value.length > 2) return false
+  const cp = value.codePointAt(0)!
+  if (cp > 0xffff) return value.length === 2
+  if (cp >= 0xd800 && cp <= 0xdfff) return false
+  return value.length === 1
+}
+
+function syncKanjiIndex() {
+  while (kanjiIndexedWordCount < words.length) {
+    const word = words[kanjiIndexedWordCount++]!
+    if (word.kanji.length === 0) continue
+    const seen = new Set<string>()
+    for (const spelling of word.kanji) {
+      for (const ch of spelling) {
+        seen.add(ch)
+      }
+    }
+    if (seen.size === 0) continue
+    const entry: KanjiWordEntry = { word, rank: kanjiWordRank(word) }
+    for (const ch of seen) {
+      const bucket = wordsByKanji.get(ch)
+      if (bucket) {
+        bucket.entries.push(entry)
+        bucket.sorted = false
+      } else {
+        wordsByKanji.set(ch, { entries: [entry], sorted: true })
+      }
+    }
+  }
+}
+
 /** Words written with a kanji, common and JLPT-listed first. */
 export function wordsWithKanji(char: string, limit = 12): Word[] {
-  const found: Word[] = []
-  for (const w of words) if (w.kanji.some((k) => k.includes(char))) found.push(w)
-  const rank = (w: Word) => (w.common ? 0 : 2) + (w.jlpt ? 0 : 1) + (w.kanji[0]?.length ?? 0) / 10
-  return found.sort((a, b) => rank(a) - rank(b) || a.id - b.id).slice(0, limit)
+  if (limit <= 0) return []
+  if (isSingleCodePoint(char)) {
+    syncKanjiIndex()
+    const bucket = wordsByKanji.get(char)
+    if (!bucket) return []
+    if (!bucket.sorted) {
+      bucket.entries.sort((a, b) => a.rank - b.rank || a.word.id - b.word.id)
+      bucket.sorted = true
+    }
+    return bucket.entries.slice(0, limit).map((entry) => entry.word)
+  }
+  const found: KanjiWordEntry[] = []
+  for (const w of words) {
+    if (w.kanji.some((k) => k.includes(char))) {
+      found.push({ word: w, rank: kanjiWordRank(w) })
+    }
+  }
+  return found
+    .sort((a, b) => a.rank - b.rank || a.word.id - b.word.id)
+    .slice(0, limit)
+    .map((entry) => entry.word)
 }
