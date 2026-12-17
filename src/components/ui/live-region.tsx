@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react"
 
-export type LivePoliteness = "polite" | "assertive"
+type LivePoliteness = "polite" | "assertive"
 export type AnnounceFn = (message: string, politeness?: LivePoliteness) => void
 
 interface ChannelState {
