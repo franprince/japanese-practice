@@ -9,11 +9,11 @@ import { ThemeProvider } from "@/lib/theme"
 
 function renderWithProviders(ui: React.ReactNode, { lang = "en", pathname = "/words" }: { lang?: Language; pathname?: string } = {}) {
   return render(
-    <PathnameContext.Provider value={pathname}>
+    <PathnameContext value={pathname}>
       <ThemeProvider>
         <I18nProvider initialLang={lang}>{ui}</I18nProvider>
       </ThemeProvider>
-    </PathnameContext.Provider>,
+    </PathnameContext>,
   )
 }
 
