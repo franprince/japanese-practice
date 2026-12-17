@@ -322,18 +322,24 @@ export class WordsetAcquisition {
     const existing = this.refreshing.get(lang)
     if (existing) return existing
     const pending = (async () => {
+      let entry = manifestEntry
+      if (attempt > 0) {
+        // A deploy mid-session retires the captured checksum-named URL.
+        try { entry = (await this.loadManifest({ forceRefresh: true })).datasets[lang] }
+        catch (error) { this.emit({ type: "diagnostic", lang, error: failure(error, "network") }) }
+      }
       let result: Awaited<ReturnType<typeof downloadWordsetWithEnvelope>>
       try {
         result = await downloadWordsetWithEnvelope(this.deps.fetch, lang, {
-          metadata: manifestEntry, tier: "full", decoder: this.decoder,
+          metadata: entry, tier: "full", decoder: this.decoder,
         })
       } catch (error) {
         this.emit({ type: "diagnostic", lang, error: failure(error, "network") })
-        this.retryFullTier(lang, manifestEntry, attempt)
+        this.retryFullTier(lang, entry, attempt)
         return
       }
       if (typeof result === "string") {
-        this.retryFullTier(lang, manifestEntry, attempt)
+        this.retryFullTier(lang, entry, attempt)
         return
       }
       this.awaitingFullTier.delete(lang)

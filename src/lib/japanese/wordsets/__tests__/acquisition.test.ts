@@ -856,6 +856,75 @@ describe("desktop starter-tier bootstrap and background full upgrade", () => {
     expect(await service.acquire("en")).toEqual({ ...full, assetChecksum: manifest.datasets.en.checksum })
   })
 
+  test("background full-tier retries re-read the manifest after a deploy retires the captured full URL", async () => {
+    const v1 = fixtureManifest(fullDataset(1), starterDataset(1))
+    const v2 = fixtureManifest(fullDataset(2), starterDataset(2))
+    const upgraded = deferred<void>()
+    const fullUrls: string[] = []
+    let deployed = false
+    const service = new WordsetAcquisition({
+      storage: { read: async () => undefined, write: async () => {}, remove: async () => {} },
+      mobile: () => false,
+      confirmation: () => {},
+      fullTierRetryDelays: [0, 0],
+      fetch: async input => {
+        const url = String(input)
+        if (url.endsWith("manifest.json")) return response(deployed ? v2 : v1)
+        if (url === v1.datasets.en.mobile!.url) { deployed = true; return response(starterDataset(1)) }
+        if (url === v1.datasets.en.url || url === v2.datasets.en.url) fullUrls.push(url)
+        if (url === v2.datasets.en.url) return response(fullDataset(2))
+        return new Response("not found", { status: 404 })
+      },
+    })
+    service.subscribeUpdates(event => {
+      if (event.type === "tier-upgraded") upgraded.resolve()
+    })
+
+    await service.acquire("en")
+    await upgraded.promise
+
+    expect(fullUrls).toEqual([v1.datasets.en.url, v2.datasets.en.url])
+    expect(service.state("en")).toEqual({ lang: "en", status: "ready", persistence: "durable" })
+    expect(await service.acquire("en")).toEqual({ ...fullDataset(2), assetChecksum: v2.datasets.en.checksum })
+  })
+
+  test("background full-tier retries fall back to the captured entry when the manifest refresh fails", async () => {
+    const manifest = fixtureManifest(fullDataset(), starterDataset())
+    const upgraded = deferred<void>()
+    let manifestFetches = 0
+    let fullAttempts = 0
+    const service = new WordsetAcquisition({
+      storage: { read: async () => undefined, write: async () => {}, remove: async () => {} },
+      mobile: () => false,
+      confirmation: () => {},
+      fullTierRetryDelays: [0],
+      fetch: async input => {
+        const url = String(input)
+        if (url.endsWith("manifest.json")) {
+          manifestFetches++
+          if (manifestFetches > 1) throw new TypeError("network offline")
+          return response(manifest)
+        }
+        if (url === manifest.datasets.en.mobile!.url) return response(starterDataset())
+        if (url === manifest.datasets.en.url) {
+          fullAttempts++
+          if (fullAttempts === 1) throw new TypeError("network offline")
+          return response(fullDataset())
+        }
+        throw new Error(`Unexpected URL: ${url}`)
+      },
+    })
+    service.subscribeUpdates(event => {
+      if (event.type === "tier-upgraded") upgraded.resolve()
+    })
+
+    await service.acquire("en")
+    await upgraded.promise
+
+    expect(manifestFetches).toBe(2)
+    expect(fullAttempts).toBe(2)
+  })
+
   test("background full-tier upgrade stops retrying once the retry budget is spent", async () => {
     const starter = starterDataset()
     const full = fullDataset()
