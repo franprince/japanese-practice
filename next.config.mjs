@@ -2,6 +2,11 @@
 const nextConfig = {
     output: "standalone",
     poweredByHeader: false,
+    experimental: {
+        turbopackChunking: {
+            minChunkSize: 10000,
+        },
+    },
     // kuromoji (the reader's tokenizer) imports Node's "path" and zlibjs in the browser; swap in small shims there.
     turbopack: {
         resolveAlias: {
@@ -67,6 +72,14 @@ const nextConfig = {
             {
                 source: "/reader/data/:file(.*\\.json)",
                 headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
+            },
+            {
+                source: "/fonts/:version/:slug/:file",
+                headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+            },
+            {
+                source: "/fonts/notebook-cjk.css",
+                headers: [{ key: "Cache-Control", value: "public, max-age=0, must-revalidate" }],
             },
         ]
     },
