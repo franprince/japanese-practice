@@ -1,11 +1,16 @@
 "use client"
 
-import { createContext, useContext, useMemo, useState, useEffect, type ReactNode } from "react"
-import { DEFAULT_LANG, type Language, type TranslationKey } from "@/lib/i18n/translations"
+import { createContext, useCallback, useContext, useMemo, useState, useEffect, type ReactNode } from "react"
+import {
+  DEFAULT_LANG,
+  LANG_COOKIE_NAME,
+  LANG_STORAGE_KEY,
+  isLanguage,
+  type Language,
+  type TranslationKey,
+} from "@/lib/i18n/translations"
 import es from "@/locales/es.json"
 import { useStoredPreference } from "@/hooks/use-stored-preference"
-
-const LANG_STORAGE_KEY = "kana-words-lang"
 
 export type TranslationParams = Record<string, string | number>
 
@@ -18,8 +23,6 @@ interface I18nContextValue {
 
 const I18nContext = createContext<I18nContextValue | null>(null)
 
-const isLanguage = (value: string | null): value is Language => value === "en" || value === "es" || value === "ja"
-
 const translationCache = new Map<Language, Record<string, string>>([[DEFAULT_LANG, es]])
 
 const loadTranslations = async (lang: Language): Promise<Record<string, string>> => {
@@ -31,6 +34,16 @@ const loadTranslations = async (lang: Language): Promise<Record<string, string>>
     case "en":
     default:
       return (await import("@/locales/en.json")).default
+  }
+}
+
+function writeLanguageCookie(lang: Language) {
+  if (typeof document === "undefined") return
+  try {
+    const secure = typeof window !== "undefined" && window.location?.protocol === "https:" ? "; Secure" : ""
+    document.cookie = `${LANG_COOKIE_NAME}=${lang}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`
+  } catch {
+    // Ignore cookie write errors in restricted environments.
   }
 }
 
@@ -60,35 +73,64 @@ export function resetTranslationCacheForTests() {
   translationCache.set(DEFAULT_LANG, es)
 }
 
-export function I18nProvider({ children, initialLang = DEFAULT_LANG, translationLoader = loadTranslations }: {
+export function I18nProvider({
+  children,
+  initialLang = DEFAULT_LANG,
+  initialMessages,
+  translationLoader = loadTranslations,
+}: {
   children: ReactNode
   initialLang?: Language
+  initialMessages?: Record<string, string>
   translationLoader?: typeof loadTranslations
 }) {
-  const [lang, setLang] = useStoredPreference(LANG_STORAGE_KEY, initialLang, isLanguage)
-  const [loaded, setLoaded] = useState<{ lang: Language; messages: Record<string, string> } | null>(null)
+  const [lang, setStoredLang] = useStoredPreference(LANG_STORAGE_KEY, initialLang, isLanguage)
   const isDefaultLoader = translationLoader === loadTranslations
-  const staticMessages: Record<string, string> | null =
-    isDefaultLoader ? (translationCache.get(lang) ?? null) : (lang === DEFAULT_LANG ? es : null)
-  const translationsMap = staticMessages ?? (loaded?.lang === lang ? loaded.messages : es)
-  const isLoading = staticMessages === null && loaded?.lang !== lang
 
+  if (initialMessages && isDefaultLoader && !translationCache.has(initialLang)) {
+    translationCache.set(initialLang, initialMessages)
+  }
+
+  const staticMessages: Record<string, string> | null = isDefaultLoader
+    ? (translationCache.get(lang) ?? (lang === initialLang && initialMessages ? initialMessages : null))
+    : lang === DEFAULT_LANG
+      ? es
+      : lang === initialLang && initialMessages
+        ? initialMessages
+        : null
+
+  const [activeCatalog, setActiveCatalog] = useState<{ lang: Language; messages: Record<string, string> }>(() => ({
+    lang: staticMessages !== null ? lang : DEFAULT_LANG,
+    messages: staticMessages ?? es,
+  }))
+
+  if (staticMessages !== null && (activeCatalog.lang !== lang || activeCatalog.messages !== staticMessages)) {
+    setActiveCatalog({ lang, messages: staticMessages })
+  }
+
+  const translationsMap = staticMessages ?? activeCatalog.messages
+  const isLoading = staticMessages === null && activeCatalog.lang !== lang
+
+  const setLang = useCallback((next: Language) => {
+    writeLanguageCookie(next)
+    setStoredLang(next)
+  }, [setStoredLang])
 
   useEffect(() => {
-    if (staticMessages !== null) return
+    if (staticMessages !== null || activeCatalog.lang === lang) return
     let active = true
     translationLoader(lang)
       .then((trans) => {
         if (isDefaultLoader) translationCache.set(lang, trans)
-        if (active) setLoaded({ lang, messages: trans })
+        if (active) setActiveCatalog({ lang, messages: trans })
       })
       .catch((err) => {
         if (!active) return
         console.error("Failed to load translations", err)
-        setLoaded({ lang, messages: es })
+        setActiveCatalog({ lang, messages: es })
       })
     return () => { active = false }
-  }, [lang, staticMessages, translationLoader, isDefaultLoader])
+  }, [lang, staticMessages, activeCatalog.lang, translationLoader, isDefaultLoader])
 
   useEffect(() => { document.documentElement.lang = lang }, [lang])
 

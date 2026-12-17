@@ -3,9 +3,15 @@ import { act, render, screen, waitFor } from "@testing-library/react"
 import { renderToString } from "react-dom/server"
 import { hydrateRoot, type Root } from "react-dom/client"
 import en from "@/locales/en.json"
+import ja from "@/locales/ja.json"
+import { LanguageSwitcher } from "@/components/language-switcher"
 import { I18nProvider, resetTranslationCacheForTests, seedTranslationCacheForTests, useI18n } from "../i18n"
 import { ThemeProvider, useTheme } from "@/lib/theme"
-import type { Language } from "../translations"
+import { LANG_COOKIE_NAME, type Language } from "../translations"
+
+function clearLanguageCookie() {
+    document.cookie = `${LANG_COOKIE_NAME}=; Path=/; Max-Age=0; SameSite=Lax`
+}
 
 function Preferences() {
     const { lang, setLang, t, isLoading } = useI18n()
@@ -19,8 +25,14 @@ function Preferences() {
     </div>
 }
 const ui = <ThemeProvider><I18nProvider><Preferences /></I18nProvider></ThemeProvider>
-beforeEach(() => resetTranslationCacheForTests())
-afterEach(() => localStorage.clear())
+beforeEach(() => {
+    resetTranslationCacheForTests()
+    clearLanguageCookie()
+})
+afterEach(() => {
+    localStorage.clear()
+    clearLanguageCookie()
+})
 afterAll(() => seedTranslationCacheForTests("en", en))
 
 describe("preference hydration", () => {
@@ -86,5 +98,139 @@ describe("translation failure ownership", () => {
         expect(screen.getByTestId("preference-value").textContent).toBe("en:notebook:Práctica de Rōmaji:false")
         expect(document.documentElement.lang).toBe("en")
         expect(localStorage.getItem("kana-words-lang")).toBe("en")
+    })
+})
+
+describe("active catalog retention and cookie sync", () => {
+    it("retains English while Japanese loads and Japanese while English loads without flashing Spanish", async () => {
+        const pending = new Map<Language, (messages: Record<string, string>) => void>()
+        const loader = (lang: Language) => new Promise<Record<string, string>>(resolve => pending.set(lang, resolve))
+        render(
+            <ThemeProvider>
+                <I18nProvider initialLang="es" translationLoader={loader}>
+                    <Preferences />
+                </I18nProvider>
+            </ThemeProvider>
+        )
+
+        act(() => screen.getByText("English").click())
+        await act(async () => pending.get("en")!(en))
+        expect(screen.getByTestId("preference-value").textContent).toBe(`en:notebook:${en.wordsLabel}:false`)
+
+        act(() => screen.getByText("Japanese").click())
+        expect(screen.getByTestId("preference-value").textContent).toBe(`ja:notebook:${en.wordsLabel}:true`)
+        expect(screen.getByTestId("preference-value").textContent).not.toContain("Práctica de Rōmaji")
+
+        await act(async () => pending.get("ja")!(ja))
+        expect(screen.getByTestId("preference-value").textContent).toBe(`ja:notebook:${ja.wordsLabel}:false`)
+
+        act(() => screen.getByText("English").click())
+        expect(screen.getByTestId("preference-value").textContent).toBe(`en:notebook:${ja.wordsLabel}:true`)
+        expect(screen.getByTestId("preference-value").textContent).not.toContain("Práctica de Rōmaji")
+
+        await act(async () => pending.get("en")!(en))
+        expect(screen.getByTestId("preference-value").textContent).toBe(`en:notebook:${en.wordsLabel}:false`)
+    })
+
+    it("retains Spanish when switching ja -> es -> en so stale Japanese does not reappear", async () => {
+        const pending = new Map<Language, (messages: Record<string, string>) => void>()
+        const loader = (lang: Language) => new Promise<Record<string, string>>(resolve => pending.set(lang, resolve))
+        render(
+            <ThemeProvider>
+                <I18nProvider initialLang="ja" initialMessages={ja} translationLoader={loader}>
+                    <Preferences />
+                </I18nProvider>
+            </ThemeProvider>
+        )
+
+        expect(screen.getByTestId("preference-value").textContent).toBe(`ja:notebook:${ja.wordsLabel}:false`)
+
+        act(() => screen.getByText("Spanish").click())
+        expect(screen.getByTestId("preference-value").textContent).toBe("es:notebook:Práctica de Rōmaji:false")
+
+        act(() => screen.getByText("English").click())
+        expect(screen.getByTestId("preference-value").textContent).toBe("en:notebook:Práctica de Rōmaji:true")
+        expect(screen.getByTestId("preference-value").textContent).not.toContain(ja.wordsLabel)
+
+        await act(async () => pending.get("en")!(en))
+        expect(screen.getByTestId("preference-value").textContent).toBe(`en:notebook:${en.wordsLabel}:false`)
+    })
+
+    it("syncs setLang to the kana-words-lang cookie and exposes aria-busy on LanguageSwitcher while loading", async () => {
+        const pending = new Map<Language, (messages: Record<string, string>) => void>()
+        const loader = (lang: Language) => new Promise<Record<string, string>>(resolve => pending.set(lang, resolve))
+        render(
+            <I18nProvider initialLang="en" initialMessages={en} translationLoader={loader}>
+                <LanguageSwitcher />
+            </I18nProvider>
+        )
+
+        const group = screen.getByRole("radiogroup")
+        expect(group).not.toHaveAttribute("aria-busy")
+
+        act(() => screen.getByRole("radio", { name: en["languages.ja"] }).click())
+        expect(group).toHaveAttribute("aria-busy", "true")
+        expect(document.cookie).toContain(`${LANG_COOKIE_NAME}=ja`)
+        expect(localStorage.getItem(LANG_COOKIE_NAME)).toBe("ja")
+
+        await act(async () => pending.get("ja")!(ja))
+        expect(group).not.toHaveAttribute("aria-busy")
+    })
+
+    for (const [locale, messages] of [["en", en], ["ja", ja]] as const) {
+        it(`server-renders and hydrates ${locale} from initialMessages with zero recoverable errors`, async () => {
+            localStorage.setItem(LANG_COOKIE_NAME, locale)
+            const tree = (
+                <ThemeProvider>
+                    <I18nProvider initialLang={locale} initialMessages={messages}>
+                        <Preferences />
+                    </I18nProvider>
+                </ThemeProvider>
+            )
+            const container = document.createElement("div")
+            container.innerHTML = renderToString(tree)
+            expect(container.textContent).toContain(`${locale}:notebook:${messages.wordsLabel}:false`)
+            document.body.appendChild(container)
+            const errors: unknown[] = []
+            let root!: Root
+            try {
+                await act(async () => { root = hydrateRoot(container, tree, { onRecoverableError: error => errors.push(error) }) })
+                expect(container.textContent).toContain(`${locale}:notebook:${messages.wordsLabel}:false`)
+                expect(errors).toEqual([])
+            } finally {
+                act(() => root?.unmount())
+                container.remove()
+            }
+        })
+    }
+
+    it("reconciles localStorage mismatch against cookie-seeded SSR without recoverable errors or Spanish flash", async () => {
+        localStorage.setItem(LANG_COOKIE_NAME, "ja")
+        const pending = new Map<Language, (messages: Record<string, string>) => void>()
+        const loader = (lang: Language) => new Promise<Record<string, string>>(resolve => pending.set(lang, resolve))
+        const tree = (
+            <ThemeProvider>
+                <I18nProvider initialLang="en" initialMessages={en} translationLoader={loader}>
+                    <Preferences />
+                </I18nProvider>
+            </ThemeProvider>
+        )
+        const container = document.createElement("div")
+        container.innerHTML = renderToString(tree)
+        expect(container.textContent).toContain(`en:notebook:${en.wordsLabel}:false`)
+        document.body.appendChild(container)
+        const errors: unknown[] = []
+        let root!: Root
+        try {
+            await act(async () => { root = hydrateRoot(container, tree, { onRecoverableError: error => errors.push(error) }) })
+            expect(errors).toEqual([])
+            expect(container.textContent).toContain(`ja:notebook:${en.wordsLabel}:true`)
+            expect(container.textContent).not.toContain("Práctica de Rōmaji")
+            await act(async () => pending.get("ja")!(ja))
+            expect(container.textContent).toContain(`ja:notebook:${ja.wordsLabel}:false`)
+        } finally {
+            act(() => root?.unmount())
+            container.remove()
+        }
     })
 })

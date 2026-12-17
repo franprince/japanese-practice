@@ -18,7 +18,7 @@ interface LanguageSwitcherProps {
 
 export function LanguageSwitcher({ className }: LanguageSwitcherProps) {
   const { language, setLanguage } = useLanguage()
-  const { t } = useI18n()
+  const { t, isLoading } = useI18n()
   const mounted = useHydrated()
 
   if (!mounted) {
@@ -47,6 +47,7 @@ export function LanguageSwitcher({ className }: LanguageSwitcherProps) {
       value={language}
       onValueChange={setLanguage}
       ariaLabel={t("a11y.language")}
+      ariaBusy={isLoading}
       className={cn(
         "lang-switch flex flex-nowrap items-center gap-0.5 p-0.5 sm:gap-1 sm:p-1 rounded-full bg-secondary/50 border border-border/50 cursor-pointer",
         className,
@@ -60,7 +61,7 @@ export function LanguageSwitcher({ className }: LanguageSwitcherProps) {
         cn(
           "min-h-11 px-3 py-1.5 rounded-full text-sm font-medium transition-all duration-200 cursor-pointer",
           selected
-            ? "bg-primary text-primary-foreground shadow-lg"
+            ? cn("bg-primary text-primary-foreground shadow-lg", isLoading && "opacity-80")
             : "text-muted-foreground hover:text-foreground hover:bg-secondary/80",
         )
       }

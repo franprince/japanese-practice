@@ -57,32 +57,53 @@ function useReaderTranslationsState(
   lang: Language,
   loader: typeof loadReaderTranslations = loadReaderTranslations,
   enabled = true,
+  initialLang?: Language,
+  initialMessages?: Record<string, string>,
 ): ReaderI18nContextValue {
-  const [loaded, setLoaded] = useState<{ lang: Language; messages: Record<string, string> } | null>(null)
   const isDefaultLoader = loader === loadReaderTranslations
+  const seedLang = initialLang ?? lang
+
+  if (initialMessages && isDefaultLoader && !readerTranslationCache.has(seedLang)) {
+    readerTranslationCache.set(seedLang, initialMessages)
+  }
+
   const staticMessages: Record<string, string> | null = !enabled
     ? readerEs
     : isDefaultLoader
-      ? (readerTranslationCache.get(lang) ?? null)
-      : (lang === DEFAULT_LANG ? readerEs : null)
-  const messages = staticMessages ?? (loaded?.lang === lang ? loaded.messages : readerEs)
-  const isLoading = enabled && staticMessages === null && loaded?.lang !== lang
+      ? (readerTranslationCache.get(lang) ?? (lang === seedLang && initialMessages ? initialMessages : null))
+      : lang === DEFAULT_LANG
+        ? readerEs
+        : lang === seedLang && initialMessages
+          ? initialMessages
+          : null
+
+  const [activeCatalog, setActiveCatalog] = useState<{ lang: Language; messages: Record<string, string> }>(() => ({
+    lang: staticMessages !== null ? lang : DEFAULT_LANG,
+    messages: staticMessages ?? readerEs,
+  }))
+
+  if (enabled && staticMessages !== null && (activeCatalog.lang !== lang || activeCatalog.messages !== staticMessages)) {
+    setActiveCatalog({ lang, messages: staticMessages })
+  }
+
+  const messages = staticMessages ?? activeCatalog.messages
+  const isLoading = enabled && staticMessages === null && activeCatalog.lang !== lang
 
   useEffect(() => {
-    if (!enabled || staticMessages !== null) return
+    if (!enabled || staticMessages !== null || activeCatalog.lang === lang) return
     let active = true
     loader(lang)
       .then((trans) => {
         if (isDefaultLoader) readerTranslationCache.set(lang, trans)
-        if (active) setLoaded({ lang, messages: trans })
+        if (active) setActiveCatalog({ lang, messages: trans })
       })
       .catch((err) => {
         if (!active) return
         console.error("Failed to load reader translations", err)
-        setLoaded({ lang, messages: readerEs })
+        setActiveCatalog({ lang, messages: readerEs })
       })
     return () => { active = false }
-  }, [enabled, lang, staticMessages, loader, isDefaultLoader])
+  }, [enabled, lang, staticMessages, activeCatalog.lang, loader, isDefaultLoader])
 
   const t = useMemo(() => {
     return (key: ReaderTranslationKey, params?: TranslationParams) => {
@@ -96,13 +117,17 @@ function useReaderTranslationsState(
 
 export function ReaderI18nProvider({
   children,
+  initialLang,
+  initialMessages,
   translationLoader = loadReaderTranslations,
 }: {
   children: ReactNode
+  initialLang?: Language
+  initialMessages?: Record<string, string>
   translationLoader?: typeof loadReaderTranslations
 }) {
   const { lang } = useI18n()
-  const value = useReaderTranslationsState(lang, translationLoader, true)
+  const value = useReaderTranslationsState(lang, translationLoader, true, initialLang, initialMessages)
   return <ReaderI18nContext value={value}>{children}</ReaderI18nContext>
 }
 
