@@ -11,11 +11,14 @@ const t = (key: string) => key
 function Harness({
   nextDisabled = false,
   suppressFocus = false,
+  initialRoundKey,
 }: {
   nextDisabled?: boolean
   suppressFocus?: boolean
+  initialRoundKey?: number
 }) {
   const [showResult, setShowResult] = useState(false)
+  const [roundKey, setRoundKey] = useState(initialRoundKey)
   const inputRef = useRef<HTMLInputElement>(null)
   return (
     <div>
@@ -25,11 +28,21 @@ function Harness({
         <ActionBar
           showResult={showResult}
           onSubmit={() => setShowResult(true)}
-          onSkip={() => setShowResult(true)}
-          onNext={() => setShowResult(false)}
+          onSkip={() => {
+            if (roundKey !== undefined) {
+              setRoundKey((k) => (k ?? 0) + 1)
+            } else {
+              setShowResult(true)
+            }
+          }}
+          onNext={() => {
+            setShowResult(false)
+            if (roundKey !== undefined) setRoundKey((k) => (k ?? 0) + 1)
+          }}
           nextDisabled={nextDisabled}
           suppressFocus={suppressFocus}
           returnFocusTarget={inputRef}
+          roundKey={roundKey}
           submitLabel="Check"
           skipLabel="Skip"
           nextLabel="Next"
@@ -83,6 +96,29 @@ describe("ActionBar focus handoff", () => {
     fireEvent.click(suppressed.getAllByRole("button", { name: "Check" })[0]!)
     await new Promise((resolve) => requestAnimationFrame(resolve))
     expect(document.activeElement).toBe(suppressedInput)
+  })
+
+  it("records the first ready roundKey without focusing and focuses returnFocusTarget on subsequent roundKey changes only when focus is inside the card or on body", async () => {
+    const { getByRole, getByTestId, unmount } = render(<Harness initialRoundKey={1} />)
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    const input = getByTestId("answer-input")
+    expect(document.activeElement).not.toBe(input)
+
+    // Skip from inside the card increments roundKey while showResult stays false -> focuses input
+    const skipBtn = getByRole("button", { name: "Skip" })
+    skipBtn.focus()
+    fireEvent.click(skipBtn)
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    expect(document.activeElement).toBe(input)
+
+    // Triggering roundKey change while focus is outside the card does NOT steal focus
+    const outsideNav = getByTestId("outside-nav")
+    outsideNav.focus()
+    fireEvent.click(skipBtn)
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    expect(document.activeElement).toBe(outsideNav)
+
+    unmount()
   })
 })
 

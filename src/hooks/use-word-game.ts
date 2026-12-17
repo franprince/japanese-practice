@@ -36,6 +36,7 @@ export interface UseWordGameReturn {
     inputRef: React.RefObject<HTMLInputElement | null>
     options: string[] | null
     selectedOption: string | null
+    roundId: number | null
 
     
 
@@ -52,7 +53,6 @@ export function useWordGame({
     filter,
     gameType,
     disableNext,
-    suppressFocus,
     lang,
     sessionId,
     onSessionEvent,
@@ -223,13 +223,6 @@ export function useWordGame({
     }, [generateWord, disableNext])
 
     
-    useEffect(() => {
-        if (suppressFocus || isLoading || disableNext) return
-        const frame = requestAnimationFrame(() => inputRef.current?.focus())
-        return () => cancelAnimationFrame(frame)
-    }, [suppressFocus, isLoading, disableNext, currentWord])
-
-    
     const visibleIncorrectChars = useMemo(() => loaded?.sessionId === sessionId ? incorrectChars : new Map<string, { count: number; romaji: string }>(), [loaded?.sessionId, sessionId, incorrectChars])
     useEffect(() => {
         onIncorrectCharsChange?.(visibleIncorrectChars)
@@ -250,6 +243,7 @@ export function useWordGame({
         inputRef,
         options,
         selectedOption: loaded?.sessionId === sessionId ? selectedOption : null,
+        roundId: loaded?.questionId ?? null,
 
         
 

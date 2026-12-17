@@ -43,6 +43,26 @@ describe("SiteHeader", () => {
     expect(screen.queryByRole("navigation", { name: "Practice modules" })).toBeNull()
     unmount()
   })
+
+  it("omits CSS order-* classes and renders Home, module links, ThemeSwitcher, and LanguageSwitcher in DOM order", () => {
+    const { container, unmount } = renderWithProviders(<SiteHeader showModules />, { lang: "en", pathname: "/words" })
+    const header = container.querySelector("header")!
+    const allElements = [header, ...Array.from(header.querySelectorAll("*"))]
+    for (const el of allElements) {
+      const classAttr = el.getAttribute("class") ?? ""
+      expect(classAttr).not.toMatch(/\b(?:[a-z]+:)?order-\d+\b/)
+    }
+
+    const homeLink = screen.getByRole("link", { name: "Home" })
+    const nav = screen.getByRole("navigation", { name: "Practice modules" })
+    const themeBtn = screen.getByRole("button", { name: /Theme:/i })
+    const langGroup = screen.getByRole("radiogroup")
+
+    expect(Boolean(homeLink.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
+    expect(Boolean(nav.compareDocumentPosition(themeBtn) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
+    expect(Boolean(themeBtn.compareDocumentPosition(langGroup) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
+    unmount()
+  })
 })
 
 describe("ThemeSwitcher", () => {

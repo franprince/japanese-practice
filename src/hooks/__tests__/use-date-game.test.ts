@@ -86,4 +86,27 @@ describe("useDateGame", () => {
         expect(result.current.question).toBe(questionBefore)
         expect(result.current.userInput).toBe("ge")
     })
+
+    it("does not auto-focus inputRef on mount and increments roundId on skip and next", () => {
+        const focusSpy = mock()
+        const { result } = renderHook(() =>
+            useDateGame({ mode: "months", sessionId: 0, onSessionEvent: mock(), t })
+        )
+        result.current.inputRef.current = { focus: focusSpy } as unknown as HTMLInputElement
+
+        const initialRoundId = result.current.roundId
+        expect(focusSpy).not.toHaveBeenCalled()
+
+        act(() => { result.current.setShowNumbers(true) })
+        expect(result.current.roundId).toBe(initialRoundId)
+        expect(focusSpy).not.toHaveBeenCalled()
+
+        act(() => { result.current.handleSkip() })
+        expect(result.current.roundId).toBe(initialRoundId + 1)
+        expect(focusSpy).not.toHaveBeenCalled()
+
+        act(() => { result.current.generateNewQuestion() })
+        expect(result.current.roundId).toBe(initialRoundId + 2)
+        expect(focusSpy).not.toHaveBeenCalled()
+    })
 })

@@ -64,4 +64,51 @@ test.describe('Header module navigation, theme trigger, and stacked subtitles', 
             expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
         }
     })
+
+    test('tabs through SiteHeader in monotonically non-decreasing visual row order below 1024px', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 })
+        await page.goto('/words')
+        await expect(page.locator('#word-answer')).toBeVisible()
+
+        const hasOrderClass = await page.evaluate(() => {
+            const header = document.querySelector('header.site-header')
+            if (!header) return true
+            return Array.from(header.querySelectorAll('*')).some((el) =>
+                /\b(?:[a-z]+:)?order-\d+\b/.test(el.getAttribute('class') ?? ''),
+            )
+        })
+        expect(hasOrderClass).toBe(false)
+
+        // First Tab hits SkipLink, then subsequent Tabs traverse SiteHeader controls
+        await page.keyboard.press('Tab')
+        await expect(page.locator('a[href="#main-content"]')).toBeFocused()
+
+        const visited: Array<{ text: string; top: number; left: number }> = []
+        for (let i = 0; i < 12; i++) {
+            await page.keyboard.press('Tab')
+            const info = await page.evaluate(() => {
+                const el = document.activeElement as HTMLElement | null
+                const header = document.querySelector('header.site-header')
+                if (!el || !header || !header.contains(el)) return null
+                const rect = el.getBoundingClientRect()
+                return {
+                    text: (el.getAttribute('aria-label') || el.textContent || '').trim(),
+                    top: Math.round(rect.top),
+                    left: Math.round(rect.left),
+                }
+            })
+            if (!info) break
+            visited.push(info)
+        }
+
+        // Expect Home + 5 module links + ThemeSwitcher + active LanguageSwitcher radio
+        expect(visited.length).toBeGreaterThanOrEqual(8)
+        expect(visited[0]!.text).toBe(en['home'])
+        for (let i = 1; i < visited.length; i++) {
+            const prev = visited[i - 1]!
+            const curr = visited[i]!
+            // Monotonically non-decreasing visual row order (allow 2px subpixel tolerance)
+            expect(curr.top, `Tab ${i} (${curr.text}) should not jump above ${prev.text}`).toBeGreaterThanOrEqual(prev.top - 2)
+        }
+    })
 })

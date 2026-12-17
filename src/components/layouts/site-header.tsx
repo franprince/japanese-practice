@@ -31,15 +31,15 @@ export function SiteHeader({ start, showModules = false, label, className }: { s
 
   return <header className={cn("site-header border-b border-border bg-card px-3 sm:px-6", className)}>
     <div className="mx-auto flex max-w-[75rem] flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2 lg:flex-nowrap lg:py-0">
-      <div className="order-1 flex shrink-0 items-center">
+      <div className="flex shrink-0 items-center">
         {start ?? <Button asChild variant="ghost" className="min-h-11 gap-2 px-2 font-bold">
           <Link href="/"><ArrowLeft className="size-[18px]" aria-hidden="true" />{t("home")}</Link>
         </Button>}
       </div>
-      <div aria-hidden="true" className="order-2 hidden h-5 w-px shrink-0 bg-border lg:block" />
+      <div aria-hidden="true" className="hidden h-5 w-px shrink-0 bg-border lg:block" />
       <nav
         aria-label={label ?? t("nav.modules")}
-        className="order-3 flex w-full min-w-0 items-center gap-5 overflow-x-auto border-t border-border/60 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:order-2 lg:w-auto lg:flex-1 lg:border-t-0"
+        className="flex min-w-0 flex-1 items-center gap-5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {MODULE_LINKS.map(item => {
           const isActive = pathname === item.href || Boolean(pathname?.startsWith(`${item.href}/`))
@@ -58,7 +58,7 @@ export function SiteHeader({ start, showModules = false, label, className }: { s
           </Link>
         })}
       </nav>
-      <div className="order-2 flex max-w-full flex-wrap items-center gap-2 lg:order-3 lg:shrink-0">
+      <div className="flex w-full max-w-full flex-wrap items-center gap-2 border-t border-border/60 pt-2 lg:w-auto lg:shrink-0 lg:border-t-0 lg:pt-0">
         <ThemeSwitcher />
         <LanguageSwitcher />
       </div>

@@ -425,4 +425,27 @@ describe("Words load errors and retry", () => {
             consoleError.mockRestore()
         }
     })
+
+    it("does not auto-focus inputRef on initial load and increments roundId across rounds", async () => {
+        resolvers = []
+        const focusSpy = mock()
+        const { result } = renderHook(() => useWordGame({
+            mode: "hiragana", filter, gameType: "words",
+            disableNext: false, suppressFocus: false, lang: "en", sessionId: 0, onSessionEvent: mock(),
+        }))
+        result.current.inputRef.current = { focus: focusSpy } as unknown as HTMLInputElement
+
+        expect(result.current.roundId).toBeNull()
+        await resolveWord(0, "first")
+        await new Promise((resolve) => requestAnimationFrame(resolve))
+        expect(focusSpy).not.toHaveBeenCalled()
+        const firstRoundId = result.current.roundId
+        expect(firstRoundId).toBeGreaterThan(0)
+
+        act(() => { void result.current.loadNewWord() })
+        await resolveWord(1, "second")
+        await new Promise((resolve) => requestAnimationFrame(resolve))
+        expect(focusSpy).not.toHaveBeenCalled()
+        expect(result.current.roundId).toBeGreaterThan(firstRoundId!)
+    })
 })

@@ -445,7 +445,6 @@ export default function ReaderApp({ title }: { title: string }) {
                 placeholder={t("reader.inputPlaceholder")}
                 aria-label={t('reader.inputLabel')}
                 rows={3}
-                autoFocus
                 spellCheck={false}
                 lang="ja"
                 className="block min-h-28 w-full resize-y bg-transparent px-6 py-5 pr-12 font-hand text-[22px] leading-relaxed placeholder:text-base placeholder:text-muted-foreground focus:outline-none sm:text-[26px] sm:placeholder:text-lg"
