@@ -173,6 +173,119 @@ export function filterLanguages(query: string, languages: Language[], limit = 8)
     .map(([l]) => l)
 }
 
+const LANGUAGES_SESSION_KEY = 'reader-cache-languages'
+const LOCALE_SESSION_KEY = 'reader-cache-locale'
+const TRANSLATE_TO_STORAGE_KEY = 'reader-translateTo'
+
+type CachedLanguagesPayload = { configured: boolean; languages: Language[] }
+type CachedLocalePayload = { country: string | null }
+export type DetectedLanguages = { languages: Language[]; detected: string; translationConfigured: boolean }
+export interface DetectLanguagesOptions {
+  /** Skip fetching /api/reader/locale when the visitor already saved a fixed target language. */
+  skipLocale?: boolean
+}
+
+let cachedLanguagesPayload: CachedLanguagesPayload | undefined
+let cachedLocalePayload: CachedLocalePayload | undefined
+let inFlightLanguages: Promise<CachedLanguagesPayload | undefined> | undefined
+let inFlightLocale: Promise<CachedLocalePayload | undefined> | undefined
+
+function getSessionStorage(): Storage | null {
+  try {
+    return typeof sessionStorage === 'undefined' ? null : sessionStorage
+  } catch {
+    return null
+  }
+}
+
+function readSessionValue<T>(key: string, validate: (value: unknown) => value is T): T | undefined {
+  const storage = getSessionStorage()
+  if (!storage) return undefined
+  try {
+    const raw = storage.getItem(key)
+    if (!raw) return undefined
+    const parsed: unknown = JSON.parse(raw)
+    if (validate(parsed)) return parsed
+    storage.removeItem(key)
+  } catch {
+    // Ignore storage read/parse failures in restricted environments.
+  }
+  return undefined
+}
+
+function writeSessionValue(key: string, value: unknown): void {
+  const storage = getSessionStorage()
+  if (!storage) return
+  try {
+    storage.setItem(key, JSON.stringify(value))
+  } catch {
+    // Ignore quota or privacy-mode storage write failures.
+  }
+}
+
+function isLanguagesPayload(value: unknown): value is CachedLanguagesPayload {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const record = value as Record<string, unknown>
+  return (
+    typeof record.configured === 'boolean' &&
+    Array.isArray(record.languages) &&
+    record.languages.every(
+      (entry) =>
+        Boolean(entry) &&
+        typeof entry === 'object' &&
+        typeof (entry as Record<string, unknown>).code === 'string' &&
+        typeof (entry as Record<string, unknown>).name === 'string',
+    )
+  )
+}
+
+function isLocalePayload(value: unknown): value is CachedLocalePayload {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const country = (value as Record<string, unknown>).country
+  return country === null || typeof country === 'string'
+}
+
+function hasSavedFixedLanguageChoice(): boolean {
+  try {
+    if (typeof localStorage === 'undefined') return false
+    const raw = localStorage.getItem(TRANSLATE_TO_STORAGE_KEY)
+    if (!raw) return false
+    const parsed: unknown = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false
+    const record = parsed as Record<string, unknown>
+    if (record.mode === 'en') return true
+    return record.mode === 'custom' && typeof record.lang === 'string' && record.lang.length > 0
+  } catch {
+    return false
+  }
+}
+
+function getCachedLanguagesPayload(): CachedLanguagesPayload | undefined {
+  if (cachedLanguagesPayload) return cachedLanguagesPayload
+  const fromSession = readSessionValue(LANGUAGES_SESSION_KEY, isLanguagesPayload)
+  if (fromSession) cachedLanguagesPayload = fromSession
+  return cachedLanguagesPayload
+}
+
+function getCachedLocalePayload(): CachedLocalePayload | undefined {
+  if (cachedLocalePayload) return cachedLocalePayload
+  const fromSession = readSessionValue(LOCALE_SESSION_KEY, isLocalePayload)
+  if (fromSession) cachedLocalePayload = fromSession
+  return cachedLocalePayload
+}
+
+function buildDetectedLanguages(
+  live: CachedLanguagesPayload | undefined,
+  locale: CachedLocalePayload | undefined,
+): DetectedLanguages {
+  const languages = (live?.languages?.length ? live.languages : FALLBACK_LANGUAGES).filter((l) => base(l.code) !== 'JA')
+  const browserLanguages =
+    typeof navigator !== 'undefined' ? (navigator.languages ?? (navigator.language ? [navigator.language] : [])) : []
+  const detected = pickLanguage(locale?.country ?? undefined, browserLanguages, new Set(languages.map((l) => l.code)))
+  const translationConfigured = live?.configured ?? true
+  return { languages, detected, translationConfigured }
+}
+
 const getJSON = async <T,>(path: string): Promise<T | undefined> => {
   try {
     const res = await fetch(`/${path}`, { signal: AbortSignal.timeout(2500) })
@@ -184,14 +297,75 @@ const getJSON = async <T,>(path: string): Promise<T | undefined> => {
   }
 }
 
+async function fetchLanguagesPayload(): Promise<CachedLanguagesPayload | undefined> {
+  const cached = getCachedLanguagesPayload()
+  if (cached) return cached
+  if (inFlightLanguages) return inFlightLanguages
+  inFlightLanguages = getJSON<{ configured?: boolean; languages?: Language[] }>('api/reader/languages')
+    .then((live) => {
+      if (!live || !Array.isArray(live.languages)) return undefined
+      const payload: CachedLanguagesPayload = {
+        configured: live.configured ?? true,
+        languages: live.languages,
+      }
+      cachedLanguagesPayload = payload
+      writeSessionValue(LANGUAGES_SESSION_KEY, payload)
+      return payload
+    })
+    .finally(() => {
+      inFlightLanguages = undefined
+    })
+  return inFlightLanguages
+}
+
+async function fetchLocalePayload(): Promise<CachedLocalePayload | undefined> {
+  const cached = getCachedLocalePayload()
+  if (cached) return cached
+  if (inFlightLocale) return inFlightLocale
+  inFlightLocale = getJSON<{ country?: string | null }>('api/reader/locale')
+    .then((locale) => {
+      if (!locale || !('country' in locale)) return undefined
+      const payload: CachedLocalePayload = {
+        country: typeof locale.country === 'string' && locale.country ? locale.country : null,
+      }
+      cachedLocalePayload = payload
+      writeSessionValue(LOCALE_SESSION_KEY, payload)
+      return payload
+    })
+    .finally(() => {
+      inFlightLocale = undefined
+    })
+  return inFlightLocale
+}
+
+/** Synchronously returns cached language configuration from memory or sessionStorage when available. */
+export function readCachedLanguages(): DetectedLanguages | undefined {
+  const live = getCachedLanguagesPayload()
+  if (!live) return undefined
+  return buildDetectedLanguages(live, getCachedLocalePayload())
+}
+
+/** Clears module-memory and sessionStorage language/locale caches. Intended for unit tests. */
+export function resetLanguageCacheForTests(): void {
+  cachedLanguagesPayload = undefined
+  cachedLocalePayload = undefined
+  inFlightLanguages = undefined
+  inFlightLocale = undefined
+  const storage = getSessionStorage()
+  try {
+    storage?.removeItem(LANGUAGES_SESSION_KEY)
+    storage?.removeItem(LOCALE_SESSION_KEY)
+  } catch {
+    // Ignore storage removal errors.
+  }
+}
+
 /** The languages DeepL offers (live list when the function is there) and the one that fits this visitor. */
-export async function detectLanguages(): Promise<{ languages: Language[]; detected: string; translationConfigured: boolean }> {
+export async function detectLanguages(options?: DetectLanguagesOptions): Promise<DetectedLanguages> {
+  const skipLocale = options?.skipLocale ?? hasSavedFixedLanguageChoice()
   const [locale, live] = await Promise.all([
-    getJSON<{ country?: string | null }>('api/reader/locale'),
-    getJSON<{ configured?: boolean; languages?: Language[] }>('api/reader/languages'),
+    skipLocale ? Promise.resolve(getCachedLocalePayload()) : fetchLocalePayload(),
+    fetchLanguagesPayload(),
   ])
-  const languages = (live?.languages?.length ? live.languages : FALLBACK_LANGUAGES).filter((l) => base(l.code) !== 'JA')
-  const detected = pickLanguage(locale?.country ?? undefined, navigator.languages ?? [navigator.language], new Set(languages.map((l) => l.code)))
-  const translationConfigured = live?.configured ?? true
-  return { languages, detected, translationConfigured }
+  return buildDetectedLanguages(live, locale)
 }
