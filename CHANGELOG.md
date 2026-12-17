@@ -1,3 +1,16 @@
+## [3.21.9](https://github.com/franprince/japanese-practice/compare/v3.21.8...v3.21.9) (2026-12-17)
+
+
+### Bug Fixes
+
+* **reader:** never keep a finished gloss index pass as the shared promise ([52f6ae5](https://github.com/franprince/japanese-practice/commit/52f6ae5bbd547317525eae8b869ad1116e552ea4))
+* **reader:** restore LOADING_TRANSLATION after main merge and stabilize slice test ([43d5a53](https://github.com/franprince/japanese-practice/commit/43d5a5311ee83f6688ba7e65554ced7ff8c50a44))
+
+
+### Performance Improvements
+
+* **reader:** build gloss index incrementally with time-sliced yielding ([a49673d](https://github.com/franprince/japanese-practice/commit/a49673d4adab2b0b11a4a8f82c7e9a438d22b100))
+
 ## [3.21.8](https://github.com/franprince/japanese-practice/compare/v3.21.7...v3.21.8) (2026-12-16)
 
 
