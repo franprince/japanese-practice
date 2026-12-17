@@ -406,7 +406,7 @@ describe('ReaderApp lazy dictionary & Kuromoji bootstrap and restCount gating', 
       </I18nProvider>,
     )
     await waitFor(() => {
-      expect(container.querySelector('[role="progressbar"]')).toBeNull()
+      expect(container.querySelector('[role="progressbar"]') === null).toBe(true)
     })
 
     fireEvent.change(screen.getByLabelText('Text to read'), { target: { value: '猫' } })
@@ -417,7 +417,7 @@ describe('ReaderApp lazy dictionary & Kuromoji bootstrap and restCount gating', 
     await act(async () => {
       resolveWarmUp()
     })
-    expect(container.querySelector('[role="progressbar"]')).toBeNull()
+    expect(container.querySelector('[role="progressbar"]') === null).toBe(true)
     expect(container.querySelector('section[aria-busy="true"]')?.textContent).toContain('Working')
   })
 
@@ -445,7 +445,7 @@ describe('ReaderApp lazy dictionary & Kuromoji bootstrap and restCount gating', 
     await act(async () => {
       resolveCore({ words: 'JMdict common', kanji: 'KANJIDIC2', restCount: 0 })
     })
-    expect(container.querySelector('[role="progressbar"]')).toBeNull()
+    expect(container.querySelector('[role="progressbar"]') === null).toBe(true)
     expect(container.querySelector('section[aria-busy="true"]')?.textContent).toContain('Working')
     expect(warmUpSpy).not.toHaveBeenCalled()
   })
