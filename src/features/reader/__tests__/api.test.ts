@@ -7,7 +7,7 @@ import { GET as languages } from '../../../../app/api/reader/languages/route'
 import { GET as locale } from '../../../../app/api/reader/locale/route'
 import { resetRateLimiters } from '../../../../app/api/reader/rateLimit'
 import { GET as spotify } from '../../../../app/api/reader/spotify/route'
-import { createTrackMetaCache, resetTrackMetaCache } from '../../../../app/api/reader/spotify/trackMetaCache'
+import { createTrackMetaCache, trackMetaCache } from '../../../../app/api/reader/spotify/trackMetaCache'
 import { GET as translate } from '../../../../app/api/reader/translate/route'
 
 const call = (handler: (r: Request) => Promise<Response>, path: string, headers?: HeadersInit) =>
@@ -18,7 +18,6 @@ afterEach(() => {
   vi.unstubAllEnvs()
   resetRateLimiters()
   resetOriginCaches()
-  resetTrackMetaCache()
 })
 
 describe('api/translate', () => {
@@ -1662,6 +1661,75 @@ describe('trackMetaCache', () => {
     c2.abort()
     expect(await p2).toBeUndefined()
     expect(upstreamSignal?.aborted).toBe(true)
+  })
+
+  it('resolves to undefined without caching on fetcher errors, undefined results, or pre-aborted signals', async () => {
+    const cache = createTrackMetaCache()
+    let calls = 0
+
+    const aborted = new AbortController()
+    aborted.abort()
+    expect(
+      await cache.getOrFetch(
+        'pre-aborted',
+        async () => {
+          calls++
+          return { title: 'Should not run', artists: [] }
+        },
+        aborted.signal,
+      ),
+    ).toBeUndefined()
+    expect(calls).toBe(0)
+    expect(cache.size()).toBe(0)
+
+    expect(
+      await cache.getOrFetch('err', async () => {
+        calls++
+        throw new Error('upstream failed')
+      }),
+    ).toBeUndefined()
+    expect(cache.size()).toBe(0)
+
+    expect(
+      await cache.getOrFetch('miss', async () => {
+        calls++
+        return undefined
+      }),
+    ).toBeUndefined()
+    expect(cache.size()).toBe(0)
+
+    // Subsequent call after error retries and succeeds.
+    expect(
+      await cache.getOrFetch('err', async () => {
+        calls++
+        return { title: 'Recovered', artists: ['Artist'] }
+      }),
+    ).toEqual({ title: 'Recovered', artists: ['Artist'] })
+    expect(calls).toBe(3)
+    expect(cache.size()).toBe(1)
+  })
+
+  it('clears trackMetaCache and aborts in-flight fetches via resetOriginCaches()', async () => {
+    await trackMetaCache.getOrFetch('cached:ja', async () => ({ title: 'Cached', artists: ['A'] }))
+    expect(trackMetaCache.size()).toBe(1)
+
+    let inFlightSignal: AbortSignal | undefined
+    let release!: () => void
+    const pending = trackMetaCache.getOrFetch('inflight:ja', (signal) => {
+      inFlightSignal = signal
+      return new Promise((resolve) => {
+        release = () => resolve({ title: 'Late', artists: ['B'] })
+      })
+    })
+    await Promise.resolve()
+
+    resetOriginCaches()
+    expect(trackMetaCache.size()).toBe(0)
+    expect(inFlightSignal?.aborted).toBe(true)
+
+    release()
+    await pending
+    expect(trackMetaCache.size()).toBe(0)
   })
 })
 
