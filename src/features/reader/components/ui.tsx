@@ -3,7 +3,7 @@ import { Check, Copy, Volume2 } from 'lucide-react'
 import { useI18n, type TranslationKey } from '@/lib/i18n'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { FuriganaPart } from '../lib/japanese'
-import { isSpeechAvailable, speak, type SpeechErrorCode } from '../lib/speech'
+import { isSpeechAvailable, speak, stopSpeech, type SpeechErrorCode } from '../lib/speech'
 
 export function IconButton({
   label,
@@ -96,11 +96,25 @@ export function SpeakButton({ text, label }: { text: string; label?: string }) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const available = isSpeechAvailable()
 
-  useEffect(() => () => clearTimeout(timer.current), [])
+  const speaking = useRef(false)
+
+  useEffect(() => {
+    speaking.current = status === 'speaking'
+  }, [status])
+
+  useEffect(() => () => {
+    clearTimeout(timer.current)
+    if (speaking.current) stopSpeech()
+  }, [])
 
   const handleSpeak = () => {
     clearTimeout(timer.current)
     setErrorCode(undefined)
+    if (status === 'speaking') {
+      stopSpeech()
+      setStatus('idle')
+      return
+    }
     speak(text, 0.9, {
       onStart: () => {
         setStatus('speaking')
@@ -123,7 +137,7 @@ export function SpeakButton({ text, label }: { text: string; label?: string }) {
   return (
     <span className="inline-flex items-center gap-1">
       <IconButton
-        label={status === 'speaking' ? t('reader.speaking') : available ? label ?? t('reader.listen') : t('reader.noSpeech')}
+        label={available ? label ?? t('reader.listen') : t('reader.noSpeech')}
         pressed={status === 'speaking'}
         onClick={handleSpeak}
         disabled={!available}

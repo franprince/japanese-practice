@@ -52,11 +52,14 @@ export function useDateGame({
     const question = hydrated ? (reviewQuestions?.length ? reviewQuestions[round.index % reviewQuestions.length]! : generated) : null
     const userInput = round.input
     const setUserInput = useCallback((input: string) => setRound(previous => ({ ...previous, input })), [])
-    const [numberDisplay, setNumberDisplay] = useState({ sessionId, visible: false })
-    const showNumbers = numberDisplay.sessionId === sessionId && numberDisplay.visible
+    const [numberDisplay, setNumberDisplay] = useState({ sessionId, mode, visible: false })
+    if (numberDisplay.sessionId !== sessionId || numberDisplay.mode !== mode) {
+        setNumberDisplay({ sessionId, mode, visible: false })
+    }
+    const showNumbers = mode === "months" && numberDisplay.sessionId === sessionId && numberDisplay.mode === mode && numberDisplay.visible
     const setShowNumbers = useCallback((visible: boolean) => {
-        setNumberDisplay({ sessionId, visible })
-    }, [sessionId])
+        setNumberDisplay({ sessionId, mode, visible: mode === "months" ? visible : false })
+    }, [sessionId, mode])
     const inputRef = useRef<HTMLInputElement>(null)
 
     

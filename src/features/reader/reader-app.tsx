@@ -6,6 +6,7 @@ import { ClipboardPaste, Clock, ExternalLink, LoaderCircle, Music, PanelRightClo
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useHydrated } from '@/hooks/use-hydrated'
 import { useI18n, type TranslationKey } from '@/lib/i18n'
+import { writeJson } from '@/lib/safe-storage'
 import { JapaneseTextarea } from './components/JapaneseTextarea'
 import { KanjiDetails, KanjiSheet } from './components/KanjiSheet'
 import { targetOf, type LanguageChoice } from './components/LanguagePicker'
@@ -26,11 +27,19 @@ import {
   type SpotifyInfo,
   type SpotifyLink,
 } from './lib/spotify'
+import {
+  READER_STORAGE_KEYS,
+  readDisplayOptions,
+  readIme,
+  readKanjiOpen,
+  readLanguageChoice,
+  readReaderHistory,
+} from './lib/storage'
 import { tokenize, warmUp } from './lib/tokenizer'
 import { translate, translateLines, TranslationError } from './lib/translate'
 import type { TranslationErrorCode } from './lib/translationTypes'
+import { createDebouncedUrlSync, parseMode, type Mode } from './lib/url-sync'
 
-type Mode = 'auto' | 'japanese' | 'romaji' | 'english'
 const MODES: { id: Mode; labelKey: TranslationKey }[] = [
   { id: 'auto', labelKey: 'reader.mode.auto' },
   { id: 'japanese', labelKey: 'reader.mode.japanese' },
@@ -71,24 +80,6 @@ const EXAMPLES: { value: string; label?: string; labelKey?: TranslationKey }[] =
   { value: 'watashi wa sushi ga tabetai desu' },
   { value: 'to remember', labelKey: 'reader.example.english' },
 ]
-
-const store = {
-  get<T>(key: string, fallback: T): T {
-    try {
-      const v = localStorage.getItem(key)
-      return v ? (JSON.parse(v) as T) : fallback
-    } catch {
-      return fallback
-    }
-  },
-  set(key: string, value: unknown) {
-    try {
-      localStorage.setItem(key, JSON.stringify(value))
-    } catch {
-      /* storage unavailable */
-    }
-  },
-}
 
 const LOADING_TRANSLATION: Translation = { status: 'loading' }
 
@@ -132,7 +123,7 @@ export default function ReaderApp({ title }: { title: string }) {
   const [chipTab, setChipTab] = useState<'examples' | 'recent'>('recent')
   const clearHistory = () => {
     setHistory([])
-    store.set('reader-history', [])
+    writeJson(READER_STORAGE_KEYS.history, [])
   }
   const showingRecent = history.length > 0 && chipTab === 'recent'
   const [spotify, setSpotify] = useState<SpotifyState>()
@@ -154,15 +145,14 @@ export default function ReaderApp({ title }: { title: string }) {
     setHydratedSynced(true)
     const initial = new URLSearchParams(window.location.search)
     const initialQuery = initial.get('q')
-    const initialMode = initial.get('m') as Mode | null
+    const initialMode = parseMode(initial.get('m'))
     if (initialQuery) setText(initialQuery)
-    if (initialMode && MODES.some((item) => item.id === initialMode)) setMode(initialMode)
-    setKanjiOpen(store.get('reader-kanjiOpen', true))
-    setOptions(store.get('reader-display', { furigana: true, romaji: true }))
-    setHistory(store.get('reader-history', []))
-    const savedChoice = store.get<LanguageChoice>('reader-translateTo', { mode: 'auto' })
-    setChoice(savedChoice.mode === 'en' || (savedChoice.mode === 'custom' && typeof savedChoice.lang === 'string') ? savedChoice : { mode: 'auto' })
-    setIme(store.get('reader-ime', false))
+    if (initialMode !== 'auto') setMode(initialMode)
+    setKanjiOpen(readKanjiOpen())
+    setOptions(readDisplayOptions())
+    setHistory(readReaderHistory())
+    setChoice(readLanguageChoice())
+    setIme(readIme())
   }
 
   useEffect(() => {
@@ -197,9 +187,15 @@ export default function ReaderApp({ title }: { title: string }) {
     setBootAttempt((n) => n + 1)
   }
 
-  useEffect(() => { if (hydratedSynced) store.set('reader-display', options) }, [hydratedSynced, options])
-  useEffect(() => { if (hydratedSynced) store.set('reader-kanjiOpen', kanjiOpen) }, [hydratedSynced, kanjiOpen])
-  useEffect(() => { if (hydratedSynced) store.set('reader-ime', ime) }, [hydratedSynced, ime])
+  useEffect(() => {
+    if (hydratedSynced) writeJson(READER_STORAGE_KEYS.display, options)
+  }, [hydratedSynced, options])
+  useEffect(() => {
+    if (hydratedSynced) writeJson(READER_STORAGE_KEYS.kanjiOpen, kanjiOpen)
+  }, [hydratedSynced, kanjiOpen])
+  useEffect(() => {
+    if (hydratedSynced) writeJson(READER_STORAGE_KEYS.ime, ime)
+  }, [hydratedSynced, ime])
 
   const toggleIme = () => {
     // Kana typed with it on is Japanese, so a Romaji or English tab would read it wrongly.
@@ -208,7 +204,9 @@ export default function ReaderApp({ title }: { title: string }) {
     textarea.current?.focus()
   }
   // Only the mode is kept for "auto", so the language follows the visitor's country.
-  useEffect(() => { if (hydratedSynced) store.set('reader-translateTo', choice) }, [hydratedSynced, choice])
+  useEffect(() => {
+    if (hydratedSynced) writeJson(READER_STORAGE_KEYS.translateTo, choice)
+  }, [hydratedSynced, choice])
   useEffect(() => {
     detectLanguages().then(setLangs)
   }, [])
@@ -363,24 +361,25 @@ export default function ReaderApp({ title }: { title: string }) {
     setTranslationRetry((n) => n + 1)
   }, [])
 
-  // Keep the URL shareable and remember finished queries.
+  // Keep the URL shareable (debounced and byte-capped) and remember finished queries.
+  const urlSync = useMemo(() => createDebouncedUrlSync(), [])
   useEffect(() => {
     if (!hydratedSynced) return
-    const params = new URLSearchParams()
-    if (input) params.set('q', input)
-    if (mode !== 'auto') params.set('m', mode)
-    const qs = params.toString()
-    window.history.replaceState(null, '', qs ? `?${qs}` : location.pathname)
-    if (!input || spotifyLink) return
+    urlSync.schedule(input, mode)
+    return () => urlSync.cancel()
+  }, [hydratedSynced, urlSync, input, mode])
+
+  useEffect(() => {
+    if (!hydratedSynced || !input || spotifyLink) return
     const timer = setTimeout(() => {
       setHistory((h) => {
         const next = [input, ...h.filter((x) => x !== input)].slice(0, 8)
-        store.set('reader-history', next)
+        writeJson(READER_STORAGE_KEYS.history, next)
         return next
       })
     }, 2500)
     return () => clearTimeout(timer)
-  }, [hydratedSynced, input, spotifyLink, mode])
+  }, [hydratedSynced, input, spotifyLink])
 
   const selectWord = useCallback((index: number) => {
     setSelected(index)

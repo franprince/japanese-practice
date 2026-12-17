@@ -43,6 +43,7 @@ describe("KanjiGameCard", () => {
       const optionsEl = container.querySelector("#kanji-options") as HTMLElement
       const skipButton = screen.getByRole("button", { name: "Skip" })
       expect(card.contains(optionsEl)).toBe(true)
+      expect(optionsEl.className).toContain("sm:grid-cols-3")
       expect(card.contains(skipButton)).toBe(true)
       expect(optionsEl.compareDocumentPosition(skipButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
@@ -60,9 +61,13 @@ describe("KanjiGameCard", () => {
       })
 
       expect(card.getAttribute("data-feedback")).toBe("correct")
+      const resultEl = container.querySelector(".result-sheet") as HTMLElement
       const nextButton = screen.getByRole("button", { name: "Next Kanji" })
+      expect(resultEl).toBeTruthy()
+      expect(card.contains(resultEl)).toBe(true)
       expect(card.contains(nextButton)).toBe(true)
-      expect(optionsEl.compareDocumentPosition(nextButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(optionsEl.compareDocumentPosition(resultEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(resultEl.compareDocumentPosition(nextButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     } finally {
       loadSpy.mockRestore()
     }

@@ -66,8 +66,25 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
         lang="ja"
       />
 
+      <div id="kanji-options" className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
+        {options.map((option, index) => (
+          <KanjiOptionCard
+            key={option.char}
+            ref={index === 0 ? firstOptionRef : undefined}
+            kanji={option}
+            difficulty={difficulty}
+            language={lang}
+            isSelected={selectedOption?.char === option.char}
+            isCorrect={isRevealed ? option.char === currentKanji.char : null}
+            isRevealed={isRevealed}
+            onClick={() => handleOptionClick(option)}
+            disabled={isRevealed || disableNext}
+          />
+        ))}
+      </div>
+
       {isRevealed && (
-        <div className="mb-4">
+        <div className="mt-4">
           <ResultDisplay
             isCorrect={isCorrect}
             expectedAnswer={meaning ?? t("meaning")}
@@ -100,23 +117,6 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
           />
         </div>
       )}
-
-      <div id="kanji-options" className="grid grid-cols-1 gap-2 sm:gap-3">
-        {options.map((option, index) => (
-          <KanjiOptionCard
-            key={option.char}
-            ref={index === 0 ? firstOptionRef : undefined}
-            kanji={option}
-            difficulty={difficulty}
-            language={lang}
-            isSelected={selectedOption?.char === option.char}
-            isCorrect={isRevealed ? option.char === currentKanji.char : null}
-            isRevealed={isRevealed}
-            onClick={() => handleOptionClick(option)}
-            disabled={isRevealed || disableNext}
-          />
-        ))}
-      </div>
 
       <div className="mt-4 border-t border-border/50 pt-2">
         <ActionBar
