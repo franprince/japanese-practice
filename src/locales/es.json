@@ -58,7 +58,6 @@
     "reading": "Lectura",
     "word": "Palabra",
     "kanji": "Kanji",
-    "showMeaning": "Ver significado en jisho.org ↗",
     "placeholder": "Escribe el rōmaji...",
     "skip": "Saltar",
     "check": "Comprobar",
@@ -404,5 +403,6 @@
     "reviewDeck.removedFromReview": "Quitado del repaso",
     "reviewDeck.reviewStarted": "Repasando {count} elementos guardados y fallados",
     "reviewDeck.confirmStart": "Esto termina tu sesión actual.",
-    "reviewDeck.confirmStartAction": "Terminar sesión y repasar"
+    "reviewDeck.confirmStartAction": "Terminar sesión y repasar",
+    "common.opensInNewTab": "(se abre en una pestaña nueva)"
 }

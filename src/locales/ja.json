@@ -58,7 +58,6 @@
     "reading": "読み",
     "word": "単語",
     "kanji": "漢字",
-    "showMeaning": "意味を見る (jisho.org) ↗",
     "placeholder": "ローマ字を入力...",
     "skip": "スキップ",
     "check": "チェック",
@@ -404,5 +403,6 @@
     "reviewDeck.removedFromReview": "復習から削除しました",
     "reviewDeck.reviewStarted": "保存・間違えた項目{count}件を復習中",
     "reviewDeck.confirmStart": "現在のセッションは終了します。",
-    "reviewDeck.confirmStartAction": "セッションを終えて復習"
+    "reviewDeck.confirmStartAction": "セッションを終えて復習",
+    "common.opensInNewTab": "（新しいタブで開きます）"
 }

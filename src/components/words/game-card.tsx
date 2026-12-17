@@ -352,6 +352,7 @@ export function GameCard({
                             className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs text-muted-foreground transition hover:text-foreground hover:underline"
                           >
                             <span>{t("studyBridge.openInJisho")}</span>
+                            <span className="sr-only"> {t("common.opensInNewTab")}</span>
                             <ExternalLink className="size-3" aria-hidden="true" />
                           </a>
                         )}

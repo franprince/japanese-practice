@@ -1,7 +1,7 @@
 export const isSpeechAvailable = () => typeof window !== "undefined" && "speechSynthesis" in window
 const canSpeak = isSpeechAvailable()
 
-export type SpeakCallbacks = {
+type SpeakCallbacks = {
   onStart?: () => void
   onEnd?: () => void
   onError?: (message: string) => void

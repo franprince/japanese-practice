@@ -55,7 +55,7 @@ export function SpeakButton({ text, label, showLabel = false, className }: Speak
       <button
         type="button"
         title={buttonLabel}
-        aria-label={buttonLabel}
+        aria-label={showLabel ? undefined : buttonLabel}
         aria-pressed={status === "speaking"}
         onClick={handleSpeak}
         disabled={!available}
@@ -67,7 +67,7 @@ export function SpeakButton({ text, label, showLabel = false, className }: Speak
         )}
       >
         <Volume2 className={cn("size-4", status === "speaking" && "animate-pulse")} aria-hidden="true" />
-        {showLabel && <span>{status === "speaking" ? t("reader.speaking") : (label ?? t("reader.listen"))}</span>}
+        {showLabel && <span>{buttonLabel}</span>}
       </button>
       {feedback && (
         <span role="status" aria-live="polite" className="text-xs text-primary">

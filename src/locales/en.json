@@ -58,7 +58,6 @@
     "reading": "Reading",
     "word": "Word",
     "kanji": "Kanji",
-    "showMeaning": "Show meaning in jisho.org ↗",
     "placeholder": "Type romaji...",
     "skip": "Skip",
     "check": "Check",
@@ -404,5 +403,6 @@
     "reviewDeck.removedFromReview": "Removed from review",
     "reviewDeck.reviewStarted": "Reviewing {count} saved & missed items",
     "reviewDeck.confirmStart": "This ends your current session.",
-    "reviewDeck.confirmStartAction": "End session & review"
+    "reviewDeck.confirmStartAction": "End session & review",
+    "common.opensInNewTab": "(opens in a new tab)"
 }
