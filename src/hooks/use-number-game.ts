@@ -11,10 +11,11 @@ import {
     type Difficulty,
 } from "@/lib/japanese/numbers"
 import { createRandomSeed, createSeededRandom } from "@/lib/core/random"
-import { useHydrated } from "./use-hydrated"
 import { useBaseGame } from "./use-base-game"
 import type { GameSessionProps } from "@/lib/core/game-session"
 import { useKeyboardNavigation } from "./use-keyboard-navigation"
+
+const INITIAL_NUMBER_SEED = 0x1a2b3c4d
 
 export interface UseNumberGameProps extends GameSessionProps, PracticeReviewProps<number> {
     difficulty: Difficulty
@@ -54,8 +55,8 @@ export function useNumberGame({
     reviewQuestions,
     onQuestionMissed,
 }: UseNumberGameProps): UseNumberGameReturn {
-    const isReady = useHydrated()
-    const [round, setRound] = useState(() => ({ sessionId, difficulty, index: 0, id: 1, seed: createRandomSeed(), input: "" }))
+    const isReady = true
+    const [round, setRound] = useState(() => ({ sessionId, difficulty, index: 0, id: 1, seed: INITIAL_NUMBER_SEED, input: "" }))
     if (round.sessionId !== sessionId || round.difficulty !== difficulty) {
         setRound({ sessionId, difficulty, index: 0, id: round.id + 1, seed: round.seed + 1, input: "" })
     }
@@ -69,7 +70,7 @@ export function useNumberGame({
         setRound(previous => ({ ...previous, input: typeof next === "function" ? next(previous.input) : next }))
     }, [])
     const { feedback, submitAnswer, skipQuestion, isCurrentQuestion } = useBaseGame({
-        sessionId, questionId: round.id, onSessionEvent, disabled: disableNext || !isReady,
+        sessionId, questionId: round.id, onSessionEvent, disabled: disableNext,
     })
     const showResult = feedback !== null
     const isCorrect = feedback === "correct"
@@ -127,8 +128,9 @@ export function useNumberGame({
     const shuffleNumbers = mode === "arabicToKanji" ? shufflePreference : false
 
     const correctAnswerKanji = arabicToJapanese(currentNumber)
-    const questionText = mode === "arabicToKanji" ? currentNumber.toLocaleString() : correctAnswerKanji
-    const correctAnswerDisplay = mode === "arabicToKanji" ? correctAnswerKanji : currentNumber.toLocaleString()
+    const formattedNumber = currentNumber.toLocaleString("en-US")
+    const questionText = mode === "arabicToKanji" ? formattedNumber : correctAnswerKanji
+    const correctAnswerDisplay = mode === "arabicToKanji" ? correctAnswerKanji : formattedNumber
 
     const correctAnswerRomaji = useMemo(() => {
         const toRomaji = (jp: string) =>

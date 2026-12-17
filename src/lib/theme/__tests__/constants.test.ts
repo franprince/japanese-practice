@@ -57,6 +57,10 @@ describe("theme constants and validation", () => {
       expect(isNotebookTheme(theme)).toBe(theme.startsWith("notebook"))
     }
   })
+
+  it("exports a content-hashed notebook CJK stylesheet URL", () => {
+    expect(NOTEBOOK_CJK_FONTS_HREF).toMatch(/^\/fonts\/[a-f0-9]{12}\/notebook-cjk\.css$/)
+  })
 })
 
 describe("THEME_BOOTSTRAP_SCRIPT", () => {

@@ -38,12 +38,15 @@ export async function fetchWordsetMetadata(
 export async function downloadWordsetWithEnvelope(
   fetcher: WordsetFetch, lang: DatasetLanguage, options: {
     signal?: AbortSignal; checksum?: string; metadataOnly?: boolean; tier?: WordsetTier
+    metadata?: WordsetMetadata
     progress?: (received: number, total: number | null) => void
     decoder?: WordsetDecoder
   } = {},
 ): Promise<DownloadedWordset | "not-modified" | "update-available"> {
   const { signal, checksum, metadataOnly, tier = "full", progress, decoder = defaultWordsetDecoder } = options
-  const metadata = await fetchWordsetMetadata(fetcher, lang, signal, tier)
+  const metadata = options.metadata
+    ? resolveWordsetTierMetadata(options.metadata, tier)
+    : await fetchWordsetMetadata(fetcher, lang, signal, tier)
   checkAbort(signal)
   if (checksum === metadata.checksum) return "not-modified"
   if (metadataOnly) return "update-available"
@@ -98,6 +101,7 @@ export async function downloadWordsetWithEnvelope(
 export async function downloadWordset(
   fetcher: WordsetFetch, lang: DatasetLanguage, options: {
     signal?: AbortSignal; checksum?: string; metadataOnly?: boolean; tier?: WordsetTier
+    metadata?: WordsetMetadata
     progress?: (received: number, total: number | null) => void
     decoder?: WordsetDecoder
   } = {},

@@ -465,7 +465,7 @@ describe("Reader WordCard and KanjiSheet English dictionary language attributes"
 })
 
 describe("Numbers page language attributes", () => {
-  it("wraps 漢 in lang='ja' in the configuration tag and both mode toggle buttons", () => {
+  it("wraps 漢 in lang='ja' in the configuration tag and both mode toggle buttons", async () => {
     const { container } = render(
       <ThemeProvider>
         <I18nProvider initialLang="es">
@@ -481,7 +481,7 @@ describe("Numbers page language attributes", () => {
     const settingsButton = screen.getByRole("button", { name: /Ajustes/i })
     fireEvent.click(settingsButton)
 
-    const arabicToKanjiBtn = screen.getByRole("button", { name: "123 → 漢" })
+    const arabicToKanjiBtn = await screen.findByRole("button", { name: "123 → 漢" })
     const kanjiToArabicBtn = screen.getByRole("button", { name: "漢 → 123" })
     expect(arabicToKanjiBtn.querySelector("span[lang='ja']")).toHaveTextContent("漢")
     expect(kanjiToArabicBtn.querySelector("span[lang='ja']")).toHaveTextContent("漢")

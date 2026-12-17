@@ -110,4 +110,81 @@ describe("useWordsetUpdate", () => {
     expect(promises[0]?.success).not.toContain("Refreshing...")
     expect(promises[0]?.success).toContain("Refresh")
   })
+
+  it("defers loading sonner until update events and waits for toaster readiness before showing the first toast", async () => {
+    let emit: ((event: WordsetEvent) => void) | undefined
+    const { notify, toasts } = createMockNotify()
+    let loadCount = 0
+    let resolveToasterReady!: () => void
+    const toasterReady = new Promise<void>((resolve) => {
+      resolveToasterReady = resolve
+    })
+    let toastRequestedCount = 0
+
+    function Harness() {
+      useWordsetUpdate({
+        subscribe: (listener) => {
+          emit = listener
+          return () => { emit = undefined }
+        },
+        update: async () => ({ hiragana: [], katakana: [] } as unknown as WordSets),
+        loadToast: async () => {
+          loadCount += 1
+          return notify
+        },
+        onToastRequested: () => {
+          toastRequestedCount += 1
+          return toasterReady
+        },
+      })
+      return null
+    }
+
+    render(
+      <I18nProvider initialLang="en">
+        <Harness />
+      </I18nProvider>
+    )
+
+    emit?.({ type: "diagnostic", lang: "en", detail: "check" } as unknown as WordsetEvent)
+    expect(loadCount).toBe(0)
+    expect(toastRequestedCount).toBe(0)
+
+    emit?.({ type: "update-available", lang: "en" })
+    emit?.({ type: "updated", lang: "en" })
+    expect(loadCount).toBe(1)
+    expect(toastRequestedCount).toBe(2)
+    expect(toasts).toHaveLength(0)
+
+    resolveToasterReady()
+    await waitFor(() => expect(toasts).toHaveLength(2))
+    expect(toasts[0]?.title).toBe("Update Available")
+    expect(toasts[1]?.title).toBe("New content ready")
+  })
+
+  it("applies a background starter-to-full tier upgrade without a refresh toast", () => {
+    let emit: ((event: WordsetEvent) => void) | undefined
+    const { notify, toasts, promises } = createMockNotify()
+
+    function Harness() {
+      useWordsetUpdate({
+        subscribe: (listener) => {
+          emit = listener
+          return () => { emit = undefined }
+        },
+        notify,
+      })
+      return null
+    }
+
+    render(
+      <I18nProvider initialLang="en">
+        <Harness />
+      </I18nProvider>
+    )
+
+    emit?.({ type: "tier-upgraded", lang: "en" })
+    expect(toasts).toHaveLength(0)
+    expect(promises).toHaveLength(0)
+  })
 })

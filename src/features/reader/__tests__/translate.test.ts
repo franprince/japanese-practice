@@ -4,6 +4,7 @@ import { vi } from './vi'
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  sessionStorage.clear()
 })
 
 // The module keeps a translation cache; a fresh copy per test stands in for Vitest's resetModules().
@@ -454,5 +455,21 @@ describe('bounded chunk concurrency', () => {
       { start: 3, end: 3, text: 'Line: 最後' },
     ])
     expect(result.lines).toEqual(['Line: 最初', 'Long piece Long piece', '', 'Line: 最後'])
+  })
+
+  it('persists translation entries in sessionStorage and reuses them across module reloads', async () => {
+    const fetch = vi.fn(async () => Response.json({ text: 'Flower garland' }))
+    vi.stubGlobal('fetch', fetch)
+
+    const firstMod = await service()
+    const first = await firstMod.translate('花鬘', 'EN-US')
+    expect(first).toEqual({ text: 'Flower garland', provider: 'DeepL' })
+    expect(fetch).toHaveBeenCalledTimes(1)
+
+    // Simulate a page reload by importing a fresh module instance with an empty in-memory Map.
+    const reloadedMod = await service()
+    const second = await reloadedMod.translate('花鬘', 'EN-US')
+    expect(second).toEqual(first)
+    expect(fetch).toHaveBeenCalledTimes(1)
   })
 })

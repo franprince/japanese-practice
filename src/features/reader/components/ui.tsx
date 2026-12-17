@@ -1,6 +1,6 @@
 import { useAnnounce } from "@/components/ui/live-region"
 import { Check, Copy } from 'lucide-react'
-import { useI18n } from '@/lib/i18n'
+import { useReaderI18n as useI18n } from '../i18n'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { FuriganaPart } from '../lib/japanese'
 

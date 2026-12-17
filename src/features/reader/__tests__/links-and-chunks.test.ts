@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it } from 'bun:test'
-import { classifySpotifyInput, fetchSpotifyInfo, fetchSpotifyLyrics, parseLrc, parseSpotifyLink, SpotifyError } from '../lib/spotify'
+import { classifySpotifyInput, fetchSpotifyInfo, fetchSpotifyLyrics, parseLrc, parseSpotifyLink, resetSpotifyCacheForTests, SpotifyError } from '../lib/spotify'
 import { chunk } from '../lib/translate'
 import { vi } from './vi'
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  resetSpotifyCacheForTests()
 })
 
 describe('parseSpotifyLink', () => {
@@ -171,6 +172,40 @@ describe('fetchSpotifyInfo', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
+  it('caches successful metadata lookups in memory and sessionStorage without caching errors', async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json({ error: 'Temporary error' }, { status: 502 }))
+      .mockResolvedValueOnce(Response.json({ title: '花鬘', artist: '植田真梨恵', thumbnail: 'https://i.scdn.co/x' }))
+    vi.stubGlobal('fetch', fetch)
+
+    await expect(fetchSpotifyInfo(link)).rejects.toThrow('Temporary error')
+    const first = await fetchSpotifyInfo(link)
+    const second = await fetchSpotifyInfo(link)
+    expect(first).toEqual({ title: '花鬘', artist: '植田真梨恵', thumbnail: 'https://i.scdn.co/x' })
+    expect(second).toEqual(first)
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(sessionStorage.getItem('reader-cache-spotify-info')).toContain('花鬘')
+  })
+
+  it('retries track metadata without an artist after the short miss lifetime', async () => {
+    let now = 1_000_000
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json({ title: 'Kakazura', thumbnail: 'https://i.scdn.co/x' }))
+      .mockResolvedValueOnce(Response.json({ title: '花鬘', artist: '植田真梨恵', thumbnail: 'https://i.scdn.co/x' }))
+    vi.stubGlobal('fetch', fetch)
+    try {
+      expect(await fetchSpotifyInfo(link)).toEqual({ title: 'Kakazura', thumbnail: 'https://i.scdn.co/x' })
+      now += 11 * 60_000
+      expect(await fetchSpotifyInfo(link)).toEqual({ title: '花鬘', artist: '植田真梨恵', thumbnail: 'https://i.scdn.co/x' })
+      now += 11 * 60_000
+      expect(await fetchSpotifyInfo(link)).toEqual({ title: '花鬘', artist: '植田真梨恵', thumbnail: 'https://i.scdn.co/x' })
+      expect(fetch).toHaveBeenCalledTimes(2)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
   it('maps HTTP 429 and 404 responses to typed SpotifyError codes', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ error: 'Too many requests' }, { status: 429 })))
     const rateLimited = await fetchSpotifyInfo(link).catch((err) => err)
@@ -222,6 +257,20 @@ describe('fetchSpotifyLyrics', () => {
       name: 'SpotifyError',
       code: 'lyrics_failed',
     })
+  })
+
+  it('caches lyrics hits and misses across repeat calls without caching errors', async () => {
+    const missLink = { kind: 'track', url: 'https://open.spotify.com/track/3dPtXHP0oXQ4HCWHsOA9js' }
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json({ lyrics: '手放した 花びらが' }))
+      .mockResolvedValueOnce(Response.json({}))
+    vi.stubGlobal('fetch', fetch)
+
+    expect(await fetchSpotifyLyrics(link)).toBe('手放した 花びらが')
+    expect(await fetchSpotifyLyrics(link)).toBe('手放した 花びらが')
+    expect(await fetchSpotifyLyrics(missLink)).toBeUndefined()
+    expect(await fetchSpotifyLyrics(missLink)).toBeUndefined()
+    expect(fetch).toHaveBeenCalledTimes(2)
   })
 })
 

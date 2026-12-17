@@ -5,7 +5,9 @@ import { japaneseGlyphs } from '@/features/reader/lib/japanese'
 import { parseLrc, type SpotifyErrorCode } from '@/features/reader/lib/spotify'
 import { SITE_URL } from '@/lib/seo'
 
+import { createOriginCache } from '../cache'
 import { checkRateLimit, hasUnexpectedParams, type RateLimitRule } from '../rateLimit'
+import { trackMetaCache, type TrackMeta } from './trackMetaCache'
 
 const ALLOWED = /^https:\/\/open\.spotify\.com\/(track|album|playlist|episode|show|artist)\/([A-Za-z0-9]{22})$/
 const ALLOWED_PARAMS = new Set(['url', 'lyrics'])
@@ -20,9 +22,21 @@ const NEXT_DATA = /<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?
 const TIMEOUT_MS = 5000
 // Start the unofficial NetEase fallback in parallel only if LRCLIB misses early or stalls past this delay.
 const NETEASE_HEDGE_MS = 350
-const CACHED = 'public, s-maxage=86400, stale-while-revalidate=604800'
+const HIT_TTL_MS = 86_400_000
+const MISS_TTL_MS = 600_000
+const CACHED = 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800'
 // A missed lyrics lookup may be a provider hiccup; retry it soon instead of caching the miss for days.
-const MISS = 'public, s-maxage=600'
+const MISS = 'public, max-age=600, s-maxage=600'
+
+type SpotifyCacheResult =
+  | { ok: true; body: Record<string, unknown>; cacheControl: string }
+  | { ok: false; buildResponse: () => Response }
+
+const spotifyCache = createOriginCache<SpotifyCacheResult>({
+  maxEntries: 500,
+  maxBytes: 4 * 1024 * 1024,
+  defaultTtlMs: HIT_TTL_MS,
+})
 // LRCLIB asks clients to name themselves, as registered there (nihongo-renshuu). A registered app raises our rate limit: the secret server key
 // (LRCLIB_API_KEY) when it is set, else the app ID, which is public by design.
 const LRCLIB_APP_ID = '3g92CwLUzSih4IfD2oSha_bj3FOfschwREUDIe3pSLM'
@@ -32,13 +46,6 @@ const lrclibHeaders = (): Record<string, string> => {
     'User-Agent': `nihongo-renshuu (${SITE_URL}/analyzer)`,
     ...(key ? { 'Lrclib-Api-Key': key } : { 'Lrclib-App-Id': LRCLIB_APP_ID }),
   }
-}
-
-interface TrackMeta {
-  title?: string
-  artists: string[]
-  durationSec?: number
-  thumbnail?: string
 }
 
 interface EmbedEntity {
@@ -66,6 +73,8 @@ interface NetEaseSong {
 /** What we know of a song to look up its lyrics: its names, Japanese ones first, and its length. */
 interface Song {
   names: { title: string; artist?: string }[]
+  /** Optional expanded list of spellings accepted when matching search results (defaults to `names`). */
+  matchNames?: { title: string; artist?: string }[]
   durationSec?: number
 }
 
@@ -180,8 +189,9 @@ const norm = (s?: string) => (s ?? '').normalize('NFKC').toLowerCase().replace(/
  * Either spelling counts, so 家入レオ on NetEase matches Spotify's Leo Ieiri.
  */
 function sameSong(song: Song, title?: string, artists?: string[]): boolean {
-  if (!song.names.some((n) => norm(n.title) === norm(title))) return false
-  const mine = song.names.map((n) => norm(n.artist)).filter(Boolean)
+  const candidates = song.matchNames ?? song.names
+  if (!candidates.some((n) => norm(n.title) === norm(title))) return false
+  const mine = candidates.map((n) => norm(n.artist)).filter(Boolean)
   if (mine.length === 0) return true
   const theirs = (artists ?? []).map(norm).filter(Boolean)
   return mine.some((m) => theirs.some((a) => a === m || a.split(/\s*[,&、]\s*/).includes(m)))
@@ -212,12 +222,21 @@ function parseEmbedHtml(html: string): TrackMeta | undefined {
 // The embed page is not a public API; when Spotify changes it we fall back to the oEmbed title alone.
 // With locale=ja it names Japanese artists and songs as written in Japanese (家入レオ, not Leo Ieiri).
 async function fetchTrackMeta(trackId: string, locale?: 'ja', signal?: AbortSignal): Promise<TrackMeta | undefined> {
-  try {
-    const res = await get(`https://open.spotify.com/embed/track/${trackId}${locale ? `?locale=${locale}` : ''}`, { signal })
-    return res.ok ? parseEmbedHtml(await res.text()) : undefined
-  } catch {
-    return undefined
-  }
+  const cacheKey = `${trackId}:${locale ?? 'default'}`
+  return trackMetaCache.getOrFetch(
+    cacheKey,
+    async (upstreamSignal) => {
+      try {
+        const res = await get(`https://open.spotify.com/embed/track/${trackId}${locale ? `?locale=${locale}` : ''}`, {
+          signal: upstreamSignal,
+        })
+        return res.ok ? parseEmbedHtml(await res.text()) : undefined
+      } catch {
+        return undefined
+      }
+    },
+    signal,
+  )
 }
 
 function extractLrcLibText(item?: LrcLibItem): string | undefined {
@@ -415,25 +434,74 @@ function oembedErrorResponse(oembed: Extract<OEmbedResult, { ok: false }>): Resp
 
 async function lyricsResponse(url: string, kind: string, id: string, signal?: AbortSignal): Promise<Response> {
   if (kind !== 'track') return spotifyErrorResponse('Only songs have lyrics', 'lyrics_unsupported', 400)
-  const metas = (await Promise.all([fetchTrackMeta(id, 'ja', signal), fetchTrackMeta(id, undefined, signal)])).filter((m) => m?.title)
   if (signal?.aborted) return Response.json({}, { headers: { 'Cache-Control': 'no-store' } })
-  const names = metas.map((m) => ({ title: m!.title!, artist: m!.artists[0] }))
-  if (names.length === 0) {
-    const oembed = await fetchOEmbed(url, signal)
-    if (signal?.aborted) return Response.json({}, { headers: { 'Cache-Control': 'no-store' } })
-    if (!oembed.ok) return oembedErrorResponse(oembed)
-    const title = typeof oembed.data.title === 'string' ? oembed.data.title : undefined
-    if (!title) return Response.json({}, { headers: { 'Cache-Control': MISS } })
-    names.push({ title, artist: undefined })
+
+  type Loaded = { value: SpotifyCacheResult; cache: boolean; ttlMs?: number }
+  const aborted: Loaded = {
+    value: { ok: false, buildResponse: () => Response.json({}, { headers: { 'Cache-Control': 'no-store' } }) },
+    cache: false,
   }
-  const song: Song = {
-    names: names.filter((n, i) => names.findIndex((o) => o.title === n.title && o.artist === n.artist) === i),
-    durationSec: metas[0]?.durationSec,
+  const found = (lyrics: string): Loaded => ({ value: { ok: true, body: { lyrics }, cacheControl: CACHED }, cache: true, ttlMs: HIT_TTL_MS })
+  const missed: Loaded = { value: { ok: true, body: {}, cacheControl: MISS }, cache: true, ttlMs: MISS_TTL_MS }
+
+  let result: SpotifyCacheResult
+  try {
+    result = await spotifyCache.getOrFetch(
+      `lyrics:${id}`,
+      async (upstreamSignal): Promise<Loaded> => {
+        const jaMeta = await fetchTrackMeta(id, 'ja', upstreamSignal)
+        if (upstreamSignal.aborted) return aborted
+
+        const jaName = jaMeta?.title ? { title: jaMeta.title, artist: jaMeta.artists[0] } : undefined
+        if (jaName) {
+          const jaFound = await fetchLyricsWithHedge({ names: [jaName], durationSec: jaMeta?.durationSec }, upstreamSignal)
+          if (upstreamSignal.aborted) return aborted
+          const jaLyrics = jaFound && japaneseGlyphs(jaFound)
+          if (jaLyrics) return found(jaLyrics)
+        }
+
+        const defaultMeta = await fetchTrackMeta(id, undefined, upstreamSignal)
+        if (upstreamSignal.aborted) return aborted
+
+        const defaultName = defaultMeta?.title ? { title: defaultMeta.title, artist: defaultMeta.artists[0] } : undefined
+        if (defaultName) {
+          const sameAsJa =
+            jaName !== undefined &&
+            defaultName.title === jaName.title &&
+            defaultName.artist === jaName.artist &&
+            (jaMeta?.durationSec !== undefined || defaultMeta?.durationSec === undefined)
+          if (!sameAsJa) {
+            const matchNames = jaName ? [defaultName, jaName] : [defaultName]
+            const defaultFound = await fetchLyricsWithHedge(
+              { names: [defaultName], matchNames, durationSec: defaultMeta?.durationSec ?? jaMeta?.durationSec },
+              upstreamSignal,
+            )
+            if (upstreamSignal.aborted) return aborted
+            const defaultLyrics = defaultFound && japaneseGlyphs(defaultFound)
+            if (defaultLyrics) return found(defaultLyrics)
+          }
+          return missed
+        }
+
+        if (jaName) return missed
+        const oembed = await fetchOEmbed(url, upstreamSignal)
+        if (upstreamSignal.aborted) return aborted
+        if (!oembed.ok) return { value: { ok: false, buildResponse: () => oembedErrorResponse(oembed) }, cache: false }
+        const title = typeof oembed.data.title === 'string' ? oembed.data.title : undefined
+        if (!title) return missed
+        const oembedFound = await fetchLyricsWithHedge({ names: [{ title, artist: undefined }] }, upstreamSignal)
+        if (upstreamSignal.aborted) return aborted
+        const oembedLyrics = oembedFound && japaneseGlyphs(oembedFound)
+        return oembedLyrics ? found(oembedLyrics) : missed
+      },
+      { signal },
+    )
+  } catch {
+    return Response.json({}, { headers: { 'Cache-Control': 'no-store' } })
   }
-  const found = await fetchLyricsWithHedge(song, signal)
-  if (signal?.aborted) return Response.json({}, { headers: { 'Cache-Control': 'no-store' } })
-  const lyrics = found && japaneseGlyphs(found)
-  return Response.json(lyrics ? { lyrics } : {}, { headers: { 'Cache-Control': lyrics ? CACHED : MISS } })
+
+  if (!result.ok) return result.buildResponse()
+  return Response.json(result.body, { headers: { 'Cache-Control': result.cacheControl } })
 }
 
 export async function GET(request: Request): Promise<Response> {
@@ -456,26 +524,55 @@ export async function GET(request: Request): Promise<Response> {
 
   if (lyricsParam === '1') return lyricsResponse(url, kind, id, request.signal)
 
-  const [oembed, meta] = await Promise.all([
-    fetchOEmbed(url, request.signal),
-    kind === 'track' ? fetchTrackMeta(id, 'ja', request.signal) : Promise.resolve(undefined),
-  ])
   if (request.signal.aborted) return Response.json({}, { headers: { 'Cache-Control': 'no-store' } })
-  if (!oembed.ok) return oembedErrorResponse(oembed)
-  const { title, thumbnail_url } = oembed.data
-  if (typeof title !== 'string' || !title) {
-    return spotifyErrorResponse('Could not read Spotify details', 'parse_failed', 502)
-  }
-  const body: { title: string; thumbnail?: string; artist?: string } = {
-    title,
-    thumbnail: typeof thumbnail_url === 'string' ? thumbnail_url : undefined,
+  let result: SpotifyCacheResult
+  try {
+    result = await spotifyCache.getOrFetch(
+      `meta:${kind}:${id}`,
+      async (upstreamSignal) => {
+        const [oembed, meta] = await Promise.all([
+          fetchOEmbed(url, upstreamSignal),
+          kind === 'track' ? fetchTrackMeta(id, 'ja', upstreamSignal) : Promise.resolve(undefined),
+        ])
+        if (upstreamSignal.aborted) {
+          return {
+            value: { ok: false, buildResponse: () => Response.json({}, { headers: { 'Cache-Control': 'no-store' } }) },
+            cache: false,
+          }
+        }
+        if (!oembed.ok) {
+          return { value: { ok: false, buildResponse: () => oembedErrorResponse(oembed) }, cache: false }
+        }
+        const { title, thumbnail_url } = oembed.data
+        if (typeof title !== 'string' || !title) {
+          return {
+            value: {
+              ok: false,
+              buildResponse: () => spotifyErrorResponse('Could not read Spotify details', 'parse_failed', 502),
+            },
+            cache: false,
+          }
+        }
+        const body: { title: string; thumbnail?: string; artist?: string } = {
+          title,
+          thumbnail: typeof thumbnail_url === 'string' ? thumbnail_url : undefined,
+        }
+
+        if (meta) {
+          if (meta.title) body.title = meta.title
+          if (!body.thumbnail && meta.thumbnail) body.thumbnail = meta.thumbnail
+          if (meta.artists.length) body.artist = meta.artists.join(', ')
+        }
+
+        if (kind === 'track' && !meta) return { value: { ok: true, body, cacheControl: MISS }, cache: false }
+        return { value: { ok: true, body, cacheControl: CACHED }, cache: true, ttlMs: HIT_TTL_MS }
+      },
+      { signal: request.signal },
+    )
+  } catch {
+    return Response.json({}, { headers: { 'Cache-Control': 'no-store' } })
   }
 
-  if (meta) {
-    if (meta.title) body.title = meta.title
-    if (!body.thumbnail && meta.thumbnail) body.thumbnail = meta.thumbnail
-    if (meta.artists.length) body.artist = meta.artists.join(', ')
-  }
-
-  return Response.json(body, { headers: { 'Cache-Control': CACHED } })
+  if (!result.ok) return result.buildResponse()
+  return Response.json(result.body, { headers: { 'Cache-Control': result.cacheControl } })
 }

@@ -1,14 +1,15 @@
 'use client'
 // Nihongo Rubi's reader, ported from github.com/franprince/nihongo-traductor and restyled for the notebook themes.
+import dynamic from 'next/dynamic'
 import { LiveRegion, useAnnounce } from "@/components/ui/live-region"
 import { RadioOptionGroup } from "@/components/ui/radio-option-group"
 import { BookOpen, ClipboardPaste, Clock, ExternalLink, LoaderCircle, Music, PanelRightClose, RotateCcw, X } from 'lucide-react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useHydrated } from '@/hooks/use-hydrated'
-import { useI18n, type TranslationKey } from '@/lib/i18n'
+import { useReaderI18n, type ReaderTranslationKey } from './i18n'
 import { writeJson } from '@/lib/safe-storage'
 import { JapaneseTextarea } from './components/JapaneseTextarea'
-import { KanjiDetails, KanjiSheet } from './components/KanjiSheet'
+import { KanjiDetails } from './components/KanjiDetails'
 import { targetOf, type LanguageChoice } from './components/LanguagePicker'
 import { LyricsView } from './components/LyricsView'
 import { SentenceView, Transcriptions, type DisplayOptions, type Translation } from './components/SentenceView'
@@ -18,7 +19,7 @@ import { ActiveKanji, EntryCard, KanjiHint, SegmentCard } from './components/Wor
 import { analyze, readingLines, transcriptions, type Segment } from './lib/analyze'
 import { getKanji, loadCore, loadRest, searchEnglishAsync, wordCount, type Meta, type Word } from './lib/dictionary'
 import { hasJapanese, japaneseGlyphs, looksLikeRomaji, romajiToKana } from './lib/japanese'
-import { detectLanguages, type Language } from './lib/languages'
+import { detectLanguages, readCachedLanguages, type Language } from './lib/languages'
 import {
   classifySpotifyInput,
   fetchSpotifyInfo,
@@ -42,7 +43,12 @@ import { translate, translateLines, TranslationError } from './lib/translate'
 import type { TranslationErrorCode } from './lib/translationTypes'
 import { createDebouncedUrlSync, parseMode, type Mode } from './lib/url-sync'
 
-const MODES: { id: Mode; labelKey: TranslationKey }[] = [
+const KanjiSheet = dynamic(
+  () => import('./components/KanjiSheet').then((m) => m.KanjiSheet),
+  { ssr: false },
+)
+
+const MODES: { id: Mode; labelKey: ReaderTranslationKey }[] = [
   { id: 'auto', labelKey: 'reader.mode.auto' },
   { id: 'japanese', labelKey: 'reader.mode.japanese' },
   { id: 'romaji', labelKey: 'reader.mode.romaji' },
@@ -60,7 +66,7 @@ export type SpotifyState =
   | { status: 'error'; link: SpotifyLink; code: SpotifyErrorCode }
   | ({ status: 'done'; link: SpotifyLink; lyrics?: LyricsState } & SpotifyInfo)
 
-const SPOTIFY_ERROR_KEYS: Record<SpotifyErrorCode, TranslationKey> = {
+const SPOTIFY_ERROR_KEYS: Record<SpotifyErrorCode, ReaderTranslationKey> = {
   invalid_link: 'reader.spotify.errors.invalid_link',
   not_found: 'reader.spotify.errors.not_found',
   load_failed: 'reader.spotify.errors.load_failed',
@@ -79,7 +85,7 @@ const EXAMPLE_SONG_URL = 'https://open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v'
 const EXAMPLE_ENGLISH_QUERY = 'to remember'
 
 // `label` / `labelKey` is what the chip shows when the value itself would be unreadable or needs locale context.
-const EXAMPLES: { value: string; label?: string; labelKey?: TranslationKey }[] = [
+const EXAMPLES: { value: string; label?: string; labelKey?: ReaderTranslationKey }[] = [
   { value: '私は昨日、図書館で日本語の本を読んでいました。' },
   { value: EXAMPLE_SONG_URL, label: '花鬘' },
   { value: 'watashi wa sushi ga tabetai desu' },
@@ -87,6 +93,7 @@ const EXAMPLES: { value: string; label?: string; labelKey?: TranslationKey }[] =
 ]
 
 const LOADING_TRANSLATION: Translation = { status: 'loading' }
+const UNAVAILABLE_TRANSLATION: Translation = { status: 'unavailable' }
 
 const WIDE_QUERY = '(min-width: 1024px)'
 function subscribeWide(notify: () => void) {
@@ -105,7 +112,7 @@ function detect(text: string): Exclude<Mode, 'auto'> {
 }
 
 export default function ReaderApp({ title }: { title: string }) {
-  const { t, lang } = useI18n()
+  const { t, lang } = useReaderI18n()
   const hydrated = useHydrated()
   const [hydratedSynced, setHydratedSynced] = useState(false)
   const [text, setText] = useState('')
@@ -113,7 +120,7 @@ export default function ReaderApp({ title }: { title: string }) {
   const [fromModule, setFromModule] = useState<StudyBridgeSource | undefined>(undefined)
   const [meta, setMeta] = useState<Meta>()
   const [tokenizerReady, setTokenizerReady] = useState(false)
-  const [loadError, setLoadError] = useState<TranslationKey>()
+  const [loadError, setLoadError] = useState<ReaderTranslationKey>()
   const [bootAttempt, setBootAttempt] = useState(0)
   const [dictVersion, setDictVersion] = useState(0)
   const [rawResult, setResult] = useState<Result>()
@@ -164,6 +171,8 @@ export default function ReaderApp({ title }: { title: string }) {
     setOptions(readDisplayOptions())
     setHistory(readReaderHistory())
     setChoice(readLanguageChoice())
+    const cachedLangs = readCachedLanguages()
+    if (cachedLangs) setLangs(cachedLangs)
     setIme(readIme())
   }
   // A ?kanji= link is only honoured once the dictionary knows the character.
@@ -180,6 +189,7 @@ export default function ReaderApp({ title }: { title: string }) {
         if (cancelled) return
         setMeta(m)
         setDictVersion((v) => v + 1)
+        if (m.restCount === 0) return 0
         return loadRest()
       })
       .then((n) => {
@@ -187,13 +197,6 @@ export default function ReaderApp({ title }: { title: string }) {
       })
       .catch(() => {
         if (!cancelled) setLoadError('reader.dictionaryFailed')
-      })
-    warmUp()
-      .then(() => {
-        if (!cancelled) setTokenizerReady(true)
-      })
-      .catch(() => {
-        if (!cancelled) setLoadError('reader.analyzerFailed')
       })
     return () => {
       cancelled = true
@@ -226,8 +229,15 @@ export default function ReaderApp({ title }: { title: string }) {
     if (hydratedSynced) writeJson(READER_STORAGE_KEYS.translateTo, choice)
   }, [hydratedSynced, choice])
   useEffect(() => {
-    detectLanguages().then(setLangs)
-  }, [])
+    if (!hydratedSynced) return
+    let cancelled = false
+    detectLanguages({ skipLocale: choice.mode !== 'auto' }).then((next) => {
+      if (!cancelled) setLangs(next)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [hydratedSynced, choice.mode])
 
 
   const resolved = mode === 'auto' ? detect(text) : mode
@@ -238,8 +248,25 @@ export default function ReaderApp({ title }: { title: string }) {
     spotifyInput.status === 'shortened' || spotifyInput.status === 'malformed'
       ? spotifyInput.status
       : undefined
+  const needsTokenizer = ime || (Boolean(input) && !spotifyLink && !invalidSpotify && resolved !== 'english')
   // In Auto mode, the tab of the detected input type is tinted.
   const detected = mode === 'auto' && input && !spotifyLink && !invalidSpotify ? resolved : undefined
+
+  // Defer Kuromoji worker initialization until Japanese/romaji input or the Japanese IME is active.
+  useEffect(() => {
+    if (!needsTokenizer || tokenizerReady) return
+    let cancelled = false
+    warmUp()
+      .then(() => {
+        if (!cancelled) setTokenizerReady(true)
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError('reader.analyzerFailed')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [needsTokenizer, tokenizerReady, bootAttempt])
 
   // A pasted Spotify link is replaced by the title of the song, album or playlist; a song's lyrics load on request.
   useEffect(() => {
@@ -338,13 +365,13 @@ export default function ReaderApp({ title }: { title: string }) {
     !translateText || !target
       ? undefined
       : translationConfigured === false
-        ? { status: 'unavailable' }
+        ? UNAVAILABLE_TRANSLATION
         : translated && translated.source === translateText && translated.target === target
           ? translated.value
           : LOADING_TRANSLATION
   const lastTranslated = useRef<string | undefined>(undefined)
   useEffect(() => {
-    if (!translateText || !target || !langs || !langs.translationConfigured) return
+    if (!translateText || !target || translationConfigured !== true) return
     const controller = new AbortController()
     const publish = (value: Translation) => {
       if (controller.signal.aborted) return
@@ -361,7 +388,7 @@ export default function ReaderApp({ title }: { title: string }) {
         ({ text, provider, lines, groups }) => publish({ status: 'done', value: text, provider, lines, groups }),
         (err) => {
           if (err instanceof TranslationError && err.code === 'unconfigured') {
-            publish({ status: 'unavailable' })
+            publish(UNAVAILABLE_TRANSLATION)
             return
           }
           if (!(err instanceof TranslationError) && !controller.signal.aborted) {
@@ -378,7 +405,7 @@ export default function ReaderApp({ title }: { title: string }) {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [translateText, target, lines, lyrics, langs, translationRetry])
+  }, [translateText, target, lines, lyrics, translationConfigured, translationRetry])
 
   const retryTranslation = useCallback(() => {
     setTranslated(undefined)
@@ -430,7 +457,7 @@ export default function ReaderApp({ title }: { title: string }) {
     () => (result?.kind === 'analysis' && !lyrics ? transcriptions(result.segments) : undefined),
     [result, lyrics],
   )
-  const loading = !loadError && (!meta || !tokenizerReady)
+  const loading = !loadError && (!meta || (needsTokenizer && !tokenizerReady))
   const announce = useAnnounce()
   const noMatches = result?.kind === 'english' && result.words.length === 0
   useEffect(() => {
@@ -456,6 +483,9 @@ export default function ReaderApp({ title }: { title: string }) {
         : undefined
   }, [result, dictVersion])
   const panelKanji = shownKanji ?? firstKanji
+  useEffect(() => {
+    if (!wide && firstKanji) import('./components/KanjiSheet').catch(() => {})
+  }, [wide, firstKanji])
   const folded = lyrics && !kanjiOpen
   useEffect(() => () => clearTimeout(pasteTimer.current), [])
   const showPasteFeedback = (message: string) => {
@@ -872,7 +902,9 @@ export default function ReaderApp({ title }: { title: string }) {
         <span>{t('reader.attribution.translationsBy', { provider: 'DeepL' })}</span>
       </p>
 
-      <KanjiSheet open={Boolean(shownKanji && !wide)} char={shownKanji} dictVersion={dictVersion} onClose={closeKanji} onKanji={setKanji} />
+      {Boolean(shownKanji && !wide) && (
+        <KanjiSheet open char={shownKanji} dictVersion={dictVersion} onClose={closeKanji} onKanji={setKanji} />
+      )}
     </div>
   )
 
@@ -891,7 +923,7 @@ export function SpotifySource({
   onRetry?: () => void
   onRequestLyrics?: () => void
 }) {
-  const { t } = useI18n()
+  const { t } = useReaderI18n()
   if (state.status === 'loading') return null
   const lyrics = state.status === 'done' && state.link.kind === 'track' ? (state.lyrics ?? { status: 'idle' as const }) : undefined
   const label = state.status === 'error'

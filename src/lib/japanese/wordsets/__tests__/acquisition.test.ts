@@ -690,3 +690,245 @@ describe("compact binary envelope storage and verification", () => {
     },
   )
 })
+
+describe("desktop starter-tier bootstrap and background full upgrade", () => {
+  const starterDataset = (version = 1): WordSets => ({
+    version,
+    hiraganaWords: [{ kana: "あ", romaji: "a", type: "hiragana", groups: ["h1"], meaning: "starter" }],
+    katakanaWords: [],
+    bothForms: [],
+  })
+  const fullDataset = (version = 1): WordSets => ({
+    version,
+    hiraganaWords: [
+      { kana: "あ", romaji: "a", type: "hiragana", groups: ["h1"], meaning: "starter" },
+      { kana: "みず", romaji: "mizu", type: "hiragana", groups: ["h1", "h2"], meaning: "water" },
+    ],
+    katakanaWords: [{ kana: "ア", romaji: "a", type: "katakana", groups: ["k1"], meaning: "kata" }],
+    bothForms: [],
+  })
+
+  test("cold desktop acquire resolves starter tier without waiting for IndexedDB, then upgrades to full in background with a single manifest fetch", async () => {
+    const starter = starterDataset()
+    const full = fullDataset()
+    const manifest = fixtureManifest(full, starter)
+    const fullGate = deferred<Response>()
+    const fullRequested = deferred<void>()
+    const writeGate = deferred<void>()
+    const requests: string[] = []
+    const entries = new Map<string, unknown>()
+    const storage: WordsetStorage = {
+      read: mock(async lang => entries.get(lang)),
+      write: mock(async (lang, data) => { await writeGate.promise; entries.set(lang, data) }),
+      remove: mock(async lang => { entries.delete(lang) }),
+    }
+    const events: WordsetEvent[] = []
+    const updated = deferred<void>()
+    const service = new WordsetAcquisition({
+      storage,
+      mobile: () => false,
+      confirmation: () => {},
+      fetch: async input => {
+        const url = String(input)
+        requests.push(url)
+        if (url.endsWith("manifest.json")) return response(manifest)
+        if (url === manifest.datasets.en.mobile!.url) return response(starter)
+        if (url === manifest.datasets.en.url) {
+          fullRequested.resolve()
+          return fullGate.promise
+        }
+        throw new Error(`Unexpected URL: ${url}`)
+      },
+    })
+    service.subscribeUpdates(event => {
+      events.push(event)
+      if (event.type === "tier-upgraded") updated.resolve()
+    })
+
+    // Resolves immediately with starter tier before full download or IndexedDB write finish.
+    const acquired = await service.acquire("en")
+    expect(acquired).toEqual({ ...starter, assetChecksum: manifest.datasets.en.mobile!.checksum })
+    expect(service.state("en")).toEqual({ lang: "en", status: "ready", persistence: "memory" })
+    expect(storage.write).not.toHaveBeenCalled()
+
+    // Background full-tier upgrade starts without fetching manifest.json a second time.
+    await fullRequested.promise
+    expect(requests).toEqual([
+      "/wordsets/manifest.json",
+      manifest.datasets.en.mobile!.url,
+      manifest.datasets.en.url,
+    ])
+
+    // Concurrent revalidate deduplicates against the in-flight background upgrade.
+    const dedupedRevalidate = service.revalidate("en", acquired)
+    expect(requests.filter(url => url.endsWith("manifest.json"))).toHaveLength(1)
+
+    // Complete full download and IndexedDB write.
+    fullGate.resolve(response(full))
+    writeGate.resolve()
+    await updated.promise
+    await dedupedRevalidate
+
+    expect(requests.filter(url => url.endsWith("manifest.json"))).toHaveLength(1)
+    expect(storage.write).toHaveBeenCalledTimes(1)
+    expect(service.state("en")).toEqual({ lang: "en", status: "ready", persistence: "durable" })
+    expect(events).toContainEqual({ type: "tier-upgraded", lang: "en" })
+
+    const stored = entries.get("en") as StoredWordsetEnvelope
+    expect(stored.assetChecksum).toBe(manifest.datasets.en.checksum)
+    expect(decodeWordsetEnvelope(stored)).toEqual({ ...full, assetChecksum: manifest.datasets.en.checksum })
+    expect(await service.acquire("en")).toEqual({ ...full, assetChecksum: manifest.datasets.en.checksum })
+  })
+
+  test("background full-tier upgrade failure emits a non-blocking diagnostic event and keeps starter session playable", async () => {
+    const starter = starterDataset()
+    const full = fullDataset()
+    const manifest = fixtureManifest(full, starter)
+    const diagnostic = deferred<WordsetEvent>()
+    const entries = new Map<string, unknown>()
+    const service = new WordsetAcquisition({
+      storage: {
+        read: async lang => entries.get(lang),
+        write: async (lang, data) => { entries.set(lang, data) },
+        remove: async lang => { entries.delete(lang) },
+      },
+      mobile: () => false,
+      confirmation: () => {},
+      fetch: async input => {
+        const url = String(input)
+        if (url.endsWith("manifest.json")) return response(manifest)
+        if (url === manifest.datasets.en.mobile!.url) return response(starter)
+        if (url === manifest.datasets.en.url) throw new TypeError("network offline")
+        throw new Error(`Unexpected URL: ${url}`)
+      },
+    })
+    service.subscribeUpdates(event => {
+      if (event.type === "diagnostic") diagnostic.resolve(event)
+    })
+
+    const acquired = await service.acquire("en")
+    expect(acquired).toEqual({ ...starter, assetChecksum: manifest.datasets.en.mobile!.checksum })
+
+    const diagEvent = await diagnostic.promise
+    expect(diagEvent).toMatchObject({ type: "diagnostic", lang: "en", error: { kind: "network" } })
+    expect(service.state("en")).toEqual({ lang: "en", status: "ready", persistence: "memory" })
+    expect(await service.acquire("en")).toEqual({ ...starter, assetChecksum: manifest.datasets.en.mobile!.checksum })
+  })
+
+  test("background full-tier upgrade keeps the full tier in memory when IndexedDB rejects the write", async () => {
+    const starter = starterDataset()
+    const full = fullDataset()
+    const manifest = fixtureManifest(full, starter)
+    const events: WordsetEvent[] = []
+    const upgraded = deferred<void>()
+    const service = new WordsetAcquisition({
+      storage: {
+        read: async () => undefined,
+        write: async () => { throw new DOMException("quota", "QuotaExceededError") },
+        remove: async () => {},
+      },
+      mobile: () => false,
+      confirmation: () => {},
+      fetch: async input => {
+        const url = String(input)
+        if (url.endsWith("manifest.json")) return response(manifest)
+        if (url === manifest.datasets.en.mobile!.url) return response(starter)
+        if (url === manifest.datasets.en.url) return response(full)
+        throw new Error(`Unexpected URL: ${url}`)
+      },
+    })
+    service.subscribeUpdates(event => {
+      events.push(event)
+      if (event.type === "tier-upgraded") upgraded.resolve()
+    })
+
+    await service.acquire("en")
+    await upgraded.promise
+
+    expect(events).toContainEqual(expect.objectContaining({ type: "diagnostic", lang: "en", error: expect.objectContaining({ kind: "storage" }) }))
+    expect(events.some(event => event.type === "updated")).toBe(false)
+    expect(service.state("en")).toMatchObject({ lang: "en", status: "ready", persistence: "memory" })
+    expect(await service.acquire("en")).toEqual({ ...full, assetChecksum: manifest.datasets.en.checksum })
+  })
+
+  test("desktop revalidate distinguishes a persisted starter-tier cache from full tier and upgrades on return visit", async () => {
+    const starter = starterDataset()
+    const full = fullDataset()
+    const manifest = fixtureManifest(full, starter)
+    const starterEnvelope = createWordsetEnvelope({ ...starter, assetChecksum: manifest.datasets.en.mobile!.checksum })
+    const entries = new Map<string, unknown>([["en", starterEnvelope]])
+    const requests: string[] = []
+    const updated = deferred<void>()
+    const service = new WordsetAcquisition({
+      storage: {
+        read: async lang => entries.get(lang),
+        write: async (lang, data) => { entries.set(lang, data) },
+        remove: async lang => { entries.delete(lang) },
+      },
+      mobile: () => false,
+      confirmation: () => {},
+      fetch: async input => {
+        const url = String(input)
+        requests.push(url)
+        if (url.endsWith("manifest.json")) return response(manifest)
+        if (url === manifest.datasets.en.url) return response(full)
+        throw new Error(`Unexpected URL: ${url}`)
+      },
+    })
+    service.subscribeUpdates(event => {
+      if (event.type === "updated") updated.resolve()
+    })
+
+    // Return visit hits persisted starter cache immediately and upgrades to full in background.
+    const cached = await service.acquire("en")
+    expect(cached).toEqual({ ...starter, assetChecksum: manifest.datasets.en.mobile!.checksum })
+    expect(service.state("en")).toEqual({ lang: "en", status: "ready", persistence: "durable" })
+
+    await updated.promise
+    expect(requests).toEqual(["/wordsets/manifest.json", manifest.datasets.en.url])
+    expect(await service.acquire("en")).toEqual({ ...full, assetChecksum: manifest.datasets.en.checksum })
+    expect((entries.get("en") as StoredWordsetEnvelope).assetChecksum).toBe(manifest.datasets.en.checksum)
+
+    // Subsequent revalidation with full checksum does not re-download.
+    const countBefore = requests.length
+    await service.revalidate("en", { ...full, assetChecksum: manifest.datasets.en.checksum })
+    expect(requests.slice(countBefore)).toEqual(["/wordsets/manifest.json"])
+  })
+
+  test("mobile parity: mobile requires consent, verifies persistence, and never upgrades to full tier", async () => {
+    const starter = starterDataset()
+    const full = fullDataset()
+    const manifest = fixtureManifest(full, starter)
+    const requests: string[] = []
+    const entries = new Map<string, unknown>()
+    const confirmation = mock((_lang: string, _confirmed: boolean) => {})
+    const service = new WordsetAcquisition({
+      storage: {
+        read: async lang => entries.get(lang),
+        write: async (lang, data) => { entries.set(lang, data) },
+        remove: async lang => { entries.delete(lang) },
+      },
+      mobile: () => true,
+      confirmation,
+      fetch: async input => {
+        const url = String(input)
+        requests.push(url)
+        if (url.endsWith("manifest.json")) return response(manifest)
+        if (url === manifest.datasets.en.mobile!.url) return response(starter)
+        throw new Error(`Mobile requested unexpected URL: ${url}`)
+      },
+    })
+
+    await expect(service.acquire("en")).rejects.toBeInstanceOf(ConsentRequired)
+    expect(requests).toEqual([])
+
+    const acquired = await service.acquire("en", { consent: true })
+    await new Promise(resolve => setTimeout(resolve, 10))
+
+    expect(acquired).toEqual({ ...starter, assetChecksum: manifest.datasets.en.mobile!.checksum })
+    expect(requests).toEqual(["/wordsets/manifest.json", manifest.datasets.en.mobile!.url])
+    expect(requests).not.toContain(manifest.datasets.en.url)
+    expect(confirmation).toHaveBeenCalledWith("en", true)
+    expect(service.state("en")).toEqual({ lang: "en", status: "ready", persistence: "durable" })
+  })
+})

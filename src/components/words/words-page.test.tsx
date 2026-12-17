@@ -5,6 +5,7 @@ import { StrictMode } from "react"
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import WordsPage from "../../../app/words/page"
 import { GameCard } from "./game-card"
+import { WordsPracticeClient } from "./words-practice-client"
 import { getWordsSubtitleKey } from "./words-subtitle"
 import { I18nProvider } from "@/lib/i18n"
 import en from "@/locales/en.json"
@@ -19,8 +20,23 @@ import { fixtureManifest } from "@/test/wordset-fixture"
 const groups: CharacterGroup[] = [{ id: "vowels", label: "Vowels", labelJp: "あ", type: "hiragana", characters: ["あ"] }]
 const router = { bfcacheId: "test", back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch() {} }
 const ui = <StrictMode><AppRouterContext value={router}><SearchParamsContext value={new URLSearchParams()}><ThemeProvider><I18nProvider initialLang="en"><WordsPage /></I18nProvider></ThemeProvider></SearchParamsContext></AppRouterContext></StrictMode>
+const clientOnlyUi = <StrictMode><AppRouterContext value={router}><SearchParamsContext value={new URLSearchParams()}><ThemeProvider><I18nProvider initialLang="en"><WordsPracticeClient /></I18nProvider></ThemeProvider></SearchParamsContext></AppRouterContext></StrictMode>
 
 describe("Words filter initialization", () => {
+    it("mounts GameCard immediately with server-provided character groups without calling getCharacterGroups", () => {
+        const load = spyOn(shared, "getCharacterGroups")
+        const getWord = spyOn(words, "getRandomWord").mockResolvedValue({ kana: "あいう", romaji: "aiu", type: "hiragana", groups: [] })
+        const fetcher = spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(fixtureManifest({ version: 1 }))))
+        try {
+            const { container, unmount } = render(ui)
+            expect(load).not.toHaveBeenCalled()
+            expect(container.querySelector('[aria-busy="true"]')).toBeNull()
+            unmount()
+        } finally {
+            load.mockRestore(); getWord.mockRestore(); fetcher.mockRestore()
+        }
+    })
+
     for (const applyBeforeLoad of [false, true]) {
         it(`loads current groups without overwriting an applied filter (${applyBeforeLoad})`, async () => {
             const pending: ((groups: CharacterGroup[]) => void)[] = []
@@ -30,17 +46,17 @@ describe("Words filter initialization", () => {
             const originalScroll = HTMLElement.prototype.scrollIntoView
             HTMLElement.prototype.scrollIntoView = () => {}
             try {
-                const { unmount } = render(ui)
+                const { unmount } = render(clientOnlyUi)
                 expect(pending).toHaveLength(2)
                 if (applyBeforeLoad) {
                     fireEvent.click(screen.getByTestId("settings-trigger"))
-                    fireEvent.click(screen.getByRole("button", { name: "20" }))
+                    fireEvent.click(await screen.findByRole("button", { name: "20" }))
                     fireEvent.click(screen.getByRole("button", { name: "Save Settings" }))
                 }
                 await act(async () => pending[1]!(groups))
                 await act(async () => pending[0]!([{ ...groups[0]!, id: "obsolete", label: "Obsolete" }]))
                 fireEvent.click(screen.getByTestId("settings-trigger"))
-                fireEvent.click(screen.getByRole("radio", { name: /Custom/ }))
+                fireEvent.click(await screen.findByRole("radio", { name: /Custom/ }))
                 expect(screen.queryByText("Obsolete")).toBeNull()
                 const save = screen.getByRole("button", { name: "Save Settings" })
                 if (applyBeforeLoad) expect(save).toBeDisabled()
@@ -180,7 +196,7 @@ describe("Words pacing updates", () => {
 
             // Open settings and change only targetCount to 20 -> no restart notice, progress preserved
             fireEvent.click(screen.getByTestId("settings-trigger"))
-            fireEvent.click(screen.getByRole("button", { name: "20" }))
+            fireEvent.click(await screen.findByRole("button", { name: "20" }))
             expect(screen.queryByText(en["practice.restartNotice"])).toBeNull()
             fireEvent.click(screen.getByRole("button", { name: "Save Settings" }))
 
@@ -192,7 +208,7 @@ describe("Words pacing updates", () => {
 
             // Open settings and change subject mode to Katakana -> restart notice shown, session resets on save
             fireEvent.click(screen.getByTestId("settings-trigger"))
-            fireEvent.click(screen.getByRole("radio", { name: /katakana/i }))
+            fireEvent.click(await screen.findByRole("radio", { name: /katakana/i }))
             expect(screen.getByText(en["practice.restartNotice"])).toBeTruthy()
             fireEvent.click(screen.getByRole("button", { name: "Save Settings" }))
 
@@ -276,19 +292,19 @@ describe("Words mode-aware subtitle", () => {
 
                 // Switch to katakana -> still tipTyping
                 fireEvent.click(screen.getByTestId("settings-trigger"))
-                fireEvent.click(screen.getByRole("radio", { name: new RegExp(locale.katakanaLabel) }))
+                fireEvent.click(await screen.findByRole("radio", { name: new RegExp(locale.katakanaLabel) }))
                 fireEvent.click(screen.getByRole("button", { name: locale["settings.saveSettings"] }))
                 expect(await screen.findByText(locale.tipTyping)).toBeTruthy()
 
                 // Switch to both -> still tipTyping
                 fireEvent.click(screen.getByTestId("settings-trigger"))
-                fireEvent.click(screen.getByRole("radio", { name: new RegExp(locale.bothLabel) }))
+                fireEvent.click(await screen.findByRole("radio", { name: new RegExp(locale.bothLabel) }))
                 fireEvent.click(screen.getByRole("button", { name: locale["settings.saveSettings"] }))
                 expect(await screen.findByText(locale.tipTyping)).toBeTruthy()
 
                 // Switch to custom -> tip (typing + filter)
                 fireEvent.click(screen.getByTestId("settings-trigger"))
-                fireEvent.click(screen.getByRole("radio", { name: new RegExp(locale.custom) }))
+                fireEvent.click(await screen.findByRole("radio", { name: new RegExp(locale.custom) }))
                 fireEvent.click(screen.getByRole("button", { name: locale["settings.saveSettings"] }))
                 expect(await screen.findByText(locale.tip)).toBeTruthy()
             } finally {
