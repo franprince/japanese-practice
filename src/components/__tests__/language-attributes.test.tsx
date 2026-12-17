@@ -176,6 +176,8 @@ describe("NumberPad and NumberGameCard language attributes", () => {
     fireEvent.click(screen.getByRole("button", { name: /Comprobar/i }))
     expect(document.querySelector(".result-sheet p")).toHaveAttribute("lang", "ja")
     expect(container.querySelector(".result-user")).toHaveAttribute("lang", "ja")
+    expect(screen.getByText("よん")).toHaveAttribute("lang", "ja")
+    expect(screen.getByText("yon")).not.toHaveAttribute("lang")
 
     rerender(
       <I18nProvider initialLang="es">
@@ -191,6 +193,8 @@ describe("NumberPad and NumberGameCard language attributes", () => {
     fireEvent.click(screen.getByRole("button", { name: /Comprobar/i }))
     expect(document.querySelector(".result-sheet p")).not.toHaveAttribute("lang")
     expect(container.querySelector(".result-user")).not.toHaveAttribute("lang")
+    expect(screen.getByText("よん")).toHaveAttribute("lang", "ja")
+    expect(screen.getByText("yon")).not.toHaveAttribute("lang")
   })
 })
 

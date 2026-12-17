@@ -331,6 +331,52 @@ describe("Accessible live announcements across components", () => {
     }
   })
 
+  it("announces CopyButton errors on repeated failures without mounting inline live regions", async () => {
+    const writeText = mock(async () => {
+      throw new Error("denied")
+    })
+    const original = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+    try {
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText },
+        configurable: true,
+        writable: true,
+        enumerable: true,
+      })
+
+      const { container } = render(
+        <I18nProvider initialLang="en">
+          <LiveAnnouncerProvider>
+            <CopyButton text="日本語" />
+          </LiveAnnouncerProvider>
+        </I18nProvider>,
+      )
+
+      const button = screen.getByRole("button", { name: "Copy" })
+      await act(async () => {
+        fireEvent.click(button)
+      })
+      await waitFor(() => {
+        expect(politeSlots(container).map(slot => slot.textContent)).toEqual(["Copy blocked", ""])
+      })
+
+      const inlineStatuses = Array.from(container.querySelectorAll('[role="status"]')).filter(
+        el => !el.closest("[data-live-announcer]"),
+      )
+      expect(inlineStatuses).toHaveLength(0)
+
+      await act(async () => {
+        fireEvent.click(button)
+      })
+      await waitFor(() => {
+        expect(politeSlots(container).map(slot => slot.textContent)).toEqual(["", "Copy blocked"])
+      })
+    } finally {
+      if (original) Object.defineProperty(navigator, "clipboard", original)
+      else Reflect.deleteProperty(navigator, "clipboard")
+    }
+  })
+
   it("announces NumberGameCard keypad updates politely", async () => {
     const { container } = render(
       <I18nProvider initialLang="en">
