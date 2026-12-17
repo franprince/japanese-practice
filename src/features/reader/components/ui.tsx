@@ -106,7 +106,7 @@ export function Ruby({ parts }: { parts: FuriganaPart[] }) {
 
 const BADGE = {
   neutral: 'bg-secondary text-muted-foreground',
-  accent: 'bg-primary/10 text-primary',
+  accent: 'bg-primary-soft text-primary-soft-foreground',
   green: 'bg-success/10 text-success',
 }
 
@@ -162,7 +162,7 @@ export function ToggleChip({
       onClick={() => onChange(!pressed)}
       className={`inline-flex h-8 items-center rounded-lg px-2.5 text-sm font-medium transition ${
         pressed
-          ? 'bg-primary/10 text-primary'
+          ? 'bg-primary-soft text-primary-soft-foreground'
           : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
       }`}
     >

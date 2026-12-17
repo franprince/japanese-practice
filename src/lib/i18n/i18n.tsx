@@ -79,6 +79,10 @@ export function I18nProvider({ children, initialLang = DEFAULT_LANG, translation
   return <I18nContext value={value}>{children}</I18nContext>
 }
 
+export function useOptionalI18n() {
+  return useContext(I18nContext)
+}
+
 export function useI18n() {
   const ctx = useContext(I18nContext)
   if (!ctx) throw new Error("useI18n must be used within I18nProvider")

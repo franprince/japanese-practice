@@ -13,6 +13,7 @@ import type { GameMode, WordsGameType } from "@/types/game"
 import Link from "next/link"
 import { BookOpen, Check, ExternalLink, X } from "lucide-react"
 import { useWordGame } from "@/hooks/use-word-game"
+import { useGameFocusHandoff } from "@/hooks/use-game-focus-handoff"
 import { GameCardContainer, QuestionDisplay, AnswerSection, ResultDisplay, ActionBar, OptionStateIndicator } from "@/components/game/primitives"
 import { SpeakButton } from "@/components/ui/speak-button"
 import { useAnnounce } from "@/components/ui/live-region"
@@ -61,7 +62,7 @@ export function GameCard({
   const { t, lang } = useI18n()
 
   const firstGuessOptionRef = useRef<HTMLButtonElement>(null)
-  const hadLoadedWordRef = useRef(false)
+  const nextButtonRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     preloadKanaDictionary()
@@ -81,6 +82,7 @@ export function GameCard({
     inputRef,
     options,
     selectedOption,
+    roundId,
     checkAnswer,
     skipWord,
     loadNewWord,
@@ -99,21 +101,15 @@ export function GameCard({
     onQuestionCorrect,
   })
 
-
-
-  useEffect(() => {
-    if (isLoading || !currentWord) return
-    const wasLoadedBefore = hadLoadedWordRef.current
-    hadLoadedWordRef.current = true
-    if (!wasLoadedBefore || gameType !== "guess" || suppressFocus || disableNext || feedback !== null) return
-    const target = firstGuessOptionRef.current
-    if (!target || target.disabled) return
-    const active = document.activeElement
-    const card = target.closest("[data-game-card]")
-    if (!active || active === document.body || active === document.documentElement || card?.contains(active)) {
-      target.focus()
-    }
-  }, [isLoading, currentWord, gameType, suppressFocus, disableNext, feedback])
+  useGameFocusHandoff({
+    showResult: feedback !== null,
+    nextDisabled: disableNext,
+    suppressFocus,
+    nextButtonRef,
+    returnFocusTarget: gameType === "guess" ? firstGuessOptionRef : inputRef,
+    isReady: !isLoading && Boolean(currentWord),
+    roundKey: roundId,
+  })
 
   
   const announce = useAnnounce()
@@ -159,7 +155,7 @@ export function GameCard({
           <CardContent className="py-12 text-center space-y-4">
             <div>
               <p className="text-muted-foreground mb-2">{t("noWordsTitle")}</p>
-              <p className="text-sm text-muted-foreground/70">{t("noWordsBody")}</p>
+              <p className="text-sm text-muted-foreground">{t("noWordsBody")}</p>
             </div>
             <Button
               variant="secondary"
@@ -337,7 +333,7 @@ export function GameCard({
                         <SpeakButton text={query} showLabel className="border border-border bg-card/80" />
                         <Link
                           href={analyzerHref}
-                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary/35 bg-primary/10 px-3 text-xs font-semibold text-primary transition hover:bg-primary/15"
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary/35 bg-primary-soft px-3 text-xs font-semibold text-primary-soft-foreground transition hover:bg-primary-soft"
                         >
                           <BookOpen className="size-3.5" aria-hidden="true" />
                           <span>{t("studyBridge.inspectInAnalyzer")}</span>
@@ -372,6 +368,8 @@ export function GameCard({
             nextDisabled={disableNext}
             suppressFocus={suppressFocus}
             returnFocusTarget={gameType === "guess" ? firstGuessOptionRef : inputRef}
+            nextButtonRef={nextButtonRef}
+            manageFocus={false}
             nextLabel={t("nextWord")}
             t={t}
           />
@@ -390,10 +388,10 @@ export function GameCard({
               .map(([kana, { count, romaji }]) => (
                 <div
                   key={kana}
-                  className="flex items-center gap-1 px-2 py-1 rounded-md text-sm font-mono bg-destructive/10 text-destructive border border-destructive/20"
+                  className="flex items-center gap-1 px-2 py-1 rounded-md text-sm font-mono bg-destructive-soft text-destructive-soft-foreground border border-destructive/20"
                 >
                   <span lang="ja" className="text-lg">{kana}</span>
-                  <span className="text-xs opacity-60">({romaji}) ×{count}</span>
+                  <span className="text-xs">({romaji}) ×{count}</span>
                 </div>
               ))}
           </div>

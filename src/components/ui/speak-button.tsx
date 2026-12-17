@@ -72,7 +72,7 @@ export function SpeakButton({ text, label, showLabel = false, className }: Speak
         className={cn(
           "inline-flex shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-secondary hover:text-foreground disabled:pointer-events-none disabled:opacity-40",
           showLabel ? "h-8 gap-1.5 px-2.5 text-xs font-medium" : "size-8",
-          status === "speaking" && "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary",
+          status === "speaking" && "bg-primary-soft text-primary-soft-foreground hover:bg-primary-soft hover:text-primary-soft-foreground",
           className,
         )}
       >

@@ -278,7 +278,6 @@
     "reader.ime.next": "Siguiente",
     "reader.words": "Palabras",
     "reader.kanji": "Kanji",
-    "reader.noMatches": "Sin resultados",
     "reader.hideKanjiPanel": "Ocultar panel de kanji",
     "reader.showKanjiPanel": "Mostrar panel de kanji",
     "reader.close": "Cerrar",
@@ -406,5 +405,13 @@
     "reviewDeck.reviewStarted": "Repasando {count} elementos guardados y fallados",
     "reviewDeck.confirmStart": "Esto termina tu sesión actual.",
     "reviewDeck.confirmStartAction": "Terminar sesión y repasar",
-    "common.opensInNewTab": "(se abre en una pestaña nueva)"
+    "common.opensInNewTab": "(se abre en una pestaña nueva)",
+    "reader.spotify.invalid.shortenedTitle": "No se admiten enlaces acortados de Spotify",
+    "reader.spotify.invalid.shortenedDescription": "Abre el enlace en Spotify y copia la URL completa open.spotify.com/track/ (ID de 22 caracteres) o un URI spotify:track:.",
+    "reader.spotify.invalid.malformedTitle": "Este enlace de Spotify no parece válido",
+    "reader.spotify.invalid.malformedDescription": "Pega un enlace completo open.spotify.com/track/ (ID de 22 caracteres) o un URI spotify:track:.",
+    "reader.spotify.invalid.tryExample": "Probar canción de ejemplo",
+    "reader.englishEmpty.title": "Sin resultados en el diccionario en inglés",
+    "reader.englishEmpty.description": "La búsqueda del diccionario solo busca significados en inglés (JMdict). Prueba con una palabra o frase en inglés, o traduce este texto en DeepL.",
+    "reader.englishEmpty.tryExample": "Probar ejemplo en inglés"
 }

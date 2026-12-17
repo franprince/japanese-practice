@@ -112,4 +112,25 @@ describe("RadioOptionGroup", () => {
     expect(gamma).toHaveAttribute("aria-checked", "true")
     expect(document.activeElement).toBe(gamma)
   })
+
+  it("renders shared sublabels with state-aware contrast classes and group hook", () => {
+    const items: RadioOption<Choice>[] = [
+      { value: "a", content: "Alpha", sublabel: "(1-10)" },
+      { value: "b", content: "Beta", sublabel: "(11-20)" },
+    ]
+    render(<ControlledGroup initial="a" items={items} />)
+
+    const alpha = screen.getByRole("radio", { name: "Alpha (1-10)" })
+    const beta = screen.getByRole("radio", { name: "Beta (11-20)" })
+
+    expect(alpha.className).toContain("group")
+    expect(beta.className).toContain("group")
+
+    const sublabel = alpha.querySelector(".radio-option-sublabel")
+    expect(sublabel).toBeTruthy()
+    expect(sublabel?.textContent).toBe("(1-10)")
+    expect(sublabel?.className).toContain("text-muted-foreground")
+    expect(sublabel?.className).toContain("group-aria-checked:text-inherit")
+    expect(sublabel?.className).not.toContain("opacity-60")
+  })
 })

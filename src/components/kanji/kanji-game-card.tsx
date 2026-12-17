@@ -102,7 +102,7 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
                   <div className="flex items-center justify-between">
                     {usedEnglishMeaning && (
                       <span
-                        className="inline-flex items-center gap-1 text-[11px] text-muted-foreground/80 border border-border/50 rounded-full px-2 py-[2px]"
+                        className="inline-flex items-center gap-1 text-[11px] text-muted-foreground border border-border/50 rounded-full px-2 py-[2px]"
                         title={t("kanji.fallback.englishMeaning")}
                       >
                         <Info className="w-3 h-3" />
@@ -124,7 +124,7 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
                   />
                   <Link
                     href={`/analyzer?q=${encodeURIComponent(currentKanji.char)}&kanji=${encodeURIComponent(currentKanji.char)}&from=kanji`}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary/35 bg-primary/10 px-3 text-xs font-semibold text-primary transition hover:bg-primary/15"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary/35 bg-primary-soft px-3 text-xs font-semibold text-primary-soft-foreground transition hover:bg-primary-soft"
                   >
                     <BookOpen className="size-3.5" aria-hidden="true" />
                     <span>{t("studyBridge.inspectInAnalyzer")}</span>
