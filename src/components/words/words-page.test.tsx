@@ -157,6 +157,58 @@ describe("Words load error recovery", () => {
     })
 })
 
+describe("Words pacing updates", () => {
+    it("preserves progress on pacing-only edits and resets on subject changes", async () => {
+        localStorage.clear()
+        const load = spyOn(shared, "getCharacterGroups").mockResolvedValue(groups)
+        const getWord = spyOn(words, "getRandomWord").mockResolvedValue({ kana: "あ", romaji: "a", type: "hiragana", groups: [] })
+        const fetcher = spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(fixtureManifest({ version: 1 }))))
+        let unmount: (() => void) | undefined
+        try {
+            ;({ unmount } = render(ui))
+            expect((await screen.findByTestId("question-display")).textContent).toBe("あ")
+
+            // Submit a correct answer so session is active
+            const input = screen.getByRole("textbox")
+            fireEvent.change(input, { target: { value: "a" } })
+            fireEvent.keyDown(input, { key: "Enter" })
+            await waitFor(() => {
+                const bar = screen.getByRole("progressbar")
+                expect(bar.getAttribute("value")).toBe("1")
+                expect(bar.getAttribute("max")).toBe("10")
+            })
+
+            // Open settings and change only targetCount to 20 -> no restart notice, progress preserved
+            fireEvent.click(screen.getByTestId("settings-trigger"))
+            fireEvent.click(screen.getByRole("button", { name: "20" }))
+            expect(screen.queryByText(en["practice.restartNotice"])).toBeNull()
+            fireEvent.click(screen.getByRole("button", { name: "Save Settings" }))
+
+            await waitFor(() => {
+                const bar = screen.getByRole("progressbar")
+                expect(bar.getAttribute("value")).toBe("1")
+                expect(bar.getAttribute("max")).toBe("20")
+            })
+
+            // Open settings and change subject mode to Katakana -> restart notice shown, session resets on save
+            fireEvent.click(screen.getByTestId("settings-trigger"))
+            fireEvent.click(screen.getByRole("radio", { name: /katakana/i }))
+            expect(screen.getByText(en["practice.restartNotice"])).toBeTruthy()
+            fireEvent.click(screen.getByRole("button", { name: "Save Settings" }))
+
+            await waitFor(() => {
+                const bar = screen.getByRole("progressbar")
+                expect(bar.getAttribute("value")).toBe("0")
+                expect(bar.getAttribute("max")).toBe("20")
+            })
+        } finally {
+            unmount?.()
+            localStorage.clear()
+            load.mockRestore(); getWord.mockRestore(); fetcher.mockRestore()
+        }
+    })
+})
+
 describe("Words mode-aware subtitle", () => {
     it("resolves mode-aware subtitle keys for guess, typed, and custom modes", () => {
         expect(getWordsSubtitleKey("hiragana", "guess")).toBe("tipGuess")
