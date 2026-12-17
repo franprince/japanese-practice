@@ -78,7 +78,11 @@ const nextConfig = {
                 headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
             },
             {
-                source: "/fonts/:version/notebook-cjk.css",
+                source: "/fonts/:version/notebook-cjk-core.css",
+                headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+            },
+            {
+                source: "/fonts/:version/notebook-cjk-extended.css",
                 headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
             },
         ]

@@ -3,19 +3,28 @@ import {
   DARK_THEMES,
   DEFAULT_THEME,
   LIGHT_THEMES,
-  NOTEBOOK_CJK_FONTS_HREF,
-  NOTEBOOK_CJK_FONTS_LINK_ID,
+  NOTEBOOK_CJK_CORE_FONTS_HREF,
+  NOTEBOOK_CJK_CORE_FONTS_LINK_ID,
+  NOTEBOOK_CJK_EXTENDED_FONTS_HREF,
+  NOTEBOOK_CJK_EXTENDED_FONTS_LINK_ID,
   THEME_BOOTSTRAP_SCRIPT,
   THEME_STORAGE_KEY,
   VALID_THEMES,
   isDarkTheme,
   isNotebookTheme,
   isTheme,
+  needsExtendedCjkFonts,
 } from "../constants"
+
+function setTestPath(route: string) {
+  const win = window as unknown as { happyDOM?: { setURL: (url: string) => void } }
+  win.happyDOM?.setURL(`http://localhost:3000${route}`)
+}
 
 afterEach(() => {
   localStorage.clear()
   document.documentElement.setAttribute("data-theme", DEFAULT_THEME)
+  setTestPath("/")
 })
 
 describe("theme constants and validation", () => {
@@ -58,39 +67,77 @@ describe("theme constants and validation", () => {
     }
   })
 
-  it("exports a content-hashed notebook CJK stylesheet URL", () => {
-    expect(NOTEBOOK_CJK_FONTS_HREF).toMatch(/^\/fonts\/[a-f0-9]{12}\/notebook-cjk\.css$/)
+  it("exports content-hashed core and extended notebook CJK stylesheet URLs", () => {
+    expect(NOTEBOOK_CJK_CORE_FONTS_HREF).toMatch(/^\/fonts\/[a-f0-9]{12}\/notebook-cjk-core\.css$/)
+    expect(NOTEBOOK_CJK_EXTENDED_FONTS_HREF).toMatch(/^\/fonts\/[a-f0-9]{12}\/notebook-cjk-extended\.css$/)
+  })
+
+  it("gates extended CJK fonts strictly to kanji-capable routes", () => {
+    for (const route of ["/words", "/words/", "/words/session", "/kanji", "/kanji/", "/analyzer", "/analyzer/"]) {
+      expect(needsExtendedCjkFonts(route)).toBe(true)
+    }
+    for (const route of ["/", "/numbers", "/dates", "/_not-found", "/words-other", "", null, undefined]) {
+      expect(needsExtendedCjkFonts(route)).toBe(false)
+    }
   })
 })
 
 describe("THEME_BOOTSTRAP_SCRIPT", () => {
-  const fontLinks = () => document.head.querySelectorAll(`#${NOTEBOOK_CJK_FONTS_LINK_ID}`)
+  const coreLinks = () => document.head.querySelectorAll(`#${NOTEBOOK_CJK_CORE_FONTS_LINK_ID}`)
+  const extendedLinks = () => document.head.querySelectorAll(`#${NOTEBOOK_CJK_EXTENDED_FONTS_LINK_ID}`)
 
   afterEach(() => {
     localStorage.clear()
-    for (const link of Array.from(fontLinks())) link.remove()
+    setTestPath("/")
+    for (const link of [...Array.from(coreLinks()), ...Array.from(extendedLinks())]) {
+      link.remove()
+    }
   })
 
-  it("starts loading notebook CJK fonts before hydration when the resolved theme is a notebook theme", () => {
-    document.documentElement.setAttribute("data-theme", DEFAULT_THEME)
-    localStorage.setItem(THEME_STORAGE_KEY, "notebook-indigo")
+  it("injects only the core CJK stylesheet on non-kanji routes for notebook themes", () => {
+    for (const route of ["/", "/numbers", "/dates", "/_not-found"]) {
+      for (const link of [...Array.from(coreLinks()), ...Array.from(extendedLinks())]) link.remove()
+      setTestPath(route)
+      document.documentElement.setAttribute("data-theme", DEFAULT_THEME)
+      localStorage.setItem(THEME_STORAGE_KEY, "notebook-indigo")
 
-    new Function(THEME_BOOTSTRAP_SCRIPT)()
-    new Function(THEME_BOOTSTRAP_SCRIPT)()
+      new Function(THEME_BOOTSTRAP_SCRIPT)()
+      new Function(THEME_BOOTSTRAP_SCRIPT)()
 
-    const links = fontLinks()
-    expect(links).toHaveLength(1)
-    expect(links[0]?.getAttribute("href")).toBe(NOTEBOOK_CJK_FONTS_HREF)
-    expect(links[0]?.getAttribute("rel")).toBe("stylesheet")
+      expect(coreLinks()).toHaveLength(1)
+      expect(coreLinks()[0]?.getAttribute("href")).toBe(NOTEBOOK_CJK_CORE_FONTS_HREF)
+      expect(coreLinks()[0]?.getAttribute("rel")).toBe("stylesheet")
+      expect(extendedLinks()).toHaveLength(0)
+    }
   })
 
-  it("does not load notebook CJK fonts for a saved non-notebook theme", () => {
+  it("injects both core and extended CJK stylesheets on kanji-capable routes for notebook themes", () => {
+    for (const route of ["/words", "/kanji", "/analyzer"]) {
+      for (const link of [...Array.from(coreLinks()), ...Array.from(extendedLinks())]) link.remove()
+      setTestPath(route)
+      document.documentElement.setAttribute("data-theme", DEFAULT_THEME)
+      localStorage.setItem(THEME_STORAGE_KEY, "notebook")
+
+      new Function(THEME_BOOTSTRAP_SCRIPT)()
+      new Function(THEME_BOOTSTRAP_SCRIPT)()
+
+      expect(coreLinks()).toHaveLength(1)
+      expect(coreLinks()[0]?.getAttribute("href")).toBe(NOTEBOOK_CJK_CORE_FONTS_HREF)
+      expect(extendedLinks()).toHaveLength(1)
+      expect(extendedLinks()[0]?.getAttribute("href")).toBe(NOTEBOOK_CJK_EXTENDED_FONTS_HREF)
+      expect(extendedLinks()[0]?.getAttribute("rel")).toBe("stylesheet")
+    }
+  })
+
+  it("does not load either CJK stylesheet for a saved non-notebook theme even on kanji routes", () => {
+    setTestPath("/kanji")
     document.documentElement.setAttribute("data-theme", DEFAULT_THEME)
     localStorage.setItem(THEME_STORAGE_KEY, "midnight")
 
     new Function(THEME_BOOTSTRAP_SCRIPT)()
 
-    expect(fontLinks()).toHaveLength(0)
+    expect(coreLinks()).toHaveLength(0)
+    expect(extendedLinks()).toHaveLength(0)
   })
 
   it("applies a valid saved theme to documentElement before paint", () => {

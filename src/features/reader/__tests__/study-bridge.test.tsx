@@ -60,7 +60,7 @@ describe("Text Analyzer study bridge & review deck toggles", () => {
     render(
       <I18nProvider initialLang="en">
         <StudyBridgeBar fromModule="kanji" />
-        <KanjiDetails char="私" onKanji={() => {}} />
+        <KanjiDetails char="私" onKanji={() => {}} onClose={() => {}} />
       </I18nProvider>,
     )
 
@@ -68,12 +68,44 @@ describe("Text Analyzer study bridge & review deck toggles", () => {
     expect(screen.queryByRole("link", { name: /Practice saved kanji/i })).toBeNull()
 
     const saveBtn = screen.getByRole("button", { name: "Save to review" })
+    const closeBtn = screen.getByRole("button", { name: "Close" })
+    expect(saveBtn.parentElement).not.toBe(closeBtn.parentElement)
+    expect(saveBtn.getAttribute("aria-pressed")).toBe("false")
+
     fireEvent.click(saveBtn)
 
     expect(saveBtn.getAttribute("aria-pressed")).toBe("true")
+    expect(screen.getByRole("button", { name: "Saved to review" })).toBe(saveBtn)
     expect(screen.getByRole("link", { name: /Practice saved kanji/i }).getAttribute("href")).toBe("/kanji?review=1")
     expect(screen.getByRole("link", { name: "Practice kanji (1)" }).getAttribute("href")).toBe("/kanji?review=1")
     expect(readReviewDeck("kanji")).toHaveLength(1)
+
+    fireEvent.click(saveBtn)
+
+    expect(saveBtn.getAttribute("aria-pressed")).toBe("false")
+    expect(screen.getByRole("button", { name: "Save to review" })).toBe(saveBtn)
+    expect(readReviewDeck("kanji")).toHaveLength(0)
+  })
+
+  it("switches the localized save pill label in Spanish on KanjiDetails", () => {
+    render(
+      <I18nProvider initialLang="es">
+        <KanjiDetails char="私" onKanji={() => {}} />
+      </I18nProvider>,
+    )
+
+    const saveBtn = screen.getByRole("button", { name: "Guardar para repasar" })
+    expect(saveBtn.getAttribute("aria-pressed")).toBe("false")
+
+    fireEvent.click(saveBtn)
+
+    expect(saveBtn.getAttribute("aria-pressed")).toBe("true")
+    expect(screen.getByRole("button", { name: "Guardado para repasar" })).toBe(saveBtn)
+
+    fireEvent.click(saveBtn)
+
+    expect(saveBtn.getAttribute("aria-pressed")).toBe("false")
+    expect(screen.getByRole("button", { name: "Guardar para repasar" })).toBe(saveBtn)
   })
 
   it("hides Save to review for a kanji the dictionary does not know", () => {
