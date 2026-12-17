@@ -21,49 +21,67 @@ afterEach(() => {
 })
 
 function NumberQuestion() {
-    return <span>{useNumberGame({ difficulty: "expert", mode: "arabicToKanji", sessionId: 1, onSessionEvent: noop }).currentNumber}</span>
+    const game = useNumberGame({ difficulty: "expert", mode: "arabicToKanji", sessionId: 1, onSessionEvent: noop })
+    return <span data-ready={String(game.isReady)}>{game.questionText}</span>
 }
 
 function DateQuestion() {
-    return <span>{useDateGame({ mode: "full", t, sessionId: 1, onSessionEvent: noop }).question?.romaji}</span>
+    const game = useDateGame({ mode: "full", t, sessionId: 1, onSessionEvent: noop })
+    return <span data-ready={String(Boolean(game.question))}>{game.question?.romaji ?? ""}</span>
+}
+
+function KanjiQuestion({ initialEasyData }: { initialEasyData: InitialKanjiEasyData }) {
+    const game = useKanjiGame({ difficulty: "easy", sessionId: 1, onSessionEvent: noop, initialEasyData })
+    return <span data-ready={String(Boolean(game.currentKanji))}>{game.currentKanji?.char ?? ""}</span>
 }
 
 describe("first question after hydration", () => {
-    it("keeps the server-rendered number fixed but draws a fresh one on the client", () => {
+    it("withholds the number on SSR and draws a single random one on the client", () => {
         stubRandom(0.1)
-        const serverFirst = renderToString(<NumberQuestion />)
+        const serverHtml = renderToString(<NumberQuestion />)
+        expect(serverHtml).toContain('data-ready="false"')
+        expect(serverHtml).toContain("><")
+
         stubRandom(0.9)
-        expect(renderToString(<NumberQuestion />)).toBe(serverFirst)
+        expect(renderToString(<NumberQuestion />)).toBe(serverHtml)
 
         const firstVisit = renderHook(() => useNumberGame({ difficulty: "expert", mode: "arabicToKanji", sessionId: 1, onSessionEvent: noop }))
+        expect(firstVisit.result.current.isReady).toBe(true)
         stubRandom(0.1)
         const secondVisit = renderHook(() => useNumberGame({ difficulty: "expert", mode: "arabicToKanji", sessionId: 1, onSessionEvent: noop }))
+        expect(secondVisit.result.current.isReady).toBe(true)
         expect(firstVisit.result.current.currentNumber).not.toBe(secondVisit.result.current.currentNumber)
     })
 
-    it("keeps the server-rendered date fixed but draws a fresh one on the client", () => {
+    it("withholds the date on SSR and draws a single random one on the client", () => {
         stubRandom(0.1)
-        const serverFirst = renderToString(<DateQuestion />)
+        const serverHtml = renderToString(<DateQuestion />)
+        expect(serverHtml).toContain('data-ready="false"')
+        expect(serverHtml).toContain("><")
+
         stubRandom(0.9)
-        expect(renderToString(<DateQuestion />)).toBe(serverFirst)
+        expect(renderToString(<DateQuestion />)).toBe(serverHtml)
 
         const firstVisit = renderHook(() => useDateGame({ mode: "full", t, sessionId: 1, onSessionEvent: noop }))
+        expect(firstVisit.result.current.question).not.toBeNull()
         stubRandom(0.1)
         const secondVisit = renderHook(() => useDateGame({ mode: "full", t, sessionId: 1, onSessionEvent: noop }))
+        expect(secondVisit.result.current.question).not.toBeNull()
         expect(firstVisit.result.current.question?.romaji).not.toBe(secondVisit.result.current.question?.romaji)
     })
 
-    it("replaces the server-rendered kanji with a random one from the same set", () => {
+    it("withholds the kanji on SSR and draws one random question from preloaded entries on the client", () => {
         const entries: KanjiEntry[] = ["日", "月", "火", "水", "木", "金", "土", "山"].map(char => ({ char, reading: char }))
-        const initialEasyData: InitialKanjiEasyData = {
-            entries,
-            question: { currentKanji: entries[0]!, options: entries.slice(1, 4) },
-        }
+        const initialEasyData: InitialKanjiEasyData = { entries }
+
+        const serverHtml = renderToString(<KanjiQuestion initialEasyData={initialEasyData} />)
+        expect(serverHtml).toContain('data-ready="false"')
+        expect(serverHtml).toContain("><")
+
         stubRandom(0.99)
         const { result } = renderHook(() => useKanjiGame({ difficulty: "easy", sessionId: 1, onSessionEvent: noop, initialEasyData }))
         const kanji = result.current.currentKanji
         expect(kanji).not.toBeNull()
-        expect(kanji!.char).not.toBe("日")
         expect(entries).toContain(kanji!)
         expect(result.current.options.map(option => option.char)).toContain(kanji!.char)
     })

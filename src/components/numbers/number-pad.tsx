@@ -74,7 +74,7 @@ export function NumberPad({
       <div id="number-pad" className="grid grid-cols-5 gap-1.5 sm:gap-2">
         {renderedKeys.map(({ char, value }, index) => (
           <Button
-            key={char}
+            key={index}
             ref={index === 0 ? firstKeyRef : undefined}
             variant="secondary"
             lang={resolvedKeyLang}

@@ -12,7 +12,7 @@ import { useI18n } from "@/lib/i18n"
 import type { GameMode, WordsGameType } from "@/types/game"
 import Link from "next/link"
 import { BookOpen, Check, ExternalLink, X } from "lucide-react"
-import { useWordGame, type InitialWordQuestion } from "@/hooks/use-word-game"
+import { useWordGame } from "@/hooks/use-word-game"
 import { useGameFocusHandoff } from "@/hooks/use-game-focus-handoff"
 import { GameCardContainer, QuestionDisplay, AnswerSection, ResultDisplay, ActionBar, OptionStateIndicator } from "@/components/game/primitives"
 import { SpeakButton } from "@/components/ui/speak-button"
@@ -42,7 +42,7 @@ interface GameCardProps extends GameSessionProps, PracticeReviewProps<WordQuesti
   suppressFocus?: boolean
   onRequestOpenSettings?: () => void
   disableNext?: boolean
-  initialQuestion?: InitialWordQuestion
+  paused?: boolean
   onIncorrectCharsChange?: (chars: Map<string, { count: number; romaji: string }>) => void
 }
 
@@ -55,7 +55,7 @@ export function GameCard({
   suppressFocus = false,
   onRequestOpenSettings,
   disableNext = false,
-  initialQuestion,
+  paused = false,
   onIncorrectCharsChange,
   reviewQuestions,
   onQuestionMissed,
@@ -93,6 +93,7 @@ export function GameCard({
     filter,
     gameType,
     disableNext,
+    paused,
     suppressFocus,
     lang,
     sessionId,
@@ -101,7 +102,6 @@ export function GameCard({
     reviewQuestions,
     onQuestionMissed,
     onQuestionCorrect,
-    initialQuestion,
   })
 
   useGameFocusHandoff({
@@ -124,11 +124,68 @@ export function GameCard({
   if (isLoading) {
     return (
       <div className="w-full max-w-none mx-auto">
-        <Card className="border-border/50 bg-card/80 backdrop-blur-sm">
-          <CardContent className="py-12 text-center">
-            <p className="text-muted-foreground animate-pulse">{t("loading")}</p>
-          </CardContent>
-        </Card>
+        <GameCardContainer feedback={null} className="backdrop-blur-sm">
+          <QuestionDisplay
+            value=""
+            prompt={t(gameType === "guess" ? "practice.choosePrompt" : "practice.readPrompt")}
+            lang="ja"
+            loading
+            loadingLabel={t("loading")}
+            skeletonVariant="squares"
+            skeletonCount={gameType === "guess" ? 1 : 3}
+          />
+
+          <AnswerSection>
+            {gameType === "guess" ? (
+              <div aria-busy="true" className="grid grid-cols-1 gap-2 w-full sm:grid-cols-3">
+                {[0, 1, 2].map((index) => (
+                  <div
+                    key={index}
+                    aria-hidden="true"
+                    className="guess-option flex min-h-12 items-center justify-center rounded-md border border-border/50 bg-secondary/30 p-3"
+                  >
+                    <span className="h-5 w-16 rounded bg-muted motion-safe:animate-pulse" />
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="relative">
+                <label htmlFor="word-answer" className="mb-2 block text-sm font-medium">{t("practice.romajiLabel")}</label>
+                <Input
+                  id="word-answer"
+                  ref={inputRef}
+                  type="text"
+                  value=""
+                  readOnly
+                  aria-disabled="true"
+                  placeholder={t("placeholder")}
+                  className="notebook-answer text-center text-lg h-14 font-mono bg-background/50 border-2 border-border/50"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                />
+              </div>
+            )}
+
+            <ActionBar
+              showResult={false}
+              onSubmit={gameType === "guess" ? undefined : checkAnswer}
+              onNext={loadNewWord}
+              onSkip={skipWord}
+              submitDisabled
+              skipDisabled
+              nextDisabled
+              suppressFocus={suppressFocus}
+              returnFocusTarget={gameType === "guess" ? firstGuessOptionRef : inputRef}
+              nextButtonRef={nextButtonRef}
+              isReady={false}
+              manageFocus={false}
+              nextLabel={t("nextWord")}
+              t={t}
+            />
+          </AnswerSection>
+        </GameCardContainer>
       </div>
     )
   }

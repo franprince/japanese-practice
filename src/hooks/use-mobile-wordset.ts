@@ -105,6 +105,7 @@ export const useMobileWordset = (lang: Language, acquisition: WordsetAcquisition
         : !dismissed && currentState.status === "persisting" ? 99 : null
     return {
         gameType: mobile !== false && gameType === "words" && currentState.status !== "ready" ? "characters" as const : gameType,
+        deviceResolved: mobile !== null,
         isMobile, mobileConfirmOpen, downloadProgress, busy,
         downloadError: !dismissed && currentState.status === "failed" ? currentState.error.messageKey : null,
         persisting: currentState.status === "persisting",

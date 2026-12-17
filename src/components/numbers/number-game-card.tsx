@@ -21,9 +21,10 @@ interface NumberGameCardProps extends GameSessionProps, PracticeReviewProps<numb
   difficulty: Difficulty
   mode: "arabicToKanji" | "kanjiToArabic"
   disableNext?: boolean
+  paused?: boolean
 }
 
-export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, disableNext = false, reviewQuestions, onQuestionMissed }: NumberGameCardProps) {
+export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, disableNext = false, paused = false, reviewQuestions, onQuestionMissed }: NumberGameCardProps) {
   const { t } = useI18n()
   const announce = useAnnounce()
   const nextButtonRef = useRef<HTMLButtonElement>(null)
@@ -44,7 +45,7 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
     handleSubmit,
     handleNext,
     handleSkip,
-  } = useNumberGame({ difficulty, mode, sessionId, onSessionEvent, disableNext, reviewQuestions, onQuestionMissed })
+  } = useNumberGame({ difficulty, mode, sessionId, onSessionEvent, disableNext, paused, reviewQuestions, onQuestionMissed })
 
   const previousStateRef = useRef({
     initialized: false,
@@ -72,8 +73,6 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
     isReady,
   })
 
-  if (!isReady) return null
-
   const promptLabel = mode === "arabicToKanji" ? t("writeInJapanese") : t("writeInArabic")
 
   
@@ -86,6 +85,10 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
           value={questionText}
           prompt={promptLabel}
           lang={mode === "kanjiToArabic" ? "ja" : undefined}
+          loading={!isReady}
+          loadingLabel={t("loading")}
+          skeletonVariant={mode === "kanjiToArabic" ? "squares" : "text"}
+          skeletonCount={2}
         />
 
         <div role="group" aria-label={t("practice.answerLabel")}
@@ -130,12 +133,12 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
           <>
             <NumberPad
               firstKeyRef={firstPadKeyRef}
-              submitDisabled={!userAnswer.trim()}
+              submitDisabled={!isReady || !userAnswer.trim()}
               onKeyPress={handleKeyPress}
               onDelete={handleDelete}
               onClear={handleClear}
               onSubmit={handleSubmit}
-              disabled={showResult || disableNext}
+              disabled={!isReady || showResult || disableNext}
               shuffleNumbers={shuffleNumbers}
               onShuffleChange={mode === "arabicToKanji" ? setShuffleNumbers : undefined}
               keys={mode === "arabicToKanji" ? undefined : numberPadKeysArabic}
@@ -143,7 +146,7 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
               disableShuffle={mode === "kanjiToArabic"}
             />
             <div className="flex justify-center">
-              <Button variant="ghost" onClick={handleSkip} disabled={disableNext} className="min-h-11 text-muted-foreground hover:text-foreground">
+              <Button variant="ghost" onClick={handleSkip} disabled={!isReady || disableNext} className="min-h-11 text-muted-foreground hover:text-foreground">
                 <SkipForward className="h-4 w-4 mr-1" />
                 {t("skip")}
               </Button>

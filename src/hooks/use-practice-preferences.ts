@@ -72,5 +72,7 @@ export function usePracticePreferences<Kind extends PracticeKind>(
     try { localStorage.setItem("practice-last", kind) } catch { /* Practice remains usable without storage. */ }
   }, [kind, initialOverride, persistOverride])
 
-  return [settings, save, applyEphemeral] as const
+  const ready = hydrated && reconciled
+
+  return [settings, save, applyEphemeral, ready] as const
 }

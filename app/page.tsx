@@ -50,8 +50,25 @@ export default function HomePage() {
           </div>
         </section>
 
-        {previous ? (
-          <section aria-labelledby="again-h" className="ink-card flex flex-col justify-between gap-3.5 px-4 py-3.5 sm:flex-row sm:items-center sm:px-5 sm:py-3.5">
+        {!hydrated ? (
+          <section
+            aria-busy="true"
+            aria-label={t("loading")}
+            data-testid="home-action-skeleton"
+            className="ink-card flex min-h-[8.75rem] flex-col justify-between gap-3.5 px-4 py-3.5 sm:min-h-[4.75rem] sm:flex-row sm:items-center sm:px-5 sm:py-3.5"
+          >
+            <span role="status" className="sr-only">{t("loading")}</span>
+            <div aria-hidden="true" className="flex min-w-0 items-center gap-3.5">
+              <span className="genko-cell flex size-11 shrink-0 items-center justify-center bg-muted/40 motion-safe:animate-pulse" />
+              <div className="min-w-0 space-y-1.5">
+                <div className="h-4 w-44 rounded bg-muted motion-safe:animate-pulse sm:h-5 sm:w-52" />
+                <div className="h-3.5 w-60 max-w-full rounded bg-muted/70 motion-safe:animate-pulse sm:h-4 sm:w-72" />
+              </div>
+            </div>
+            <div aria-hidden="true" className="h-10 w-full shrink-0 rounded-md bg-muted motion-safe:animate-pulse sm:w-44" />
+          </section>
+        ) : previous ? (
+          <section aria-labelledby="again-h" className="ink-card flex min-h-[8.75rem] flex-col justify-between gap-3.5 px-4 py-3.5 sm:min-h-[4.75rem] sm:flex-row sm:items-center sm:px-5 sm:py-3.5">
             <div className="flex min-w-0 items-center gap-3.5">
               <span lang="ja" aria-hidden="true" className="genko-cell flex size-11 shrink-0 items-center justify-center font-hand text-2xl font-semibold">{previous.icon}</span>
               <div className="min-w-0">
@@ -67,7 +84,7 @@ export default function HomePage() {
             </Button>
           </section>
         ) : (
-          <section aria-labelledby="kana-h" className="ink-card flex flex-col justify-between gap-3.5 px-4 py-3.5 sm:flex-row sm:items-center sm:px-5 sm:py-3.5">
+          <section aria-labelledby="kana-h" className="ink-card flex min-h-[8.75rem] flex-col justify-between gap-3.5 px-4 py-3.5 sm:min-h-[4.75rem] sm:flex-row sm:items-center sm:px-5 sm:py-3.5">
             <div className="flex min-w-0 items-center gap-3.5">
               <span lang="ja" aria-hidden="true" className="genko-cell flex size-11 shrink-0 items-center justify-center font-hand text-2xl font-semibold">あ</span>
               <div className="min-w-0">
@@ -75,7 +92,7 @@ export default function HomePage() {
                 <p className="mt-0.5 text-xs text-muted-foreground sm:text-sm">{t("practice.beginnerBody")}</p>
               </div>
             </div>
-            <Button onClick={startBeginner} className="ink-button h-auto min-h-10 shrink-0 gap-2 whitespace-normal px-5 py-2 text-sm font-bold" disabled={!hydrated}>
+            <Button onClick={startBeginner} className="ink-button h-auto min-h-10 shrink-0 gap-2 whitespace-normal px-5 py-2 text-sm font-bold">
               {t("practice.startBeginner")}
               <ArrowRight className="size-4" aria-hidden="true" />
             </Button>

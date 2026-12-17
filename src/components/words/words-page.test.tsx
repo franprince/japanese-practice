@@ -23,13 +23,15 @@ const ui = <StrictMode><AppRouterContext value={router}><SearchParamsContext val
 const clientOnlyUi = <StrictMode><AppRouterContext value={router}><SearchParamsContext value={new URLSearchParams()}><ThemeProvider><I18nProvider initialLang="en"><WordsPracticeClient /></I18nProvider></ThemeProvider></SearchParamsContext></AppRouterContext></StrictMode>
 
 describe("Words filter initialization", () => {
-    it("mounts GameCard immediately with server-provided character groups without calling getCharacterGroups", () => {
+    it("mounts GameCard immediately with server-provided character groups without calling getCharacterGroups", async () => {
         const load = spyOn(shared, "getCharacterGroups")
         const getWord = spyOn(words, "getRandomWord").mockResolvedValue({ kana: "あいう", romaji: "aiu", type: "hiragana", groups: [] })
         const fetcher = spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(fixtureManifest({ version: 1 }))))
         try {
             const { container, unmount } = render(ui)
             expect(load).not.toHaveBeenCalled()
+            expect(container.querySelector("[data-game-card]")).not.toBeNull()
+            await screen.findByTestId("question-display")
             expect(container.querySelector('[aria-busy="true"]')).toBeNull()
             unmount()
         } finally {

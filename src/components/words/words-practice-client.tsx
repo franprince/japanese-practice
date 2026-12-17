@@ -21,7 +21,6 @@ import { usePracticePreferences } from "@/hooks/use-practice-preferences"
 import { useReviewDeck } from "@/hooks/use-review-deck"
 import { useSessionProgress } from "@/hooks/use-session-progress"
 import { useMobileWordset } from "@/hooks/use-mobile-wordset"
-import type { InitialWordQuestion } from "@/hooks/use-word-game"
 import { useI18n } from "@/lib/i18n"
 import type { GameMode, WordsGameType } from "@/types/game"
 
@@ -68,23 +67,21 @@ function WordsSearchParamsSync({
 
 export interface WordsPracticeClientProps {
   initialCharacterGroups?: CharacterGroup[]
-  initialQuestion?: InitialWordQuestion
 }
 
-export function WordsPracticeClient({ initialCharacterGroups, initialQuestion }: WordsPracticeClientProps) {
+export function WordsPracticeClient({ initialCharacterGroups }: WordsPracticeClientProps) {
   const { t, lang } = useI18n()
   const announce = useAnnounce()
-  const [settings, saveSettings, applyEphemeral] = usePracticePreferences("words")
+  const [settings, saveSettings, applyEphemeral, preferencesReady] = usePracticePreferences("words")
   const {
-    gameType, isMobile, mobileConfirmOpen, downloadProgress, busy, downloadError,
+    gameType, deviceResolved, isMobile, mobileConfirmOpen, downloadProgress, busy, downloadError,
     persisting, wordsetSizeMB, setGameType, confirmWordMode, cancelConfirm,
   } = useMobileWordset(lang, undefined, settings.gameType)
   const wordsDeck = useReviewDeck("words")
   const { save: saveWord, removeMissed: removeMissedWord, questions: deckQuestions } = wordsDeck
-  const initialWord = initialQuestion?.question.word
   const onPersistMissed = useCallback((question: WordQuestion) => {
-    if (gameType === "words" && question.word !== initialWord) saveWord(question, "missed")
-  }, [gameType, saveWord, initialWord])
+    if (gameType === "words") saveWord(question, "missed")
+  }, [gameType, saveWord])
   const session = useSessionProgress<WordQuestion>({
     t,
     basePoints: 1,
@@ -187,7 +184,7 @@ export function WordsPracticeClient({ initialCharacterGroups, initialQuestion }:
           </Card>
         </div>
       )
-      : <GameCard sessionId={session.sessionId} mode={settings.mode} filter={practiceFilter} onSessionEvent={session.handleSessionEvent} onRequestOpenSettings={() => setSettingsOpen(true)} disableNext={session.sessionComplete} suppressFocus={settingsOpen || mobileConfirmOpen} gameType={gameType} initialQuestion={initialQuestion} onIncorrectCharsChange={setIncorrectChars} reviewQuestions={session.reviewQuestions} onQuestionMissed={session.onQuestionMissed} onQuestionCorrect={session.onQuestionCorrect} />}
+      : <GameCard sessionId={session.sessionId} mode={settings.mode} filter={practiceFilter} onSessionEvent={session.handleSessionEvent} onRequestOpenSettings={() => setSettingsOpen(true)} disableNext={session.sessionComplete} paused={!preferencesReady || !deviceResolved} suppressFocus={settingsOpen || mobileConfirmOpen} gameType={gameType} onIncorrectCharsChange={setIncorrectChars} reviewQuestions={session.reviewQuestions} onQuestionMissed={session.onQuestionMissed} onQuestionCorrect={session.onQuestionCorrect} />}
     {mobileConfirmOpen && (
       <MobileWordsetModal open={mobileConfirmOpen} title={t("words.downloadTitle")} message={`${t("words.downloadMessage")} (~${wordsetSizeMB}MB).`} progress={downloadProgress} busy={busy} error={downloadError ? t(downloadError) : null} statusMessage={t(persisting ? "words.downloadPersisting" : "words.downloading")} onCancel={() => { cancelConfirm(); saveSettings({ ...settings, gameType: "characters" }) }} onConfirm={confirmWordMode} confirmLabel={t(downloadError ? "words.downloadRetry" : "common.download")} cancelLabel={t("common.cancel")} confirmDisabled={busy} />
     )}

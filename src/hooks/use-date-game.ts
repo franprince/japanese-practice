@@ -10,11 +10,10 @@ import type { GameSessionProps } from "@/lib/core/game-session"
 import { useKeyboardNavigation } from "./use-keyboard-navigation"
 import type { TranslationKey } from "@/lib/i18n/translations"
 
-const INITIAL_DATE_SEED = 0x5e6f7a8b
-
 export interface UseDateGameProps extends GameSessionProps, PracticeReviewProps<DateQuestion> {
     mode: DateMode
     disableNext?: boolean
+    paused?: boolean
     t: (key: TranslationKey) => string
 }
 
@@ -41,23 +40,29 @@ export function useDateGame({
     sessionId,
     onSessionEvent,
     disableNext = false,
+    paused = false,
     reviewQuestions,
     onQuestionMissed,
     t,
 }: UseDateGameProps): UseDateGameReturn {
-    const [round, setRound] = useState<{ sessionId: number; mode: DateMode; index: number; id: number; seed: number; input: string; fresh?: boolean }>(() => ({ sessionId, mode, index: 0, id: 1, seed: INITIAL_DATE_SEED, input: "", fresh: true }))
-    if (round.sessionId !== sessionId || (!disableNext && round.mode !== mode)) {
-        setRound({ sessionId, mode, index: 0, id: round.id + 1, seed: round.seed + 1, input: "", fresh: round.fresh })
-    }
     const hydrated = useHydrated()
-    if (hydrated && round.fresh) {
-        setRound(previous => ({ ...previous, fresh: false, seed: previous.index === 0 && previous.input === "" ? createRandomSeed() : previous.seed }))
+    const canStart = hydrated && !paused
+    const [round, setRound] = useState<{ sessionId: number; mode: DateMode; index: number; id: number; seed: number; input: string } | null>(null)
+    if (canStart && (!round || round.sessionId !== sessionId || (!disableNext && round.mode !== mode))) {
+        setRound({ sessionId, mode, index: 0, id: (round?.id ?? 0) + 1, seed: createRandomSeed(), input: "" })
     }
-    const generated = useMemo(() => generateDateQuestion(round.mode, t, createSeededRandom(round.seed)),
-        [round.mode, t, round.seed])
-    const question = reviewQuestions?.length ? reviewQuestions[round.index % reviewQuestions.length]! : generated
-    const userInput = round.input
-    const setUserInput = useCallback((input: string) => setRound(previous => ({ ...previous, input })), [])
+    const isReady = Boolean(canStart && round && round.sessionId === sessionId && (disableNext || round.mode === mode))
+    const roundMode = round?.mode
+    const roundSeed = round?.seed
+    const generated = useMemo(() => {
+        if (!isReady || !roundMode || roundSeed === undefined) return null
+        return generateDateQuestion(roundMode, t, createSeededRandom(roundSeed))
+    }, [isReady, roundMode, roundSeed, t])
+    const question = !isReady || !round
+        ? null
+        : reviewQuestions?.length ? reviewQuestions[round.index % reviewQuestions.length]! : generated
+    const userInput = round?.input ?? ""
+    const setUserInput = useCallback((input: string) => setRound(previous => previous ? ({ ...previous, input }) : previous), [])
     const [numberDisplay, setNumberDisplay] = useState({ sessionId, mode, visible: false })
     if (numberDisplay.sessionId !== sessionId || numberDisplay.mode !== mode) {
         setNumberDisplay({ sessionId, mode, visible: false })
@@ -74,15 +79,15 @@ export function useDateGame({
         isCurrentQuestion,
         submitAnswer,
         skipQuestion
-    } = useBaseGame({ sessionId, questionId: round.id, onSessionEvent, disabled: disableNext })
+    } = useBaseGame({ sessionId, questionId: round?.id ?? 0, onSessionEvent, disabled: disableNext || !question })
 
-    const showResult = feedback !== null
+    const showResult = Boolean(question) && feedback !== null
     const isCorrect = feedback === "correct"
 
     const generateNewQuestion = useCallback(() => {
-        if (!isCurrentQuestion()) return
+        if (!isReady || !round || !isCurrentQuestion()) return
         setRound({ sessionId, mode, index: round.index + 1, id: round.id + 1, seed: createRandomSeed(), input: "" })
-    }, [sessionId, mode, round.index, round.id, isCurrentQuestion])
+    }, [isReady, round, sessionId, mode, isCurrentQuestion])
 
     const handleSubmit = useCallback(() => {
         if (!question || showResult || disableNext || !userInput.trim()) return
@@ -98,25 +103,25 @@ export function useDateGame({
     }, [question, showResult, disableNext, userInput, submitAnswer, onQuestionMissed])
 
     const handleNext = useCallback(() => {
-        if (disableNext) return
+        if (!question || disableNext) return
         generateNewQuestion()
-    }, [disableNext, generateNewQuestion])
+    }, [question, disableNext, generateNewQuestion])
 
     const handleSkip = useCallback(() => {
-        if (disableNext || !skipQuestion()) return
-        if (question) onQuestionMissed?.(question)
+        if (!question || disableNext || !skipQuestion()) return
+        onQuestionMissed?.(question)
         generateNewQuestion()
-    }, [disableNext, skipQuestion, generateNewQuestion, question, onQuestionMissed])
+    }, [question, disableNext, skipQuestion, generateNewQuestion, onQuestionMissed])
 
     const handleDelete = useCallback(() => {
-        if (showResult || disableNext) return
+        if (!question || showResult || disableNext) return
         setUserInput(userInput.slice(0, -1))
-    }, [showResult, disableNext, userInput, setUserInput])
+    }, [question, showResult, disableNext, userInput, setUserInput])
 
     const handleClear = useCallback(() => {
-        if (showResult || disableNext) return
+        if (!question || showResult || disableNext) return
         setUserInput("")
-    }, [showResult, disableNext, setUserInput])
+    }, [question, showResult, disableNext, setUserInput])
 
     useKeyboardNavigation(
         {
@@ -124,7 +129,7 @@ export function useDateGame({
             onBackspace: !showResult ? handleDelete : undefined,
             onEscape: !showResult ? handleClear : undefined,
         },
-        !disableNext
+        !disableNext && Boolean(question)
     )
 
     return {
@@ -137,7 +142,7 @@ export function useDateGame({
         showNumbers,
         setShowNumbers,
         inputRef,
-        roundId: round.id,
+        roundId: round?.id ?? 0,
 
         
         handleSubmit,

@@ -18,10 +18,11 @@ import { ActionBar, GameCardContainer, QuestionDisplay, ResultDisplay } from "@/
 interface KanjiGameCardProps extends GameSessionProps, PracticeReviewProps<KanjiEntry> {
   difficulty: KanjiDifficulty
   disableNext?: boolean
+  paused?: boolean
   initialEasyData?: InitialKanjiEasyData
 }
 
-export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNext = false, reviewQuestions, onQuestionMissed, onQuestionCorrect, initialEasyData }: KanjiGameCardProps) {
+export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNext = false, paused = false, reviewQuestions, onQuestionMissed, onQuestionCorrect, initialEasyData }: KanjiGameCardProps) {
   const { t, lang } = useI18n()
   const firstOptionRef = useRef<HTMLButtonElement>(null)
   const {
@@ -33,10 +34,63 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
     handleOptionClick,
     handleNext,
     handleSkip,
-  } = useKanjiGame({ difficulty, sessionId, onSessionEvent, disableNext, reviewQuestions, onQuestionMissed, onQuestionCorrect, initialEasyData })
+  } = useKanjiGame({ difficulty, sessionId, onSessionEvent, disableNext, paused, reviewQuestions, onQuestionMissed, onQuestionCorrect, initialEasyData })
+
+  const promptLabel = t("practice.choosePrompt")
 
   if (error) return <div role="alert" className="space-y-3 rounded-xl border bg-card p-5"><p>{t("practice.loadingError")}</p><Button onClick={retry} className="min-h-11">{t("practice.retry")}</Button></div>
-  if (!currentKanji) return <p role="status" className="rounded-xl border bg-card p-8 text-center">{t("loading")}</p>
+
+  if (!currentKanji) {
+    const showMeaning = difficulty === "easy" || difficulty === "medium"
+    const showReading = difficulty === "easy"
+    return (
+      <GameCardContainer feedback={null}>
+        <QuestionDisplay
+          value=""
+          prompt={promptLabel}
+          lang="ja"
+          loading
+          loadingLabel={t("loading")}
+          skeletonVariant="squares"
+          skeletonCount={1}
+        />
+
+        <div id="kanji-options" aria-busy="true" className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
+          {[0, 1, 2].map((index) => (
+            <div
+              key={index}
+              aria-hidden="true"
+              className="choice-card flex min-h-11 w-full flex-col justify-start rounded-xl border-2 border-border/50 bg-secondary/30 px-3 py-2 text-left sm:px-3.5 sm:py-2.5"
+            >
+              <div className="flex w-full flex-col gap-0.5">
+                <span className="inline-block w-16 rounded bg-muted text-lg font-medium leading-snug motion-safe:animate-pulse">&nbsp;</span>
+                {(showReading || showMeaning) && (
+                  <div className="flex flex-col gap-0.5 text-xs leading-tight">
+                    {showReading && <span className="inline-block w-12 rounded bg-muted/70 motion-safe:animate-pulse">&nbsp;</span>}
+                    {showMeaning && <span className="inline-block w-24 rounded bg-muted/70 motion-safe:animate-pulse">&nbsp;</span>}
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-4 border-t border-border/50 pt-2">
+          <ActionBar
+            showResult={false}
+            onNext={handleNext}
+            onSkip={handleSkip}
+            skipDisabled
+            nextDisabled
+            returnFocusTarget={firstOptionRef}
+            isReady={false}
+            nextLabel={t("nextKanji")}
+            t={t}
+          />
+        </div>
+      </GameCardContainer>
+    )
+  }
 
   const resolveMeaning = (entry: KanjiEntry): { text?: string; lang?: Language } => {
     if (lang === "es") {
@@ -58,7 +112,6 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
   const meaning = expectedMeaning.text
   const usedEnglishMeaning = lang === "es" && !currentKanji.meaning_es && !!currentKanji.meaning_en
   const levelLabel = currentKanji.jlpt ? currentKanji.jlpt.toUpperCase().replace("JLPT-", "JLPT ") : null
-  const promptLabel = t("practice.choosePrompt")
   const feedback = isRevealed ? (isCorrect ? "correct" : "incorrect") : null
 
   return (

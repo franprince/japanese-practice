@@ -13,9 +13,10 @@ import { GameCardContainer, QuestionDisplay, ResultDisplay, ActionBar } from "@/
 interface DateGameCardProps extends GameSessionProps, PracticeReviewProps<DateQuestion> {
   mode: DateMode
   disableNext?: boolean
+  paused?: boolean
 }
 
-export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = false, reviewQuestions, onQuestionMissed }: DateGameCardProps) {
+export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = false, paused = false, reviewQuestions, onQuestionMissed }: DateGameCardProps) {
   const { t } = useI18n()
   const {
     question,
@@ -30,9 +31,9 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
     handleSubmit,
     handleSkip,
     generateNewQuestion,
-  } = useDateGame({ mode, sessionId, onSessionEvent, disableNext, t, reviewQuestions, onQuestionMissed })
+  } = useDateGame({ mode, sessionId, onSessionEvent, disableNext, paused, t, reviewQuestions, onQuestionMissed })
 
-  if (!question) return null
+  const isReady = Boolean(question)
 
   const getModeIcon = () => {
     switch (mode) {
@@ -55,13 +56,13 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
   }
 
   const handleInputChange = (value: string) => {
-    if (showResult || disableNext) return
+    if (!isReady || showResult || disableNext) return
     setUserInput(value)
   }
 
   const usesNumberToggle = mode === "months"
   const toggleLabel = showNumbers ? t("showName") : t("showNumber")
-  const displayValue = usesNumberToggle && showNumbers ? question.displayNumber : question.displayName || question.display
+  const displayValue = question ? (usesNumberToggle && showNumbers ? question.displayNumber : question.displayName || question.display) : ""
   const displayLang = /[\u3040-\u30ff\u3400-\u9fff]/.test(displayValue || "") ? "ja" : undefined
   const userAnswerLang = /[ぁ-ヿ一-龯]/.test(userInput) ? "ja" : undefined
 
@@ -73,9 +74,10 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
         <div className="mb-2 flex justify-end">
           <button
             type="button"
+            disabled={!isReady}
             onClick={() => setShowNumbers(!showNumbers)}
             aria-label={toggleLabel}
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border/60 bg-secondary/50 px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border/60 bg-secondary/50 px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
             title={toggleLabel}
           >
             {showNumbers ? <Type className="h-4 w-4 shrink-0" aria-hidden="true" /> : <Hash className="h-4 w-4 shrink-0" aria-hidden="true" />}
@@ -89,6 +91,9 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
         prompt={getPromptText()}
         lang={displayLang}
         icon={getModeIcon()}
+        loading={!isReady}
+        loadingLabel={t("loading")}
+        skeletonVariant="text"
       />
 
       <div className="mb-3 sm:mb-4">
@@ -101,18 +106,18 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
           type="text"
           value={userInput}
           onChange={(e) => handleInputChange(e.target.value)}
-          readOnly={showResult || disableNext}
-          aria-disabled={showResult || disableNext}
+          readOnly={!isReady || showResult || disableNext}
+          aria-disabled={!isReady || showResult || disableNext}
           placeholder={t("typeHiraganaOrRomaji")}
           className={`
             notebook-answer w-full px-2 sm:px-4 py-2.5 text-base sm:text-lg text-center rounded-xl border-2 bg-background
             placeholder:text-muted-foreground placeholder:text-sm sm:placeholder:text-base focus:outline-none transition-all
-            ${showResult || disableNext ? "border-border text-muted-foreground" : "border-border focus:border-primary"}
+            ${!isReady || showResult || disableNext ? "border-border text-muted-foreground" : "border-border focus:border-primary"}
           `}
         />
       </div>
 
-      {showResult && (
+      {showResult && question && (
         <div className="mb-4">
           <ResultDisplay
             isCorrect={isCorrect}
@@ -132,10 +137,11 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
         onSubmit={handleSubmit}
         onNext={generateNewQuestion}
         onSkip={handleSkip}
-        submitDisabled={disableNext || !userInput.trim()}
-        skipDisabled={disableNext}
-        nextDisabled={disableNext}
+        submitDisabled={!isReady || disableNext || !userInput.trim()}
+        skipDisabled={!isReady || disableNext}
+        nextDisabled={!isReady || disableNext}
         returnFocusTarget={inputRef}
+        isReady={isReady}
         roundKey={roundId}
         nextLabel={t("nextDate")}
         t={t}

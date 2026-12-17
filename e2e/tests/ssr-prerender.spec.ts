@@ -33,7 +33,7 @@ const PRACTICE_ROUTES = [
 
 test.describe('Prerendered SSR HTML', () => {
     for (const { path, kicker } of PRACTICE_ROUTES) {
-        test(`${path} prerenders real h1, chrome, and interactive quiz controls without skeleton gating`, async ({ request }) => {
+        test(`${path} prerenders real h1, chrome, and dimension-locked prompt skeleton in SSR HTML`, async ({ request }) => {
             const response = await request.get(path)
             expect(response.ok()).toBe(true)
             const html = await response.text()
@@ -52,12 +52,195 @@ test.describe('Prerendered SSR HTML', () => {
             expect(mainHtml).toContain('data-testid="stats-display"')
             expect(mainHtml).toMatch(/<(?:button|input)\b/i)
 
-            expect(mainHtml).not.toMatch(/animate-pulse/i)
-            expect(mainHtml).not.toMatch(/aria-busy="true"/i)
-            expect(mainHtml).not.toContain('Cargando...')
             expect(mainHtml).not.toMatch(/<main[^>]*role="status"/i)
+            expect(mainHtml).not.toMatch(/<main[^>]*aria-busy="true"/i)
+            expect(mainHtml).toContain('data-testid="question-display-skeleton"')
+            expect(mainHtml).toMatch(/data-testid="question-display-skeleton"[^>]*aria-busy="true"/i)
+            expect(mainHtml).not.toContain('data-testid="question-display"')
         })
     }
+
+    test('/ prerenders real h1, 4 module cards, and dimension-matched home action skeleton in SSR HTML', async ({ request }) => {
+        const response = await request.get('/')
+        expect(response.ok()).toBe(true)
+        const html = await response.text()
+
+        expect(html).toMatch(/<h1[\s>]/i)
+        expect(html.match(/data-testid="game-selector"/g)).toHaveLength(4)
+        expect(html).toContain('data-testid="home-action-skeleton"')
+        expect(html).not.toContain('id="kana-h"')
+        expect(html).not.toContain('id="again-h"')
+    })
+
+    for (const { path } of PRACTICE_ROUTES) {
+        test(`${path} reveals exactly one prompt with zero replacements and zero CLS during hydration`, async ({ page }) => {
+            await page.setViewportSize({ width: 1280, height: 800 })
+            await page.addInitScript(() => {
+                // Keep the SSR default locale so CLS measures hydration skeleton parity
+                // rather than an intentional es -> en header text-width swap.
+                localStorage.removeItem('kana-words-lang')
+                const seen: string[] = []
+                let cls = 0
+                ;(window as unknown as Record<string, unknown>).__hydrationMetrics = { seen, getCls: () => cls }
+
+                if (typeof PerformanceObserver !== 'undefined') {
+                    try {
+                        new PerformanceObserver((list) => {
+                            for (const entry of list.getEntries()) {
+                                const shift = entry as PerformanceEntry & { hadRecentInput?: boolean; value?: number }
+                                if (!shift.hadRecentInput && typeof shift.value === 'number') {
+                                    cls += shift.value
+                                }
+                            }
+                        }).observe({ type: 'layout-shift', buffered: true })
+                    } catch {
+                        // layout-shift unsupported
+                    }
+                }
+
+                const record = () => {
+                    const el = document.querySelector('[data-testid="question-display"]')
+                    const text = el?.textContent?.trim()
+                    if (text && seen[seen.length - 1] !== text) {
+                        seen.push(text)
+                    }
+                }
+                const observer = new MutationObserver(record)
+                const start = () => {
+                    record()
+                    observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true })
+                }
+                if (document.documentElement) start()
+                else document.addEventListener('DOMContentLoaded', start)
+            })
+
+            await page.goto(path)
+            await expect(page.getByTestId('question-display')).toBeVisible()
+            await expect(page.getByTestId('question-display-skeleton')).toHaveCount(0)
+            await page.waitForTimeout(300)
+
+            const metrics = await page.evaluate(() => {
+                const m = (window as unknown as { __hydrationMetrics: { seen: string[]; getCls: () => number } }).__hydrationMetrics
+                return { seen: m.seen, cls: m.getCls() }
+            })
+
+            expect(metrics.seen).toHaveLength(1)
+            expect(metrics.cls).toBe(0)
+        })
+    }
+
+    test('/words on desktop never paints a characters prompt before switching to words', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 800 })
+        await page.addInitScript(() => {
+            const promptSnapshots: Array<{ config: string; prompt: string }> = []
+            ;(window as unknown as Record<string, unknown>).__wordsSnapshots = promptSnapshots
+            const record = () => {
+                const promptEl = document.querySelector('[data-testid="question-display"]')
+                const configEl = document.querySelector('.config-tag')
+                const prompt = promptEl?.textContent?.trim()
+                if (prompt) {
+                    const config = configEl?.textContent?.trim() ?? ''
+                    const prev = promptSnapshots[promptSnapshots.length - 1]
+                    if (!prev || prev.prompt !== prompt || prev.config !== config) {
+                        promptSnapshots.push({ config, prompt })
+                    }
+                }
+            }
+            const observer = new MutationObserver(record)
+            const start = () => {
+                record()
+                observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true })
+            }
+            if (document.documentElement) start()
+            else document.addEventListener('DOMContentLoaded', start)
+        })
+
+        await page.goto('/words')
+        await expect(page.getByTestId('question-display')).toBeVisible()
+        await page.waitForTimeout(300)
+
+        const snapshots = await page.evaluate(
+            () => (window as unknown as { __wordsSnapshots: Array<{ config: string; prompt: string }> }).__wordsSnapshots,
+        )
+        expect(snapshots).toHaveLength(1)
+        expect(snapshots[0]!.config).toMatch(/Words|Palabras|単語/)
+        expect(snapshots[0]!.config).not.toMatch(/Characters|Caracteres|文字/)
+    })
+
+    test('/ with practice-last never renders beginner Hiragana card or disabled button and keeps zero CLS', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 800 })
+        await page.addInitScript(() => {
+            localStorage.removeItem('kana-words-lang')
+            localStorage.setItem('practice-last', 'words')
+            let sawBeginnerCard = false
+            let cls = 0
+            ;(window as unknown as Record<string, unknown>).__homeMetrics = {
+                getSawBeginner: () => sawBeginnerCard,
+                getCls: () => cls,
+            }
+            if (typeof PerformanceObserver !== 'undefined') {
+                try {
+                    new PerformanceObserver((list) => {
+                        for (const entry of list.getEntries()) {
+                            const shift = entry as PerformanceEntry & { hadRecentInput?: boolean; value?: number }
+                            if (!shift.hadRecentInput && typeof shift.value === 'number') cls += shift.value
+                        }
+                    }).observe({ type: 'layout-shift', buffered: true })
+                } catch { /* unsupported */ }
+            }
+            const check = () => {
+                if (document.getElementById('kana-h')) sawBeginnerCard = true
+            }
+            const observer = new MutationObserver(check)
+            const start = () => {
+                check()
+                observer.observe(document.documentElement, { childList: true, subtree: true })
+            }
+            if (document.documentElement) start()
+            else document.addEventListener('DOMContentLoaded', start)
+        })
+
+        await page.goto('/')
+        await expect(page.locator('#again-h')).toBeVisible()
+        await expect(page.getByTestId('home-action-skeleton')).toHaveCount(0)
+        await page.waitForTimeout(200)
+
+        const metrics = await page.evaluate(() => {
+            const m = (window as unknown as { __homeMetrics: { getSawBeginner: () => boolean; getCls: () => number } }).__homeMetrics
+            return { sawBeginner: m.getSawBeginner(), cls: m.getCls() }
+        })
+        expect(metrics.sawBeginner).toBe(false)
+        expect(metrics.cls).toBe(0)
+    })
+
+    test('/ with empty localStorage transitions cleanly from skeleton to enabled beginner card with zero CLS', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 800 })
+        await page.addInitScript(() => {
+            localStorage.removeItem('kana-words-lang')
+            localStorage.removeItem('practice-last')
+            let cls = 0
+            ;(window as unknown as Record<string, unknown>).__homeFreshCls = () => cls
+            if (typeof PerformanceObserver !== 'undefined') {
+                try {
+                    new PerformanceObserver((list) => {
+                        for (const entry of list.getEntries()) {
+                            const shift = entry as PerformanceEntry & { hadRecentInput?: boolean; value?: number }
+                            if (!shift.hadRecentInput && typeof shift.value === 'number') cls += shift.value
+                        }
+                    }).observe({ type: 'layout-shift', buffered: true })
+                } catch { /* unsupported */ }
+            }
+        })
+
+        await page.goto('/')
+        await expect(page.locator('#kana-h')).toBeVisible()
+        await expect(page.getByTestId('home-action-skeleton')).toHaveCount(0)
+        await expect(page.locator('section[aria-labelledby="kana-h"] button')).toBeEnabled()
+        await page.waitForTimeout(200)
+
+        const cls = await page.evaluate(() => (window as unknown as { __homeFreshCls: () => number }).__homeFreshCls())
+        expect(cls).toBe(0)
+    })
 
     for (const { path, storageKey, customSettings, expectedConfigAfterHydration } of PRACTICE_ROUTES) {
         test(`${path} hydrates cleanly with empty and populated localStorage without hydration errors`, async ({ page }) => {

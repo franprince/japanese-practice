@@ -10,15 +10,12 @@ import { useKeyboardNavigation } from "./use-keyboard-navigation"
 
 export interface InitialKanjiEasyData {
     entries: KanjiEntry[]
-    question: {
-        currentKanji: KanjiEntry
-        options: KanjiEntry[]
-    }
 }
 
 export interface UseKanjiGameProps extends GameSessionProps, PracticeReviewProps<KanjiEntry> {
     difficulty: KanjiDifficulty
     disableNext?: boolean
+    paused?: boolean
     initialEasyData?: InitialKanjiEasyData
 }
 
@@ -43,12 +40,16 @@ export function useKanjiGame({
     sessionId,
     onSessionEvent,
     disableNext = false,
+    paused = false,
     reviewQuestions,
     onQuestionMissed,
     onQuestionCorrect,
     initialEasyData,
 }: UseKanjiGameProps): UseKanjiGameReturn {
+    const hydrated = useHydrated()
+    const canStart = hydrated && !paused
     const canUseInitial = Boolean(
+        canStart &&
         initialEasyData?.entries.length &&
         difficulty === "easy" &&
         !reviewQuestions?.length
@@ -56,35 +57,29 @@ export function useKanjiGame({
     const [failed, setFailed] = useState(false)
     const [attempt, setAttempt] = useState(0)
     const retry = () => { setFailed(false); setAttempt(value => value + 1) }
-    const [kanjiPool, setKanjiPool] = useState<{ difficulty: KanjiDifficulty; entries: KanjiEntry[] } | null>(() =>
-        canUseInitial ? { difficulty: "easy", entries: initialEasyData!.entries } : null,
-    )
+    const [kanjiPool, setKanjiPool] = useState<{ difficulty: KanjiDifficulty; entries: KanjiEntry[] } | null>(null)
     const kanjiSet = kanjiPool?.difficulty === difficulty ? kanjiPool.entries : null
-    const [loaded, setLoaded] = useState<{ sessionId: number; difficulty: KanjiDifficulty; id: number } | null>(() =>
-        canUseInitial ? { sessionId, difficulty: "easy", id: 1 } : null,
-    )
-    const request = useRef(canUseInitial ? 1 : 0)
-    const initialLoadKeyRef = useRef<string | null>(canUseInitial ? `${sessionId}:${difficulty}:0` : null)
+    const [loaded, setLoaded] = useState<{ sessionId: number; difficulty: KanjiDifficulty; id: number; attempt: number } | null>(null)
     const reviewIndex = useRef(0)
-    const ready = loaded?.sessionId === sessionId && loaded.difficulty === difficulty
-    const [currentKanji, setCurrentKanji] = useState<KanjiEntry | null>(() =>
-        canUseInitial ? initialEasyData!.question.currentKanji : null,
-    )
-    const [options, setOptions] = useState<KanjiEntry[]>(() =>
-        canUseInitial ? initialEasyData!.question.options : [],
-    )
+    const [currentKanji, setCurrentKanji] = useState<KanjiEntry | null>(null)
+    const [options, setOptions] = useState<KanjiEntry[]>([])
     const [selectedOption, setSelectedOption] = useState<KanjiEntry | null>(null)
-    const hydrated = useHydrated()
-    const [showingServerQuestion, setShowingServerQuestion] = useState(canUseInitial)
-    if (hydrated && showingServerQuestion) {
-        setShowingServerQuestion(false)
-        const entries = initialEasyData?.entries
-        if (entries?.length && ready && loaded?.id === 1 && selectedOption === null && currentKanji === initialEasyData?.question.currentKanji) {
-            const nextKanji = getRandomKanji(entries, currentKanji)
-            setCurrentKanji(nextKanji)
-            setOptions(getRandomOptions(entries, nextKanji, 3))
-        }
+
+    const needsInitialEasy = canUseInitial && !disableNext && (
+        !loaded || loaded.sessionId !== sessionId || loaded.difficulty !== difficulty || loaded.attempt !== attempt
+    )
+    if (needsInitialEasy) {
+        const entries = initialEasyData!.entries
+        const nextKanji = getRandomKanji(entries)
+        setFailed(false)
+        setKanjiPool({ difficulty: "easy", entries })
+        setCurrentKanji(nextKanji)
+        setOptions(getRandomOptions(entries, nextKanji, 3))
+        setSelectedOption(null)
+        setLoaded({ sessionId, difficulty: "easy", id: (loaded?.id ?? 0) + 1, attempt })
     }
+
+    const ready = canStart && loaded?.sessionId === sessionId && loaded.difficulty === difficulty && loaded.attempt === attempt
 
     
     const {
@@ -98,13 +93,7 @@ export function useKanjiGame({
     const isCorrect = feedback === "correct"
 
     useEffect(() => {
-        if (disableNext) return
-        const loadKey = `${sessionId}:${difficulty}:${attempt}`
-        if (initialLoadKeyRef.current === loadKey && !reviewQuestions?.length) {
-            return
-        }
-        initialLoadKeyRef.current = null
-        const id = ++request.current
+        if (!canStart || disableNext || canUseInitial) return
         let active = true
 
         const source = difficulty === "easy" && initialEasyData?.entries.length
@@ -136,7 +125,7 @@ export function useKanjiGame({
                 setCurrentKanji(nextKanji)
                 setOptions(getRandomOptions(list, nextKanji, 3))
                 setSelectedOption(null)
-                setLoaded({ sessionId, difficulty, id })
+                setLoaded(previous => ({ sessionId, difficulty, id: (previous?.id ?? 0) + 1, attempt }))
             })
             .catch((err) => {
                 if (!active) return
@@ -145,7 +134,7 @@ export function useKanjiGame({
                 setKanjiPool(null)
             })
         return () => { active = false }
-    }, [difficulty, sessionId, disableNext, reviewQuestions, attempt, initialEasyData])
+    }, [canStart, canUseInitial, difficulty, sessionId, disableNext, reviewQuestions, attempt, initialEasyData])
 
     const loadNewKanji = useCallback(
         (exclude?: KanjiEntry | null) => {
@@ -155,15 +144,15 @@ export function useKanjiGame({
             setCurrentKanji(newKanji)
             setOptions(getRandomOptions(kanjiSet, newKanji, 3))
             setSelectedOption(null)
-            setLoaded({ sessionId, difficulty, id: ++request.current })
+            setLoaded(previous => ({ sessionId, difficulty, id: (previous?.id ?? 0) + 1, attempt }))
         },
-        [kanjiSet, isCurrentQuestion, sessionId, difficulty, reviewQuestions],
+        [kanjiSet, isCurrentQuestion, sessionId, difficulty, reviewQuestions, attempt],
     )
 
     const handleSubmit = useCallback(
         (option?: KanjiEntry) => {
             const choice = option ?? selectedOption
-            if (!choice || !currentKanji || disableNext) return
+            if (!choice || !currentKanji || disableNext || !ready) return
 
             const correct = choice.char === currentKanji.char
             if (submitAnswer(correct)) {
@@ -172,46 +161,46 @@ export function useKanjiGame({
                 else onQuestionMissed?.(currentKanji)
             }
         },
-        [selectedOption, currentKanji, disableNext, submitAnswer, onQuestionMissed, onQuestionCorrect],
+        [selectedOption, currentKanji, disableNext, ready, submitAnswer, onQuestionMissed, onQuestionCorrect],
     )
 
     const handleOptionClick = useCallback((option: KanjiEntry) => {
-        if (isRevealed || disableNext || !kanjiSet?.length) return
+        if (isRevealed || disableNext || !ready || !kanjiSet?.length) return
         handleSubmit(option)
-    }, [isRevealed, disableNext, kanjiSet, handleSubmit])
+    }, [isRevealed, disableNext, ready, kanjiSet, handleSubmit])
 
     const handleNext = useCallback(() => {
-        if (disableNext) return
+        if (disableNext || !ready) return
         loadNewKanji(currentKanji)
-    }, [loadNewKanji, currentKanji, disableNext])
+    }, [loadNewKanji, currentKanji, disableNext, ready])
 
     const handleSkip = useCallback(() => {
-        if (disableNext || !currentKanji || !skipQuestion()) return
+        if (disableNext || !ready || !currentKanji || !skipQuestion()) return
         onQuestionMissed?.(currentKanji)
         loadNewKanji(currentKanji)
-    }, [disableNext, currentKanji, skipQuestion, onQuestionMissed, loadNewKanji])
+    }, [disableNext, ready, currentKanji, skipQuestion, onQuestionMissed, loadNewKanji])
 
     const handleDigit = useCallback((digit: string) => {
-        if (isRevealed || disableNext) return
+        if (isRevealed || disableNext || !ready) return
         const index = Number(digit) - 1
         if (index < 0 || index >= options.length) return
         const option = options[index]
         if (option) handleOptionClick(option)
-    }, [isRevealed, disableNext, options, handleOptionClick])
+    }, [isRevealed, disableNext, ready, options, handleOptionClick])
 
     useKeyboardNavigation(
         {
             onEnter: isRevealed && !disableNext ? handleNext : undefined,
             onDigit: !isRevealed && !disableNext && options.length > 0 ? handleDigit : undefined,
         },
-        !disableNext
+        !disableNext && ready
     )
 
     return {
         
         error: failed, retry,
         currentKanji: ready && kanjiSet?.length ? currentKanji : null,
-        options,
+        options: ready && kanjiSet?.length ? options : [],
         selectedOption: ready ? selectedOption : null,
         isRevealed,
         isCorrect,

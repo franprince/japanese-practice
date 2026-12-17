@@ -16,12 +16,11 @@ import { useHydrated } from "./use-hydrated"
 import type { GameSessionProps } from "@/lib/core/game-session"
 import { useKeyboardNavigation } from "./use-keyboard-navigation"
 
-const INITIAL_NUMBER_SEED = 0x1a2b3c4d
-
 export interface UseNumberGameProps extends GameSessionProps, PracticeReviewProps<number> {
     difficulty: Difficulty
     mode: "arabicToKanji" | "kanjiToArabic"
     disableNext?: boolean
+    paused?: boolean
 }
 
 export interface UseNumberGameReturn {
@@ -53,71 +52,74 @@ export function useNumberGame({
     sessionId,
     onSessionEvent,
     disableNext = false,
+    paused = false,
     reviewQuestions,
     onQuestionMissed,
 }: UseNumberGameProps): UseNumberGameReturn {
-    const isReady = true
-    const [round, setRound] = useState<{ sessionId: number; difficulty: Difficulty; index: number; id: number; seed: number; input: string; fresh?: boolean }>(() => ({ sessionId, difficulty, index: 0, id: 1, seed: INITIAL_NUMBER_SEED, input: "", fresh: true }))
-    if (round.sessionId !== sessionId || round.difficulty !== difficulty) {
-        setRound({ sessionId, difficulty, index: 0, id: round.id + 1, seed: round.seed + 1, input: "", fresh: round.fresh })
-    }
     const hydrated = useHydrated()
-    if (hydrated && round.fresh) {
-        setRound(previous => ({ ...previous, fresh: false, seed: previous.index === 0 && previous.input === "" ? createRandomSeed() : previous.seed }))
+    const canStart = hydrated && !paused
+    const [round, setRound] = useState<{ sessionId: number; difficulty: Difficulty; index: number; id: number; seed: number; input: string } | null>(null)
+    if (canStart && (!round || round.sessionId !== sessionId || round.difficulty !== difficulty)) {
+        setRound({ sessionId, difficulty, index: 0, id: (round?.id ?? 0) + 1, seed: createRandomSeed(), input: "" })
     }
+    const isReady = Boolean(canStart && round && round.sessionId === sessionId && round.difficulty === difficulty)
+    const roundDifficulty = round?.difficulty
+    const roundSeed = round?.seed
+    const roundIndex = round?.index
     const currentNumber = useMemo(() => {
-        if (reviewQuestions?.length) return reviewQuestions[round.index % reviewQuestions.length]!
-        const range = difficultyRanges[round.difficulty]
-        return generateRandomNumber(range.min, range.max, createSeededRandom(round.seed))
-    }, [round.difficulty, round.seed, round.index, reviewQuestions])
-    const userAnswer = round.input
+        if (!isReady || !roundDifficulty || roundSeed === undefined || roundIndex === undefined) return 0
+        if (reviewQuestions?.length) return reviewQuestions[roundIndex % reviewQuestions.length]!
+        const range = difficultyRanges[roundDifficulty]
+        return generateRandomNumber(range.min, range.max, createSeededRandom(roundSeed))
+    }, [isReady, roundDifficulty, roundSeed, roundIndex, reviewQuestions])
+    const userAnswer = round?.input ?? ""
     const setUserAnswer = useCallback((next: string | ((previous: string) => string)) => {
-        setRound(previous => ({ ...previous, input: typeof next === "function" ? next(previous.input) : next }))
+        setRound(previous => previous ? ({ ...previous, input: typeof next === "function" ? next(previous.input) : next }) : previous)
     }, [])
     const { feedback, submitAnswer, skipQuestion, isCurrentQuestion } = useBaseGame({
-        sessionId, questionId: round.id, onSessionEvent, disabled: disableNext,
+        sessionId, questionId: round?.id ?? 0, onSessionEvent, disabled: disableNext || !isReady,
     })
-    const showResult = feedback !== null
+    const showResult = isReady && feedback !== null
     const isCorrect = feedback === "correct"
     const generateNewNumber = useCallback(() => {
-        if (!isCurrentQuestion()) return
+        if (!isReady || !round || !isCurrentQuestion()) return
         setRound({ sessionId, difficulty, index: round.index + 1, id: round.id + 1, seed: createRandomSeed(), input: "" })
-    }, [sessionId, difficulty, round.index, round.id, isCurrentQuestion])
+    }, [isReady, round, sessionId, difficulty, isCurrentQuestion])
 
     const handleKeyPress = useCallback((key: string) => {
-        if (showResult || disableNext) return
+        if (!isReady || showResult || disableNext) return
         setUserAnswer((prev) => prev + key)
-    }, [showResult, disableNext, setUserAnswer])
+    }, [isReady, showResult, disableNext, setUserAnswer])
 
     const handleDelete = useCallback(() => {
-        if (showResult || disableNext) return
+        if (!isReady || showResult || disableNext) return
         setUserAnswer((prev) => prev.slice(0, -1))
-    }, [showResult, disableNext, setUserAnswer])
+    }, [isReady, showResult, disableNext, setUserAnswer])
 
     const handleClear = useCallback(() => {
-        if (showResult || disableNext) return
+        if (!isReady || showResult || disableNext) return
         setUserAnswer("")
-    }, [showResult, disableNext, setUserAnswer])
+    }, [isReady, showResult, disableNext, setUserAnswer])
 
     const handleSubmit = useCallback(() => {
-        if (showResult || !userAnswer || disableNext) return
+        if (!isReady || showResult || !userAnswer || disableNext) return
 
         const userValue = mode === "arabicToKanji" ? japaneseToArabic(userAnswer) : Number(userAnswer)
         const correct = userValue === currentNumber
 
         if (submitAnswer(correct) && !correct) onQuestionMissed?.(currentNumber)
-    }, [showResult, userAnswer, disableNext, mode, currentNumber, submitAnswer, onQuestionMissed])
+    }, [isReady, showResult, userAnswer, disableNext, mode, currentNumber, submitAnswer, onQuestionMissed])
 
     const handleNext = useCallback(() => {
-        if (disableNext) return
+        if (!isReady || disableNext) return
         generateNewNumber()
-    }, [disableNext, generateNewNumber])
+    }, [isReady, disableNext, generateNewNumber])
 
     const handleSkip = useCallback(() => {
-        if (disableNext || !skipQuestion()) return
+        if (!isReady || disableNext || !skipQuestion()) return
         onQuestionMissed?.(currentNumber)
         generateNewNumber()
-    }, [disableNext, skipQuestion, generateNewNumber, onQuestionMissed, currentNumber])
+    }, [isReady, disableNext, skipQuestion, generateNewNumber, onQuestionMissed, currentNumber])
 
     useKeyboardNavigation(
         {
@@ -126,16 +128,16 @@ export function useNumberGame({
             onEscape: !showResult ? handleClear : undefined,
             onDigit: mode === "kanjiToArabic" && !showResult ? handleKeyPress : undefined,
         },
-        !disableNext
+        !disableNext && isReady
     )
 
     const [shufflePreference, setShufflePreference] = useState(true)
     const shuffleNumbers = mode === "arabicToKanji" ? shufflePreference : false
 
-    const correctAnswerKanji = arabicToJapanese(currentNumber)
-    const formattedNumber = currentNumber.toLocaleString("en-US")
-    const questionText = mode === "arabicToKanji" ? formattedNumber : correctAnswerKanji
-    const correctAnswerDisplay = mode === "arabicToKanji" ? correctAnswerKanji : formattedNumber
+    const correctAnswerKanji = isReady ? arabicToJapanese(currentNumber) : ""
+    const formattedNumber = isReady ? currentNumber.toLocaleString("en-US") : ""
+    const questionText = isReady ? (mode === "arabicToKanji" ? formattedNumber : correctAnswerKanji) : ""
+    const correctAnswerDisplay = isReady ? (mode === "arabicToKanji" ? correctAnswerKanji : formattedNumber) : ""
 
     const correctAnswerRomaji = useMemo(() => {
         const toRomaji = (jp: string) =>

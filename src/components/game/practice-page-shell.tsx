@@ -17,7 +17,7 @@ import type { GameSessionProps } from "@/lib/core/game-session"
 import { useI18n, type TranslationKey } from "@/lib/i18n"
 import { hasSubjectSettingsChanged, type PracticeKind, type PracticeSettingsByKind } from "@/lib/practice-preferences"
 
-type PracticeCardSessionProps<Question> = GameSessionProps & PracticeReviewProps<Question> & { disableNext: boolean }
+type PracticeCardSessionProps<Question> = GameSessionProps & PracticeReviewProps<Question> & { disableNext: boolean; paused: boolean }
 
 export interface PracticePageShellProps<Kind extends PracticeKind, Question> {
   kind: Kind
@@ -34,7 +34,7 @@ export interface PracticePageShellProps<Kind extends PracticeKind, Question> {
 export function PracticePageShell<Kind extends PracticeKind, Question>({ kind, kicker, titleKey, subtitleKey, reviewDeck, formatConfiguration, renderSubjectSettings, renderGameCard }: PracticePageShellProps<Kind, Question>) {
   const { t } = useI18n()
   const announce = useAnnounce()
-  const [settings, saveSettings] = usePracticePreferences(kind)
+  const [settings, saveSettings, , preferencesReady] = usePracticePreferences(kind)
   const deck = useReviewDeck<Question>(reviewDeck)
   const { keyOf, save: saveToDeck, removeMissed: removeMissedFromDeck, questions: deckQuestions } = deck
   const onPersistMissed = useCallback((question: Question) => saveToDeck(question, "missed"), [saveToDeck])
@@ -63,7 +63,7 @@ export function PracticePageShell<Kind extends PracticeKind, Question>({ kind, k
     window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname)
   }, [hydrated, reviewDeck, startDeckReview])
   const restart = () => session.resetSession(settings.playMode, settings.targetCount)
-  const cardSessionProps: PracticeCardSessionProps<Question> = { sessionId: session.sessionId, onSessionEvent: session.handleSessionEvent, reviewQuestions: session.reviewQuestions, onQuestionMissed: session.onQuestionMissed, onQuestionCorrect: session.onQuestionCorrect, disableNext: session.sessionComplete }
+  const cardSessionProps: PracticeCardSessionProps<Question> = { sessionId: session.sessionId, onSessionEvent: session.handleSessionEvent, reviewQuestions: session.reviewQuestions, onQuestionMissed: session.onQuestionMissed, onQuestionCorrect: session.onQuestionCorrect, disableNext: session.sessionComplete, paused: !preferencesReady }
   return <GamePageLayout
     kicker={kicker}
     title={t(titleKey)}
