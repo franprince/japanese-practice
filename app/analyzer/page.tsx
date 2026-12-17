@@ -4,6 +4,7 @@ import { SiteHeader } from "@/components/layouts/site-header"
 import { ErrorBoundary } from "@/components/error-boundary"
 import { ErrorStateCard } from "@/components/error-state-card"
 import { Card } from "@/components/ui/card"
+import { clearInvalidReaderStorage } from "@/features/reader/lib/storage"
 import { useI18n } from "@/lib/i18n"
 
 function ReaderSkeleton() {
@@ -49,6 +50,7 @@ export default function ReaderPage() {
     <main id="main-content" tabIndex={-1} className="flex-1 px-4 pb-16 pt-8 sm:px-6 sm:pt-10">
       <div className="mx-auto max-w-[75rem]">
         <ErrorBoundary
+          onReset={clearInvalidReaderStorage}
           fallback={({ reset }) => (
             <ErrorStateCard
               isError
