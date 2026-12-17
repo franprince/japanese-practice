@@ -146,8 +146,6 @@ export function generateRandomNumber(min: number, max: number, random: () => num
 
 
 
-export type { NumberDifficulty } from "@/types/japanese"
-
 export type Difficulty = import("@/types/japanese").NumberDifficulty
 
 export const difficultyRanges: Record<Difficulty, { min: number; max: number; label: string }> = {

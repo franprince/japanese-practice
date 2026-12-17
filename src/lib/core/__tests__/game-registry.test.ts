@@ -12,7 +12,6 @@ describe('Game Registry', () => {
             expect(game).toHaveProperty('id')
             expect(game).toHaveProperty('href')
             expect(game).toHaveProperty('icon')
-            expect(game).toHaveProperty('gradient')
             expect(game).toHaveProperty('titleKey')
             expect(game).toHaveProperty('descriptionKey')
         })

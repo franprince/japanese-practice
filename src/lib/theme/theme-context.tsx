@@ -1,6 +1,6 @@
 "use client"
 
-import React, { createContext, useContext, useEffect, type ReactNode } from "react"
+import { createContext, useContext, useEffect, type ReactNode } from "react"
 import { useStoredPreference } from "@/hooks/use-stored-preference"
 
 
