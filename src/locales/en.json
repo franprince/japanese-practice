@@ -279,7 +279,6 @@
     "reader.ime.next": "Next",
     "reader.words": "Words",
     "reader.kanji": "Kanji",
-    "reader.noMatches": "No matches",
     "reader.hideKanjiPanel": "Hide kanji panel",
     "reader.showKanjiPanel": "Show kanji panel",
     "reader.close": "Close",
@@ -388,5 +387,13 @@
     "reader.analyzerFailed": "The text analyzer could not be started. Please try again.",
     "reader.word.hideMatches": "Hide other dictionary matches",
     "reader.language.options": "Translation languages",
-    "reader.detected": "detected"
+    "reader.detected": "detected",
+    "reader.spotify.invalid.shortenedTitle": "Shortened Spotify links aren't supported",
+    "reader.spotify.invalid.shortenedDescription": "Open the link in Spotify and copy the full open.spotify.com/track/ link (22-character ID) or a spotify:track: URI.",
+    "reader.spotify.invalid.malformedTitle": "This doesn't look like a valid Spotify link",
+    "reader.spotify.invalid.malformedDescription": "Paste a full open.spotify.com/track/ link (22-character ID) or a spotify:track: URI.",
+    "reader.spotify.invalid.tryExample": "Try example song",
+    "reader.englishEmpty.title": "No matches in the English dictionary",
+    "reader.englishEmpty.description": "Dictionary lookup searches English meanings only (JMdict). Try an English word or phrase, or translate this text in DeepL.",
+    "reader.englishEmpty.tryExample": "Try English example"
 }
