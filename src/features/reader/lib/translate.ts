@@ -227,11 +227,20 @@ function readCachedTranslation(key: string): Translated | undefined {
   return cached
 }
 
-function writeCachedTranslation(key: string, value: Translated): void {
+function chunkCacheKey(mode: 'lines' | 'text', to: string, text: string): string {
+  const version = mode === 'lines' ? '5' : '2'
+  return `chunk\n${mode}\n${version}\n${to}\n${text}`
+}
+
+function writeCachedTranslations(entries: Iterable<[string, Translated]>): void {
   hydrateCache()
-  cache.delete(key)
-  cache.set(key, value)
-  persistCache()
+  let wrote = false
+  for (const [key, value] of entries) {
+    cache.delete(key)
+    cache.set(key, value)
+    wrote = true
+  }
+  if (wrote) persistCache()
 }
 
 /** Clears in-memory and sessionStorage translation caches. Intended for unit tests. */
@@ -254,15 +263,46 @@ interface LineChunk {
   oversized: boolean
 }
 
-function partitionLines(source: string[]): LineChunk[] {
-  const lineBytes = source.map(bytes)
-  const lineChars = source.map(chars)
+interface LineBlock {
+  start: number
+  end: number
+  bytes: number
+  chars: number
+}
+
+function splitLineBlocks(source: string[], lineBytes: number[], lineChars: number[]): LineBlock[] {
+  const blocks: LineBlock[] = []
+  let i = 0
+  while (i < source.length) {
+    const start = i
+    // Keep blank-line separators attached to the following stanza, matching route.ts splitStanzas.
+    while (i < source.length && !source[i]!.trim()) i += 1
+    while (i < source.length && source[i]!.trim()) i += 1
+    const end = i
+    let blockBytes = lineBytes[start]!
+    let blockChars = lineChars[start]!
+    for (let j = start + 1; j < end; j += 1) {
+      blockBytes += 1 + lineBytes[j]!
+      blockChars += 1 + lineChars[j]!
+    }
+    blocks.push({ start, end, bytes: blockBytes, chars: blockChars })
+  }
+  return blocks
+}
+
+function partitionLineRange(
+  source: string[],
+  lineBytes: number[],
+  lineChars: number[],
+  rangeStart: number,
+  rangeEnd: number,
+): LineChunk[] {
   const chunks: LineChunk[] = []
-  for (let start = 0; start < source.length;) {
+  for (let start = rangeStart; start < rangeEnd;) {
     let end = start + 1
     let chunkBytes = lineBytes[start]!
     let chunkChars = lineChars[start]!
-    while (end < source.length) {
+    while (end < rangeEnd) {
       const nextBytes = chunkBytes + 1 + lineBytes[end]!
       const nextChars = chunkChars + 1 + lineChars[end]!
       if (nextBytes > MAX_BYTES || nextChars > MAX_CHARS) break
@@ -280,6 +320,66 @@ function partitionLines(source: string[]): LineChunk[] {
     })
     start = end
   }
+  return chunks
+}
+
+function partitionLines(source: string[]): LineChunk[] {
+  if (!source.length) return []
+  const lineBytes = source.map(bytes)
+  const lineChars = source.map(chars)
+  const blocks = splitLineBlocks(source, lineBytes, lineChars)
+  const chunks: LineChunk[] = []
+
+  let openStart = -1
+  let openEnd = -1
+  let openBytes = 0
+  let openChars = 0
+
+  const flushOpen = () => {
+    if (openStart === -1) return
+    const lines = source.slice(openStart, openEnd)
+    chunks.push({
+      start: openStart,
+      end: openEnd,
+      lines,
+      passage: lines.join('\n'),
+      oversized: false,
+    })
+    openStart = -1
+    openEnd = -1
+    openBytes = 0
+    openChars = 0
+  }
+
+  for (const block of blocks) {
+    if (block.bytes > MAX_BYTES || block.chars > MAX_CHARS) {
+      flushOpen()
+      chunks.push(...partitionLineRange(source, lineBytes, lineChars, block.start, block.end))
+      continue
+    }
+    if (openStart === -1) {
+      openStart = block.start
+      openEnd = block.end
+      openBytes = block.bytes
+      openChars = block.chars
+      continue
+    }
+    const nextBytes = openBytes + 1 + block.bytes
+    const nextChars = openChars + 1 + block.chars
+    if (nextBytes > MAX_BYTES || nextChars > MAX_CHARS) {
+      flushOpen()
+      openStart = block.start
+      openEnd = block.end
+      openBytes = block.bytes
+      openChars = block.chars
+      continue
+    }
+    openEnd = block.end
+    openBytes = nextBytes
+    openChars = nextChars
+  }
+
+  flushOpen()
   return chunks
 }
 
@@ -352,25 +452,47 @@ async function mapWithConcurrency<T, R>(
   }
 }
 
-async function translateChunks(text: string, to: string, signal?: AbortSignal, concurrency = MAX_CONCURRENCY): Promise<Passage> {
+async function translateChunks(
+  text: string,
+  to: string,
+  signal?: AbortSignal,
+  concurrency = MAX_CONCURRENCY,
+  pendingWrites?: Map<string, Translated>,
+): Promise<Passage> {
   const pieces = chunk(text, MAX_BYTES, MAX_CHARS)
   const out = await mapWithConcurrency(pieces, concurrency, signal, async (piece, _index, chunkSignal) => {
     chunkSignal.throwIfAborted()
-    return hasEnoughJapanese(piece) ? (await viaDeepL(piece, to, chunkSignal)).text : piece
+    if (!hasEnoughJapanese(piece)) return piece
+    const key = chunkCacheKey('text', to, piece)
+    const cached = readCachedTranslation(key)
+    if (cached) return cached.text
+    const translated = await viaDeepL(piece, to, chunkSignal)
+    pendingWrites?.set(key, { ...translated, provider: 'DeepL' })
+    return translated.text
   })
   return { text: out.join(text.includes('\n') ? '\n' : ' ') }
 }
 
-async function pairedDeepL(text: string, to: string, signal?: AbortSignal): Promise<Passage> {
+async function pairedDeepL(
+  text: string,
+  to: string,
+  signal?: AbortSignal,
+  pendingWrites?: Map<string, Translated>,
+): Promise<Passage> {
   const chunks = partitionLines(text.split('\n'))
   const results = await mapWithConcurrency(chunks, MAX_CONCURRENCY, signal, async (item, _index, chunkSignal) => {
     chunkSignal.throwIfAborted()
     // An oversized source line still owns one row, even when it needs several requests.
-    if (item.oversized) return translateChunks(item.passage, to, chunkSignal, 1)
+    if (item.oversized) return translateChunks(item.passage, to, chunkSignal, 1, pendingWrites)
     if (!hasEnoughJapanese(item.passage)) {
       return { text: item.passage, groups: item.lines.map((line, i) => ({ start: i, end: i, text: line })) }
     }
-    return viaDeepL(item.passage, to, chunkSignal, true)
+    const key = chunkCacheKey('lines', to, item.passage)
+    const cached = readCachedTranslation(key)
+    if (cached) return cached
+    const translated = await viaDeepL(item.passage, to, chunkSignal, true)
+    pendingWrites?.set(key, { ...translated, provider: 'DeepL' })
+    return translated
   })
   const groups: TranslationGroup[] = []
   const output: string[] = []
@@ -391,10 +513,14 @@ async function passageTranslation(text: string, to: string, signal?: AbortSignal
   const key = `${paired ? 'lines' : 'text'}\n${to}\n${text}`
   const cached = readCachedTranslation(key)
   if (cached) return cached
-  const passage = paired ? await pairedDeepL(text, to, signal) : await translateChunks(text, to, signal)
+  const pendingWrites = new Map<string, Translated>()
+  const passage = paired
+    ? await pairedDeepL(text, to, signal, pendingWrites)
+    : await translateChunks(text, to, signal, MAX_CONCURRENCY, pendingWrites)
   const result: Translated = { ...passage, provider: 'DeepL' }
   signal?.throwIfAborted()
-  writeCachedTranslation(key, result)
+  pendingWrites.set(key, result)
+  writeCachedTranslations(pendingWrites)
   return result
 }
 
