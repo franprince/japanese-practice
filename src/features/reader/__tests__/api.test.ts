@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it} from 'bun:test'
 import { vi } from './vi'
 import { createOriginCache, resetOriginCaches } from '../../../../app/api/reader/cache'
+import { fetchDeepL } from '../../../../app/api/reader/deepl'
 import { GET as languages } from '../../../../app/api/reader/languages/route'
 import { GET as locale } from '../../../../app/api/reader/locale/route'
 import { resetRateLimiters } from '../../../../app/api/reader/rateLimit'
@@ -323,6 +324,155 @@ describe('api/translate', () => {
     }))
     expect(overBudget.status).toBe(429)
     expect(Number(overBudget.headers.get('retry-after'))).toBeGreaterThanOrEqual(1)
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not turn an unexpected translate failure into an empty success', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ get translations(): never { throw new Error('boom') } }),
+    }))
+    await expect(translate(new Request('https://site.example/api/translate?text=猫'))).rejects.toThrow('boom')
+  })
+
+  it('composes caller AbortSignal with timeout in fetchDeepL', async () => {
+    let capturedSignal: AbortSignal | undefined
+    const fetch = vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
+      capturedSignal = init?.signal ?? undefined
+      return new Promise<Response>((_, reject) => {
+        capturedSignal?.addEventListener('abort', () => reject(capturedSignal?.reason ?? new DOMException('Aborted', 'AbortError')), {
+          once: true,
+        })
+      })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const controller = new AbortController()
+    const pending = fetchDeepL('key:fx', '/v2/translate', { method: 'POST', signal: controller.signal })
+    expect(capturedSignal).toBeInstanceOf(AbortSignal)
+    expect(capturedSignal?.aborted).toBe(false)
+
+    controller.abort()
+    expect(capturedSignal?.aborted).toBe(true)
+    await expect(pending).rejects.toThrow()
+  })
+
+  it('exits early with no-store for pre-aborted /api/translate requests without rate-limit charges or DeepL calls', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    const fetch = vi.fn().mockResolvedValue(Response.json({ translations: [{ text: 'Cat' }] }))
+    vi.stubGlobal('fetch', fetch)
+
+    for (let i = 0; i < 16; i += 1) {
+      const controller = new AbortController()
+      controller.abort()
+      const res = await translate(
+        new Request('https://site.example/api/translate?text=猫&to=EN-US', {
+          headers: { 'x-vercel-forwarded-for': '203.0.113.55' },
+          signal: controller.signal,
+        }),
+      )
+      expect(res.headers.get('Cache-Control')).toBe('no-store')
+      expect(await res.json()).toEqual({})
+    }
+    expect(fetch).not.toHaveBeenCalled()
+
+    // Rate-limit bucket was untouched, so a live request from the same IP succeeds.
+    const liveRes = await translate(
+      new Request('https://site.example/api/translate?text=猫&to=EN-US', {
+        headers: { 'x-vercel-forwarded-for': '203.0.113.55' },
+      }),
+    )
+    expect(liveRes.status).toBe(200)
+    expect(await liveRes.json()).toEqual({ text: 'Cat' })
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('aborts upstream DeepL call and skips cache when the sole /api/translate waiter aborts mid-flight', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    const upstreamSignals: AbortSignal[] = []
+    let started!: () => void
+    const startedPromise = new Promise<void>((resolve) => {
+      started = resolve
+    })
+
+    const fetch = vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
+      if (init?.signal) upstreamSignals.push(init.signal)
+      if (upstreamSignals.length === 1) {
+        started()
+        return new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+        })
+      }
+      return Promise.resolve(Response.json({ translations: [{ text: 'Fresh' }] }))
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const controller = new AbortController()
+    const abortedPromise = translate(
+      new Request('https://site.example/api/translate?text=猫&to=EN-US', { signal: controller.signal }),
+    )
+
+    await startedPromise
+    expect(upstreamSignals[0]!.aborted).toBe(false)
+    controller.abort()
+
+    const abortedRes = await abortedPromise
+    expect(abortedRes.headers.get('Cache-Control')).toBe('no-store')
+    expect(await abortedRes.json()).toEqual({})
+    expect(upstreamSignals[0]!.aborted).toBe(true)
+
+    // Subsequent fresh request must hit DeepL again (aborted load did not populate cache).
+    const retryRes = await translate(new Request('https://site.example/api/translate?text=猫&to=EN-US'))
+    expect(retryRes.status).toBe(200)
+    expect(await retryRes.json()).toEqual({ text: 'Fresh' })
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps shared /api/translate upstream fetch alive and caches result when one of two waiters aborts', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    let upstreamSignal: AbortSignal | undefined
+    let releaseDeepL!: () => void
+    let started!: () => void
+    const startedPromise = new Promise<void>((resolve) => {
+      started = resolve
+    })
+    const gate = new Promise<void>((resolve) => {
+      releaseDeepL = resolve
+    })
+
+    const fetch = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
+      upstreamSignal = init?.signal ?? undefined
+      started()
+      await gate
+      return Response.json({ translations: [{ text: 'Shared' }] })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const controller = new AbortController()
+    const abortedWaiter = translate(
+      new Request('https://site.example/api/translate?text=猫&to=EN-US', { signal: controller.signal }),
+    )
+    const liveWaiter = translate(new Request('https://site.example/api/translate?text=猫&to=EN-US'))
+
+    await startedPromise
+    controller.abort()
+
+    const abortedRes = await abortedWaiter
+    expect(abortedRes.headers.get('Cache-Control')).toBe('no-store')
+    expect(upstreamSignal?.aborted).toBe(false)
+
+    releaseDeepL()
+    const liveRes = await liveWaiter
+    expect(liveRes.status).toBe(200)
+    expect(await liveRes.json()).toEqual({ text: 'Shared' })
+    expect(fetch).toHaveBeenCalledTimes(1)
+
+    // Result was populated in OriginCache for subsequent callers.
+    const cachedRes = await translate(new Request('https://site.example/api/translate?text=猫&to=EN-US'))
+    expect(cachedRes.status).toBe(200)
+    expect(await cachedRes.json()).toEqual({ text: 'Shared' })
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 })
@@ -1388,6 +1538,132 @@ describe('api/languages', () => {
     }))
     expect(blocked.status).toBe(429)
     expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThanOrEqual(1)
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('exits early with no-store for pre-aborted /api/reader/languages requests without rate-limit charges or DeepL calls', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    const fetch = vi.fn().mockResolvedValue(Response.json([{ language: 'ES', name: 'Spanish' }]))
+    vi.stubGlobal('fetch', fetch)
+
+    for (let i = 0; i < 11; i += 1) {
+      const controller = new AbortController()
+      controller.abort()
+      const res = await languages(
+        new Request('https://site.example/api/reader/languages', {
+          headers: { 'x-vercel-forwarded-for': '203.0.113.88' },
+          signal: controller.signal,
+        }),
+      )
+      expect(res.headers.get('Cache-Control')).toBe('no-store')
+      expect(await res.json()).toEqual({})
+    }
+    expect(fetch).not.toHaveBeenCalled()
+
+    const liveRes = await languages(
+      new Request('https://site.example/api/reader/languages', {
+        headers: { 'x-vercel-forwarded-for': '203.0.113.88' },
+      }),
+    )
+    expect(liveRes.status).toBe(200)
+    expect(await liveRes.json()).toEqual({
+      configured: true,
+      languages: [{ code: 'ES', name: 'Spanish' }],
+    })
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('aborts upstream DeepL call and skips cache when the sole /api/reader/languages waiter aborts mid-flight', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    const upstreamSignals: AbortSignal[] = []
+    let started!: () => void
+    const startedPromise = new Promise<void>((resolve) => {
+      started = resolve
+    })
+
+    const fetch = vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
+      if (init?.signal) upstreamSignals.push(init.signal)
+      if (upstreamSignals.length === 1) {
+        started()
+        return new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+        })
+      }
+      return Promise.resolve(Response.json([{ language: 'FR', name: 'French' }]))
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const controller = new AbortController()
+    const abortedPromise = languages(
+      new Request('https://site.example/api/reader/languages', { signal: controller.signal }),
+    )
+
+    await startedPromise
+    expect(upstreamSignals[0]!.aborted).toBe(false)
+    controller.abort()
+
+    const abortedRes = await abortedPromise
+    expect(abortedRes.headers.get('Cache-Control')).toBe('no-store')
+    expect(await abortedRes.json()).toEqual({})
+    expect(upstreamSignals[0]!.aborted).toBe(true)
+
+    const retryRes = await languages(new Request('https://site.example/api/reader/languages'))
+    expect(retryRes.status).toBe(200)
+    expect(await retryRes.json()).toEqual({
+      configured: true,
+      languages: [{ code: 'FR', name: 'French' }],
+    })
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps shared /api/reader/languages upstream fetch alive and caches result when one of two waiters aborts', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    let upstreamSignal: AbortSignal | undefined
+    let releaseDeepL!: () => void
+    let started!: () => void
+    const startedPromise = new Promise<void>((resolve) => {
+      started = resolve
+    })
+    const gate = new Promise<void>((resolve) => {
+      releaseDeepL = resolve
+    })
+
+    const fetch = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
+      upstreamSignal = init?.signal ?? undefined
+      started()
+      await gate
+      return Response.json([{ language: 'DE', name: 'German' }])
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const controller = new AbortController()
+    const abortedWaiter = languages(
+      new Request('https://site.example/api/reader/languages', { signal: controller.signal }),
+    )
+    const liveWaiter = languages(new Request('https://site.example/api/reader/languages'))
+
+    await startedPromise
+    controller.abort()
+
+    const abortedRes = await abortedWaiter
+    expect(abortedRes.headers.get('Cache-Control')).toBe('no-store')
+    expect(upstreamSignal?.aborted).toBe(false)
+
+    releaseDeepL()
+    const liveRes = await liveWaiter
+    expect(liveRes.status).toBe(200)
+    expect(await liveRes.json()).toEqual({
+      configured: true,
+      languages: [{ code: 'DE', name: 'German' }],
+    })
+    expect(fetch).toHaveBeenCalledTimes(1)
+
+    const cachedRes = await languages(new Request('https://site.example/api/reader/languages'))
+    expect(cachedRes.status).toBe(200)
+    expect(await cachedRes.json()).toEqual({
+      configured: true,
+      languages: [{ code: 'DE', name: 'German' }],
+    })
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 })
