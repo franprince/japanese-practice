@@ -205,17 +205,41 @@ describe("publish-cjk-fonts", () => {
     expect(computeCjkFontsVersion(basePackages)).not.toBe(computeCjkFontsVersion(modifiedPackages))
   })
 
-  it("changes fontsVersion when core allowlist, core CSS, or extended CSS change", () => {
+  it("changes fontsVersion when core CSS or extended CSS change", () => {
     const packages = CJK_FONT_SPECS.map(spec => ({ spec, version: "5.3.1" }))
     const coreCss = "@font-face { font-display: swap; }\n"
     const extendedCss = "@font-face { font-weight: 400; }\n"
-    const coreChars = "あいう"
 
-    const base = computeCjkFontsVersion(packages, coreCss, extendedCss, coreChars)
-    expect(base).toBe(computeCjkFontsVersion(packages, coreCss, extendedCss, coreChars))
-    expect(base).not.toBe(computeCjkFontsVersion(packages, coreCss.replace("swap", "optional"), extendedCss, coreChars))
-    expect(base).not.toBe(computeCjkFontsVersion(packages, coreCss, extendedCss.replace("400", "600"), coreChars))
-    expect(base).not.toBe(computeCjkFontsVersion(packages, coreCss, extendedCss, `${coreChars}漢`))
+    const base = computeCjkFontsVersion(packages, coreCss, extendedCss)
+    expect(base).toBe(computeCjkFontsVersion(packages, coreCss, extendedCss))
+    expect(base).not.toBe(computeCjkFontsVersion(packages, coreCss.replace("swap", "optional"), extendedCss))
+    expect(base).not.toBe(computeCjkFontsVersion(packages, coreCss, extendedCss.replace("400", "600")))
+  })
+
+  it("keeps fontsVersion when new UI copy only uses characters from slices already in the core sheet", async () => {
+    const jaLocale = await readFile(path.join(process.cwd(), "src", "locales", "ja.json"), "utf8")
+    const rootA = await createTempDir("cjk-fonts-root-a-")
+    await mkdir(path.join(rootA, "src", "locales"), { recursive: true })
+    await writeFile(path.join(rootA, "src", "locales", "ja.json"), jaLocale)
+    const first = await publishCjkFonts(path.join(rootA, "public"), undefined, rootA)
+
+    const allowed = codePointsFromChars(await collectCoreCjkAllowedChars(rootA))
+    const coreCss = await readFile(first.coreCssPath, "utf8")
+    const coreRanges = (coreCss.match(/unicode-range\s*:\s*([^;]+);/gi) ?? []).flatMap(rule =>
+      parseUnicodeRange(rule.replace(/^unicode-range\s*:\s*/i, "").replace(/;$/, "")),
+    )
+    let extra: string | undefined
+    for (let cp = 0x4e00; cp <= 0x9fff && !extra; cp++) {
+      if (!allowed.has(cp) && unicodeRangesMatchCodePoint(coreRanges, cp)) extra = String.fromCodePoint(cp)
+    }
+    expect(extra).toBeDefined()
+
+    const rootB = await createTempDir("cjk-fonts-root-b-")
+    await mkdir(path.join(rootB, "src", "locales"), { recursive: true })
+    await writeFile(path.join(rootB, "src", "locales", "ja.json"), `${jaLocale}\n${extra}`)
+    const second = await publishCjkFonts(path.join(rootB, "public"), undefined, rootB)
+
+    expect(second.fontsVersion).toBe(first.fontsVersion)
   })
 })
 

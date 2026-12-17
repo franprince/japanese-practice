@@ -202,13 +202,11 @@ export function computeCjkFontsVersion(
   packages: ReadonlyArray<{ spec: CjkFontSpec; version: string }>,
   coreCssTemplate = "",
   extendedCssTemplate = "",
-  coreAllowedChars = "",
 ): string {
-  // Font files and CSS are served as immutable, so their URLs must change whenever packages, allowlists or either emitted CSS change.
+  // Font files and CSS are served as immutable, so their URLs must change whenever packages or either emitted CSS change.
+  // The scanned allowlist is left out on purpose: hashing it would re-version every font whenever UI copy gains a character.
   return createHash("sha256")
     .update(JSON.stringify(packages.map(({ spec, version }) => [spec, version])))
-    .update("\0")
-    .update(coreAllowedChars)
     .update("\0")
     .update(coreCssTemplate)
     .update("\0")
@@ -409,7 +407,7 @@ export async function publishCjkFonts(
 
   const coreCssTemplate = `${coreCssParts.join("\n")}\n`
   const extendedCssTemplate = `${extendedCssParts.join("\n")}\n`
-  const fontsVersion = computeCjkFontsVersion(packages, coreCssTemplate, extendedCssTemplate, coreAllowedChars)
+  const fontsVersion = computeCjkFontsVersion(packages, coreCssTemplate, extendedCssTemplate)
   const coreCssHref = `/fonts/${fontsVersion}/${NOTEBOOK_CJK_CORE_CSS_FILENAME}`
   const extendedCssHref = `/fonts/${fontsVersion}/${NOTEBOOK_CJK_EXTENDED_CSS_FILENAME}`
   const finalCoreCss = coreCssTemplate.replaceAll(CJK_FONTS_VERSION_PLACEHOLDER, fontsVersion)
