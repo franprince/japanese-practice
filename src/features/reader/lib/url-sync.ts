@@ -3,7 +3,7 @@ export type Mode = 'auto' | 'japanese' | 'romaji' | 'english'
 export const VALID_MODES: readonly Mode[] = ['auto', 'japanese', 'romaji', 'english']
 
 export const URL_SYNC_DEBOUNCE_MS = 400
-export const MAX_URL_QUERY_BYTES = 2000
+export const MAX_URL_QUERY_BYTES = 6000
 
 const textEncoder = new TextEncoder()
 

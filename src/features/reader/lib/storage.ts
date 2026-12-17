@@ -4,6 +4,8 @@ import {
   isStringArray,
   isStringRecord,
   readJson,
+  removeKey,
+  writeJson,
 } from '@/lib/safe-storage'
 import type { LanguageChoice } from '../components/LanguagePicker'
 import type { DisplayOptions } from '../components/SentenceView'
@@ -46,6 +48,30 @@ export function isImePicks(value: unknown): value is Record<string, string> {
   return isStringRecord(value)
 }
 
+const isAnyJson = (value: unknown): value is unknown => value !== undefined
+
+// List-like keys keep their valid entries: only a wrong container type discards the whole key.
+function readSanitized<T>(key: string, fallback: T, sanitize: (value: unknown) => T | undefined): T {
+  const parsed = readJson<unknown>(key, undefined, isAnyJson, { removeOnInvalid: true })
+  if (parsed === undefined) return fallback
+  const clean = sanitize(parsed)
+  if (clean === undefined) {
+    removeKey(key)
+    return fallback
+  }
+  if (JSON.stringify(clean) !== JSON.stringify(parsed)) writeJson(key, clean)
+  return clean
+}
+
+function sanitizeReaderHistory(value: unknown): string[] | undefined {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : undefined
+}
+
+function sanitizeImePicks(value: unknown): Record<string, string> | undefined {
+  if (!isPlainObject(value)) return undefined
+  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+}
+
 export function readDisplayOptions(): DisplayOptions {
   return readJson(
     READER_STORAGE_KEYS.display,
@@ -56,12 +82,7 @@ export function readDisplayOptions(): DisplayOptions {
 }
 
 export function readReaderHistory(): string[] {
-  return readJson(
-    READER_STORAGE_KEYS.history,
-    [...DEFAULT_HISTORY],
-    isReaderHistory,
-    { removeOnInvalid: true },
-  )
+  return readSanitized(READER_STORAGE_KEYS.history, [...DEFAULT_HISTORY], sanitizeReaderHistory)
 }
 
 export function readLanguageChoice(): LanguageChoice {
@@ -92,12 +113,7 @@ export function readIme(): boolean {
 }
 
 export function readImePicks(): Record<string, string> {
-  return readJson(
-    READER_STORAGE_KEYS.imePicks,
-    { ...DEFAULT_IME_PICKS },
-    isImePicks,
-    { removeOnInvalid: true },
-  )
+  return readSanitized(READER_STORAGE_KEYS.imePicks, { ...DEFAULT_IME_PICKS }, sanitizeImePicks)
 }
 
 /**

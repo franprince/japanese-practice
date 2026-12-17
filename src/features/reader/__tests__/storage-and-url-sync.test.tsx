@@ -19,6 +19,8 @@ import {
   isLanguageChoice,
   isReaderHistory,
   READER_STORAGE_KEYS,
+  readImePicks,
+  readReaderHistory,
 } from '../lib/storage'
 import * as tokenizer from '../lib/tokenizer'
 import {
@@ -120,6 +122,42 @@ describe('reader storage validation', () => {
   })
 })
 
+describe('list-like reader keys', () => {
+  it('drops only invalid reader-history entries and keeps the rest', () => {
+    localStorage.setItem(READER_STORAGE_KEYS.history, JSON.stringify(['日本語', 1, null, '猫', { a: 1 }]))
+
+    expect(readReaderHistory()).toEqual(['日本語', '猫'])
+    expect(JSON.parse(localStorage.getItem(READER_STORAGE_KEYS.history) ?? 'null')).toEqual(['日本語', '猫'])
+  })
+
+  it('drops only invalid reader-ime-picks entries and keeps the rest', () => {
+    localStorage.setItem(READER_STORAGE_KEYS.imePicks, JSON.stringify({ かみ: '紙', はし: 3, くも: null, あめ: '雨' }))
+
+    expect(readImePicks()).toEqual({ かみ: '紙', あめ: '雨' })
+    expect(JSON.parse(localStorage.getItem(READER_STORAGE_KEYS.imePicks) ?? 'null')).toEqual({ かみ: '紙', あめ: '雨' })
+  })
+
+  it('still removes list keys whose container type is wrong', () => {
+    localStorage.setItem(READER_STORAGE_KEYS.history, '{"a":"b"}')
+    localStorage.setItem(READER_STORAGE_KEYS.imePicks, '["a"]')
+
+    expect(readReaderHistory()).toEqual(DEFAULT_HISTORY)
+    expect(readImePicks()).toEqual(DEFAULT_IME_PICKS)
+    expect(localStorage.getItem(READER_STORAGE_KEYS.history)).toBeNull()
+    expect(localStorage.getItem(READER_STORAGE_KEYS.imePicks)).toBeNull()
+  })
+
+  it('keeps valid entries of partially corrupted lists in clearInvalidReaderStorage', () => {
+    localStorage.setItem(READER_STORAGE_KEYS.history, JSON.stringify(['図書館', 42]))
+    localStorage.setItem(READER_STORAGE_KEYS.imePicks, JSON.stringify({ ほん: '本', bad: false }))
+
+    clearInvalidReaderStorage()
+
+    expect(JSON.parse(localStorage.getItem(READER_STORAGE_KEYS.history) ?? 'null')).toEqual(['図書館'])
+    expect(JSON.parse(localStorage.getItem(READER_STORAGE_KEYS.imePicks) ?? 'null')).toEqual({ ほん: '本' })
+  })
+})
+
 describe('parseMode', () => {
   it('resolves invalid ?m= values to auto while preserving valid modes', () => {
     expect(parseMode('invalid-mode')).toBe('auto')
@@ -142,7 +180,15 @@ describe('buildReaderUrl and createDebouncedUrlSync', () => {
     expect(buildReaderUrl('/analyzer', '', 'auto')).toBe('/analyzer')
   })
 
-  it('omits ?q= when encoded query bytes exceed 2,000 while keeping ?m=', () => {
+  it('keeps ?q= for a long Japanese passage that fits the byte cap', () => {
+    const passage = '花'.repeat(600) // 600 Japanese chars -> 5,402 encoded bytes
+    const url = buildReaderUrl('/analyzer', passage, 'japanese')
+    const params = new URLSearchParams(url.split('?')[1] ?? '')
+    expect(params.get('q')).toBe(passage)
+    expect(params.get('m')).toBe('japanese')
+  })
+
+  it('omits ?q= when encoded query bytes exceed the cap while keeping ?m=', () => {
     const longLyrics = '花'.repeat(2000) // 2,000 Japanese chars -> ~18,002 encoded bytes
     const urlAuto = buildReaderUrl('/analyzer', longLyrics, 'auto')
     expect(urlAuto).toBe('/analyzer')
