@@ -1,5 +1,15 @@
 import { afterEach, describe, expect, it } from 'bun:test'
-import { detectLanguages, FALLBACK_LANGUAGES, filterLanguages, googleCode, nativeName, pickLanguage, toTag } from '../lib/languages'
+import {
+  detectLanguages,
+  FALLBACK_LANGUAGES,
+  filterLanguages,
+  googleCode,
+  nativeName,
+  pickLanguage,
+  readCachedLanguages,
+  resetLanguageCacheForTests,
+  toTag,
+} from '../lib/languages'
 import { vi } from './vi'
 
 const deepl = new Set(FALLBACK_LANGUAGES.map((l) => l.code))
@@ -63,6 +73,8 @@ describe('language names and codes', () => {
 describe('detectLanguages', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
+    resetLanguageCacheForTests()
+    localStorage.clear()
   })
 
   it('exposes translationConfigured from /api/reader/languages', async () => {
@@ -75,5 +87,64 @@ describe('detectLanguages', () => {
     expect(result.translationConfigured).toBe(false)
     expect(result.detected).toBe('EN-US')
     expect(result.languages.length).toBeGreaterThan(0)
+  })
+
+  it('reuses cached /api/reader/languages and /api/reader/locale responses across calls and reloads', async () => {
+    const fetch = vi.fn(async (input: string) => {
+      if (input.includes('api/reader/locale')) return Response.json({ country: 'BR' })
+      return Response.json({ configured: true, languages: FALLBACK_LANGUAGES })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const first = await detectLanguages()
+    expect(first.detected).toBe('PT-BR')
+    expect(first.translationConfigured).toBe(true)
+    expect(fetch).toHaveBeenCalledTimes(2)
+
+    // Repeat call within the same session triggers zero network requests.
+    const second = await detectLanguages()
+    expect(second).toEqual(first)
+    expect(fetch).toHaveBeenCalledTimes(2)
+
+    // Synchronous snapshot is available from memory / sessionStorage.
+    expect(readCachedLanguages()).toEqual(first)
+
+    // Simulate a fresh page load (empty module memory, populated sessionStorage).
+    const freshMod = await import(`../lib/languages.ts?reload=${Date.now()}`)
+    const third = await freshMod.detectLanguages()
+    expect(third).toEqual(first)
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('skips /api/reader/locale when reader-translateTo in localStorage stores en or custom', async () => {
+    for (const saved of [{ mode: 'en' }, { mode: 'custom', lang: 'DE' }]) {
+      resetLanguageCacheForTests()
+      localStorage.setItem('reader-translateTo', JSON.stringify(saved))
+
+      const urls: string[] = []
+      vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+        urls.push(input)
+        return Response.json({ configured: true, languages: FALLBACK_LANGUAGES })
+      }))
+
+      const result = await detectLanguages()
+      expect(result.translationConfigured).toBe(true)
+      expect(urls).toEqual(['/api/reader/languages'])
+      expect(urls.some((u) => u.includes('api/reader/locale'))).toBe(false)
+    }
+  })
+
+  it('deduplicates concurrent detectLanguages() calls', async () => {
+    const fetch = vi.fn(async (input: string) => {
+      await Promise.resolve()
+      if (input.includes('api/reader/locale')) return Response.json({ country: 'DE' })
+      return Response.json({ configured: true, languages: FALLBACK_LANGUAGES })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const [a, b] = await Promise.all([detectLanguages(), detectLanguages()])
+    expect(a).toEqual(b)
+    expect(a.detected).toBe('DE')
+    expect(fetch).toHaveBeenCalledTimes(2)
   })
 })

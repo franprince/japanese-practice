@@ -1,6 +1,7 @@
 // The Vercel functions, with Spotify and DeepL replaced by fake responses.
 import { afterEach, describe, expect, it} from 'bun:test'
 import { vi } from './vi'
+import { createOriginCache, resetOriginCaches } from '../../../../app/api/reader/cache'
 import { GET as languages } from '../../../../app/api/reader/languages/route'
 import { GET as locale } from '../../../../app/api/reader/locale/route'
 import { resetRateLimiters } from '../../../../app/api/reader/rateLimit'
@@ -15,6 +16,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
   resetRateLimiters()
+  resetOriginCaches()
   resetTrackMetaCache()
 })
 
@@ -282,7 +284,7 @@ describe('api/translate', () => {
       error: 'Too many requests, please try again later',
       code: 'rate_limited',
     })
-    expect(fetch).toHaveBeenCalledTimes(15)
+    expect(fetch).toHaveBeenCalledTimes(1)
 
     // A distinct client identified by Vercel's trusted IP header is not blocked by another client's bucket.
     vi.stubEnv('VERCEL', '1')
@@ -310,7 +312,7 @@ describe('api/translate', () => {
     }))
     expect(overBudget.status).toBe(429)
     expect(Number(overBudget.headers.get('retry-after'))).toBeGreaterThanOrEqual(1)
-    expect(fetch).toHaveBeenCalledTimes(8)
+    expect(fetch).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -339,6 +341,22 @@ describe('api/spotify', () => {
       const hit = Object.keys(routes).find((prefix) => input.startsWith(prefix))
       return Promise.resolve(hit ? routes[hit]!() : new Response('', { status: 404 }))
     })
+
+  it('keeps a track title without its embed details out of the long-lived caches', async () => {
+    let embedCalls = 0
+    vi.stubGlobal('fetch', upstream({
+      'https://open.spotify.com/oembed': () => Response.json({ title: 'Racing into the Night', thumbnail_url: 'https://i.scdn.co/y' }),
+      'https://open.spotify.com/embed/track/': () => (++embedCalls === 1 ? new Response('', { status: 500 }) : embed(yoasobi)),
+    }))
+    const first = await spotify(new Request(`https://site.example/api/spotify?url=${yoasobiUrl}`))
+    expect(await first.json()).toEqual({ title: 'Racing into the Night', thumbnail: 'https://i.scdn.co/y' })
+    expect(first.headers.get('cache-control')).toBe('public, max-age=600, s-maxage=600')
+
+    const second = await spotify(new Request(`https://site.example/api/spotify?url=${yoasobiUrl}`))
+    expect(await second.json()).toEqual({ title: '夜に駆ける', artist: 'YOASOBI', thumbnail: 'https://i.scdn.co/y' })
+    expect(second.headers.get('cache-control')).toContain('max-age=86400')
+    expect(embedCalls).toBe(2)
+  })
 
   it('adds the artist to a track without looking up lyrics', async () => {
     const fetch = upstream({
@@ -393,7 +411,7 @@ describe('api/spotify', () => {
     const res = await spotify(new Request(`https://site.example/api/spotify?url=${yoasobiUrl}&lyrics=1`))
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({})
-    expect(res.headers.get('cache-control')).toBe('public, s-maxage=600')
+    expect(res.headers.get('cache-control')).toBe('public, max-age=600, s-maxage=600')
   })
 
   it('takes a LRCLIB search result by the same artist', async () => {
@@ -1359,6 +1377,231 @@ describe('api/languages', () => {
     }))
     expect(blocked.status).toBe(429)
     expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThanOrEqual(1)
-    expect(fetch).toHaveBeenCalledTimes(10)
+    expect(fetch).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('layered browser and origin LRU caching', () => {
+  it('returns both max-age and s-maxage Cache-Control headers on languages, translate, and spotify routes', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    const fetch = vi.fn().mockImplementation((input: string) => {
+      if (input.includes('/v2/languages')) {
+        return Promise.resolve(Response.json([{ language: 'ES', name: 'Spanish' }]))
+      }
+      if (input.includes('/v2/translate')) {
+        return Promise.resolve(Response.json({ translations: [{ text: 'Cat' }] }))
+      }
+      if (input.startsWith('https://open.spotify.com/oembed')) {
+        return Promise.resolve(Response.json({ title: '夜に駆ける', thumbnail_url: 'https://i.scdn.co/y' }))
+      }
+      return Promise.resolve(new Response('', { status: 404 }))
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const langRes = await languages(new Request('https://site.example/api/reader/languages'))
+    expect(langRes.headers.get('cache-control')).toContain('max-age=86400')
+    expect(langRes.headers.get('cache-control')).toContain('s-maxage=86400')
+
+    const translateRes = await translate(new Request('https://site.example/api/reader/translate?text=猫&to=EN-US&v=2'))
+    expect(translateRes.headers.get('cache-control')).toContain('max-age=86400')
+    expect(translateRes.headers.get('cache-control')).toContain('s-maxage=2592000')
+
+    const spotifyUrl = encodeURIComponent('https://open.spotify.com/album/3dPtXHP0oXQ4HCWHsOA9js')
+    const spotifyRes = await spotify(new Request(`https://site.example/api/reader/spotify?url=${spotifyUrl}`))
+    expect(spotifyRes.headers.get('cache-control')).toContain('max-age=86400')
+    expect(spotifyRes.headers.get('cache-control')).toContain('s-maxage=86400')
+
+    const localeRes = locale(new Request('https://site.example/api/reader/locale'))
+    expect(localeRes.headers.get('cache-control')).toBe('private, no-store')
+  })
+
+  it('reuses origin cache on repeat requests across languages, translate, and spotify (hits and misses) without duplicate upstream fetches', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    const fetch = vi.fn().mockImplementation((input: string) => {
+      if (input.includes('/v2/languages')) {
+        return Promise.resolve(Response.json([{ language: 'ES', name: 'Spanish' }]))
+      }
+      if (input.includes('/v2/translate')) {
+        return Promise.resolve(Response.json({ translations: [{ text: 'Flower garland' }] }))
+      }
+      if (input.startsWith('https://open.spotify.com/oembed')) {
+        return Promise.resolve(Response.json({ title: '花鬘', thumbnail_url: 'https://i.scdn.co/x' }))
+      }
+      return Promise.resolve(new Response('', { status: 404 }))
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    // Languages: 2 requests -> 1 upstream call
+    const l1 = await languages(new Request('https://site.example/api/reader/languages'))
+    const l2 = await languages(new Request('https://site.example/api/reader/languages'))
+    expect(await l1.json()).toEqual(await l2.json())
+
+    // Translate: 2 requests -> 1 upstream call
+    const t1 = await call(translate, '/api/reader/translate?text=花鬘&to=EN-US&v=2')
+    const t2 = await call(translate, '/api/reader/translate?text=花鬘&to=EN-US&v=2')
+    expect(t1).toEqual(t2)
+
+    // Spotify album metadata: 2 requests -> 1 upstream call
+    const albumUrl = encodeURIComponent('https://open.spotify.com/album/2hoKhipu6bG2FpYDXLUk7v')
+    const s1 = await call(spotify, `/api/reader/spotify?url=${albumUrl}`)
+    const s2 = await call(spotify, `/api/reader/spotify?url=${albumUrl}`)
+    expect(s1).toEqual(s2)
+
+    expect(fetch).toHaveBeenCalledTimes(3)
+
+    // Spotify lyrics miss: 2 requests -> miss is cached briefly so second request makes 0 upstream calls
+    const trackUrl = encodeURIComponent('https://open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v')
+    const callsBeforeMiss = fetch.mock.calls.length
+    const m1 = await spotify(new Request(`https://site.example/api/reader/spotify?url=${trackUrl}&lyrics=1`))
+    expect(m1.status).toBe(200)
+    expect(await m1.json()).toEqual({})
+    expect(m1.headers.get('cache-control')).toBe('public, max-age=600, s-maxage=600')
+    const callsAfterFirstMiss = fetch.mock.calls.length
+    expect(callsAfterFirstMiss).toBeGreaterThan(callsBeforeMiss)
+
+    const m2 = await spotify(new Request(`https://site.example/api/reader/spotify?url=${trackUrl}&lyrics=1`))
+    expect(m2.status).toBe(200)
+    expect(await m2.json()).toEqual({})
+    expect(m2.headers.get('cache-control')).toBe('public, max-age=600, s-maxage=600')
+    expect(fetch.mock.calls.length).toBe(callsAfterFirstMiss)
+  })
+
+  it('does not cache upstream error responses so subsequent retries succeed', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(new Response('', { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ translations: [{ text: 'Cat' }] }))
+    vi.stubGlobal('fetch', fetch)
+
+    const failed = await call(translate, '/api/reader/translate?text=猫&to=EN-US&v=2')
+    expect(failed.status).toBe(502)
+
+    const succeeded = await call(translate, '/api/reader/translate?text=猫&to=EN-US&v=2')
+    expect(succeeded).toEqual({ status: 200, body: { text: 'Cat' } })
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('coalesces concurrent identical requests into a single upstream fetch (single-flight)', async () => {
+    vi.stubEnv('DEEPL_API_KEY', 'key:fx')
+    let releaseDeepL!: () => void
+    const gate = new Promise<void>((resolve) => {
+      releaseDeepL = resolve
+    })
+    const fetch = vi.fn().mockImplementation(async () => {
+      await gate
+      return Response.json({ translations: [{ text: 'Coalesced' }] })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const p1 = call(translate, '/api/reader/translate?text=猫&to=EN-US&v=2')
+    const p2 = call(translate, '/api/reader/translate?text=猫&to=EN-US&v=2')
+    const p3 = call(translate, '/api/reader/translate?text=猫&to=EN-US&v=2')
+
+    await Promise.resolve()
+    releaseDeepL()
+
+    const [r1, r2, r3] = await Promise.all([p1, p2, p3])
+    expect(r1).toEqual({ status: 200, body: { text: 'Coalesced' } })
+    expect(r2).toEqual(r1)
+    expect(r3).toEqual(r1)
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('enforces TTL expiration, LRU entry eviction, byte-size bounds, and single-flight in OriginCache', async () => {
+    let clock = 1_000
+    const cache = createOriginCache<string>({
+      maxEntries: 2,
+      maxBytes: 120,
+      defaultTtlMs: 500,
+      now: () => clock,
+    })
+
+    // LRU entry eviction: accessing "a" promotes it so "b" is evicted when "c" is inserted.
+    cache.set('a', 'alpha')
+    cache.set('b', 'beta')
+    expect(cache.get('a')).toBe('alpha')
+    cache.set('c', 'gamma')
+    expect(cache.get('b')).toBeUndefined()
+    expect(cache.get('a')).toBe('alpha')
+    expect(cache.get('c')).toBe('gamma')
+
+    // TTL expiration
+    clock += 500
+    expect(cache.get('a')).toBeUndefined()
+    expect(cache.get('c')).toBeUndefined()
+    expect(cache.size).toBe(0)
+    expect(cache.bytes).toBe(0)
+
+    // Byte-size bound eviction and oversized item rejection
+    cache.set('k1', 'x'.repeat(50))
+    cache.set('k2', 'y'.repeat(50))
+    expect(cache.bytes).toBeLessThanOrEqual(120)
+    cache.set('huge', 'z'.repeat(200))
+    expect(cache.get('huge')).toBeUndefined()
+
+    // Single-flight deduplication with one waiter aborting while another completes
+    let loaderCalls = 0
+    let finishLoader!: () => void
+    const loaderGate = new Promise<void>((resolve) => {
+      finishLoader = resolve
+    })
+    const abortController = new AbortController()
+    const loader = async (signal: AbortSignal) => {
+      loaderCalls += 1
+      await loaderGate
+      expect(signal.aborted).toBe(false)
+      return { value: 'shared', cache: true }
+    }
+
+    const abortedWaiter = cache.getOrFetch('sf', loader, { signal: abortController.signal })
+    const liveWaiter = cache.getOrFetch('sf', loader)
+    abortController.abort()
+    await expect(abortedWaiter).rejects.toThrow()
+    finishLoader()
+    expect(await liveWaiter).toBe('shared')
+    expect(loaderCalls).toBe(1)
+    expect(cache.get('sf')).toBe('shared')
+  })
+
+  it('starts a fresh load for a caller arriving after every earlier waiter aborted', async () => {
+    const cache = createOriginCache<string>({ maxEntries: 4, maxBytes: 1024, defaultTtlMs: 1000 })
+    const releases: (() => void)[] = []
+    let loaderCalls = 0
+    const loader = (signal: AbortSignal) => {
+      loaderCalls += 1
+      return new Promise<{ value: string; cache: boolean }>((resolve) => {
+        releases.push(() => resolve(signal.aborted ? { value: 'aborted', cache: false } : { value: 'fresh', cache: true }))
+      })
+    }
+
+    const first = new AbortController()
+    const abandoned = cache.getOrFetch('k', loader, { signal: first.signal })
+    first.abort()
+    await expect(abandoned).rejects.toThrow()
+
+    const next = cache.getOrFetch('k', loader)
+    await Promise.resolve()
+    for (const release of releases) release()
+    expect(await next).toBe('fresh')
+    expect(loaderCalls).toBe(2)
+  })
+
+  it('aborts in-flight loads on reset so they cannot repopulate the cache', async () => {
+    const cache = createOriginCache<string>({ maxEntries: 4, maxBytes: 1024, defaultTtlMs: 1000 })
+    let release!: () => void
+    let loaderSignal!: AbortSignal
+    const pending = cache.getOrFetch('k', (signal) => {
+      loaderSignal = signal
+      return new Promise((resolve) => {
+        release = () => resolve({ value: 'late', cache: true })
+      })
+    })
+    await Promise.resolve()
+    resetOriginCaches()
+    expect(loaderSignal.aborted).toBe(true)
+    release()
+    await pending
+    expect(cache.get('k')).toBeUndefined()
+  })
+})
+
