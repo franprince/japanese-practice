@@ -214,11 +214,12 @@ describe("KanjiGameCard", () => {
       expect(loadSpy).toHaveBeenCalledTimes(1)
       expect(loadSpy).toHaveBeenCalledWith(["n5"])
 
-      // Answer Question 1 via digit key while N5 prefetch is still pending
-      act(() => {
-        window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))
-      })
+      // Answer Question 1 via digit key (focused inside the card) while N5 prefetch is still pending
       const card = container.querySelector(".ink-card") as HTMLElement
+      card.focus()
+      act(() => {
+        card.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))
+      })
       expect(card.getAttribute("data-feedback")).toBe("correct")
       expect(onQuestionCorrect).toHaveBeenCalledWith(entries[0])
       expect(onSessionEvent).toHaveBeenCalledWith(expect.objectContaining({ type: "answer-submitted", correct: true }))
