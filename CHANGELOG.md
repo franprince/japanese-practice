@@ -1,3 +1,10 @@
+# [3.23.0](https://github.com/franprince/nihongo-renshuu/compare/v3.22.1...v3.23.0) (2026-12-17)
+
+
+### Features
+
+* unify shared keyboard shortcuts and mode-aware words subtitles ([ceaaa81](https://github.com/franprince/nihongo-renshuu/commit/ceaaa81dc3a8d09abb8000e4fa291017fda96cbb))
+
 ## [3.22.1](https://github.com/franprince/nihongo-renshuu/compare/v3.22.0...v3.22.1) (2026-12-17)
 
 
