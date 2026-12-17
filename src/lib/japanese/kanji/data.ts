@@ -1,4 +1,4 @@
-import { openDb, runDbTransaction, STORE_KANJI } from "@/lib/core/db"
+import { openDb, runDbBatchTransaction, runDbTransaction, STORE_KANJI } from "@/lib/core/db"
 import { shuffleArray } from "@/lib/core/random"
 import type { KanjiEntry } from "@/types/japanese"
 
@@ -14,6 +14,30 @@ export interface CachedKanjiData {
 }
 
 const memoryCache: Record<string, Promise<KanjiEntry[]>> = {}
+
+export function seedKanjiMemoryCache(level: string, entries: KanjiEntry[]): void {
+  if (!entries.length || memoryCache[level]) return
+  memoryCache[level] = Promise.resolve(entries)
+}
+
+export function clearKanjiMemoryCache(): void {
+  for (const key of Object.keys(memoryCache)) {
+    delete memoryCache[key]
+  }
+}
+
+function extractValidCachedKanji(
+  cached: CachedKanjiData | undefined,
+  now: number,
+): KanjiEntry[] | null {
+  if (!cached || !Array.isArray(cached.data) || typeof cached.timestamp !== "number") {
+    return null
+  }
+  if (now - cached.timestamp > CACHE_EXPIRY_MS) {
+    return null
+  }
+  return cached.data
+}
 
 export function runKanjiTransaction<T>(
   mode: IDBTransactionMode,
@@ -35,13 +59,7 @@ export async function readKanjiCache(
       store => store.get(CACHE_PREFIX + level),
       openDatabase,
     )
-    if (!cached || !Array.isArray(cached.data) || typeof cached.timestamp !== "number") {
-      return null
-    }
-    if (now() - cached.timestamp > CACHE_EXPIRY_MS) {
-      return null
-    }
-    return cached.data
+    return extractValidCachedKanji(cached, now())
   } catch (error) {
     console.error(`Kanji cache read failed for level ${level}`, error)
     return null
@@ -70,6 +88,59 @@ export async function writeKanjiCache(
   }
 }
 
+async function readKanjiCacheBatch(
+  levels: string[],
+  openDatabase: () => Promise<IDBDatabase> = openDb,
+  now: () => number = Date.now,
+): Promise<Map<string, KanjiEntry[]>> {
+  const hits = new Map<string, KanjiEntry[]>()
+  if (!levels.length || (openDatabase === openDb && typeof indexedDB === "undefined")) {
+    return hits
+  }
+  try {
+    const results = await runDbBatchTransaction<CachedKanjiData | undefined>(
+      STORE_KANJI,
+      "readonly",
+      store => levels.map(level => store.get(CACHE_PREFIX + level)),
+      openDatabase,
+    )
+    const currentTime = now()
+    for (let i = 0; i < levels.length; i++) {
+      const valid = extractValidCachedKanji(results[i], currentTime)
+      if (valid) {
+        hits.set(levels[i]!, valid)
+      }
+    }
+  } catch (error) {
+    console.error("Kanji cache batch read failed", error)
+  }
+  return hits
+}
+
+async function writeKanjiCacheBatch(
+  entries: Array<[string, KanjiEntry[]]>,
+  openDatabase: () => Promise<IDBDatabase> = openDb,
+  now: () => number = Date.now,
+): Promise<void> {
+  if (!entries.length || (openDatabase === openDb && typeof indexedDB === "undefined")) {
+    return
+  }
+  try {
+    const timestamp = now()
+    await runDbBatchTransaction(
+      STORE_KANJI,
+      "readwrite",
+      store =>
+        entries.map(([level, data]) =>
+          store.put({ data, timestamp } satisfies CachedKanjiData, CACHE_PREFIX + level),
+        ),
+      openDatabase,
+    )
+  } catch (error) {
+    console.error("Kanji cache batch write failed", error)
+  }
+}
+
 async function fetchWithRetry(url: string, maxRetries = 3): Promise<Response> {
   let lastError: Error | null = null
 
@@ -92,32 +163,72 @@ async function fetchWithRetry(url: string, maxRetries = 3): Promise<Response> {
   throw lastError || new Error("Failed to fetch kanji data")
 }
 
-async function loadLevel(level: string): Promise<KanjiEntry[]> {
-  if (memoryCache[level]) return memoryCache[level]
-
-  memoryCache[level] = (async () => {
-    const cached = await readKanjiCache(level).catch(() => null)
-    if (cached) return cached
-
-    try {
-      const res = await fetchWithRetry(`/kanji-${level}.json`)
-      const data = (await res.json()) as KanjiEntry[]
-
-      writeKanjiCache(level, data).catch(console.error)
-
-      return data
-    } catch (err) {
-      delete memoryCache[level]
-      throw err
-    }
-  })()
-
-  return memoryCache[level]
-}
-
 export async function loadKanjiByLevels(levels: string[]): Promise<KanjiEntry[]> {
-  const promises = levels.map(level => loadLevel(level))
-  const results = await Promise.all(promises)
+  const uncachedLevels = [...new Set(levels)].filter(level => !memoryCache[level])
+
+  if (uncachedLevels.length > 0) {
+    const deferreds = new Map<
+      string,
+      { resolve: (entries: KanjiEntry[]) => void; reject: (reason: unknown) => void }
+    >()
+
+    for (const level of uncachedLevels) {
+      memoryCache[level] = new Promise<KanjiEntry[]>((resolve, reject) => {
+        deferreds.set(level, { resolve, reject })
+      })
+    }
+
+    void (async () => {
+      try {
+        const cachedMap = await readKanjiCacheBatch(uncachedLevels)
+        const misses: string[] = []
+        for (const level of uncachedLevels) {
+          const hit = cachedMap.get(level)
+          if (hit) {
+            deferreds.get(level)!.resolve(hit)
+          } else {
+            misses.push(level)
+          }
+        }
+
+        if (misses.length === 0) return
+
+        const settled = await Promise.allSettled(
+          misses.map(async level => {
+            const res = await fetchWithRetry(`/kanji-${level}.json`)
+            const data = (await res.json()) as KanjiEntry[]
+            return [level, data] as [string, KanjiEntry[]]
+          }),
+        )
+
+        const toWrite: Array<[string, KanjiEntry[]]> = []
+        for (let i = 0; i < misses.length; i++) {
+          const level = misses[i]!
+          const outcome = settled[i]!
+          if (outcome.status === "fulfilled") {
+            toWrite.push(outcome.value)
+          } else {
+            delete memoryCache[level]
+            deferreds.get(level)!.reject(outcome.reason)
+          }
+        }
+
+        if (toWrite.length > 0) {
+          await writeKanjiCacheBatch(toWrite)
+          for (const [level, data] of toWrite) {
+            deferreds.get(level)!.resolve(data)
+          }
+        }
+      } catch (error) {
+        for (const level of uncachedLevels) {
+          delete memoryCache[level]
+          deferreds.get(level)?.reject(error)
+        }
+      }
+    })()
+  }
+
+  const results = await Promise.all(levels.map(level => memoryCache[level]!))
   return results.flat()
 }
 

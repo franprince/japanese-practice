@@ -2,7 +2,7 @@
 import type { PracticeReviewProps } from "./use-mistake-review"
 
 import { useState, useEffect, useCallback, useRef } from "react"
-import { getRandomKanji, getRandomOptions, loadKanjiByLevels, type KanjiEntry, type KanjiDifficulty } from "@/lib/japanese/kanji"
+import { getRandomKanji, getRandomOptions, loadKanjiByLevels, seedKanjiMemoryCache, type KanjiEntry, type KanjiDifficulty } from "@/lib/japanese/kanji"
 import { useBaseGame } from "./use-base-game"
 import type { GameSessionProps } from "@/lib/core/game-session"
 import { useKeyboardNavigation } from "./use-keyboard-navigation"
@@ -86,6 +86,9 @@ export function useKanjiGame({
     const isCorrect = feedback === "correct"
 
     useEffect(() => {
+        if (initialEasyData?.entries.length) {
+            seedKanjiMemoryCache("n5", initialEasyData.entries)
+        }
         if (disableNext) return
         const loadKey = `${sessionId}:${difficulty}:${attempt}`
         if (initialLoadKeyRef.current === loadKey && !reviewQuestions?.length) {

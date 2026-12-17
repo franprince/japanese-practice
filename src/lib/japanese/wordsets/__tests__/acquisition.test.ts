@@ -1,4 +1,5 @@
 import { describe, expect, test, mock, spyOn } from "bun:test"
+import { openDb, resetDbConnection } from "@/lib/core/db"
 import { WordsetAcquisition } from "../acquisition"
 import { encodeCompactWordset } from "../compact"
 import { ConsentRequired, WordsetError } from "../errors"
@@ -930,5 +931,114 @@ describe("desktop starter-tier bootstrap and background full upgrade", () => {
     expect(requests).not.toContain(manifest.datasets.en.url)
     expect(confirmation).toHaveBeenCalledWith("en", true)
     expect(service.state("en")).toEqual({ lang: "en", status: "ready", persistence: "durable" })
+  })
+
+  test("mobile persistValidated reuses the shared kana-words IndexedDB connection across write and verify", async () => {
+    const originalIndexedDb = globalThis.indexedDB
+    const storeMap = new Map<string, unknown>()
+    let openCalls = 0
+    let closeCalls = 0
+    const transactions: IDBTransactionMode[] = []
+
+    const createMockDb = (): IDBDatabase => {
+      const db = {
+        objectStoreNames: { contains: () => true },
+        onversionchange: null,
+        onclose: null,
+        onerror: null,
+        close: () => { closeCalls++ },
+        transaction: (_storeName: string, mode: IDBTransactionMode) => {
+          transactions.push(mode)
+          const tx = {
+            error: null,
+            oncomplete: null as ((ev: Event) => void) | null,
+            onerror: null as ((ev: Event) => void) | null,
+            onabort: null as ((ev: Event) => void) | null,
+            abort: () => { tx.onabort?.(new Event("abort")) },
+            objectStore: () => ({
+              get: (key: string) => {
+                const req = { result: storeMap.get(key), error: null, onsuccess: null, onerror: null } as unknown as IDBRequest
+                queueMicrotask(() => {
+                  ;(req as unknown as { onsuccess: ((ev: Event) => void) | null }).onsuccess?.(new Event("success"))
+                })
+                return req
+              },
+              put: (value: unknown, key: string) => {
+                storeMap.set(key, value)
+                const req = { result: key, error: null, onsuccess: null, onerror: null } as unknown as IDBRequest
+                queueMicrotask(() => {
+                  ;(req as unknown as { onsuccess: ((ev: Event) => void) | null }).onsuccess?.(new Event("success"))
+                })
+                return req
+              },
+              delete: (key: string) => {
+                storeMap.delete(key)
+                const req = { result: undefined, error: null, onsuccess: null, onerror: null } as unknown as IDBRequest
+                queueMicrotask(() => {
+                  ;(req as unknown as { onsuccess: ((ev: Event) => void) | null }).onsuccess?.(new Event("success"))
+                })
+                return req
+              },
+            }),
+          } as unknown as IDBTransaction
+          queueMicrotask(() => {
+            queueMicrotask(() => {
+              tx.oncomplete?.(new Event("complete"))
+            })
+          })
+          return tx
+        },
+      }
+      return db as unknown as IDBDatabase
+    }
+
+    const fakeIndexedDb = {
+      open: () => {
+        openCalls++
+        const req = {
+          result: createMockDb(),
+          error: null,
+          onblocked: null as ((ev: Event) => void) | null,
+          onupgradeneeded: null as ((ev: Event) => void) | null,
+          onsuccess: null as ((ev: Event) => void) | null,
+          onerror: null as ((ev: Event) => void) | null,
+        }
+        queueMicrotask(() => {
+          req.onsuccess?.(new Event("success"))
+        })
+        return req as unknown as IDBOpenDBRequest
+      },
+    }
+
+    resetDbConnection()
+    Object.defineProperty(globalThis, "indexedDB", { value: fakeIndexedDb, configurable: true, writable: true })
+
+    try {
+      const confirmation = mock((_lang: string, _confirmed: boolean) => {})
+      const service = new WordsetAcquisition({
+        storage: indexedDbStorage,
+        fetch: async () => response(),
+        mobile: () => true,
+        confirmation,
+      })
+
+      // Cold start: write + verifyMobilePersistence (read) share 1 open total.
+      await service.prime("en", dataset())
+      expect(openCalls).toBe(1)
+      expect(closeCalls).toBe(0)
+      expect(transactions).toEqual(["readwrite", "readonly"])
+      expect(confirmation).toHaveBeenCalledWith("en", true)
+
+      // Active shared connection: subsequent persistValidated executes 0 additional opens.
+      await openDb()
+      const opensBefore = openCalls
+      await service.prime("es", dataset())
+      expect(openCalls - opensBefore).toBe(0)
+      expect(closeCalls).toBe(0)
+      expect(transactions).toEqual(["readwrite", "readonly", "readwrite", "readonly"])
+    } finally {
+      resetDbConnection()
+      Object.defineProperty(globalThis, "indexedDB", { value: originalIndexedDb, configurable: true, writable: true })
+    }
   })
 })

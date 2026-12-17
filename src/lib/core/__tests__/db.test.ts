@@ -1,5 +1,5 @@
-import { describe, expect, it, mock } from "bun:test"
-import { runDbTransaction } from "../db"
+import { afterEach, describe, expect, it, mock } from "bun:test"
+import { openDb, resetDbConnection, runDbBatchTransaction, runDbTransaction } from "../db"
 
 interface MockIdbHarness<T> {
     req: IDBRequest<T>
@@ -254,5 +254,297 @@ describe("runDbTransaction", () => {
         settledController.abort()
         expect(settledHarness.abortTx).not.toHaveBeenCalled()
         expect(settledHarness.close).toHaveBeenCalledTimes(1)
+    })
+})
+
+interface ControlledDbInstance {
+    db: IDBDatabase
+    close: ReturnType<typeof mock>
+    transaction: ReturnType<typeof mock>
+    fireDbEvent: (event: "versionchange" | "close" | "error") => void
+}
+
+function createFakeIndexedDb(options?: {
+    failFirstTransactionWithInvalidState?: boolean
+    blockFirstOpen?: boolean
+}) {
+    const originalIndexedDb = globalThis.indexedDB
+    const instances: ControlledDbInstance[] = []
+    let openCalls = 0
+    const storeData = new Map<string, unknown>()
+    let failedOnce = false
+
+    const createInstance = (): ControlledDbInstance => {
+        const close = mock(() => {})
+        const transaction = mock((_storeName: string, _mode: IDBTransactionMode) => {
+            if (options?.failFirstTransactionWithInvalidState && !failedOnce) {
+                failedOnce = true
+                throw new DOMException("The database connection is closing.", "InvalidStateError")
+            }
+            const tx = {
+                error: null,
+                oncomplete: null as ((ev: Event) => void) | null,
+                onerror: null as ((ev: Event) => void) | null,
+                onabort: null as ((ev: Event) => void) | null,
+                abort: () => {
+                    tx.onabort?.(new Event("abort"))
+                },
+                objectStore: () => ({
+                    get: (key: string) => {
+                        const req = {
+                            result: storeData.get(key),
+                            error: null,
+                            onsuccess: null,
+                            onerror: null,
+                        } as unknown as IDBRequest
+                        queueMicrotask(() => {
+                            ;(req as unknown as { onsuccess: ((ev: Event) => void) | null }).onsuccess?.(
+                                new Event("success"),
+                            )
+                        })
+                        return req
+                    },
+                    put: (value: unknown, key: string) => {
+                        storeData.set(key, value)
+                        const req = {
+                            result: key,
+                            error: null,
+                            onsuccess: null,
+                            onerror: null,
+                        } as unknown as IDBRequest
+                        queueMicrotask(() => {
+                            ;(req as unknown as { onsuccess: ((ev: Event) => void) | null }).onsuccess?.(
+                                new Event("success"),
+                            )
+                        })
+                        return req
+                    },
+                }),
+            } as unknown as IDBTransaction
+            queueMicrotask(() => {
+                queueMicrotask(() => {
+                    tx.oncomplete?.(new Event("complete"))
+                })
+            })
+            return tx
+        })
+
+        const db = {
+            objectStoreNames: { contains: () => true },
+            onversionchange: null as ((ev: Event) => void) | null,
+            onclose: null as ((ev: Event) => void) | null,
+            onerror: null as ((ev: Event) => void) | null,
+            close,
+            transaction,
+        } as unknown as IDBDatabase
+
+        const fireDbEvent = (event: "versionchange" | "close" | "error") => {
+            const handler = (db as unknown as Record<string, ((ev: Event) => void) | null>)[`on${event}`]
+            handler?.call(db, new Event(event))
+        }
+
+        const instance = { db, close, transaction, fireDbEvent }
+        instances.push(instance)
+        return instance
+    }
+
+    const fakeIndexedDb = {
+        open: () => {
+            openCalls++
+            const callIndex = openCalls
+            const instance = createInstance()
+            const req = {
+                result: instance.db,
+                error: null,
+                onblocked: null as ((ev: Event) => void) | null,
+                onupgradeneeded: null as ((ev: Event) => void) | null,
+                onsuccess: null as ((ev: Event) => void) | null,
+                onerror: null as ((ev: Event) => void) | null,
+            }
+            queueMicrotask(() => {
+                if (options?.blockFirstOpen && callIndex === 1) {
+                    req.onblocked?.(new Event("blocked"))
+                } else {
+                    req.onsuccess?.(new Event("success"))
+                }
+            })
+            return req as unknown as IDBOpenDBRequest
+        },
+    }
+
+    resetDbConnection()
+    Object.defineProperty(globalThis, "indexedDB", {
+        value: fakeIndexedDb,
+        configurable: true,
+        writable: true,
+    })
+
+    return {
+        get openCalls() {
+            return openCalls
+        },
+        instances,
+        storeData,
+        restore: () => {
+            resetDbConnection()
+            Object.defineProperty(globalThis, "indexedDB", {
+                value: originalIndexedDb,
+                configurable: true,
+                writable: true,
+            })
+        },
+    }
+}
+
+describe("openDb shared connection lifecycle and recovery", () => {
+    afterEach(() => {
+        resetDbConnection()
+    })
+
+    it("caches and reuses one shared IDBDatabase handle across runDbTransaction calls without closing it", async () => {
+        const fake = createFakeIndexedDb()
+        try {
+            await runDbTransaction("kanjiData", "readwrite", store => store.put("val-1", "k1"))
+            const val = await runDbTransaction<string>("kanjiData", "readonly", store => store.get("k1"))
+
+            expect(val).toBe("val-1")
+            expect(fake.openCalls).toBe(1)
+            expect(fake.instances).toHaveLength(1)
+            expect(fake.instances[0]!.close).not.toHaveBeenCalled()
+        } finally {
+            fake.restore()
+        }
+    })
+
+    it("closes the cached handle on onversionchange and opens a fresh connection on the next operation", async () => {
+        const fake = createFakeIndexedDb()
+        try {
+            await runDbTransaction("kanjiData", "readwrite", store => store.put("v1", "k1"))
+            expect(fake.openCalls).toBe(1)
+
+            fake.instances[0]!.fireDbEvent("versionchange")
+            expect(fake.instances[0]!.close).toHaveBeenCalledTimes(1)
+
+            const result = await runDbTransaction<string>("kanjiData", "readonly", store => store.get("k1"))
+            expect(result).toBe("v1")
+            expect(fake.openCalls).toBe(2)
+            expect(fake.instances[1]!.close).not.toHaveBeenCalled()
+        } finally {
+            fake.restore()
+        }
+    })
+
+    it("clears the cached handle on unexpected onclose and onerror and transparently opens a replacement", async () => {
+        const fake = createFakeIndexedDb()
+        try {
+            await runDbTransaction("kanjiData", "readwrite", store => store.put("v2", "k2"))
+            expect(fake.openCalls).toBe(1)
+
+            fake.instances[0]!.fireDbEvent("close")
+            expect(await runDbTransaction<string>("kanjiData", "readonly", store => store.get("k2"))).toBe("v2")
+            expect(fake.openCalls).toBe(2)
+
+            fake.instances[1]!.fireDbEvent("error")
+            expect(await runDbTransaction<string>("kanjiData", "readonly", store => store.get("k2"))).toBe("v2")
+            expect(fake.openCalls).toBe(3)
+        } finally {
+            fake.restore()
+        }
+    })
+
+    it("clears the cached handle on onblocked so a subsequent open succeeds", async () => {
+        const fake = createFakeIndexedDb({ blockFirstOpen: true })
+        try {
+            await expect(openDb()).rejects.toThrow("IndexedDB upgrade blocked by another tab")
+            expect(fake.openCalls).toBe(1)
+
+            const db = await openDb()
+            expect(db).toBe(fake.instances[1]!.db)
+            expect(fake.openCalls).toBe(2)
+        } finally {
+            fake.restore()
+        }
+    })
+
+    it("retries once with a fresh connection when db.transaction throws InvalidStateError on a stale cached handle", async () => {
+        const fake = createFakeIndexedDb({ failFirstTransactionWithInvalidState: true })
+        try {
+            const db1 = await openDb()
+            expect(fake.openCalls).toBe(1)
+
+            await runDbTransaction("kanjiData", "readwrite", store => store.put("recovered", "k3"))
+            expect(fake.openCalls).toBe(2)
+            expect(fake.instances[0]!.db).toBe(db1)
+            expect(fake.instances[0]!.close).toHaveBeenCalledTimes(1)
+            expect(fake.instances[1]!.close).not.toHaveBeenCalled()
+            expect(fake.storeData.get("k3")).toBe("recovered")
+        } finally {
+            fake.restore()
+        }
+    })
+})
+
+describe("runDbBatchTransaction", () => {
+    it("executes multiple requests in one transaction and resolves only on tx.oncomplete", async () => {
+        const reqs = [
+            { result: "a", error: null, onsuccess: null, onerror: null } as unknown as IDBRequest<string>,
+            { result: "b", error: null, onsuccess: null, onerror: null } as unknown as IDBRequest<string>,
+        ]
+        let getIndex = 0
+        const store = {
+            get: mock(() => reqs[getIndex++]!),
+        } as unknown as IDBObjectStore
+        const tx = {
+            objectStore: () => store,
+            abort: mock(() => {
+                tx.onabort?.(new Event("abort"))
+            }),
+            error: null,
+            oncomplete: null as ((ev: Event) => void) | null,
+            onerror: null as ((ev: Event) => void) | null,
+            onabort: null as ((ev: Event) => void) | null,
+        } as unknown as IDBTransaction
+        const transaction = mock(() => tx)
+        const close = mock(() => {})
+        const open = async () => ({ transaction, close }) as unknown as IDBDatabase
+
+        let settled = false
+        const pending = runDbBatchTransaction<string>(
+            "kanjiData",
+            "readonly",
+            s => [s.get("k1"), s.get("k2")],
+            open,
+        ).then(res => {
+            settled = true
+            return res
+        })
+
+        await Promise.resolve()
+        expect(settled).toBe(false)
+        expect(transaction).toHaveBeenCalledTimes(1)
+
+        tx.oncomplete?.(new Event("complete"))
+        expect(await pending).toEqual(["a", "b"])
+        expect(close).toHaveBeenCalledTimes(1)
+    })
+
+    it("aborts the batched transaction when AbortSignal fires", async () => {
+        const harness = createIdbHarness("ok")
+        const controller = new AbortController()
+
+        const pending = runDbBatchTransaction(
+            "kanjiData",
+            "readwrite",
+            store => [store.put("v1", "k1"), store.put("v2", "k2")],
+            harness.open,
+            controller.signal,
+        )
+        const outcome = pending.catch((err: unknown) => err)
+        await Promise.resolve()
+        controller.abort()
+
+        expect(await outcome).toBeInstanceOf(Error)
+        expect(harness.abortTx).toHaveBeenCalledTimes(1)
+        expect(harness.close).toHaveBeenCalledTimes(1)
     })
 })
