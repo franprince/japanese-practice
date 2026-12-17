@@ -2,6 +2,7 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test"
 import { FILTERED_WORD_CACHE_MAX, getRandomWord, handleWordsetUpdate } from "../selection"
 import { wordsetAcquisition } from "../../wordsets"
 import { COMPACT_WORDSET_V2_FORMAT, decodeCompactWordset } from "../../wordsets/build"
+import kanaDictionary from "../../shared/kanaDictionary.json"
 import * as kanaDictionaryLoader from "../../shared/kana-dictionary-loader"
 import type { JapaneseWord } from "@/types/japanese"
 import type { WordSets } from "@/types/api"
@@ -353,5 +354,109 @@ describe("vocabulary selection contract", () => {
         const filter = { selectedGroups: ["mobile-fallback"], minLength: 1, maxLength: 10 }
         expect(await getRandomWord("hiragana", filter, "en")).toBe(validWord)
         expect(source).toEqual(original)
+    })
+    test("regression: cold hiragana, katakana, and both selection keeps bothForms and undrawn word.groups lazy", async () => {
+        const allHiraganaGroups = Object.keys(kanaDictionary.hiragana)
+        const allKatakanaGroups = Object.keys(kanaDictionary.katakana)
+        const allDictionaryGroups = [...allHiraganaGroups, ...allKatakanaGroups]
+
+        const decoded = decodeCompactWordset({
+            format: COMPACT_WORDSET_V2_FORMAT,
+            version: 1,
+            deriveBothForms: true,
+            hiraganaWords: [
+                ["あい", "love"],
+                ["いえ", "house"],
+                ["うみ", "sea"],
+            ],
+            katakanaWords: [
+                ["アイ", "eye"],
+                ["イエ", "house"],
+                ["ウミ", "sea"],
+            ],
+        })
+        const { random } = supply(decoded)
+        random.mockReturnValue(0)
+
+        const hira = await getRandomWord("hiragana", { selectedGroups: allHiraganaGroups, minLength: 2, maxLength: 2 }, "en")
+        expect(hira?.kana).toBe("あい")
+        expect(Object.getOwnPropertyDescriptor(decoded, "bothForms")?.get).toBeDefined()
+        for (const w of decoded.hiraganaWords) {
+            if (w !== hira) expect(Object.getOwnPropertyDescriptor(w, "groups")?.get).toBeDefined()
+        }
+
+        const kata = await getRandomWord("katakana", { selectedGroups: allKatakanaGroups, minLength: 2, maxLength: 2 }, "en")
+        expect(kata?.kana).toBe("アイ")
+        expect(Object.getOwnPropertyDescriptor(decoded, "bothForms")?.get).toBeDefined()
+        for (const w of decoded.katakanaWords) {
+            if (w !== kata) expect(Object.getOwnPropertyDescriptor(w, "groups")?.get).toBeDefined()
+        }
+
+        const mixed = await getRandomWord("both", { selectedGroups: allDictionaryGroups, minLength: 2, maxLength: 2 }, "en")
+        expect(mixed?.kana).toBe("あい")
+        expect(Object.getOwnPropertyDescriptor(decoded, "bothForms")?.get).toBeDefined()
+        for (const w of [...decoded.hiraganaWords, ...decoded.katakanaWords]) {
+            if (w !== mixed) expect(Object.getOwnPropertyDescriptor(w, "groups")?.get).toBeDefined()
+        }
+
+        // Direct read of bothForms still works as a lazy getter
+        expect(decoded.bothForms).toHaveLength(3)
+    })
+    test("regression: katakana mode excludes mixed-script entries without materializing word.groups", async () => {
+        const allKatakanaGroups = Object.keys(kanaDictionary.katakana)
+        const decoded = decodeCompactWordset({
+            format: COMPACT_WORDSET_V2_FORMAT,
+            version: 1,
+            deriveBothForms: true,
+            hiraganaWords: [["あい", "love"]],
+            katakanaWords: [
+                ["あア", "mixed-1"],
+                ["おトク", "mixed-2"],
+                ["カタカナ", "pure"],
+            ],
+        })
+        const { random } = supply(decoded)
+        // Forces rejection probes to hit index 0 ("あア", mixed-script) and fall back to filterWordPools
+        random.mockReturnValue(0)
+
+        const picked = await getRandomWord("katakana", { selectedGroups: allKatakanaGroups, minLength: 2, maxLength: 4 }, "en")
+        expect(picked?.kana).toBe("カタカナ")
+        for (const w of decoded.katakanaWords) {
+            expect(Object.getOwnPropertyDescriptor(w, "groups")?.get).toBeDefined()
+        }
+        expect(Object.getOwnPropertyDescriptor(decoded, "bothForms")?.get).toBeDefined()
+    })
+    test("regression: custom mode sparse filter falls back to filtered scan, caches result, and preserves lazy groups", async () => {
+        const decoded = decodeCompactWordset({
+            format: COMPACT_WORDSET_V2_FORMAT,
+            version: 1,
+            deriveBothForms: true,
+            hiraganaWords: [
+                ["あいう", "non-matching-1"],
+                ["かきく", "non-matching-2"],
+                ["さしす", "non-matching-3"],
+                ["ぱぴぷ", "matching-rare"],
+            ],
+            katakanaWords: [["アイウ", "kata"]],
+        })
+        const { load, random } = supply(decoded)
+        // Always probes index 0 ("あいう"), so rejection sampling misses and falls back to filterWordPools
+        random.mockReturnValue(0)
+
+        const sparseFilter = { selectedGroups: ["h15_a"], minLength: 3, maxLength: 3 }
+        const first = await getRandomWord("custom", sparseFilter, "en")
+        expect(first?.kana).toBe("ぱぴぷ")
+        for (const w of [...decoded.hiraganaWords, ...decoded.katakanaWords]) {
+            expect(Object.getOwnPropertyDescriptor(w, "groups")?.get).toBeDefined()
+        }
+        expect(Object.getOwnPropertyDescriptor(decoded, "bothForms")?.get).toBeDefined()
+
+        // Subsequent draw hits the cached filtered pool without re-reading WordSets
+        load.mockResolvedValue({ version: 2, hiraganaWords: [], katakanaWords: [] })
+        expect(await getRandomWord("custom", sparseFilter, "en")).toBe(first)
+
+        // Unmatched sparse filter returns null cleanly without materializing groups
+        const unmatched = await getRandomWord("custom", { selectedGroups: ["h15_a"], minLength: 5, maxLength: 6 }, "en")
+        expect(unmatched).toBeNull()
     })
 })
