@@ -1054,7 +1054,7 @@ export function SpotifySource({
             onClick={onRequestLyrics}
             disabled={lyrics.status === 'loading'}
             aria-label={lyrics.status === 'loading' ? undefined : lyrics.status === 'error' ? t('reader.spotify.retryLyricsAria') : t('reader.spotify.loadLyricsAria')}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-primary/35 bg-primary-soft px-3.5 text-xs font-semibold text-primary-soft-foreground shadow-2xs transition hover:border-primary/55 hover:bg-primary/15 disabled:opacity-60"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-primary bg-primary-soft px-3.5 text-xs font-semibold text-primary-soft-foreground shadow-2xs transition hover:border-primary hover:bg-primary/15 disabled:opacity-60"
           >
             {lyrics.status === 'loading' ? (
               <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
