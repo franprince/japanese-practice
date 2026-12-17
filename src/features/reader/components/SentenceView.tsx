@@ -245,7 +245,7 @@ export function TranslationContent({
   )
 }
 
-export function TranscriptionRows({ hiragana, romaji }: { hiragana: string; romaji: string }) {
+export const TranscriptionRows = memo(function TranscriptionRows({ hiragana, romaji }: { hiragana: string; romaji: string }) {
   const { t } = useI18n()
   const rows = [
     { key: 'hiragana', copyLabel: t('reader.transcription.copyHiragana'), value: hiragana, jp: true },
@@ -264,7 +264,7 @@ export function TranscriptionRows({ hiragana, romaji }: { hiragana: string; roma
       ))}
     </>
   )
-}
+})
 
 export function DictionaryFootnote({ target }: { target?: string }) {
   const { t } = useI18n()

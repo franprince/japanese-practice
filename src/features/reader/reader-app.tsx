@@ -62,6 +62,7 @@ const EXAMPLES: { value: string; label?: string; labelKey?: TranslationKey }[] =
 ]
 
 const LOADING_TRANSLATION: Translation = { status: 'loading' }
+const UNAVAILABLE_TRANSLATION: Translation = { status: 'unavailable' }
 
 const WIDE_QUERY = '(min-width: 1024px)'
 function subscribeWide(notify: () => void) {
@@ -288,7 +289,7 @@ export default function ReaderApp({ title }: { title: string }) {
     !translateText || !target
       ? undefined
       : translationConfigured === false
-        ? { status: 'unavailable' }
+        ? UNAVAILABLE_TRANSLATION
         : translated && translated.source === translateText && translated.target === target
           ? translated.value
           : LOADING_TRANSLATION
@@ -311,7 +312,7 @@ export default function ReaderApp({ title }: { title: string }) {
         ({ text, provider, lines, groups }) => publish({ status: 'done', value: text, provider, lines, groups }),
         (err) => {
           if (err instanceof TranslationError && err.code === 'unconfigured') {
-            publish({ status: 'unavailable' })
+            publish(UNAVAILABLE_TRANSLATION)
             return
           }
           const message = err instanceof Error && err.message ? err.message : 'Could not translate right now. Please try again.'

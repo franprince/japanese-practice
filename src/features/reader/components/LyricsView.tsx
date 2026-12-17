@@ -1,5 +1,5 @@
 import { ChevronDown, PanelRightOpen, X } from 'lucide-react'
-import { memo, useEffect, useMemo, useRef } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n } from '@/lib/i18n'
 import { transcriptions, type ReadingLine } from '../lib/analyze'
 import { toTag } from '../lib/languages'
@@ -35,7 +35,15 @@ export const LyricsView = memo(function LyricsView({ text, lines, translation, o
 }) {
   const { t } = useI18n()
   const toolbarRef = useRef<HTMLDivElement>(null)
+  const [transcriptionsOpen, setTranscriptionsOpen] = useState(false)
   const readings = useMemo(() => lines.map((line) => transcriptions(line.segments)), [lines])
+  const fullTranscriptions = useMemo(
+    () => ({
+      hiragana: readings.map((line) => line.hiragana).join('\n'),
+      romaji: readings.map((line) => line.romaji).join('\n'),
+    }),
+    [readings],
+  )
 
   useEffect(() => {
     const el = toolbarRef.current
@@ -59,11 +67,14 @@ export const LyricsView = memo(function LyricsView({ text, lines, translation, o
     }
   }, [])
   const readingOptions = useMemo(() => ({ ...options, romaji: false }), [options])
-  const groups = translation?.status === 'done'
-    ? translation.groups ?? (translation.lines
-      ? translation.lines.map((text, i) => ({ start: i, end: i, text }))
-      : [{ start: 0, end: lines.length - 1, text: translation.value }])
-    : lines.map((_, i) => ({ start: i, end: i, text: '' }))
+  const groups = useMemo(
+    () => translation?.status === 'done'
+      ? translation.groups ?? (translation.lines
+        ? translation.lines.map((text, i) => ({ start: i, end: i, text }))
+        : [{ start: 0, end: lines.length - 1, text: translation.value }])
+      : lines.map((_, i) => ({ start: i, end: i, text: '' })),
+    [translation, lines],
+  )
 
   const pending = !translation || translation.status === 'loading'
 
@@ -115,7 +126,7 @@ export const LyricsView = memo(function LyricsView({ text, lines, translation, o
                           <Reading
                             segments={line.segments}
                             options={readingOptions}
-                            selected={selected}
+                            selected={word ? selected : undefined}
                             onSelect={onSelect}
                             className="text-xl sm:text-2xl"
                           />
@@ -169,17 +180,22 @@ export const LyricsView = memo(function LyricsView({ text, lines, translation, o
           </div>
         </div>
       )}
-      <details className="group border-t border-border">
+      <details
+        className="group border-t border-border"
+        onToggle={(e) => setTranscriptionsOpen(e.currentTarget.open)}
+      >
         <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-3 text-sm font-medium text-muted-foreground hover:text-foreground">
           <span><span lang="ja">かな</span> / romaji</span>
           <ChevronDown className="size-4 transition group-open:rotate-180" />
         </summary>
-        <div className="divide-y divide-border border-t border-border">
-          <TranscriptionRows
-            hiragana={readings.map((line) => line.hiragana).join('\n')}
-            romaji={readings.map((line) => line.romaji).join('\n')}
-          />
-        </div>
+        {transcriptionsOpen && (
+          <div className="divide-y divide-border border-t border-border">
+            <TranscriptionRows
+              hiragana={fullTranscriptions.hiragana}
+              romaji={fullTranscriptions.romaji}
+            />
+          </div>
+        )}
       </details>
       <DictionaryFootnote target={language.target} />
     </Card>
