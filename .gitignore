@@ -50,6 +50,9 @@ public/wordsets/
 /public/reader/
 /data-src/
 
+# self-hosted CJK fonts published from @fontsource devDependencies
+/public/fonts/
+
 # turborepo
 .turbo
 

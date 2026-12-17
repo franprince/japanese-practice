@@ -91,12 +91,17 @@ for (const groups of Object.values(dictionary) as Record<string, KanaGroup>[]) {
 }
 
 const singleRomaji: string[] = new Array(KANA_RANGE).fill("")
+const hasSingleRomaji = new Uint8Array(KANA_RANGE)
 const multiRomaji = new Map<number, string>()
 for (let off = 0; off < KANA_RANGE; off += 1) {
   const code = KANA_START + off
   const ch = String.fromCharCode(code)
   const kataCode = code >= 0x3041 && code <= 0x3096 ? code + 0x60 : code
-  singleRomaji[off] = kanaRomajiMap[ch] || kanaRomajiMap[String.fromCharCode(kataCode)] || ""
+  const romaji = kanaRomajiMap[ch] || kanaRomajiMap[String.fromCharCode(kataCode)] || ""
+  singleRomaji[off] = romaji
+  if (code !== 0x3063 && code !== 0x30c3 && code !== 0x30fc && romaji.trim()) {
+    hasSingleRomaji[off] = 1
+  }
 }
 for (const [kanaKey, romajiVal] of Object.entries(kanaRomajiMap)) {
   if (kanaKey.length === 2) {
@@ -106,6 +111,32 @@ for (const [kanaKey, romajiVal] of Object.entries(kanaRomajiMap)) {
     if (off2 >= 0 && off2 < KANA_RANGE) isSecondKanaChar[off2] = 1
     multiRomaji.set((c1 << 16) | c2, romajiVal)
   }
+}
+
+function hasDerivedRomaji(text: string): boolean {
+  const len = text.length
+  for (let i = 0; i < len; i += 1) {
+    const c1 = text.charCodeAt(i)
+    if (c1 === 0x3063 || c1 === 0x30c3 || c1 === 0x30fc) {
+      continue
+    }
+    const off1 = c1 - KANA_START
+    if (off1 >= 0 && off1 < KANA_RANGE) {
+      if (hasSingleRomaji[off1]) return true
+    } else {
+      const mapped = kanaRomajiMap[text[i]!]
+      if (mapped && mapped.trim()) return true
+    }
+    if (i + 1 < len) {
+      const c2 = text.charCodeAt(i + 1)
+      const off2 = c2 - KANA_START
+      if (off2 >= 0 && off2 < KANA_RANGE && isSecondKanaChar[off2]) {
+        const m = multiRomaji.get((c1 << 16) | c2)
+        if (m && m.trim()) return true
+      }
+    }
+  }
+  return false
 }
 
 export function deriveWordGroups(kana: string): string[] {
@@ -401,6 +432,31 @@ function decodeV1WordList(
   return words
 }
 
+// Share descriptors across the corpus so unaccessed entries do not allocate closures.
+function lazyField<T>(key: string, derive: (kana: string) => T): PropertyDescriptor {
+  return {
+    configurable: true,
+    enumerable: true,
+    get(this: JapaneseWord) {
+      const value = derive(this.kana)
+      Object.defineProperty(this, key, { value, writable: true, enumerable: true, configurable: true })
+      return value
+    },
+  }
+}
+
+const lazyRomaji = lazyField("romaji", deriveWordRomaji)
+const lazyGroups = lazyField("groups", deriveWordGroups)
+
+function createCompactWord(kana: string, type: JapaneseWord["type"], romaji?: string, groups?: string[]): JapaneseWord {
+  const word = { kana, type } as JapaneseWord
+  if (romaji === undefined) Object.defineProperty(word, "romaji", lazyRomaji)
+  else word.romaji = romaji
+  if (groups === undefined) Object.defineProperty(word, "groups", lazyGroups)
+  else word.groups = groups
+  return word
+}
+
 function decodeV2WordList(
   rawList: unknown,
   defaultType: "hiragana" | "katakana",
@@ -434,7 +490,7 @@ function decodeV2WordList(
       type = typeFlag === 1 ? "katakana" : "hiragana"
     }
 
-    let groups: string[]
+    let explicitGroups: string[] | undefined
     if (groupsOverride !== undefined) {
       if (!Array.isArray(groupsOverride)) {
         throw new WordsetError("validation")
@@ -444,19 +500,33 @@ function decodeV2WordList(
           throw new WordsetError("validation")
         }
       }
-      groups = groupsOverride as string[]
-    } else {
-      groups = deriveWordGroups(kana)
+      explicitGroups = groupsOverride as string[]
     }
 
-    const romaji = typeof romajiOverride === "string" ? romajiOverride : deriveWordRomaji(kana)
-    if (
-      !romaji.trim() &&
-      !(romaji === "" && EMPTY_ROMAJI_KANA_RE.test(kana) && groups.length === 0)
-    ) {
-      throw new WordsetError("validation")
+    let explicitRomaji: string | undefined
+    if (typeof romajiOverride === "string") {
+      if (
+        !romajiOverride.trim() &&
+        !(
+          romajiOverride === "" &&
+          EMPTY_ROMAJI_KANA_RE.test(kana) &&
+          (explicitGroups !== undefined ? explicitGroups.length === 0 : deriveWordGroups(kana).length === 0)
+        )
+      ) {
+        throw new WordsetError("validation")
+      }
+      explicitRomaji = romajiOverride
+    } else if (!hasDerivedRomaji(kana)) {
+      const derivedGroups = explicitGroups ?? deriveWordGroups(kana)
+      if (!(EMPTY_ROMAJI_KANA_RE.test(kana) && derivedGroups.length === 0)) {
+        throw new WordsetError("validation")
+      }
+      explicitRomaji = ""
+      explicitGroups = derivedGroups
     }
-    const word: JapaneseWord = { kana, romaji, type, groups }
+
+    const word = createCompactWord(kana, type, explicitRomaji, explicitGroups)
+
     if (tuple.length === 7) {
       if (!Number.isSafeInteger(tuple[6]) || tuple[6] < 0) throw new WordsetError("validation")
       word.length = tuple[6]
@@ -514,10 +584,45 @@ export function decodeCompactWordset(value: unknown): WordSets {
     if (value.bothForms !== undefined) {
       decoded.bothForms = decodeV2WordList(value.bothForms, "katakana")
     } else if (value.deriveBothForms === true) {
-      decoded.bothForms = deriveBothForms(hiraganaWords, katakanaWords)
+      installLazyBothForms(decoded)
     }
     return decoded
   }
 
   throw new WordsetError("validation")
+}
+
+
+export function installLazyBothForms(decoded: WordSets) {
+  Object.defineProperty(decoded, "bothForms", {
+    enumerable: true,
+    configurable: true,
+    get() {
+      const derived = deriveBothForms(decoded.hiraganaWords, decoded.katakanaWords)
+      Object.defineProperty(this, "bothForms", {
+        value: derived,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      })
+      return derived
+    },
+  })
+}
+
+// Structured cloning invokes enumerable getters. Send only stored fields and
+// restore shared accessors on the receiving side, one bounded chunk at a time.
+export type TransferWord = Omit<JapaneseWord, "romaji" | "groups"> & Partial<Pick<JapaneseWord, "romaji" | "groups">>
+
+export function prepareTransferWord(word: JapaneseWord): TransferWord {
+  const stored: TransferWord = word
+  if (Object.getOwnPropertyDescriptor(word, "romaji")?.get) delete stored.romaji
+  if (Object.getOwnPropertyDescriptor(word, "groups")?.get) delete stored.groups
+  return stored
+}
+
+export function restoreTransferWord(word: TransferWord): JapaneseWord {
+  if (word.romaji === undefined) Object.defineProperty(word, "romaji", lazyRomaji)
+  if (word.groups === undefined) Object.defineProperty(word, "groups", lazyGroups)
+  return word as JapaneseWord
 }

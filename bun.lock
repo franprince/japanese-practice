@@ -25,6 +25,9 @@
         "wanakana": "^5.3.1",
       },
       "devDependencies": {
+        "@fontsource/klee-one": "^5.3.2",
+        "@fontsource/shippori-mincho": "^5.3.1",
+        "@fontsource/zen-kaku-gothic-new": "^5.3.2",
         "@happy-dom/global-registrator": "^20.1.0",
         "@playwright/test": "^1.57.0",
         "@semantic-release/changelog": "^6.0.3",
@@ -133,6 +136,12 @@
     "@eslint/plugin-kit": ["@eslint/plugin-kit@0.4.1", "", { "dependencies": { "@eslint/core": "^0.17.0", "levn": "^0.4.1" } }, "sha512-43/qtrDUokr7LJqoF2c3+RInu/t4zfrpYdoSDfYyhg52rwLV6TnOvdG4fXm7IkSB3wErkcmJS9iEhjVtOSEjjA=="],
 
     "@fastify/busboy": ["@fastify/busboy@2.1.1", "", {}, "sha512-vBZP4NlzfOlerQTnba4aqZoMhE/a9HY7HRqoOPaETQcSQuWEIyZMHGfVu6w9wGtGK5fED5qRs2DteVCjOH60sA=="],
+
+    "@fontsource/klee-one": ["@fontsource/klee-one@5.3.2", "", {}, "sha512-YdLqyxH9u84kdFD4juuz3LlHCFIKGjPkLPOYID2+emWkMPCjIueTC1xDlB+aSUAS34Ecj5Pb4udYNaJ8M61suA=="],
+
+    "@fontsource/shippori-mincho": ["@fontsource/shippori-mincho@5.3.1", "", {}, "sha512-DaXHjE31B2TG8iuP7iW/RxwpzAa2pcPOQ6VHJDGkRIETO3gw5aLOHycL2Va1Kdft9t5TUyeBQqdrnjQK/57Ebw=="],
+
+    "@fontsource/zen-kaku-gothic-new": ["@fontsource/zen-kaku-gothic-new@5.3.2", "", {}, "sha512-D4UUDvElaDcuuMmVooVkwfYOOsEl56T/W2DG7hj0YhM8telEXJVULVIzAg3ZEMkTHfN4QOVEvfrn47GOeSsmpQ=="],
 
     "@happy-dom/global-registrator": ["@happy-dom/global-registrator@20.1.0", "", { "dependencies": { "@types/node": "^20.0.0", "happy-dom": "^20.1.0" } }, "sha512-8c2dSLe7/Rdiq5mAZ8G6hZhx+mp3QzUp1sQD6dmTilLf4bz5X0AAHvBW3AcpcUYGBiTamB4EFuXXtWi5ZVqtRg=="],
 

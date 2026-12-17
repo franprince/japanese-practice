@@ -1,24 +1,32 @@
 import kuromoji, { type IpadicFeatures, type Tokenizer } from 'kuromoji'
 import { convert, type Lexicon } from './convert'
 import type { RawWord } from './dictionary'
-import { commonWords, kuromojiLexicon } from './lexicon'
+import { commonWords, kuromojiLexiconAsync } from './lexicon'
 
 let tokenizer: Promise<Tokenizer<IpadicFeatures>> | undefined
 let lexicon: Promise<Lexicon> | undefined
 
 function build(dicPath: string) {
-  tokenizer ??= new Promise((resolve, reject) =>
+  tokenizer ??= new Promise<Tokenizer<IpadicFeatures>>((resolve, reject) =>
     kuromoji.builder({ dicPath }).build((err, t) => (err ? reject(err) : resolve(t))),
-  )
+  ).catch((err) => {
+    tokenizer = undefined
+    throw err
+  })
   return tokenizer
 }
 
-// The conversion index takes a couple of seconds, so it is only built once the input method is used.
+// Built cooperatively in chunks once the input method is used so tokenize requests are not blocked.
 function buildLexicon(dicPath: string, commonUrl: string) {
   lexicon ??= Promise.all([
     build(dicPath),
     fetch(commonUrl).then((res) => (res.ok ? (res.json() as Promise<RawWord[]>) : [])),
-  ]).then(([t, common]) => kuromojiLexicon(t, commonWords(common)))
+  ])
+    .then(([t, common]) => kuromojiLexiconAsync(t, commonWords(common)))
+    .catch((err) => {
+      lexicon = undefined
+      throw err
+    })
   return lexicon
 }
 
@@ -35,8 +43,8 @@ self.onmessage = async (e: MessageEvent<Request>) => {
     const t = await build(dicPath)
     self.postMessage({ id, tokens: text === undefined ? [] : t.tokenize(text) })
   } catch (err) {
-    tokenizer = undefined
-    lexicon = undefined
+    if (commonUrl !== undefined) lexicon = undefined
+    else tokenizer = undefined
     self.postMessage({ id, error: String(err) })
   }
 }

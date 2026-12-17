@@ -1,3 +1,102 @@
+## [3.21.9](https://github.com/franprince/japanese-practice/compare/v3.21.8...v3.21.9) (2026-12-17)
+
+
+### Bug Fixes
+
+* **reader:** never keep a finished gloss index pass as the shared promise ([52f6ae5](https://github.com/franprince/japanese-practice/commit/52f6ae5bbd547317525eae8b869ad1116e552ea4))
+* **reader:** restore LOADING_TRANSLATION after main merge and stabilize slice test ([43d5a53](https://github.com/franprince/japanese-practice/commit/43d5a5311ee83f6688ba7e65554ced7ff8c50a44))
+
+
+### Performance Improvements
+
+* **reader:** build gloss index incrementally with time-sliced yielding ([a49673d](https://github.com/franprince/japanese-practice/commit/a49673d4adab2b0b11a4a8f82c7e9a438d22b100))
+
+## [3.21.8](https://github.com/franprince/japanese-practice/compare/v3.21.7...v3.21.8) (2026-12-16)
+
+
+### Bug Fixes
+
+* **wordsets:** preserve lazy fields across worker transfer and retain valid cache on crashes ([9bdf0af](https://github.com/franprince/japanese-practice/commit/9bdf0af7a3fe6cb1ee3f7c511b5d1645a887359f))
+
+
+### Performance Improvements
+
+* **wordsets:** offload decoding and revalidation to a Web Worker ([0e3cec3](https://github.com/franprince/japanese-practice/commit/0e3cec343854af7ab59f61310c4f5e5b77e2f9b7))
+
+## [3.21.7](https://github.com/franprince/japanese-practice/compare/v3.21.6...v3.21.7) (2026-12-16)
+
+
+### Performance Improvements
+
+* **reader:** byte-level lexicon indexing with cooperative worker chunking ([36bf6f7](https://github.com/franprince/japanese-practice/commit/36bf6f7df17f90891b162590c65d11dbbddd0615))
+
+## [3.21.6](https://github.com/franprince/japanese-practice/compare/v3.21.5...v3.21.6) (2026-12-16)
+
+
+### Bug Fixes
+
+* **wordsets:** share lazy field descriptors and preserve draw-time filtering ([4a3ccf4](https://github.com/franprince/japanese-practice/commit/4a3ccf4981a4c21eaea0fd7be31a5370460e73d0))
+
+
+### Performance Improvements
+
+* **wordsets:** lazy-derive romaji, groups, and bothForms on access ([96e5383](https://github.com/franprince/japanese-practice/commit/96e538376187787397f15fc2f8dc1e377cfd8aab))
+
+## [3.21.5](https://github.com/franprince/japanese-practice/compare/v3.21.4...v3.21.5) (2026-12-16)
+
+
+### Bug Fixes
+
+* **spotify:** prevent canceled requests from caching false misses ([e02f8c1](https://github.com/franprince/japanese-practice/commit/e02f8c1bc06818924d06b727e9b606fd0f4cbbb2))
+
+
+### Performance Improvements
+
+* **spotify:** short-circuit ordered lyrics lookups with hedged NetEase fallback ([ae33f5e](https://github.com/franprince/japanese-practice/commit/ae33f5ec75194ca9ad1238e1d64f5c85cbbbad0e))
+
+## [3.21.4](https://github.com/franprince/japanese-practice/compare/v3.21.3...v3.21.4) (2026-12-16)
+
+
+### Performance Improvements
+
+* **wordsets:** throttle progress publications and gate desktop subscriptions ([d93a968](https://github.com/franprince/japanese-practice/commit/d93a9687124eae23bed34e352a62480dd9c077c4))
+
+## [3.21.3](https://github.com/franprince/japanese-practice/compare/v3.21.2...v3.21.3) (2026-12-16)
+
+
+### Bug Fixes
+
+* **words:** keep the mobile sample bounded after rejecting invalid candidates ([c38660c](https://github.com/franprince/japanese-practice/commit/c38660caa138e9b5c1deff43aea82cf877fcfa23))
+
+
+### Performance Improvements
+
+* **words:** validate drawn words lazily on selection ([c476e40](https://github.com/franprince/japanese-practice/commit/c476e40dc06739d32dcd9285a68cd14b5236aa35))
+
+## [3.21.2](https://github.com/franprince/japanese-practice/compare/v3.21.1...v3.21.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* **words:** scope wordset services without removing global accessibility controls ([1c2da67](https://github.com/franprince/japanese-practice/commit/1c2da67acaeb6703405f37d8488cf3da983887ad))
+
+
+### Performance Improvements
+
+* **words:** scope CacheInvalidator and Toaster to words layout ([ce77941](https://github.com/franprince/japanese-practice/commit/ce7794165a9043bc1c8864ee8461204b382c2473))
+
+## [3.21.1](https://github.com/franprince/japanese-practice/compare/v3.21.0...v3.21.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **reader:** cap nested translation requests across oversized lines ([c54471e](https://github.com/franprince/japanese-practice/commit/c54471e84041f124202d1b531f8b76992bd637bb))
+
+
+### Performance Improvements
+
+* **reader:** run multi-chunk DeepL translations with bounded concurrency ([0dcf7f4](https://github.com/franprince/japanese-practice/commit/0dcf7f4c31cb98e06440f4edb3443845497269b2))
+
 # [3.21.0](https://github.com/franprince/japanese-practice/compare/v3.20.0...v3.21.0) (2026-12-16)
 
 

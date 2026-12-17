@@ -251,7 +251,7 @@ describe("acquisition lifecycle", () => {
       const result = await h.service.acquire("en", { consent: true })
       expect(result).toMatchObject(sample)
       expect(kanaTrims).toBe(1)
-      expect(romajiTrims).toBe(1)
+      expect(romajiTrims).toBe(0)
     } finally {
       trimSpy.mockRestore()
     }
@@ -275,13 +275,13 @@ describe("acquisition lifecycle", () => {
     try {
       await h.service.revalidate("en", { ...v1, assetChecksum: fixtureChecksum(v1) })
       expect(kanaTrims).toBe(1)
-      expect(romajiTrims).toBe(1)
+      expect(romajiTrims).toBe(0)
 
       kanaTrims = 0
       romajiTrims = 0
       await h.service.update("en")
       expect(kanaTrims).toBe(1)
-      expect(romajiTrims).toBe(1)
+      expect(romajiTrims).toBe(0)
     } finally {
       trimSpy.mockRestore()
     }
@@ -592,4 +592,101 @@ describe("compact binary envelope storage and verification", () => {
       JSON.parse = originalParse
     }
   })
+
+  test("regression: downloadWordsetWithEnvelope and readCache preserve lazy bothForms getter on compact-v2", async () => {
+    const sample = {
+      version: 6,
+      hiraganaWords: [{ kana: "あ", romaji: "a", type: "hiragana" as const, groups: ["h1"] }],
+      katakanaWords: [{ kana: "ア", romaji: "a", type: "katakana" as const, groups: ["k1"] }],
+      bothForms: [{ kana: "ア", romaji: "a", type: "katakana" as const, groups: ["k1"] }],
+    }
+    const compact = encodeCompactWordset(sample)
+    expect(compact.deriveBothForms).toBe(true)
+    const manifest = fixtureManifest(compact)
+
+    const downloaded = await downloadWordsetWithEnvelope(async input =>
+      String(input).endsWith("manifest.json") ? response(manifest) : response(compact), "en",
+    )
+    expect(typeof downloaded).not.toBe("string")
+    if (typeof downloaded === "string") throw new Error("unexpected string result")
+    expect(Object.getOwnPropertyDescriptor(downloaded.data, "bothForms")?.get).toBeTypeOf("function")
+    expect(downloaded.data.assetChecksum).toBe(manifest.datasets.en.checksum)
+
+    const h = harness(false, downloaded.envelope)
+    const cached = await h.service.readCache("en")
+    expect(cached).not.toBeNull()
+    expect(Object.getOwnPropertyDescriptor(cached!, "bothForms")?.get).toBeTypeOf("function")
+    expect(cached!.assetChecksum).toBe(manifest.datasets.en.checksum)
+    expect(cached!.bothForms).toEqual(sample.bothForms)
+    expect(Object.getOwnPropertyDescriptor(cached!, "bothForms")?.get).toBeUndefined()
+  })
+  test.each([16 * 1024, 32 * 1024, 64 * 1024])(
+    "streaming a 13,316,472-byte wordset with %i-byte chunks emits at most 100 downloading notifications while transport reports every chunk",
+    async chunkSize => {
+      const targetBytes = 13_316_472
+      const baseJson = JSON.stringify(dataset())
+      const paddedJson = baseJson + " ".repeat(targetBytes - new TextEncoder().encode(baseJson).byteLength)
+      const payloadBytes = new TextEncoder().encode(paddedJson)
+      expect(payloadBytes.byteLength).toBe(targetBytes)
+
+      const digest = await crypto.subtle.digest("SHA-256", payloadBytes)
+      const checksum = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("")
+      const manifest = fixtureManifest(dataset())
+      manifest.datasets.en.bytes = targetBytes
+      manifest.datasets.en.checksum = checksum
+      manifest.datasets.en.url = `/wordsets/en-${checksum}.json`
+      if (manifest.datasets.en.mobile) {
+        manifest.datasets.en.mobile.bytes = targetBytes
+        manifest.datasets.en.mobile.checksum = checksum
+        manifest.datasets.en.mobile.url = `/wordsets/en-mobile-${checksum}.json`
+      }
+
+      const chunkedResponse = () => new Response(new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (let offset = 0; offset < payloadBytes.byteLength; offset += chunkSize) {
+            controller.enqueue(payloadBytes.subarray(offset, Math.min(offset + chunkSize, payloadBytes.byteLength)))
+          }
+          controller.close()
+        },
+      }))
+
+      // Verify transport.ts keeps its raw per-chunk progress callback contract.
+      const rawProgressCalls: Array<[number, number | null]> = []
+      await downloadWordsetWithEnvelope(
+        async input => String(input).endsWith("manifest.json") ? response(manifest) : chunkedResponse(),
+        "en",
+        { progress: (received, total) => rawProgressCalls.push([received, total]) },
+      )
+      const expectedChunks = Math.ceil(targetBytes / chunkSize)
+      expect(rawProgressCalls).toHaveLength(expectedChunks + 1)
+      expect(rawProgressCalls[0]).toEqual([0, targetBytes])
+      expect(rawProgressCalls.at(-1)).toEqual([targetBytes, targetBytes])
+
+      // Verify WordsetAcquisition deduplicates downloading notifications to at most 100 (0..99).
+      const h = harness(true)
+      h.metadata.mockImplementation(async () => response(manifest))
+      h.fetcher.mockImplementation(async () => chunkedResponse())
+
+      await h.service.acquire("en", { consent: true })
+
+      const downloadingStates = h.states.filter(
+        (state): state is Extract<AcquisitionState, { status: "downloading" }> => state.status === "downloading",
+      )
+      expect(downloadingStates.length).toBeLessThanOrEqual(100)
+      expect(downloadingStates.length).toBe(100)
+      expect(downloadingStates[0]).toEqual({ lang: "en", status: "downloading", received: 0, total: null })
+
+      const percents = downloadingStates.slice(1).map(s => {
+        expect(s.total).toBe(targetBytes)
+        expect(s.received).toBeGreaterThan(0)
+        expect(s.received).toBeLessThanOrEqual(targetBytes)
+        return Math.min(99, Math.floor((s.received / s.total!) * 100))
+      })
+      expect(percents).toEqual(Array.from({ length: 99 }, (_, index) => index + 1))
+
+      // Non-downloading lifecycle transitions remain intact.
+      const nonDownloadingStatuses = h.states.filter(s => s.status !== "downloading").map(s => s.status)
+      expect(nonDownloadingStatuses).toEqual(["checking-cache", "persisting", "ready"])
+    },
+  )
 })
