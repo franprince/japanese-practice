@@ -244,7 +244,7 @@ async function decompressResponse(
   response: Response,
   decompressionStreamCtor: typeof DecompressionStream | undefined,
   gunzipFallback: (data: Uint8Array) => Uint8Array,
-): Promise<ArrayBuffer> {
+): Promise<{ buffer: ArrayBuffer; gunzipped: boolean }> {
   if (response.body && typeof decompressionStreamCtor === 'function') {
     const reader = response.body.getReader()
     const prefixChunks: Uint8Array[] = []
@@ -274,7 +274,7 @@ async function decompressResponse(
           totalBytes += next.value.byteLength
         }
       }
-      return concatChunks(allChunks, totalBytes)
+      return { buffer: concatChunks(allChunks, totalBytes), gunzipped: false }
     }
 
     let prefixIndex = 0
@@ -305,21 +305,21 @@ async function decompressResponse(
     })
 
     const decompressedStream = rawStream.pipeThrough(new decompressionStreamCtor('gzip'))
-    return new Response(decompressedStream).arrayBuffer()
+    return { buffer: await new Response(decompressedStream).arrayBuffer(), gunzipped: true }
   }
 
   const rawBuffer = await response.arrayBuffer()
   const bytes = new Uint8Array(rawBuffer)
   if (bytes.byteLength < 2 || bytes[0] !== GZIP_MAGIC_0 || bytes[1] !== GZIP_MAGIC_1) {
-    return rawBuffer
+    return { buffer: rawBuffer, gunzipped: false }
   }
 
   if (typeof decompressionStreamCtor === 'function') {
     const stream = new Blob([bytes]).stream().pipeThrough(new decompressionStreamCtor('gzip'))
-    return new Response(stream).arrayBuffer()
+    return { buffer: await new Response(stream).arrayBuffer(), gunzipped: true }
   }
 
-  return toExactArrayBuffer(gunzipFallback(bytes))
+  return { buffer: toExactArrayBuffer(gunzipFallback(bytes)), gunzipped: true }
 }
 
 export async function loadDictionaryArrayBuffer(
@@ -370,9 +370,10 @@ async function loadBufferWithSession(
     throw new Error(`Failed to fetch dictionary ${filename}: HTTP ${response.status} ${response.statusText}`.trim())
   }
 
-  const inflated = await decompressResponse(response, decompressionStreamCtor, gunzipFallback)
-  cache.scheduleWrite(filename, inflated)
-  return inflated
+  const { buffer, gunzipped } = await decompressResponse(response, decompressionStreamCtor, gunzipFallback)
+  // Only gzip output is checksum-verified; caching an unverified body (e.g. an HTML page served with 200) would break every later load.
+  if (gunzipped) cache.scheduleWrite(filename, buffer)
+  return buffer
 }
 
 export function buildBrowserTokenizer(
@@ -393,22 +394,34 @@ export function buildBrowserTokenizer(
   const cache = new DictCacheSession(version, openDatabase)
 
   return new Promise<KuromojiTokenizer<IpadicFeatures>>((resolve, reject) => {
-    const loader = new DictionaryLoader(dicPath)
-    // DictionaryLoader.prototype.load detaches this.loadArrayBuffer, so avoid relying on `this`.
-    loader.loadArrayBuffer = (url, callback) => {
-      loadBufferWithSession(url, cache, fetchImpl, decompressionStreamCtor, gunzipFallback).then(
-        (buffer) => callback(null, buffer),
-        (err) => callback(err),
-      )
-    }
-    loader.load((err, dic) => {
+    let finished = false
+    const finish = (err: unknown, build?: () => KuromojiTokenizer<IpadicFeatures>) => {
+      if (finished) return
+      finished = true
       const settled = cache.flushAndClose()
       options.onWritesSettled?.(settled)
-      if (err) {
+      if (err || !build) {
         reject(err)
         return
       }
-      resolve(new Tokenizer(dic))
-    })
+      try {
+        resolve(build())
+      } catch (buildErr) {
+        reject(buildErr)
+      }
+    }
+    const loader = new DictionaryLoader(dicPath)
+    // DictionaryLoader.prototype.load detaches this.loadArrayBuffer, so avoid relying on `this`.
+    loader.loadArrayBuffer = (url, callback) => {
+      // kuromoji parses the buffer inside the callback; a throw there (e.g. a misaligned typed array)
+      // would otherwise become an unhandled rejection and leave the build pending forever.
+      loadBufferWithSession(url, cache, fetchImpl, decompressionStreamCtor, gunzipFallback)
+        .then(
+          (buffer) => callback(null, buffer),
+          (err) => callback(err),
+        )
+        .catch((err) => finish(err))
+    }
+    loader.load((err, dic) => finish(err, () => new Tokenizer(dic)))
   })
 }

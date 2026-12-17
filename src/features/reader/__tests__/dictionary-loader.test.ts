@@ -386,6 +386,39 @@ describe('dictionary-loader', () => {
     expect(store.has(cacheKeyFor('kuromoji-0.2.0', 'base.dat.gz'))).toBe(true)
   })
 
+  it('never caches a 200 body that is not gzip, even when kuromoji accepts it', async () => {
+    const store = new Map<string, unknown>()
+    let writesDone: Promise<void> | undefined
+    await buildBrowserTokenizer('http://localhost/reader/dict/', {
+      fetchImpl: (async () => new Response(new Uint8Array([0x3c, 0x68, 0x74, 0x6d]), { status: 200 })) as unknown as typeof fetch,
+      openDatabase: async () => createFakeIdbDatabase(store).db,
+      decompressionStreamCtor: createTrackedDecompressionStream().Ctor,
+      onWritesSettled: (p) => {
+        writesDone = p
+      },
+    }).catch(() => undefined)
+    await writesDone
+
+    expect(store.size).toBe(0)
+  })
+
+  it('rejects instead of hanging when kuromoji throws while parsing a fetched file', async () => {
+    const fetchImpl = (async () => new Response(new Uint8Array([0x3c, 0x68, 0x74]), { status: 200 })) as unknown as typeof fetch
+    const outcome = await Promise.race([
+      buildBrowserTokenizer('http://localhost/reader/dict/', {
+        fetchImpl,
+        openDatabase: async () => createFakeIdbDatabase(new Map()).db,
+        decompressionStreamCtor: createTrackedDecompressionStream().Ctor,
+      }).then(
+        () => 'resolved',
+        () => 'rejected',
+      ),
+      new Promise<string>((resolve) => setTimeout(() => resolve('pending'), 1_000)),
+    ])
+
+    expect(outcome).toBe('rejected')
+  })
+
   const DICT_DIR = 'public/reader/dict/'
   describe.skipIf(!existsSync(`${DICT_DIR}base.dat.gz`))('end-to-end IPADIC parity and cache hits', () => {
     it('builds byte-for-byte identical tokens on cold and warm cached loads without calling fflate.gunzipSync', async () => {
