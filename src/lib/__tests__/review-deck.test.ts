@@ -40,7 +40,7 @@ describe("review-deck storage", () => {
 
     const words = readReviewDeck("words")
     expect(words).toHaveLength(1)
-    expect(words[0]!.source).toBe("missed")
+    expect(words[0]!.source).toBe("saved")
     expect(hasReviewItem("words", q1)).toBe(true)
 
     const toggledOff = toggleReviewItem("words", q1, "saved")
@@ -62,6 +62,29 @@ describe("review-deck storage", () => {
     expect(items).toHaveLength(MAX_REVIEW_DECK_ITEMS)
     // Most recent items stay at the front
     expect(items[0]!.key).toBe(`漢${MAX_REVIEW_DECK_ITEMS + 14}`)
+  })
+
+  it("evicts missed items before manually saved ones when the deck is full", () => {
+    for (let i = 0; i < 10; i++) {
+      saveReviewItem("kanji", kanjiEntry(`保${i}`), "saved", i)
+    }
+    for (let i = 0; i < MAX_REVIEW_DECK_ITEMS + 20; i++) {
+      saveReviewItem("kanji", kanjiEntry(`誤${i}`), "missed", 100 + i)
+    }
+    const items = readReviewDeck("kanji")
+    expect(items).toHaveLength(MAX_REVIEW_DECK_ITEMS)
+    expect(items.filter((item) => item.source === "saved").map((item) => item.key).sort()).toEqual(
+      Array.from({ length: 10 }, (_, i) => `保${i}`).sort(),
+    )
+    expect(items[0]!.key).toBe(`誤${MAX_REVIEW_DECK_ITEMS + 19}`)
+    expect(items.some((item) => item.key === "誤0")).toBe(false)
+  })
+
+  it("keeps a saved item saved when it is later missed", () => {
+    const entry = kanjiEntry("私")
+    saveReviewItem("kanji", entry, "saved", 1)
+    saveReviewItem("kanji", entry, "missed", 2)
+    expect(readReviewDeck("kanji")[0]).toMatchObject({ key: "私", source: "saved", addedAt: 2 })
   })
 
   it("validates versioned payloads and falls back gracefully on malformed or unavailable storage", () => {

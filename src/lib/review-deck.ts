@@ -163,16 +163,32 @@ export function saveReviewItem<Kind extends ReviewDeckKind>(
   if (!valid) return readReviewDeck(kind)
 
   const current = readReviewDeck(kind)
+  const keepSaved = current.some((item) => item.key === key && item.source === "saved")
   const nextItem: ReviewDeckItem<Kind> = {
     key,
-    source,
+    source: keepSaved ? "saved" : source,
     addedAt: now,
     question,
   }
-  const filtered = current.filter((item) => item.key !== key)
-  const next = [nextItem, ...filtered].slice(0, MAX_REVIEW_DECK_ITEMS)
+  const next = capReviewDeck([nextItem, ...current.filter((item) => item.key !== key)])
   writeReviewDeck(kind, next)
   return next
+}
+
+/** Drops the oldest missed items first, so manual saves outlive a run of misses. */
+function capReviewDeck<Item extends { source: ReviewItemSource }>(items: Item[]): Item[] {
+  let excess = items.length - MAX_REVIEW_DECK_ITEMS
+  if (excess <= 0) return items
+  const dropped = new Set<Item>()
+  for (const source of ["missed", "saved"] as const) {
+    for (let i = items.length - 1; i >= 0 && excess > 0; i--) {
+      if (items[i]!.source === source) {
+        dropped.add(items[i]!)
+        excess--
+      }
+    }
+  }
+  return items.filter((item) => !dropped.has(item))
 }
 
 export function removeReviewItem<Kind extends ReviewDeckKind>(
