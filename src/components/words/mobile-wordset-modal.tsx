@@ -2,6 +2,7 @@
 
 import { useId } from "react"
 import { Button } from "@/components/ui/button"
+import { LiveRegion } from "@/components/ui/live-region"
 import {
     Dialog,
     DialogContent,
@@ -71,28 +72,32 @@ export function MobileWordsetModal({
                         <DialogTitle className="text-sm font-semibold text-foreground">{title}</DialogTitle>
                         <DialogDescription className="text-sm text-muted-foreground">{message}</DialogDescription>
                     </div>
-                    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-                    {busy && (
-                        <div className="space-y-2" role="status" aria-live="polite">
-                            <div
-                                role="progressbar"
-                                aria-labelledby={statusMessage ? statusId : undefined}
-                                aria-label={statusMessage ? undefined : title}
-                                aria-valuemin={0}
-                                aria-valuemax={100}
-                                aria-valuenow={progress ?? undefined}
-                                className="h-2 w-full rounded-full bg-muted/40 overflow-hidden"
-                            >
+                    <LiveRegion role="alert" className={error ? undefined : "!mt-0"}>
+                        {error && <p className="text-sm text-destructive">{error}</p>}
+                    </LiveRegion>
+                    <LiveRegion role="status" className={busy ? undefined : "!mt-0"}>
+                        {busy && (
+                            <div className="space-y-2">
                                 <div
-                                    className={`h-full bg-primary transition-[width] duration-200 ${progress === null ? "animate-pulse" : ""}`}
-                                    style={{ width: progress === null ? "100%" : `${progress}%` }}
-                                />
+                                    role="progressbar"
+                                    aria-labelledby={statusMessage ? statusId : undefined}
+                                    aria-label={statusMessage ? undefined : title}
+                                    aria-valuemin={0}
+                                    aria-valuemax={100}
+                                    aria-valuenow={progress ?? undefined}
+                                    className="h-2 w-full rounded-full bg-muted/40 overflow-hidden"
+                                >
+                                    <div
+                                        className={`h-full bg-primary transition-[width] duration-200 ${progress === null ? "animate-pulse" : ""}`}
+                                        style={{ width: progress === null ? "100%" : `${progress}%` }}
+                                    />
+                                </div>
+                                <p id={statusId} className="text-xs text-muted-foreground text-right tabular-nums">
+                                    {statusMessage}{progress !== null ? ` ${progress}%` : ""}
+                                </p>
                             </div>
-                            <p id={statusId} className="text-xs text-muted-foreground text-right tabular-nums">
-                                {statusMessage}{progress !== null ? ` ${progress}%` : ""}
-                            </p>
-                        </div>
-                    )}
+                        )}
+                    </LiveRegion>
                     <div className="flex flex-wrap justify-end gap-2">
                         <Button
                             variant="ghost"
