@@ -68,8 +68,3 @@ export function createTrackMetaCache(options: TrackMetaCacheOptions = {}): Track
 }
 
 export const trackMetaCache = createTrackMetaCache()
-
-/** Clears cached Spotify embed metadata and aborts any in-flight entries. Intended for unit tests. */
-export function resetTrackMetaCache(): void {
-  trackMetaCache.clear()
-}
