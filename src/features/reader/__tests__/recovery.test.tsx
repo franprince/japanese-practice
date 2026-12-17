@@ -1,4 +1,4 @@
-import { I18nProvider } from '@/lib/i18n'
+import { I18nProvider, useI18n } from '@/lib/i18n'
 import type { ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { act, cleanup, render as renderView, screen, waitFor } from '@testing-library/react'
@@ -22,6 +22,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  localStorage.clear()
   setTokenizerTimeoutForTests(undefined)
   resetTokenizerForTests()
   vi.unstubAllGlobals()
@@ -139,7 +140,7 @@ describe('translation unavailable and retryable error views', () => {
     const onRetry = vi.fn()
     render(
       <TranslationContent
-        translation={{ status: 'error', message: 'Translation timed out. Please try again.', retryable: true }}
+        translation={{ status: 'error', code: 'timeout', retryable: true }}
         onRetry={onRetry}
       />,
     )
@@ -147,6 +148,43 @@ describe('translation unavailable and retryable error views', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Translation timed out. Please try again.')
     await user.click(screen.getByRole('button', { name: 'Retry' }))
     expect(onRetry).toHaveBeenCalledTimes(1)
+  })
+
+  it('updates visible translation error copy immediately when switching UI language', async () => {
+    function SwitchableTranslationError() {
+      const { setLang } = useI18n()
+      return (
+        <div>
+          <button type="button" onClick={() => setLang('es')}>ES</button>
+          <button type="button" onClick={() => setLang('ja')}>JA</button>
+          <TranslationContent
+            translation={{ status: 'error', code: 'rate_limited', retryable: true }}
+            onRetry={() => {}}
+          />
+        </div>
+      )
+    }
+
+    const user = userEvent.setup()
+    render(<SwitchableTranslationError />)
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Too many translation requests right now. Please try again in a moment.',
+    )
+
+    await user.click(screen.getByRole('button', { name: 'ES' }))
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Hay demasiadas solicitudes de traducción en este momento. Intenta de nuevo en unos instantes.',
+      )
+    })
+
+    await user.click(screen.getByRole('button', { name: 'JA' }))
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        '翻訳リクエストが集中しています。しばらくしてからもう一度お試しください。',
+      )
+    })
   })
 
   it('renders the neutral unavailability bar in LyricsView', () => {
@@ -233,6 +271,60 @@ describe('CopyButton and SpeakButton feedback', () => {
     })
     await waitFor(() => {
       expect(screen.getByRole('status')).toHaveTextContent('Could not play audio.')
+    })
+  })
+
+  it('localizes SpeakButton errors and updates them when UI language changes', async () => {
+    const user = userEvent.setup()
+    let lastUtterance: { onerror?: (e: { error: string }) => void } | undefined
+
+    class FakeUtterance {
+      lang = ''
+      rate = 1
+      voice: unknown
+      onerror?: (e: { error: string }) => void
+      constructor(public text: string) {}
+    }
+
+    vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance)
+    vi.stubGlobal('speechSynthesis', {
+      cancel: vi.fn(),
+      getVoices: vi.fn(() => []),
+      speak: vi.fn((u: FakeUtterance) => {
+        lastUtterance = u
+      }),
+      addEventListener: vi.fn(),
+    })
+
+    function SwitchableSpeak() {
+      const { setLang } = useI18n()
+      return (
+        <div>
+          <button type="button" onClick={() => setLang('es')}>ES</button>
+          <button type="button" onClick={() => setLang('ja')}>JA</button>
+          <SpeakButton text="こんにちは" label="Listen" />
+        </div>
+      )
+    }
+
+    render(<SwitchableSpeak />)
+    await user.click(screen.getByRole('button', { name: 'Listen' }))
+    act(() => {
+      lastUtterance!.onerror?.({ error: 'synthesis-failed' })
+    })
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('Could not play audio.')
+    })
+
+    await user.click(screen.getByRole('button', { name: 'ES' }))
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('No se pudo reproducir el audio.')
+    })
+
+    await user.click(screen.getByRole('button', { name: 'JA' }))
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('音声を再生できませんでした。')
     })
   })
 })

@@ -1,6 +1,16 @@
-import { describe, expect, it, mock, spyOn } from "bun:test"
-import { fireEvent, render, screen } from "@testing-library/react"
+import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { I18nProvider } from "@/lib/i18n"
+import { ThemeProvider } from "@/lib/theme"
+import ErrorPage from "../../app/error"
+import GlobalError from "../../app/global-error"
+import NotFoundPage from "../../app/not-found"
 import { ErrorBoundary } from "./error-boundary"
+
+afterEach(() => {
+  cleanup()
+  localStorage.clear()
+})
 
 function ThrowingChild({ shouldThrow }: { shouldThrow: boolean }) {
   if (shouldThrow) {
@@ -93,6 +103,79 @@ describe("ErrorBoundary", () => {
       fireEvent.click(screen.getByRole("button", { name: "Reload view" }))
 
       expect(screen.getByText("Custom recovered")).toBeInTheDocument()
+    } finally {
+      consoleErrorSpy.mockRestore()
+    }
+  })
+})
+
+describe("Error recovery pages localized brand subtitle", () => {
+  it("renders localized brand.subtitle on NotFoundPage in en, es, and ja", async () => {
+    const cases = [
+      { lang: "en" as const, expected: "practice notebook" },
+      { lang: "es" as const, expected: "cuaderno de práctica" },
+      { lang: "ja" as const, expected: "練習ノート" },
+    ]
+
+    for (const { lang, expected } of cases) {
+      cleanup()
+      render(
+        <ThemeProvider>
+          <I18nProvider initialLang={lang}>
+            <NotFoundPage />
+          </I18nProvider>
+        </ThemeProvider>,
+      )
+
+      await waitFor(() => {
+        expect(screen.getByText(expected)).toBeInTheDocument()
+      })
+    }
+  })
+
+  it("renders localized brand.subtitle on ErrorPage in en, es, and ja", async () => {
+    const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {})
+    const cases = [
+      { lang: "en" as const, expected: "practice notebook" },
+      { lang: "es" as const, expected: "cuaderno de práctica" },
+      { lang: "ja" as const, expected: "練習ノート" },
+    ]
+
+    try {
+      for (const { lang, expected } of cases) {
+        cleanup()
+        render(
+          <ThemeProvider>
+            <I18nProvider initialLang={lang}>
+              <ErrorPage error={new Error("Boom")} reset={() => {}} />
+            </I18nProvider>
+          </ThemeProvider>,
+        )
+
+        await waitFor(() => {
+          expect(screen.getByText(expected)).toBeInTheDocument()
+        })
+      }
+    } finally {
+      consoleErrorSpy.mockRestore()
+    }
+  })
+
+  it("renders localized brandSubtitle on GlobalError without I18nProvider", () => {
+    const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {})
+    const cases = [
+      { lang: "en", expected: "practice notebook" },
+      { lang: "es", expected: "cuaderno de práctica" },
+      { lang: "ja", expected: "練習ノート" },
+    ]
+
+    try {
+      for (const { lang, expected } of cases) {
+        cleanup()
+        localStorage.setItem("kana-words-lang", lang)
+        render(<GlobalError error={new Error("Global crash")} reset={() => {}} />)
+        expect(screen.getByText(expected)).toBeInTheDocument()
+      }
     } finally {
       consoleErrorSpy.mockRestore()
     }

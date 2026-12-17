@@ -1,12 +1,16 @@
-import { describe, expect, it } from 'bun:test'
-import { render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'bun:test'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState, type ReactNode } from 'react'
-import { I18nProvider } from '@/lib/i18n'
+import { I18nProvider, useI18n } from '@/lib/i18n'
 import { SpotifySource, type LyricsState, type SpotifyState } from '../reader-app'
 import { vi } from './vi'
 
 const withI18n = (ui: ReactNode) => <I18nProvider initialLang="en">{ui}</I18nProvider>
+
+afterEach(() => {
+  localStorage.clear()
+})
 
 const link = { kind: 'track', url: 'https://open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v' }
 const song = (lyrics?: LyricsState): SpotifyState => ({
@@ -54,8 +58,8 @@ describe('SpotifySource', () => {
     expect(screen.queryByRole('button', { name: 'Load song lyrics' })).toBeNull()
 
     const onRequestLyrics = vi.fn()
-    rerender(withI18n(<SpotifySource state={song({ status: 'error', message: 'Spotify answered 502' })} onRequestLyrics={onRequestLyrics} />))
-    expect(screen.getByText('Spotify answered 502')).toBeInTheDocument()
+    rerender(withI18n(<SpotifySource state={song({ status: 'error', code: 'lyrics_failed' })} onRequestLyrics={onRequestLyrics} />))
+    expect(screen.getByText('Could not load lyrics')).toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole('button', { name: 'Retry loading song lyrics' }))
     expect(onRequestLyrics).toHaveBeenCalledTimes(1)
   })
@@ -87,7 +91,7 @@ describe('SpotifySource', () => {
     const onRetry = vi.fn()
     render(withI18n(
       <SpotifySource
-        state={{ status: 'error', link, message: 'Could not read Spotify details' }}
+        state={{ status: 'error', link, code: 'parse_failed' }}
         onRetry={onRetry}
       />
     ))
@@ -95,5 +99,37 @@ describe('SpotifySource', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Spotify: Could not read Spotify details')
     await user.click(screen.getByRole('button', { name: 'Try loading the Spotify link again' }))
     expect(onRetry).toHaveBeenCalledTimes(1)
+  })
+
+  it('updates localized Spotify and lyrics errors immediately when switching UI language', async () => {
+    function SwitchableSpotifyErrors() {
+      const { setLang } = useI18n()
+      return (
+        <div>
+          <button type="button" onClick={() => setLang('es')}>ES</button>
+          <button type="button" onClick={() => setLang('ja')}>JA</button>
+          <SpotifySource state={{ status: 'error', link, code: 'rate_limited' }} />
+          <SpotifySource state={song({ status: 'error', code: 'lyrics_unavailable' })} onRequestLyrics={() => {}} />
+        </div>
+      )
+    }
+
+    const user = userEvent.setup()
+    render(withI18n(<SwitchableSpotifyErrors />))
+
+    expect(screen.getByText('Spotify: Too many requests, please try again later')).toBeInTheDocument()
+    expect(screen.getByText('Lyrics are not available on this site')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'ES' }))
+    await waitFor(() => {
+      expect(screen.getByText('Spotify: Demasiadas solicitudes, intenta de nuevo más tarde')).toBeInTheDocument()
+      expect(screen.getByText('Las letras no están disponibles en este sitio')).toBeInTheDocument()
+    })
+
+    await user.click(screen.getByRole('button', { name: 'JA' }))
+    await waitFor(() => {
+      expect(screen.getByText('Spotify: リクエストが多すぎます。しばらくしてからもう一度お試しください')).toBeInTheDocument()
+      expect(screen.getByText('このサイトでは歌詞を利用できません')).toBeInTheDocument()
+    })
   })
 })

@@ -23,6 +23,7 @@ const ALLOWED_THEMES = new Set([
 const STATIC_COPY: Record<
   SupportedLang,
   {
+    brandSubtitle: string
     kicker: string
     title: string
     description: string
@@ -31,6 +32,7 @@ const STATIC_COPY: Record<
   }
 > = {
   en: {
+    brandSubtitle: "practice notebook",
     kicker: "Something went wrong",
     title: "Something interrupted your practice.",
     description:
@@ -39,6 +41,7 @@ const STATIC_COPY: Record<
     backHome: "Back to home",
   },
   es: {
+    brandSubtitle: "cuaderno de práctica",
     kicker: "Algo salió mal",
     title: "Algo interrumpió tu práctica.",
     description:
@@ -47,6 +50,7 @@ const STATIC_COPY: Record<
     backHome: "Volver al inicio",
   },
   ja: {
+    brandSubtitle: "練習ノート",
     kicker: "エラー",
     title: "練習が中断されました。",
     description:
@@ -115,7 +119,7 @@ export default function GlobalError({
               </span>
               <span className="hidden flex-col justify-center px-3 py-1 text-[11px] leading-[1.3] text-muted-foreground sm:flex">
                 <span>Nihongo Renshū</span>
-                <span>practice notebook</span>
+                <span>{copy.brandSubtitle}</span>
               </span>
             </a>
           </nav>

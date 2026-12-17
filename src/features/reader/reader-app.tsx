@@ -16,9 +16,18 @@ import { analyze, readingLines, transcriptions, type Segment } from './lib/analy
 import { getKanji, loadCore, loadRest, searchEnglish, wordCount, type Meta, type Word } from './lib/dictionary'
 import { hasJapanese, japaneseGlyphs, looksLikeRomaji, romajiToKana } from './lib/japanese'
 import { detectLanguages, type Language } from './lib/languages'
-import { fetchSpotifyInfo, fetchSpotifyLyrics, parseSpotifyLink, type SpotifyInfo, type SpotifyLink } from './lib/spotify'
+import {
+  fetchSpotifyInfo,
+  fetchSpotifyLyrics,
+  parseSpotifyLink,
+  SpotifyError,
+  type SpotifyErrorCode,
+  type SpotifyInfo,
+  type SpotifyLink,
+} from './lib/spotify'
 import { tokenize, warmUp } from './lib/tokenizer'
 import { translate, translateLines, TranslationError } from './lib/translate'
+import type { TranslationErrorCode } from './lib/translationTypes'
 
 type Mode = 'auto' | 'japanese' | 'romaji' | 'english'
 const MODES: { id: Mode; labelKey: TranslationKey }[] = [
@@ -31,13 +40,24 @@ const MODES: { id: Mode; labelKey: TranslationKey }[] = [
 export type LyricsState =
   | { status: 'loading' }
   | { status: 'missing' }
-  | { status: 'error'; message: string }
+  | { status: 'error'; code: SpotifyErrorCode }
   | { status: 'done'; text: string }
 
 export type SpotifyState =
   | { status: 'loading'; link: SpotifyLink }
-  | { status: 'error'; link: SpotifyLink; message: string }
+  | { status: 'error'; link: SpotifyLink; code: SpotifyErrorCode }
   | ({ status: 'done'; link: SpotifyLink; lyrics?: LyricsState } & SpotifyInfo)
+
+const SPOTIFY_ERROR_KEYS: Record<SpotifyErrorCode, TranslationKey> = {
+  invalid_link: 'reader.spotify.errors.invalid_link',
+  not_found: 'reader.spotify.errors.not_found',
+  load_failed: 'reader.spotify.errors.load_failed',
+  parse_failed: 'reader.spotify.errors.parse_failed',
+  rate_limited: 'reader.spotify.errors.rate_limited',
+  lyrics_unsupported: 'reader.spotify.errors.lyrics_unsupported',
+  lyrics_unavailable: 'reader.spotify.errors.lyrics_unavailable',
+  lyrics_failed: 'reader.spotify.errors.lyrics_failed',
+}
 
 type Result =
   | { kind: 'analysis'; text: string; segments: Segment[] }
@@ -185,7 +205,8 @@ export default function ReaderApp({ title }: { title: string }) {
       },
       (err) => {
         if (!controller.signal.aborted) {
-          setSpotify({ status: 'error', link: spotifyLink, message: err instanceof Error && err.message ? err.message : 'Could not load Spotify details' })
+          const code: SpotifyErrorCode = err instanceof SpotifyError ? err.code : 'load_failed'
+          setSpotify({ status: 'error', link: spotifyLink, code })
         }
       },
     )
@@ -209,7 +230,10 @@ export default function ReaderApp({ title }: { title: string }) {
         if (text) setText((current) => (current.trim() === title ? text : current))
       },
       (err) => {
-        if (!controller.signal.aborted) update({ status: 'error', message: err.message })
+        if (!controller.signal.aborted) {
+          const code: SpotifyErrorCode = err instanceof SpotifyError ? err.code : 'lyrics_failed'
+          update({ status: 'error', code })
+        }
       },
     )
   }
@@ -290,9 +314,10 @@ export default function ReaderApp({ title }: { title: string }) {
             publish({ status: 'unavailable' })
             return
           }
-          const message = err instanceof Error && err.message ? err.message : 'Could not translate right now. Please try again.'
+          const code: TranslationErrorCode =
+            err instanceof TranslationError && err.code ? err.code : 'upstream_error'
           const retryable = err instanceof TranslationError ? err.retryable : true
-          publish({ status: 'error', message, retryable })
+          publish({ status: 'error', code, retryable })
         },
       )
     }, delay)
@@ -725,7 +750,7 @@ export function SpotifySource({
   if (state.status === 'loading') return null
   const lyrics = state.status === 'done' && state.link.kind === 'track' ? (state.lyrics ?? { status: 'idle' as const }) : undefined
   const label = state.status === 'error'
-    ? `Spotify: ${state.message}`
+    ? `Spotify: ${t(SPOTIFY_ERROR_KEYS[state.code])}`
     : state.artist
       ? `${state.title} · ${state.artist}`
       : state.title
@@ -767,7 +792,7 @@ export function SpotifySource({
           {lyrics.status === 'missing' ? t("reader.spotify.noLyrics") : null}
         </LiveRegion>
         <LiveRegion as="span" role="alert" className={lyrics.status === 'error' ? 'min-w-0 truncate text-primary' : 'sr-only'}>
-          {lyrics.status === 'error' ? lyrics.message : null}
+          {lyrics.status === 'error' ? t(SPOTIFY_ERROR_KEYS[lyrics.code]) : null}
         </LiveRegion>
       </>}
       {lyrics && lyrics.status !== 'done' && lyrics.status !== 'missing' && onRequestLyrics && (

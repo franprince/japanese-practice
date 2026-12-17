@@ -7,6 +7,7 @@ import { useRef, useState } from 'react'
 import { JapaneseTextarea } from '../components/JapaneseTextarea'
 import { LanguagePicker, type LanguageChoice } from '../components/LanguagePicker'
 import { DisplayControls, type DisplayOptions } from '../components/SentenceView'
+import { LyricsView } from '../components/LyricsView'
 import { ActiveKanji, KanjiChips, SegmentCard } from '../components/WordCard'
 import type { Segment } from '../lib/analyze'
 const render = (view: ReactElement) => renderView(<I18nProvider initialLang="en">{view}</I18nProvider>)
@@ -79,6 +80,7 @@ beforeAll(() => {
 
 afterEach(() => {
   pendingConverts = []
+  localStorage.clear()
 })
 
 afterAll(() => {
@@ -208,9 +210,40 @@ describe('DisplayControls accessible names', () => {
     expect(furiganaChip).toHaveTextContent('ふりがな')
     expect(furiganaChip).toHaveAttribute('title', 'Furigana')
 
-    const romajiChip = screen.getByRole('button', { name: 'romaji' })
-    expect(romajiChip).toHaveTextContent('romaji')
+    const romajiChip = screen.getByRole('button', { name: 'Romaji' })
+    expect(romajiChip).toHaveTextContent('Romaji')
     expect(romajiChip).not.toHaveAttribute('aria-label')
+  })
+
+  it('omits duplicate furigana suffix and localizes romaji chip and lyrics summary in Japanese', async () => {
+    renderView(
+      <I18nProvider initialLang="ja">
+        <div>
+          <DisplayControlsHarness />
+          <LyricsView
+            text="水"
+            lines={[{ text: '水', segments: [] }]}
+            options={{ furigana: true, romaji: true }}
+            onOptions={() => {}}
+            language={{ languages: [], choice: { mode: 'auto' }, onChoice: () => {} }}
+            onSelect={() => {}}
+            onKanji={() => {}}
+          />
+        </div>
+      </I18nProvider>,
+    )
+
+    const romajiButtons = await screen.findAllByRole('button', { name: 'ローマ字' })
+    expect(romajiButtons.length).toBeGreaterThanOrEqual(1)
+
+    const furiganaButtons = screen.getAllByRole('button', { name: 'ふりがな' })
+    expect(furiganaButtons.length).toBeGreaterThanOrEqual(1)
+    for (const button of furiganaButtons) {
+      expect(button).toHaveAttribute('aria-label', 'ふりがな')
+      expect(button.getAttribute('aria-label')).not.toContain('ふりがな (ふりがな)')
+    }
+
+    expect(screen.getByText((_content, element) => element?.tagName === 'SUMMARY' && element.textContent === 'かな / ローマ字')).toBeInTheDocument()
   })
 })
 

@@ -21,6 +21,7 @@ export default function ErrorPage({
     <ErrorStateCard
       showHeader
       isError
+      brandSubtitle={t("brand.subtitle")}
       kickerJa="エラー"
       kicker={t("error.kicker")}
       title={t("error.title")}

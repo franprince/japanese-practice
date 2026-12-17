@@ -1,9 +1,9 @@
 import { ExternalLink, Info, RotateCcw } from 'lucide-react'
 import { memo } from 'react'
-import { useI18n } from '@/lib/i18n'
+import { useI18n, type TranslationKey } from '@/lib/i18n'
 import type { Segment } from '../lib/analyze'
 import type { Provider } from '../lib/translate'
-import type { TranslationGroup } from '../lib/translationTypes'
+import type { TranslationErrorCode, TranslationGroup } from '../lib/translationTypes'
 import { hiraToKata } from '../lib/japanese'
 import { googleCode, toTag, type Language } from '../lib/languages'
 import { LanguagePicker, type LanguageChoice } from './LanguagePicker'
@@ -62,13 +62,15 @@ export function DisplayControls({ text, options, onOptions }: {
   onOptions: (o: DisplayOptions) => void
 }) {
   const { t } = useI18n()
+  const furiganaLabel = t('reader.display.furigana')
+  const furiganaAriaLabel = furiganaLabel === 'ふりがな' ? 'ふりがな' : `ふりがな (${furiganaLabel})`
   return (
     <div className="flex flex-wrap items-center gap-1">
-      <ToggleChip label={'ふりがな (' + t('reader.display.furigana') + ')'} title={t('reader.display.furigana')} pressed={options.furigana} onChange={(furigana) => onOptions({ ...options, furigana })}>
+      <ToggleChip label={furiganaAriaLabel} title={furiganaLabel} pressed={options.furigana} onChange={(furigana) => onOptions({ ...options, furigana })}>
         <span lang="ja" className="font-hand">ふりがな</span>
       </ToggleChip>
       <ToggleChip pressed={options.romaji} onChange={(romaji) => onOptions({ ...options, romaji })}>
-        romaji
+        {t('reader.display.romaji')}
       </ToggleChip>
       <SpeakButton text={text} label={t('reader.display.listenText')} />
       <CopyButton text={text} label={t('reader.display.copyText')} />
@@ -98,11 +100,24 @@ const PROVIDER_URL: Record<Provider, string> = {
   DeepL: 'https://www.deepl.com/',
 }
 
+const TRANSLATION_ERROR_KEYS: Record<TranslationErrorCode, TranslationKey> = {
+  unconfigured: 'reader.translation.unavailable',
+  invalid_input: 'reader.translation.errors.invalid_input',
+  unsupported_language: 'reader.translation.errors.unsupported_language',
+  quota_exceeded: 'reader.translation.errors.quota_exceeded',
+  rate_limited: 'reader.translation.errors.rate_limited',
+  auth_failed: 'reader.translation.errors.auth_failed',
+  timeout: 'reader.translation.errors.timeout',
+  unreachable: 'reader.translation.errors.unreachable',
+  upstream_error: 'reader.translation.errors.upstream_error',
+  empty_response: 'reader.translation.errors.empty_response',
+}
+
 export type Translation =
   | { status: 'loading' }
   | { status: 'done'; value: string; provider: Provider; lines?: string[]; groups?: TranslationGroup[] }
   | { status: 'unavailable' }
-  | { status: 'error'; message: string; retryable?: boolean }
+  | { status: 'error'; code: TranslationErrorCode; retryable?: boolean }
 
 export type LanguageControls = {
   languages: Language[]
@@ -228,7 +243,7 @@ export function TranslationContent({
           role="alert"
           className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary/5 px-3.5 py-2.5 text-sm text-primary"
         >
-          <span>{translation.message}</span>
+          <span>{t(TRANSLATION_ERROR_KEYS[translation.code])}</span>
           {translation.retryable !== false && onRetry && (
             <button
               type="button"
