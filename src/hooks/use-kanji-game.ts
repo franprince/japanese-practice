@@ -4,7 +4,6 @@ import type { PracticeReviewProps } from "./use-mistake-review"
 import { useState, useEffect, useCallback, useRef } from "react"
 import { getRandomKanji, getRandomOptions, loadKanjiByLevels, type KanjiEntry, type KanjiDifficulty } from "@/lib/japanese/kanji"
 import { useBaseGame } from "./use-base-game"
-import { useHydrated } from "./use-hydrated"
 import type { GameSessionProps } from "@/lib/core/game-session"
 import { useKeyboardNavigation } from "./use-keyboard-navigation"
 
@@ -73,6 +72,7 @@ export function useKanjiGame({
     const reviewIndex = useRef(0)
     const pendingAdvanceRef = useRef<{ sessionId: number; difficulty: KanjiDifficulty; exclude: KanjiEntry | null } | null>(null)
     const backgroundErrorRef = useRef(false)
+    const initialServerKanjiRef = useRef<KanjiEntry | null>(canUseInitial ? initialEasyQuestion!.currentKanji : null)
     const ready = loaded?.sessionId === sessionId && loaded.difficulty === difficulty
     const [currentKanji, setCurrentKanji] = useState<KanjiEntry | null>(() =>
         canUseInitial ? initialEasyQuestion!.currentKanji : null,
@@ -81,21 +81,11 @@ export function useKanjiGame({
         canUseInitial ? initialEasyQuestion!.options : [],
     )
     const [selectedOption, setSelectedOption] = useState<KanjiEntry | null>(null)
-    const hydrated = useHydrated()
-    const [showingServerQuestion, setShowingServerQuestion] = useState(canUseInitial)
-    if (hydrated && showingServerQuestion) {
-        setShowingServerQuestion(false)
-        const entries = initialEasyData?.entries
-        if (entries?.length && ready && loaded?.id === 1 && selectedOption === null && currentKanji === initialEasyData?.question.currentKanji) {
-            const nextKanji = getRandomKanji(entries, currentKanji)
-            setCurrentKanji(nextKanji)
-            setOptions(getRandomOptions(entries, nextKanji, 3))
-        }
-    }
 
     const retry = useCallback(() => {
         pendingAdvanceRef.current = null
         backgroundErrorRef.current = false
+        initialServerKanjiRef.current = null
         setFailed(false)
         setLoaded(null)
         setAttempt(value => value + 1)
@@ -120,6 +110,7 @@ export function useKanjiGame({
             initialLoadKeyRef.current = null
             pendingAdvanceRef.current = null
             backgroundErrorRef.current = false
+            initialServerKanjiRef.current = null
         }
 
         const id = isBackgroundPrefetch ? request.current : ++request.current
@@ -137,12 +128,19 @@ export function useKanjiGame({
                     const pending = pendingAdvanceRef.current
                     if (pending && pending.sessionId === sessionId && pending.difficulty === difficulty) {
                         pendingAdvanceRef.current = null
+                        initialServerKanjiRef.current = null
                         const nextKanji = getRandomKanji(list, pending.exclude ?? undefined)
                         setFailed(false)
                         setCurrentKanji(nextKanji)
                         setOptions(getRandomOptions(list, nextKanji, 3))
                         setSelectedOption(null)
                         setLoaded({ sessionId, difficulty, id: ++request.current })
+                    } else if (initialServerKanjiRef.current) {
+                        const serverKanji = initialServerKanjiRef.current
+                        initialServerKanjiRef.current = null
+                        const nextKanji = getRandomKanji(list, serverKanji)
+                        setCurrentKanji(nextKanji)
+                        setOptions(getRandomOptions(list, nextKanji, 3))
                     }
                     return
                 }
@@ -203,6 +201,7 @@ export function useKanjiGame({
 
             const correct = choice.char === currentKanji.char
             if (submitAnswer(correct)) {
+                initialServerKanjiRef.current = null
                 setSelectedOption(choice)
                 if (correct) onQuestionCorrect?.(currentKanji)
                 else onQuestionMissed?.(currentKanji)
@@ -223,6 +222,7 @@ export function useKanjiGame({
 
     const handleSkip = useCallback(() => {
         if (disableNext || !currentKanji || !skipQuestion()) return
+        initialServerKanjiRef.current = null
         onQuestionMissed?.(currentKanji)
         loadNewKanji(currentKanji)
     }, [disableNext, currentKanji, skipQuestion, onQuestionMissed, loadNewKanji])

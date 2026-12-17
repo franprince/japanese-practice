@@ -99,7 +99,7 @@ test.describe('Prerendered SSR HTML', () => {
         await expect.poll(() => n5Requests).toBe(1)
 
         releaseFetch()
-        await expect(page.getByTestId('question-display')).toHaveText(initialChar!)
+        await expect(page.getByTestId('question-display')).not.toHaveText(initialChar!)
     })
 
     test('/analyzer prerenders ReaderApp workspace without ReaderSkeleton gating', async ({ request }) => {
