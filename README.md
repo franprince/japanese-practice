@@ -142,7 +142,15 @@ docs: update README
 **Branches**:
 - `develop` is the integration branch. Open feature, fix and refactor PRs against `develop`.
 - `main` is production. The only way to update it is a release PR from `develop` into `main`; never push or merge other branches into `main` directly.
-- Both branches are protected: changes land through pull requests, the `Verify` CI check must pass, and force pushes and deletions are blocked. Merged head branches are deleted automatically.
+- Both branches are protected by repository rulesets: changes land through pull requests, the `Verify` CI check must pass, and force pushes and deletions are blocked. Merged head branches are deleted automatically.
+- Only deploy keys may bypass the `main` rules. The Release workflow checks out with the `RELEASE_DEPLOY_KEY` secret (the private half of a deploy key with write access) so semantic-release can push its `chore(release)` commit. To rotate it:
+
+  ```bash
+  ssh-keygen -t ed25519 -N "" -C "semantic-release" -f release_deploy_key
+  gh repo deploy-key add release_deploy_key.pub --allow-write --title "semantic-release"
+  gh secret set RELEASE_DEPLOY_KEY < release_deploy_key
+  rm release_deploy_key release_deploy_key.pub
+  ```
 
 **Release Process**:
 1. Merge feature and refactor PRs into `develop`.
