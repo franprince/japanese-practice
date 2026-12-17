@@ -3,7 +3,7 @@
 import { LiveRegion, useAnnounce } from "@/components/ui/live-region"
 import { RadioOptionGroup } from "@/components/ui/radio-option-group"
 import { BookOpen, ClipboardPaste, Clock, ExternalLink, LoaderCircle, Music, PanelRightClose, RotateCcw, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useHydrated } from '@/hooks/use-hydrated'
 import { useI18n, type TranslationKey } from '@/lib/i18n'
 import { JapaneseTextarea } from './components/JapaneseTextarea'
@@ -131,6 +131,7 @@ export default function ReaderApp({ title }: { title: string }) {
   // The input method turns typed romaji into kana as it is typed, like a Japanese keyboard.
   const [ime, setIme] = useState(false)
   const textarea = useRef<HTMLTextAreaElement>(null)
+  const spotifyHintId = useId()
 
   // Hydrate browser-only URL parameters and stored preferences once after hydration completes.
   if (hydrated && !hydratedSynced) {
@@ -480,6 +481,8 @@ export default function ReaderApp({ title }: { title: string }) {
                 autoFocus
                 spellCheck={false}
                 lang="ja"
+                aria-invalid={invalidSpotify ? true : undefined}
+                aria-describedby={invalidSpotify ? spotifyHintId : undefined}
                 className="block min-h-28 w-full resize-y bg-transparent px-6 py-5 pr-12 font-hand text-[22px] leading-relaxed placeholder:text-base placeholder:text-muted-foreground focus:outline-none sm:text-[26px] sm:placeholder:text-lg"
               />
               <LiveRegion className="sr-only">{busy || spotifyView?.status === 'loading' ? t('reader.working') : null}</LiveRegion>
@@ -575,10 +578,7 @@ export default function ReaderApp({ title }: { title: string }) {
           </Card>
 
           {invalidSpotify && (
-            <LiveRegion
-              role="alert"
-              className="rounded-2xl border border-primary/35 bg-primary/5 px-5 py-4 shadow-sm"
-            >
+            <div className="rounded-2xl border border-primary/35 bg-primary/5 px-5 py-4 shadow-sm">
               <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
                 <div className="flex items-start gap-3.5">
                   <span
@@ -587,7 +587,7 @@ export default function ReaderApp({ title }: { title: string }) {
                   >
                     <Music className="size-4" />
                   </span>
-                  <div className="min-w-0">
+                  <LiveRegion role="status" className="min-w-0">
                     <h2 className="text-sm font-semibold leading-snug text-foreground">
                       {t(
                         invalidSpotify === 'shortened'
@@ -595,14 +595,14 @@ export default function ReaderApp({ title }: { title: string }) {
                           : 'reader.spotify.invalid.malformedTitle',
                       )}
                     </h2>
-                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                    <p id={spotifyHintId} className="mt-1 text-xs leading-relaxed text-muted-foreground">
                       {t(
                         invalidSpotify === 'shortened'
                           ? 'reader.spotify.invalid.shortenedDescription'
                           : 'reader.spotify.invalid.malformedDescription',
                       )}
                     </p>
-                  </div>
+                  </LiveRegion>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-2 self-end md:self-center">
                   <button
@@ -625,7 +625,7 @@ export default function ReaderApp({ title }: { title: string }) {
                   </button>
                 </div>
               </div>
-            </LiveRegion>
+            </div>
           )}
 
           {spotifyView &&
@@ -747,7 +747,7 @@ export default function ReaderApp({ title }: { title: string }) {
                   </section>
                 ) : (
                   <Card className="px-5 py-4">
-                    <LiveRegion role="status" className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+                    <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
                       <div className="flex items-start gap-3.5">
                         <span
                           aria-hidden="true"
@@ -782,7 +782,7 @@ export default function ReaderApp({ title }: { title: string }) {
                           <ExternalLink aria-hidden="true" className="size-3 text-muted-foreground" />
                         </a>
                       </div>
-                    </LiveRegion>
+                    </div>
                   </Card>
                 )
               )}
