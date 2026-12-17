@@ -1326,14 +1326,43 @@ describe('api/spotify', () => {
       timers.fire(NETEASE_TIMEOUT_MS)
       const res = await pending
 
-      expect(res.status).toBe(200)
-      expect(await res.json()).toEqual({})
+      // A miss that rests on a timed-out attempt is not a confirmed "no lyrics": fail uncached instead.
+      expect(res.status).toBe(504)
+      expect(await res.json()).toEqual({ error: 'Lyrics lookup timed out', code: 'lyrics_failed' })
+      expect(res.headers.get('Cache-Control')).toBe('no-store')
       expect(lyricSignal!.aborted).toBe(true)
       expect(searchSignal!.aborted).toBe(true)
       expect(timers.created(UPSTREAM_TIMEOUT_MS)).toBeGreaterThan(0)
+
+      // Nothing was cached: once NetEase answers, the same track is looked up again and found.
+      fetch.mockImplementation(async (input: string) => {
+        if (input.startsWith('https://open.spotify.com/embed/track/')) return embed(yoasobi)
+        if (input.startsWith('https://lrclib.net/')) return new Response('', { status: 404 })
+        if (input === 'https://music.163.com/api/search/get') {
+          return Response.json({ result: { songs: [{ id: 501, name: '夜に駆ける', artists: [{ name: 'YOASOBI' }] }] } })
+        }
+        if (input.startsWith('https://music.163.com/api/song/lyric?id=501')) {
+          return Response.json({ lrc: { lyric: '[00:01.00]沈むように溶けてゆくように' } })
+        }
+        return new Response('', { status: 404 })
+      })
+      const retry = await spotify(new Request(`https://site.example/api/spotify?url=${yoasobiUrl}&lyrics=1`))
+      expect(await retry.json()).toEqual({ lyrics: '沈むように溶けてゆくように' })
     } finally {
       timers.restore()
     }
+  })
+
+  it('does not report a cacheable miss when an LRCLIB request timed out and nothing else found lyrics', async () => {
+    vi.stubGlobal('fetch', upstream({
+      'https://open.spotify.com/embed/track/': () => embed(yoasobi),
+      'https://lrclib.net/': () => Promise.reject(new DOMException('timed out', 'TimeoutError')),
+      'https://music.163.com/api/search/get': () => Response.json({ result: { songs: [] } }),
+    }))
+    const res = await spotify(new Request(`https://site.example/api/spotify?url=${yoasobiUrl}&lyrics=1`))
+    expect(res.status).toBe(504)
+    expect(await res.json()).toEqual({ error: 'Lyrics lookup timed out', code: 'lyrics_failed' })
+    expect(res.headers.get('Cache-Control')).toBe('no-store')
   })
 
   it('enforces the aggregate lyrics deadline when all upstream providers hang, failing with no-store instead of a miss', async () => {
