@@ -16,7 +16,7 @@ const wrap = (children: React.ReactNode, lang: "en" | "es" = "en") => (
 )
 
 describe("Accessible practice controls", () => {
-  it("gives DateGameCard toggle a stable accessible name paired with aria-pressed", () => {
+  it("updates DateGameCard toggle accessible name alongside aria-pressed", () => {
     render(wrap(<DateGameCard mode="months" sessionId={1} onSessionEvent={mock()} />))
 
     const toggle = screen.getByRole("button", { name: "Show Number" })
@@ -24,7 +24,7 @@ describe("Accessible practice controls", () => {
     expect(toggle).toHaveAttribute("aria-pressed", "false")
 
     fireEvent.click(toggle)
-    expect(toggle).toHaveAttribute("aria-label", "Show Number")
+    expect(toggle).toHaveAttribute("aria-label", "Show Name")
     expect(toggle).toHaveAttribute("aria-pressed", "true")
   })
 

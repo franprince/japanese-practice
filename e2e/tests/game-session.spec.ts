@@ -25,7 +25,7 @@ async function answerCorrectly(page: Page, game: Game) {
         await page.locator('#number-pad').getByRole('button', { name: symbols[value]!, exact: true }).click()
     } else {
         const showNumber = page.getByRole('button', { name: 'Show Number', exact: true })
-        if ((await showNumber.getAttribute('aria-pressed')) !== 'true') await showNumber.click()
+        if (await showNumber.isVisible()) await showNumber.click()
         const month = Number((await page.getByTestId('question-display').textContent())?.trim())
         expect(month).toBeGreaterThanOrEqual(1)
         expect(month).toBeLessThanOrEqual(12)
