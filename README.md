@@ -157,7 +157,7 @@ docs: update README
 2. Create a `release/*` branch from `develop`, incorporate current `main`, and open a PR against `main`.
 3. Verify CI and review the release (Vercel builds a preview for `release/*` branches) before merging.
 4. On the merge to `main`, Vercel deploys production and semantic-release analyzes Conventional Commits and updates the version, CHANGELOG, tag, and GitHub release. Do not manually bump the release version in the PR.
-5. Merge `main` back into `develop` so the release commit is shared.
+5. Merge `main` back into `develop` so the release commit is shared. Do it from a branch (`git switch -c chore/sync-main origin/develop && git merge origin/main`) and open that PR against `develop`: a PR headed by `main` itself never runs `Verify`, because the release commit is marked `[skip ci]`.
 
 **Vercel builds**: only `main` (production), `release/*` and `demo/*` branches are built; every other branch is skipped by the `ignoreCommand` in `vercel.json`.
 
