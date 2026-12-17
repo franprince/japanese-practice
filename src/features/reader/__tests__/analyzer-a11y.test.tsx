@@ -292,9 +292,9 @@ describe('WordCard accessible names', () => {
 
   it('uses visible kanji and meanings as KanjiChips accessible name while keeping title tooltip', () => {
     render(
-      <ActiveKanji.Provider value="日">
+      <ActiveKanji value="日">
         <KanjiChips text="日" onKanji={() => {}} />
-      </ActiveKanji.Provider>,
+      </ActiveKanji>,
     )
 
     const chip = screen.getByRole('button', { name: '日 day, sun' })

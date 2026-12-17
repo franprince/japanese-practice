@@ -4,7 +4,7 @@ import { Check, X } from "lucide-react"
 import { cn } from "@/lib/core"
 import type { TranslationKey } from "@/lib/i18n"
 
-export type OptionResultState = "correct" | "wrong"
+type OptionResultState = "correct" | "wrong"
 
 interface OptionStateIndicatorProps {
   state: OptionResultState

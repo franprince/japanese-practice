@@ -59,7 +59,9 @@ describe('SpotifySource', () => {
 
     const onRequestLyrics = vi.fn()
     rerender(withI18n(<SpotifySource state={song({ status: 'error', code: 'lyrics_failed' })} onRequestLyrics={onRequestLyrics} />))
-    expect(screen.getByText('Could not load lyrics')).toBeInTheDocument()
+    const lyricsError = screen.getByText('Could not load lyrics')
+    expect(lyricsError).toBeInTheDocument()
+    expect(lyricsError).toHaveClass('text-destructive')
     await userEvent.setup().click(screen.getByRole('button', { name: 'Retry loading song lyrics' }))
     expect(onRequestLyrics).toHaveBeenCalledTimes(1)
   })
@@ -97,6 +99,7 @@ describe('SpotifySource', () => {
     ))
 
     expect(screen.getByRole('alert')).toHaveTextContent('Spotify: Could not read Spotify details')
+    expect(screen.getByText('Spotify: Could not read Spotify details')).toHaveClass('text-destructive')
     await user.click(screen.getByRole('button', { name: 'Try loading the Spotify link again' }))
     expect(onRetry).toHaveBeenCalledTimes(1)
   })

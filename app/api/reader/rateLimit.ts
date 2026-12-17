@@ -50,7 +50,7 @@ export function hasUnexpectedParams(params: URLSearchParams, allowed: ReadonlySe
  * Extracts the client IP from trusted platform headers only (ignoring spoofable `X-Forwarded-For`).
  * Falls back to `"unknown"` when running without a trusted proxy (e.g. standalone/local).
  */
-export function getClientIp(request?: Request): string {
+function getClientIp(request?: Request): string {
   if (!request) return 'unknown'
   const header = process.env.VERCEL === '1' ? 'x-vercel-forwarded-for' : process.env.READER_TRUSTED_IP_HEADER
   if (!header) return 'unknown'

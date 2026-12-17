@@ -35,7 +35,7 @@ export const Reading = memo(function Reading({
             type="button"
             aria-pressed={selected === s.index}
             onClick={() => onSelect(s.index)}
-            className={`mx-px mb-2 inline-flex max-w-full flex-col items-center rounded-lg px-1 align-baseline transition hover:bg-primary/10 ${selected === s.index ? 'bg-primary/10' : ''}`}
+            className={`mx-px mb-2 inline-flex max-w-full scroll-mt-2 flex-col items-center rounded-lg px-1 align-baseline transition hover:bg-primary/10 ${selected === s.index ? 'bg-primary/10' : ''}`}
           >
             <span className="max-w-full break-words leading-[1.9]">
               <Ruby parts={s.furigana} />
@@ -241,14 +241,14 @@ export function TranslationContent({
       {translation?.status === 'error' && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary/5 px-3.5 py-2.5 text-sm text-primary"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/25 bg-destructive/5 px-3.5 py-2.5 text-sm text-destructive"
         >
           <span>{t(TRANSLATION_ERROR_KEYS[translation.code])}</span>
           {translation.retryable !== false && onRetry && (
             <button
               type="button"
               onClick={onRetry}
-              className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border border-primary/30 bg-card px-2.5 text-xs font-medium text-foreground transition hover:bg-secondary"
+              className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border border-destructive/30 bg-card px-2.5 text-xs font-medium text-foreground transition hover:bg-secondary"
             >
               <RotateCcw className="size-3" aria-hidden="true" />
               {t("reader.spotify.retry")}
