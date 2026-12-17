@@ -315,7 +315,9 @@ const lazyGroups = lazyField("groups", deriveWordGroups)
 export type WordGroupMatcher = (word: JapaneseWord) => boolean
 
 export function hasLazyDerivedGroups(word: JapaneseWord): boolean {
-  return Object.getOwnPropertyDescriptor(word, "groups")?.get === lazyGroups.get
+  const descriptor = Object.getOwnPropertyDescriptor(word, "groups")
+    ?? Object.getOwnPropertyDescriptor(Object.getPrototypeOf(word) ?? {}, "groups")
+  return descriptor?.get === lazyGroups.get
 }
 
 export function createWordGroupMatcher(selectedGroups: readonly string[]): WordGroupMatcher {
