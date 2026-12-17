@@ -8,6 +8,7 @@ import { cn } from "@/lib/core"
 import { useOptionalI18n } from "@/lib/i18n"
 
 const FALLBACK_ERROR_COPY = {
+  brandSubtitle: "practice notebook",
   kicker: "Something went wrong",
   title: "Something interrupted your practice.",
   description:
@@ -41,6 +42,8 @@ export interface ErrorStateCardProps {
   showHeader?: boolean
   /** When true, uses a plain <a> tag instead of Next.js <Link> (for global-error.tsx). */
   useNativeHomeLink?: boolean
+  /** Localized subtitle shown below the brand name in the header. */
+  brandSubtitle?: string
   className?: string
 }
 
@@ -103,6 +106,7 @@ export function ErrorStateCard({
   isError = true,
   showHeader = false,
   useNativeHomeLink = false,
+  brandSubtitle,
   className,
 }: ErrorStateCardProps) {
   const showKickerSuffix = Boolean(kicker && kicker !== kickerJa)
@@ -201,7 +205,7 @@ export function ErrorStateCard({
 
   return (
     <>
-      <SiteHeader start={<BrandMark useNativeLink={useNativeHomeLink} />} />
+      <SiteHeader start={<BrandMark useNativeLink={useNativeHomeLink} subtitle={brandSubtitle} />} />
       <main id="main-content" tabIndex={-1} className="flex flex-1 items-center justify-center px-4 py-12 sm:px-6">
         {card}
       </main>
@@ -229,6 +233,7 @@ export function DefaultErrorStateCard({
     <ErrorStateCard
       showHeader={showHeader}
       isError
+      brandSubtitle={t ? t("brand.subtitle") : FALLBACK_ERROR_COPY.brandSubtitle}
       kickerJa="エラー"
       kicker={t ? t("error.kicker") : FALLBACK_ERROR_COPY.kicker}
       title={t ? t("error.title") : FALLBACK_ERROR_COPY.title}

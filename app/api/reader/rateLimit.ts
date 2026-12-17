@@ -252,7 +252,7 @@ export async function checkRateLimit(
 
   if (!result.allowed) {
     return Response.json(
-      { error: 'Too many requests, please try again later' },
+      { error: 'Too many requests, please try again later', code: 'rate_limited' },
       {
         status: 429,
         headers: {

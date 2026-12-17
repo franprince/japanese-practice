@@ -92,6 +92,33 @@ describe("namespace split regression checks", () => {
     expect(translationsSource).toMatch(/import\s+type\s+en\s+from\s+["']@\/locales\/en\.json["']/)
     expect(errorCardSource).not.toContain("@/locales/en.json")
   })
+
+  it("keeps Japanese catalog free of untranslated footer credits and uses consistent 無制限 wording", () => {
+    expect(ja["footer.inspiredBy"]).not.toBe(en["footer.inspiredBy"])
+    expect(ja["footer.inspiredBy"]).toMatch(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u)
+    expect(ja["playModeInfinite"]).toBe("無制限")
+    expect(ja["sessionSwitchToInfinite"]).toContain("無制限")
+    expect(ja["sessionSwitchToInfinite"]).not.toContain("インフィニット")
+  })
+
+  it("uses neutral tuteo instead of Rioplatense voseo in Spanish download errors", () => {
+    const downloadKeys = [
+      "words.downloadError.network",
+      "words.downloadError.http",
+      "words.downloadError.aborted",
+      "words.downloadError.parse",
+      "words.downloadError.validation",
+      "words.downloadError.storage",
+    ] as const
+
+    for (const key of downloadKeys) {
+      expect(es[key]).not.toMatch(/\b(Revisá|revisá|Intentá|intentá)\b/)
+    }
+    expect(es["words.downloadError.network"]).toContain("Revisa")
+    expect(es["words.downloadError.network"]).toContain("intenta")
+    expect(es["words.downloadError.storage"]).toContain("Revisa")
+    expect(es["words.downloadError.storage"]).toContain("intenta")
+  })
 })
 
 function CoreInterpolationProbe() {

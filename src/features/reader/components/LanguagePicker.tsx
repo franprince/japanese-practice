@@ -23,7 +23,7 @@ export function targetOf(choice: LanguageChoice, detected?: string, appLang?: Ap
 }
 
 const CHIP = 'inline-flex h-8 items-center rounded-lg px-2.5 text-sm font-medium transition'
-const ON = 'bg-primary/10 text-primary'
+const ON = 'bg-primary-soft text-primary-soft-foreground'
 const OFF = 'text-muted-foreground hover:bg-secondary hover:text-foreground'
 
 /** "*" after a non-English target: word meanings and kanji stay in English (see the card's footnote). */
@@ -111,7 +111,7 @@ export function LanguagePicker({
               setQuery('')
             }
           }}
-          className={`${CHIP} w-28 pl-7 placeholder:text-muted-foreground/80 focus:w-44 focus:border-primary/40 focus:bg-secondary focus:text-foreground focus:outline-none ${
+          className={`${CHIP} w-28 pl-7 placeholder:text-muted-foreground focus:w-44 focus:border-primary/40 focus:bg-secondary focus:text-foreground focus:outline-none ${
             choice.mode === 'custom' && !editing
               ? ON
               : 'border border-border/70 bg-background/60 text-muted-foreground hover:border-border hover:text-foreground'
@@ -144,7 +144,7 @@ export function LanguagePicker({
                   }}
                   onMouseEnter={() => setActive(i)}
                   className={`flex cursor-pointer items-baseline justify-between gap-3 rounded-lg px-2.5 py-1.5 text-sm ${
-                    i === active ? 'bg-primary/10 text-primary' : ''
+                    i === active ? 'bg-primary-soft text-primary-soft-foreground' : ''
                   }`}
                 >
                   <span>{own}</span>
