@@ -290,7 +290,22 @@ export default function ReaderApp({ title }: { title: string }) {
 
   const lyricsRequest = useRef<AbortController | undefined>(undefined)
   useEffect(() => () => lyricsRequest.current?.abort(), [])
-  const requestLyrics = (link: SpotifyLink, title: string) => {
+  const handleTextChange = useCallback((next: string) => {
+    setText(next)
+    const trimmed = next.trim()
+    if (!trimmed) {
+      lyricsRequest.current?.abort()
+      setSpotify(undefined)
+    } else if (classifySpotifyInput(trimmed).status === 'valid') {
+      lyricsRequest.current?.abort()
+    }
+  }, [])
+  const dismissSpotify = useCallback(() => {
+    lyricsRequest.current?.abort()
+    setSpotify(undefined)
+    if (spotifyLink) setText('')
+  }, [spotifyLink])
+  const requestLyrics = (link: SpotifyLink, requestedFrom: string) => {
     lyricsRequest.current?.abort()
     const controller = new AbortController()
     lyricsRequest.current = controller
@@ -301,8 +316,8 @@ export default function ReaderApp({ title }: { title: string }) {
     fetchSpotifyLyrics(link, controller.signal).then(
       (text) => {
         update(text ? { status: 'done', text } : { status: 'missing' })
-        // Swap the title for the lyrics unless the visitor has typed something else meanwhile.
-        if (text) setText((current) => (current.trim() === title ? text : current))
+        // Swap the current text for the lyrics unless the visitor has edited it again meanwhile.
+        if (text) setText((current) => (current.trim() === requestedFrom ? text : current))
       },
       (err) => {
         if (!controller.signal.aborted) {
@@ -501,7 +516,7 @@ export default function ReaderApp({ title }: { title: string }) {
     navigator.clipboard.readText().then(
       (value) => {
         if (value) {
-          setText(value)
+          handleTextChange(value)
           clearTimeout(pasteTimer.current)
           setPasteFeedback(undefined)
         } else {
@@ -550,7 +565,7 @@ export default function ReaderApp({ title }: { title: string }) {
                 textareaRef={textarea}
                 ime={ime}
                 value={text}
-                onValueChange={setText}
+                onValueChange={handleTextChange}
                 placeholder={t("reader.inputPlaceholder")}
                 aria-label={t('reader.inputLabel')}
                 rows={3}
@@ -575,7 +590,7 @@ export default function ReaderApp({ title }: { title: string }) {
                 </span>
               )}
               {text && (
-                <button type="button" onClick={() => setText('')} aria-label={t('reader.clear')} title={t('reader.clear')} className="reader-tool-button">
+                <button type="button" onClick={() => handleTextChange('')} aria-label={t('reader.clear')} title={t('reader.clear')} className="reader-tool-button">
                   <X className="size-[18px]" />
                 </button>
               )}
@@ -611,7 +626,7 @@ export default function ReaderApp({ title }: { title: string }) {
                 <button
                   key={ex.value}
                   type="button"
-                  onClick={() => setText(ex.value)}
+                  onClick={() => handleTextChange(ex.value)}
                   className="inline-flex max-w-full items-center gap-1.5 truncate rounded-full border border-border bg-card px-3 py-1 font-hand text-sm text-muted-foreground transition hover:border-primary hover:text-primary"
                 >
                   {showingRecent && <Clock className="size-3 shrink-0" />}
@@ -682,7 +697,7 @@ export default function ReaderApp({ title }: { title: string }) {
                 <div className="flex shrink-0 flex-wrap items-center gap-2 self-end md:self-center">
                   <button
                     type="button"
-                    onClick={() => setText(EXAMPLE_SONG_URL)}
+                    onClick={() => handleTextChange(EXAMPLE_SONG_URL)}
                     className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-medium text-foreground shadow-2xs transition hover:border-primary/40 hover:bg-secondary"
                   >
                     <Music aria-hidden="true" className="size-3.5 text-primary" />
@@ -691,7 +706,7 @@ export default function ReaderApp({ title }: { title: string }) {
                   <button
                     type="button"
                     onClick={() => {
-                      setText('')
+                      handleTextChange('')
                       textarea.current?.focus()
                     }}
                     className="rounded-full px-3 py-1.5 text-xs font-medium text-muted-foreground transition hover:bg-primary/10 hover:text-foreground"
@@ -704,18 +719,19 @@ export default function ReaderApp({ title }: { title: string }) {
           )}
 
           {spotifyView &&
-            (spotifyView.status !== 'done'
-              ? spotifyLink?.url === spotifyView.link.url
-              : input === spotifyView.title || (spotifyView.lyrics?.status === 'done' && input === spotifyView.lyrics.text)) && (
+            input &&
+            !invalidSpotify &&
+            (spotifyView.status === 'done' || spotifyLink?.url === spotifyView.link.url) && (
             <SpotifySource
               state={spotifyView}
               activeText={input}
               onSelectText={setText}
+              onDismiss={dismissSpotify}
               onRetry={() => {
                 setSpotify(undefined)
                 setSpotifyRetry((n) => n + 1)
               }}
-              onRequestLyrics={() => spotifyView.status === 'done' && requestLyrics(spotifyView.link, spotifyView.title)}
+              onRequestLyrics={() => spotifyView.status === 'done' && requestLyrics(spotifyView.link, input)}
             />
           )}
 
@@ -916,102 +932,176 @@ export function SpotifySource({
   onSelectText,
   onRetry,
   onRequestLyrics,
+  onDismiss,
 }: {
   state: SpotifyState
   activeText?: string
   onSelectText?: (value: string) => void
   onRetry?: () => void
   onRequestLyrics?: () => void
+  onDismiss?: () => void
 }) {
   const { t } = useReaderI18n()
-  if (state.status === 'loading') return null
+  if (state.status === 'loading') {
+    return (
+      <div className="ink-card flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <span
+            aria-hidden="true"
+            className="flex size-10 shrink-0 animate-pulse items-center justify-center rounded-lg border border-[#1db954]/20 bg-[#1db954]/10 text-[#1db954]"
+          >
+            <Music className="size-4" />
+          </span>
+          <div role="status" aria-live="polite" className="flex min-w-0 items-center gap-2 text-muted-foreground">
+            <LoaderCircle aria-hidden="true" className="size-4 shrink-0 animate-spin" />
+            <span className="truncate">{t('reader.spotify.loadingTrack')}</span>
+          </div>
+        </div>
+        {onDismiss && (
+          <button
+            type="button"
+            onClick={onDismiss}
+            aria-label={t('reader.spotify.dismiss')}
+            title={t('reader.spotify.dismiss')}
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+          >
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+    )
+  }
+
   const lyrics = state.status === 'done' && state.link.kind === 'track' ? (state.lyrics ?? { status: 'idle' as const }) : undefined
   const label = state.status === 'error'
     ? `Spotify: ${t(SPOTIFY_ERROR_KEYS[state.code])}`
     : state.artist
       ? `${state.title} · ${state.artist}`
       : state.title
+  const showTitleHint =
+    state.status === 'done' &&
+    Boolean(lyrics && (lyrics.status === 'idle' || lyrics.status === 'loading')) &&
+    (activeText === undefined || activeText === state.title.trim())
+
   return (
     <div
       role={state.status === 'error' ? 'alert' : undefined}
-      className="ink-card flex flex-wrap items-center gap-3 px-3 py-2.5 text-sm"
+      className="ink-card flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm"
     >
-      {state.status === 'done' && state.thumbnail ? (
-        // The thumbnail is Spotify's CDN image at its own size; next/image would need a remote pattern for it.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={state.thumbnail}
-          alt=""
-          onError={(e) => (e.currentTarget.style.visibility = 'hidden')}
-          className="size-10 shrink-0 rounded-lg object-cover"
-        />
-      ) : (
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-[#1db954]/10 text-[#1db954]">
-          <Music className="size-4" />
-        </span>
-      )}
-      <p className={`min-w-0 flex-1 truncate ${state.status === 'error' ? 'text-destructive' : 'font-hand font-medium'}`}>
-        {label}
-      </p>
-      {state.status === 'error' && onRetry && (
-        <button
-          type="button"
-          onClick={onRetry}
-          aria-label={t("reader.retryLink")}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground"
-        >
-          <RotateCcw className="size-3.5" aria-hidden="true" />
-          {t("reader.spotify.retry")}
-        </button>
-      )}
-      {lyrics && <>
-        <LiveRegion as="span" className={lyrics.status === 'missing' ? 'text-muted-foreground' : 'sr-only'}>
-          {lyrics.status === 'missing' ? t("reader.spotify.noLyrics") : null}
-        </LiveRegion>
-        <LiveRegion as="span" role="alert" className={lyrics.status === 'error' ? 'min-w-0 truncate text-destructive' : 'sr-only'}>
-          {lyrics.status === 'error' ? t(SPOTIFY_ERROR_KEYS[lyrics.code]) : null}
-        </LiveRegion>
-      </>}
-      {lyrics && lyrics.status !== 'done' && lyrics.status !== 'missing' && onRequestLyrics && (
-        <button
-          type="button"
-          onClick={onRequestLyrics}
-          disabled={lyrics.status === 'loading'}
-          aria-label={lyrics.status === 'loading' ? undefined : lyrics.status === 'error' ? t('reader.spotify.retryLyricsAria') : t('reader.spotify.loadLyricsAria')}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground disabled:opacity-60"
-        >
-          {lyrics.status === 'loading' && <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />}
-          {lyrics.status === 'loading' ? t('reader.spotify.loadingLyrics') : lyrics.status === 'error' ? t('reader.spotify.retry') : t('reader.spotify.lyrics')}
-        </button>
-      )}
-      {state.status === 'done' && lyrics?.status === 'done' && onSelectText && (
-        <div className="flex items-center gap-1" role="group" aria-label={t('reader.spotify.songContent')}>
-          <ToggleChip
-            label={t('reader.spotify.showLyrics')}
-            pressed={activeText === lyrics.text}
-            onChange={() => onSelectText(lyrics.text)}
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        {state.status === 'done' && state.thumbnail ? (
+          // The thumbnail is Spotify's CDN image at its own size; next/image would need a remote pattern for it.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={state.thumbnail}
+            alt=""
+            onError={(e) => (e.currentTarget.style.visibility = 'hidden')}
+            className="size-10 shrink-0 rounded-lg object-cover"
+          />
+        ) : (
+          <span
+            aria-hidden="true"
+            className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-[#1db954]/20 bg-[#1db954]/10 text-[#1db954]"
           >
-            {t('reader.spotify.lyrics')}
-          </ToggleChip>
-          <ToggleChip
-            label={t('reader.spotify.showTitle')}
-            pressed={activeText === state.title}
-            onChange={() => onSelectText(state.title)}
-          >
-            {t('reader.spotify.title')}
-          </ToggleChip>
+            <Music className="size-4" />
+          </span>
+        )}
+        <div className="min-w-0 flex-1">
+          <p className={`truncate ${state.status === 'error' ? 'text-destructive' : 'font-hand font-medium text-foreground'}`}>
+            {label}
+          </p>
+          {showTitleHint && (
+            <p className="truncate text-xs text-muted-foreground">
+              {t('reader.spotify.analyzingTitle')}
+            </p>
+          )}
         </div>
-      )}
-      <a
-        href={state.link.url}
-        target="_blank"
-        rel="noreferrer"
-        aria-label={t('reader.spotify.openInSpotify')}
-        title={t('reader.spotify.openInSpotify')}
-        className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground"
-      >
-        <ExternalLink className="size-4" />
-      </a>
+      </div>
+
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+        {state.status === 'error' && onRetry && (
+          <button
+            type="button"
+            onClick={onRetry}
+            aria-label={t("reader.retryLink")}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+          >
+            <RotateCcw className="size-3.5" aria-hidden="true" />
+            {t("reader.spotify.retry")}
+          </button>
+        )}
+        {lyrics && <>
+          <LiveRegion as="span" className={lyrics.status === 'missing' ? 'text-muted-foreground' : 'sr-only'}>
+            {lyrics.status === 'missing' ? t("reader.spotify.noLyrics") : null}
+          </LiveRegion>
+          <LiveRegion as="span" role="alert" className={lyrics.status === 'error' ? 'min-w-0 truncate text-destructive' : 'sr-only'}>
+            {lyrics.status === 'error' ? t(SPOTIFY_ERROR_KEYS[lyrics.code]) : null}
+          </LiveRegion>
+        </>}
+        {lyrics && lyrics.status !== 'done' && lyrics.status !== 'missing' && onRequestLyrics && (
+          <button
+            type="button"
+            onClick={onRequestLyrics}
+            disabled={lyrics.status === 'loading'}
+            aria-label={lyrics.status === 'loading' ? undefined : lyrics.status === 'error' ? t('reader.spotify.retryLyricsAria') : t('reader.spotify.loadLyricsAria')}
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-primary/35 bg-primary-soft px-3.5 text-xs font-semibold text-primary-soft-foreground shadow-2xs transition hover:border-primary/55 hover:bg-primary/15 disabled:opacity-60"
+          >
+            {lyrics.status === 'loading' ? (
+              <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
+            ) : lyrics.status === 'error' ? (
+              <RotateCcw aria-hidden="true" className="size-3.5" />
+            ) : (
+              <Music aria-hidden="true" className="size-3.5" />
+            )}
+            <span>
+              {lyrics.status === 'loading'
+                ? t('reader.spotify.loadingLyrics')
+                : lyrics.status === 'error'
+                  ? t('reader.spotify.retry')
+                  : t('reader.spotify.loadLyrics')}
+            </span>
+          </button>
+        )}
+        {state.status === 'done' && lyrics?.status === 'done' && onSelectText && (
+          <div className="flex items-center gap-1" role="group" aria-label={t('reader.spotify.songContent')}>
+            <ToggleChip
+              label={t('reader.spotify.showLyrics')}
+              pressed={activeText === lyrics.text.trim()}
+              onChange={() => onSelectText(lyrics.text)}
+            >
+              {t('reader.spotify.lyrics')}
+            </ToggleChip>
+            <ToggleChip
+              label={t('reader.spotify.showTitle')}
+              pressed={activeText === state.title.trim()}
+              onChange={() => onSelectText(state.title)}
+            >
+              {t('reader.spotify.title')}
+            </ToggleChip>
+          </div>
+        )}
+        <a
+          href={state.link.url}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={t('reader.spotify.openInSpotify')}
+          title={t('reader.spotify.openInSpotify')}
+          className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+        >
+          <ExternalLink className="size-4" aria-hidden="true" />
+        </a>
+        {onDismiss && (
+          <button
+            type="button"
+            onClick={onDismiss}
+            aria-label={t('reader.spotify.dismiss')}
+            title={t('reader.spotify.dismiss')}
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+          >
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        )}
+      </div>
     </div>
   )
 }
