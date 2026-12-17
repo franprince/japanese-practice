@@ -3,7 +3,7 @@ import { Check, Copy, Volume2 } from 'lucide-react'
 import { useI18n } from '@/lib/i18n'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { FuriganaPart } from '../lib/japanese'
-import { isSpeechAvailable, speak } from '../lib/speech'
+import { isSpeechAvailable, speak, stopSpeech } from '../lib/speech'
 
 export function IconButton({
   label,
@@ -96,6 +96,11 @@ export function SpeakButton({ text, label }: { text: string; label?: string }) {
   const handleSpeak = () => {
     clearTimeout(timer.current)
     setFeedback(undefined)
+    if (status === 'speaking') {
+      stopSpeech()
+      setStatus('idle')
+      return
+    }
     speak(text, 0.9, {
       onStart: () => {
         setStatus('speaking')

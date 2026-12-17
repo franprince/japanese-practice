@@ -235,6 +235,60 @@ describe('CopyButton and SpeakButton feedback', () => {
       expect(screen.getByRole('status')).toHaveTextContent('Could not play audio.')
     })
   })
+
+  it('stops speech and resets aria-pressed when clicking SpeakButton while speaking', async () => {
+    const user = userEvent.setup()
+    let lastUtterance: {
+      onstart?: () => void
+      onend?: () => void
+      onerror?: (e: { error: string }) => void
+    } | undefined
+
+    class FakeUtterance {
+      lang = ''
+      rate = 1
+      voice: unknown
+      onstart?: () => void
+      onend?: () => void
+      onerror?: (e: { error: string }) => void
+      constructor(public text: string) {}
+    }
+
+    const cancel = vi.fn()
+    const speak = vi.fn((u: FakeUtterance) => {
+      lastUtterance = u
+    })
+
+    vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance)
+    vi.stubGlobal('speechSynthesis', {
+      cancel,
+      getVoices: vi.fn(() => []),
+      speak,
+      addEventListener: vi.fn(),
+    })
+
+    render(<SpeakButton text="こんにちは" label="Listen" />)
+    await user.click(screen.getByRole('button', { name: 'Listen' }))
+    expect(speak).toHaveBeenCalledTimes(1)
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(lastUtterance).toBeDefined()
+
+    act(() => {
+      lastUtterance!.onstart?.()
+    })
+    const activeButton = await waitFor(() => {
+      const btn = screen.getByRole('button', { name: 'Speaking…' })
+      expect(btn).toHaveAttribute('aria-pressed', 'true')
+      return btn
+    })
+
+    await user.click(activeButton)
+
+    expect(cancel).toHaveBeenCalledTimes(2)
+    expect(speak).toHaveBeenCalledTimes(1)
+    const stoppedButton = screen.getByRole('button', { name: 'Listen' })
+    expect(stoppedButton).toHaveAttribute('aria-pressed', 'false')
+  })
 })
 
 describe('JapaneseTextarea IME recovery', () => {
