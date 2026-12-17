@@ -264,7 +264,9 @@ describe('Reader transient status and error announcements', () => {
     })
 
     try {
+      const user = userEvent.setup()
       renderReader('en')
+      await user.type(screen.getByLabelText('Text to read'), 'water')
       await waitFor(() => {
         const cardText = visibleText('The dictionary could not be loaded. Please try again.')
         expect(cardText).toBeDefined()
