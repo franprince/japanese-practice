@@ -16,16 +16,16 @@ const wrap = (children: React.ReactNode, lang: "en" | "es" = "en") => (
 )
 
 describe("Accessible practice controls", () => {
-  it("gives DateGameCard toggle a stable accessible name paired with aria-pressed", () => {
+  it("labels the DateGameCard toggle with the action it performs, without a conflicting pressed state", () => {
     render(wrap(<DateGameCard mode="months" sessionId={1} onSessionEvent={mock()} />))
 
     const toggle = screen.getByRole("button", { name: "Show Number" })
     expect(toggle).toHaveAttribute("type", "button")
-    expect(toggle).toHaveAttribute("aria-pressed", "false")
+    expect(toggle).not.toHaveAttribute("aria-pressed")
 
     fireEvent.click(toggle)
-    expect(toggle).toHaveAttribute("aria-label", "Show Number")
-    expect(toggle).toHaveAttribute("aria-pressed", "true")
+    expect(screen.getByRole("button", { name: "Show Name" })).toBe(toggle)
+    expect(toggle).not.toHaveAttribute("aria-pressed")
   })
 
   it("exposes theme control purpose and active theme name on ThemeSwitcher trigger", () => {
