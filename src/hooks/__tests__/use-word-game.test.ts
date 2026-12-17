@@ -213,6 +213,96 @@ describe("Words lifecycle stability", () => {
         expect(result.current.currentWord).toBe(currentWord)
         expect(result.current.userInput).toBe("partial")
     })
+
+    it("keeps currentWord, userInput, and errorDetails without reloading when switching between en and ja", async () => {
+        resolvers = []
+        const validate = spyOn(detection, "detectErrors").mockResolvedValue(incorrect)
+        try {
+            const { result, rerender } = renderHook(
+                ({ lang }: { lang: "en" | "ja" | "es" }) => useWordGame({
+                    mode: "hiragana", filter, gameType: "words",
+                    disableNext: false, suppressFocus: true, lang, sessionId: 0, onSessionEvent: mock(),
+                }),
+                { initialProps: { lang: "en" as "en" | "ja" | "es" } },
+            )
+            await resolveWord(0, "a")
+            const currentWord = result.current.currentWord
+            act(() => result.current.setUserInput("wrong"))
+            await act(async () => { await result.current.checkAnswer("wrong") })
+            expect(result.current.errorDetails).toEqual(incorrect)
+
+            rerender({ lang: "ja" })
+            expect(resolvers).toHaveLength(1)
+            expect(result.current.isLoading).toBe(false)
+            expect(result.current.currentWord).toBe(currentWord)
+            expect(result.current.userInput).toBe("wrong")
+            expect(result.current.errorDetails).toEqual(incorrect)
+
+            rerender({ lang: "en" })
+            expect(resolvers).toHaveLength(1)
+            expect(result.current.isLoading).toBe(false)
+            expect(result.current.currentWord).toBe(currentWord)
+            expect(result.current.userInput).toBe("wrong")
+            expect(result.current.errorDetails).toEqual(incorrect)
+        } finally {
+            validate.mockRestore()
+        }
+    })
+
+    it("keeps selectedOption without reloading on en/ja switch in Guess mode", async () => {
+        const selected = spyOn(words, "getRandomCharacter").mockResolvedValue(word("a"))
+        try {
+            const { result, rerender } = renderHook(
+                ({ lang }: { lang: "en" | "ja" }) => useWordGame({
+                    mode: "hiragana", filter, gameType: "guess",
+                    disableNext: false, suppressFocus: true, lang, sessionId: 0, onSessionEvent: mock(),
+                }),
+                { initialProps: { lang: "en" as "en" | "ja" } },
+            )
+            await waitFor(() => expect(result.current.options).toHaveLength(3))
+            const wrongOption = result.current.options!.find(option => option !== "a")!
+            await act(async () => { await result.current.checkAnswer(wrongOption) })
+            const currentWord = result.current.currentWord
+
+            rerender({ lang: "ja" })
+            expect(result.current.isLoading).toBe(false)
+            expect(result.current.currentWord).toBe(currentWord)
+            expect(result.current.selectedOption).toBe(wrongOption)
+            expect(result.current.feedback).toBe("incorrect")
+        } finally {
+            selected.mockRestore()
+        }
+    })
+
+    it("defers dataset reload to the next question when switching between en and es", async () => {
+        resolvers = []
+        const { result, rerender } = renderHook(
+            ({ lang }: { lang: "en" | "es" }) => useWordGame({
+                mode: "hiragana", filter, gameType: "words",
+                disableNext: false, suppressFocus: true, lang, sessionId: 0, onSessionEvent: mock(),
+            }),
+            { initialProps: { lang: "en" as "en" | "es" } },
+        )
+        await resolveWord(0, "english-word")
+        const initialWord = result.current.currentWord
+        act(() => result.current.setUserInput("eng"))
+
+        // Switching to es keeps the active word and input without reloading
+        rerender({ lang: "es" })
+        expect(resolvers).toHaveLength(1)
+        expect(result.current.isLoading).toBe(false)
+        expect(result.current.currentWord).toBe(initialWord)
+        expect(result.current.userInput).toBe("eng")
+
+        // Advancing to the next question loads from the es dataset
+        act(() => { void result.current.loadNewWord() })
+        expect(resolvers).toHaveLength(2)
+        expect(words.getRandomWord).toHaveBeenLastCalledWith("hiragana", filter, "es")
+        await resolveWord(1, "spanish-word")
+        expect(result.current.isLoading).toBe(false)
+        expect(result.current.currentWord?.romaji).toBe("spanish-word")
+        expect(result.current.userInput).toBe("")
+    })
     it("commits only the current request after Strict Mode effect replay", async () => {
         resolvers = []
         const outcomes = mock()
@@ -230,6 +320,48 @@ describe("Words lifecycle stability", () => {
         unmount()
         await resolveWord(2, "unmounted")
         expect(result.current.currentWord).toBe(before)
+    })
+
+    it("reloads after disableNext toggles while a request is in flight", async () => {
+        resolvers = []
+        const { result, rerender } = renderHook(
+            ({ disableNext }: { disableNext: boolean }) => useWordGame({
+                mode: "hiragana", filter, gameType: "words",
+                disableNext, suppressFocus: true, lang: "en", sessionId: 0, onSessionEvent: mock(),
+            }),
+            { initialProps: { disableNext: false } },
+        )
+        await resolveWord(0, "first")
+        act(() => { void result.current.loadNewWord() })
+        expect(resolvers).toHaveLength(2)
+        expect(result.current.isLoading).toBe(true)
+
+        rerender({ disableNext: true })
+        await resolveWord(1, "discarded")
+        expect(result.current.currentWord?.romaji).toBe("first")
+
+        rerender({ disableNext: false })
+        expect(resolvers).toHaveLength(3)
+        await resolveWord(2, "reloaded")
+        expect(result.current.isLoading).toBe(false)
+        expect(result.current.currentWord?.romaji).toBe("reloaded")
+    })
+
+    it("keeps the loaded question when disableNext toggles with no request in flight", async () => {
+        resolvers = []
+        const { result, rerender } = renderHook(
+            ({ disableNext }: { disableNext: boolean }) => useWordGame({
+                mode: "hiragana", filter, gameType: "words",
+                disableNext, suppressFocus: true, lang: "en", sessionId: 0, onSessionEvent: mock(),
+            }),
+            { initialProps: { disableNext: false } },
+        )
+        await resolveWord(0, "first")
+        rerender({ disableNext: true })
+        rerender({ disableNext: false })
+        expect(resolvers).toHaveLength(1)
+        expect(result.current.isLoading).toBe(false)
+        expect(result.current.currentWord?.romaji).toBe("first")
     })
 })
 
@@ -424,6 +556,29 @@ describe("Words load errors and retry", () => {
             getWord.mockRestore()
             consoleError.mockRestore()
         }
+    })
+
+    it("does not auto-focus inputRef on initial load and increments roundId across rounds", async () => {
+        resolvers = []
+        const focusSpy = mock()
+        const { result } = renderHook(() => useWordGame({
+            mode: "hiragana", filter, gameType: "words",
+            disableNext: false, suppressFocus: false, lang: "en", sessionId: 0, onSessionEvent: mock(),
+        }))
+        result.current.inputRef.current = { focus: focusSpy } as unknown as HTMLInputElement
+
+        expect(result.current.roundId).toBeNull()
+        await resolveWord(0, "first")
+        await new Promise((resolve) => requestAnimationFrame(resolve))
+        expect(focusSpy).not.toHaveBeenCalled()
+        const firstRoundId = result.current.roundId
+        expect(firstRoundId).toBeGreaterThan(0)
+
+        act(() => { void result.current.loadNewWord() })
+        await resolveWord(1, "second")
+        await new Promise((resolve) => requestAnimationFrame(resolve))
+        expect(focusSpy).not.toHaveBeenCalled()
+        expect(result.current.roundId).toBeGreaterThan(firstRoundId!)
     })
 })
 
