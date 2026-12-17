@@ -799,6 +799,22 @@ describe("server-rendered first kana question", () => {
         await waitFor(() => expect(result.current.currentWord?.kana).toBe("さく"))
     })
 
+    it("keeps typed input when the desktop upgrade to words lands after the reroll started", async () => {
+        resolvers = []
+        const { result, rerender } = renderHook(({ gameType }: { gameType: "characters" | "words" }) => useWordGame({
+            mode: "hiragana", filter, gameType, disableNext: false, suppressFocus: true, lang: "es",
+            sessionId: 1, onSessionEvent: () => {}, initialQuestion,
+        }), { initialProps: { gameType: "characters" } })
+        await waitFor(() => expect(resolvers.length).toBeGreaterThan(0))
+        act(() => result.current.setUserInput("wrong"))
+        rerender({ gameType: "words" })
+        await waitFor(() => expect(resolvers.length).toBeGreaterThan(1))
+        act(() => resolvers.forEach(resolve => resolve({ kana: "さく", romaji: "saku", type: "hiragana", groups: [] })))
+        await new Promise(resolve => setTimeout(resolve, 20))
+        expect(result.current.userInput).toBe("wrong")
+        expect(result.current.currentWord?.kana).toBe("こりぴょ")
+    })
+
     it("leaves the server question in place once the learner has started answering", async () => {
         const { result } = renderInitial()
         await waitFor(() => expect(resolvers.length).toBeGreaterThan(0))
