@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "bun:test"
+import { afterEach, beforeEach, describe, expect, it } from "bun:test"
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime"
 import { act, render, screen } from "@testing-library/react"
 import {
@@ -43,7 +43,7 @@ function renderAtPath(pathname: string) {
   )
 }
 
-afterEach(() => {
+function resetThemeDomState() {
   localStorage.clear()
   document.documentElement.setAttribute("data-theme", DEFAULT_THEME)
   window.history.replaceState(null, "", "/")
@@ -54,7 +54,10 @@ afterEach(() => {
   )) {
     link.remove()
   }
-})
+}
+
+beforeEach(resetThemeDomState)
+afterEach(resetThemeDomState)
 
 describe("ThemeProvider async CJK font loading", () => {
   it("injects only the core CJK stylesheet on non-kanji routes for the default notebook theme", () => {
