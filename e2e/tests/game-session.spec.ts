@@ -92,7 +92,7 @@ for (const game of games) {
             await expectStats(page, 10, 1, 1)
             await expect(page.getByTestId('stats-display')).toContainText('4 rounds left')
             if (game.name === 'Dates') {
-                await expect(page.getByRole('button', { name: 'Show Number', exact: true })).toBeVisible()
+                await expect(page.getByRole('button', { name: 'Show Name', exact: true })).toBeVisible()
             }
 
             await page.getByRole('button', { name: game.next, exact: true }).click()
