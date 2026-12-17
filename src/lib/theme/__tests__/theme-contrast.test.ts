@@ -184,7 +184,7 @@ describe("theme contrast tokens in app/globals.css", () => {
     describe(`theme "${theme}"`, () => {
       const tokens = resolveThemeTokens(themeBlocks, theme)
 
-      it("meets WCAG 2.2 SC 1.4.11 (>= 3.0:1) for --border, --input, and --ring against --background and --card", () => {
+      it("meets WCAG 2.2 SC 1.4.11 (>= 3.0:1) for --border, --input, --ring, and --primary against --background and --card", () => {
         const pairs: Array<[string, string]> = [
           ["--border", "--background"],
           ["--border", "--card"],
@@ -192,6 +192,8 @@ describe("theme contrast tokens in app/globals.css", () => {
           ["--input", "--card"],
           ["--ring", "--background"],
           ["--ring", "--card"],
+          ["--primary", "--background"],
+          ["--primary", "--card"],
         ]
 
         for (const [fgToken, bgToken] of pairs) {
