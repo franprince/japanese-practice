@@ -1,3 +1,41 @@
+# [3.26.0](https://github.com/franprince/nihongo-renshuu/compare/v3.25.0...v3.26.0) (2026-12-17)
+
+
+### Bug Fixes
+
+* **fonts:** derive the CJK fonts version from the emitted CSS ([c2fc706](https://github.com/franprince/nihongo-renshuu/commit/c2fc706fc072f7152e0bbc99b7d63949aab40650))
+* **i18n:** preload the saved language before hydration finishes ([8b95896](https://github.com/franprince/nihongo-renshuu/commit/8b958965d182ffcd154c5ba30112274efdde264f))
+* **practice:** start ?review=1 deck review after hydration ([53fa316](https://github.com/franprince/nihongo-renshuu/commit/53fa31627e97b25d9fcb72c4714924ceef8f8106))
+* **reader:** derive IME tuples on demand and resend them after failures ([d25c172](https://github.com/franprince/nihongo-renshuu/commit/d25c172f0cd95e782b5b1809499df038ad14901a))
+* **reader:** do not cache Spotify track details missing their embed data ([7753d61](https://github.com/franprince/nihongo-renshuu/commit/7753d6128f2770865fb9cfe0ce478aecc5571304))
+* **reader:** drop abandoned origin cache flights so new callers refetch ([2106baf](https://github.com/franprince/nihongo-renshuu/commit/2106bafccc0896d4fa0aef23d9130f56777bfe67))
+* **reader:** keep track details missing their artist briefly in the client cache ([43a5656](https://github.com/franprince/nihongo-renshuu/commit/43a56563a49da4ab5d6c27be85dfed3e4ec5a99b))
+* **wordsets:** apply the desktop tier upgrade silently and keep it when storage fails ([6465514](https://github.com/franprince/nihongo-renshuu/commit/64655140ff10068165a6bfecf28d11bf602e5863))
+* **words:** keep a failed Toaster chunk from crashing the words page ([af7d2e5](https://github.com/franprince/nihongo-renshuu/commit/af7d2e5748dd4a3b27b0ff40b9a8e22ad64c6368))
+* **words:** keep group matching lazy for prototype-inherited getters ([5568618](https://github.com/franprince/nihongo-renshuu/commit/55686187efe913dd0a3d56888cee199f40b71994))
+* **words:** keep the server-rendered kana question out of the words deck ([4783092](https://github.com/franprince/nihongo-renshuu/commit/478309236a2fee329ebf623fa31706fe00038b03))
+
+
+### Features
+
+* **reader:** add layered browser, origin LRU, and client caching for Reader APIs ([100a49d](https://github.com/franprince/nihongo-renshuu/commit/100a49dee48faa4426c0bac170bb9351997b1afc))
+* **ssr:** server-render all four practice routes with defaults ([9da981e](https://github.com/franprince/nihongo-renshuu/commit/9da981e277799a35fc472f6e273cd88819743d1c))
+
+
+### Performance Improvements
+
+* dynamically import closed modals, sliders, and toasts on first use ([36d5ad5](https://github.com/franprince/nihongo-renshuu/commit/36d5ad5f0409fb113e30ae165aff00e987b3d3b4))
+* **fonts:** content-hash CJK CSS with immutable caching and Shippori Mincho subsetting ([4ec50b0](https://github.com/franprince/nihongo-renshuu/commit/4ec50b028e4a44aef83368e3bee95b23eda6a627))
+* **i18n:** lazy-load English and split SEO and reader namespaces ([4819e41](https://github.com/franprince/nihongo-renshuu/commit/4819e41998a90f131700eb267a681d97387e754a))
+* preload lazy settings dialogs and the kanji sheet before first use ([fab809f](https://github.com/franprince/nihongo-renshuu/commit/fab809f5921680294a0d45c5f22766dd501b72ba))
+* **reader:** add lazy inverted kanji index to dictionary ([3e2a2fc](https://github.com/franprince/nihongo-renshuu/commit/3e2a2fce430592520d5beb412a8c6ef634eb14c0))
+* **reader:** defer Kuromoji load, gate rest fetch, and pass compact IME tuples ([1eb09d3](https://github.com/franprince/nihongo-renshuu/commit/1eb09d3ccb69860f92fedab5892243684e865e82))
+* **reader:** scope line selection and memoize lyrics subtrees ([a236509](https://github.com/franprince/nihongo-renshuu/commit/a236509dc758782159abfa38052b4ca75e6a4653))
+* **spotify:** cache embed metadata and run staged lyrics lookup ([f5748f1](https://github.com/franprince/nihongo-renshuu/commit/f5748f155f3e9f79b64e8585e5d2d73caad63034))
+* **wordsets:** bootstrap desktop with starter tier and upgrade in background ([1b23fdc](https://github.com/franprince/nihongo-renshuu/commit/1b23fdca6210bd583f1a6c2b4d9bbca1edead98d))
+* **wordsets:** stream plain transfer words and hydrate via shared prototype ([bdce652](https://github.com/franprince/nihongo-renshuu/commit/bdce652ef05651dd7882b43a7a947fdddd66db2f))
+* **words:** use lazy-safe group matching, bothForms bypass, and rejection sampling ([666c1cf](https://github.com/franprince/nihongo-renshuu/commit/666c1cf501e7d76d038926af61eca82d3da7d8d6))
+
 # [3.25.0](https://github.com/franprince/nihongo-renshuu/compare/v3.24.3...v3.25.0) (2026-12-17)
 
 
