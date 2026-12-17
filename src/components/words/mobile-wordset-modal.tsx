@@ -72,10 +72,10 @@ export function MobileWordsetModal({
                         <DialogTitle className="text-sm font-semibold text-foreground">{title}</DialogTitle>
                         <DialogDescription className="text-sm text-muted-foreground">{message}</DialogDescription>
                     </div>
-                    <LiveRegion role="alert" className={error ? undefined : "!mt-0"}>
+                    <LiveRegion role="alert" className={error ? undefined : "!mb-0"}>
                         {error && <p className="text-sm text-destructive">{error}</p>}
                     </LiveRegion>
-                    <LiveRegion role="status" className={busy ? undefined : "!mt-0"}>
+                    <LiveRegion role="status" className={busy ? undefined : "!mb-0"}>
                         {busy && (
                             <div className="space-y-2">
                                 <div

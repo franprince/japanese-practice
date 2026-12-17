@@ -103,6 +103,9 @@ describe("MobileWordsetModal", () => {
         expect(statusRegion).not.toBeNull()
         expect(statusRegion).toHaveAttribute("aria-live", "polite")
         expect(statusRegion?.textContent).toBe("")
+        // Tailwind v4 space-y-* spaces siblings with margin-block-end, so idle regions must drop it.
+        expect(alertRegion).toHaveClass("!mb-0")
+        expect(statusRegion).toHaveClass("!mb-0")
 
         rerender(
             <MobileWordsetModal
@@ -118,6 +121,8 @@ describe("MobileWordsetModal", () => {
         expect(alertRegion?.textContent).toBe("Network timeout")
         expect(dialog.querySelector('[role="status"]')).toBe(statusRegion)
         expect(statusRegion?.textContent).toContain("Downloading… 42%")
+        expect(alertRegion).not.toHaveClass("!mb-0")
+        expect(statusRegion).not.toHaveClass("!mb-0")
 
         rerender(
             <MobileWordsetModal {...baseProps} busy={false} error={null} />
