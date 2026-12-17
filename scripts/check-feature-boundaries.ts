@@ -6,7 +6,14 @@ const featureRoots = ["src/components/words", "src/lib/japanese/words", "src/lib
 const sharedRoot = "src/lib/japanese/shared"
 const datasetRoot = featureRoots[2]
 const domainRoot = featureRoots[1]
-const entryPoints = new Set([...featureRoots.map(root => `${root}/index.ts`), `${datasetRoot}/build.ts`])
+const barrelEntryPoints = new Set([...featureRoots.map(root => `${root}/index.ts`), `${datasetRoot}/build.ts`])
+const entryPoints = new Set([
+    ...barrelEntryPoints,
+    "src/components/words/game-card.tsx",
+    "src/components/words/words-subtitle.ts",
+    "src/components/words/words-settings-overlay.tsx",
+    "src/components/words/mobile-wordset-modal.tsx",
+])
 const extensions = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".json"]
 const assetPattern = /\.(?:json|css|scss|sass|less|svg|png|jpe?g|gif|webp|ico|woff2?|ttf|otf)$/i
 const sourcePattern = /\.[cm]?[jt]sx?$/
@@ -92,7 +99,7 @@ export function analyzeFeatureBoundaries({ rootDir, files, compilerOptions }: Bo
             if (ts.isImportDeclaration(node)) add(node.moduleSpecifier, node)
             else if (ts.isExportDeclaration(node)) {
                 if (node.moduleSpecifier) add(node.moduleSpecifier, node)
-                if (entryPoints.has(file) && (!node.exportClause || ts.isNamespaceExport(node.exportClause))) {
+                if (barrelEntryPoints.has(file) && (!node.exportClause || ts.isNamespaceExport(node.exportClause))) {
                     diagnostics.push({ code: "wildcard-export", file, line: lineOf(node), message: "Public entry points must expose named exports instead of wildcard exports." })
                 }
             } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) add(node.argument.literal, node)
@@ -112,7 +119,7 @@ export function analyzeFeatureBoundaries({ rootDir, files, compilerOptions }: Bo
             const colocated = unitTest(file) && sourceOwner !== undefined && sourceOwner === targetOwner
             if (targetOwner && sourceOwner !== targetOwner && !entryPoints.has(edge.target)) {
                 diagnostics.push({ code: "internal-import", file, line: edge.line, message: `Use the public entry point instead of ${edge.target}.` })
-            } else if (targetOwner && sourceOwner === targetOwner && entryPoints.has(edge.target) && !colocated) {
+            } else if (targetOwner && sourceOwner === targetOwner && barrelEntryPoints.has(edge.target) && !colocated) {
                 diagnostics.push({ code: "self-barrel", file, line: edge.line, message: `Feature internals must import direct dependencies instead of their own ${edge.target}.` })
             }
             if (uiModule(file) && within(edge.target, sharedRoot) && edge.target !== `${sharedRoot}/index.ts`) {

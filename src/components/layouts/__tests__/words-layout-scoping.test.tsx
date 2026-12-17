@@ -1,21 +1,26 @@
 import fs from "node:fs"
 import path from "node:path"
-import { afterEach, describe, expect, it } from "bun:test"
+import { afterEach, describe, expect, it, spyOn } from "bun:test"
 import { act, render, screen, waitFor } from "@testing-library/react"
 import { toast } from "sonner"
 import ts from "typescript"
 import { I18nProvider } from "@/lib/i18n"
+import * as wordsets from "@/lib/japanese/wordsets"
+import type { WordsetEvent } from "@/lib/japanese/wordsets"
 import { ThemeProvider } from "@/lib/theme"
 import WordsLayout from "../../../../app/words/layout"
 
 const REPO_ROOT = path.resolve(import.meta.dir, "../../../..")
 
-function parseLayoutFile(relativePath: string) {
+function parseStaticValueImports(relativePath: string) {
   const fullPath = path.join(REPO_ROOT, relativePath)
   const sourceText = fs.readFileSync(fullPath, "utf8")
-  const sourceFile = ts.createSourceFile(fullPath, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  const kind = relativePath.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
+  const sourceFile = ts.createSourceFile(fullPath, sourceText, ts.ScriptTarget.Latest, true, kind)
 
-  return sourceFile.statements.filter(ts.isImportDeclaration)
+  return sourceFile.statements
+    .filter(ts.isImportDeclaration)
+    .filter(node => !node.importClause?.isTypeOnly)
     .map(node => node.moduleSpecifier)
     .filter(ts.isStringLiteral)
     .map(specifier => specifier.text)
@@ -29,7 +34,7 @@ afterEach(() => {
 
 describe("RootLayout and WordsLayout scoping", () => {
   it("does not import CacheInvalidator, Toaster, sonner, or wordsets in app/layout.tsx", () => {
-    const moduleSpecifiers = parseLayoutFile("app/layout.tsx")
+    const moduleSpecifiers = parseStaticValueImports("app/layout.tsx")
 
     for (const specifier of moduleSpecifiers) {
       expect(specifier).not.toBe("sonner")
@@ -37,34 +42,72 @@ describe("RootLayout and WordsLayout scoping", () => {
       expect(specifier).not.toBe("@/components/ui/sonner")
       expect(specifier).not.toStartWith("@/lib/japanese/wordsets")
     }
-
   })
 
-  it("renders children and mounts a theme-synced Toaster inside WordsLayout", async () => {
+  it("does not statically import sonner or Toaster in app/words/layout.tsx", () => {
+    const moduleSpecifiers = parseStaticValueImports("app/words/layout.tsx")
+
+    for (const specifier of moduleSpecifiers) {
+      expect(specifier).not.toBe("sonner")
+      expect(specifier).not.toBe("@/components/ui/sonner")
+    }
+  })
+
+  it("keeps deferred modal, slider, and toast modules out of static route imports", () => {
+    expect(parseStaticValueImports("src/hooks/use-wordset-update.ts")).not.toContain("sonner")
+    expect(parseStaticValueImports("src/components/cache-invalidator.tsx")).not.toContain("@/components/ui/sonner")
+    expect(parseStaticValueImports("src/components/cache-invalidator.tsx")).not.toContain("sonner")
+
+    const wordsPageImports = parseStaticValueImports("app/words/page.tsx")
+    expect(wordsPageImports).not.toContain("@/components/words")
+    expect(wordsPageImports).not.toContain("@/components/words/words-settings-overlay")
+    expect(wordsPageImports).not.toContain("@/components/words/mobile-wordset-modal")
+    expect(wordsPageImports).not.toContain("@/components/game/practice-settings-dialog")
+
+    expect(parseStaticValueImports("src/components/game/practice-settings.tsx")).not.toContain("./practice-settings-dialog")
+    expect(parseStaticValueImports("src/components/game/practice-settings-trigger.tsx")).not.toContain("@radix-ui/react-dialog")
+
+    expect(parseStaticValueImports("src/features/reader/reader-app.tsx")).not.toContain("./components/KanjiSheet")
+    expect(parseStaticValueImports("src/features/reader/components/KanjiDetails.tsx")).not.toContain("@/components/ui/dialog")
+    expect(parseStaticValueImports("src/features/reader/components/KanjiDetails.tsx")).not.toContain("@radix-ui/react-dialog")
+  })
+
+  it("renders children without mounting Toaster initially, and mounts a theme-synced Toaster on wordset update events", async () => {
     localStorage.setItem("theme", "notebook-dark")
-
-    const { unmount } = render(
-      <ThemeProvider>
-        <I18nProvider initialLang="en">
-          <WordsLayout>
-            <div>Words practice content</div>
-          </WordsLayout>
-        </I18nProvider>
-      </ThemeProvider>,
-    )
-
-    expect(screen.getByText("Words practice content")).toBeTruthy()
-
-    act(() => {
-      toast("Dictionary update check")
+    let emit: ((event: WordsetEvent) => void) | undefined
+    const subscribeSpy = spyOn(wordsets, "subscribeWordsetUpdates").mockImplementation((listener) => {
+      emit = listener
+      return () => { emit = undefined }
     })
 
-    await waitFor(() => {
-      const toaster = document.querySelector("[data-sonner-toaster]")
-      expect(toaster).not.toBeNull()
-      expect(toaster?.getAttribute("data-theme")).toBe("dark")
-    })
+    let unmount: (() => void) | undefined
+    try {
+      ;({ unmount } = render(
+        <ThemeProvider>
+          <I18nProvider initialLang="en">
+            <WordsLayout>
+              <div>Words practice content</div>
+            </WordsLayout>
+          </I18nProvider>
+        </ThemeProvider>,
+      ))
 
-    unmount()
+      expect(screen.getByText("Words practice content")).toBeTruthy()
+      expect(document.querySelector("[data-sonner-toaster]")).toBeNull()
+
+      await act(async () => {
+        emit?.({ type: "update-available", lang: "en" })
+      })
+
+      await waitFor(() => {
+        const toaster = document.querySelector("[data-sonner-toaster]")
+        expect(toaster).not.toBeNull()
+        expect(toaster?.getAttribute("data-theme")).toBe("dark")
+        expect(screen.getByText("Update Available")).toBeTruthy()
+      })
+    } finally {
+      unmount?.()
+      subscribeSpy.mockRestore()
+    }
   })
 })

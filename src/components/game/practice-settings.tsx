@@ -1,8 +1,14 @@
 "use client"
+import dynamic from "next/dynamic"
 import { useState, type ReactNode } from "react"
-import { PracticeSettingsDialog, PracticeSettingsTrigger } from "./practice-settings-dialog"
+import { PracticeSettingsTrigger } from "./practice-settings-trigger"
 import { SessionSection } from "@/components/game/session-settings-section"
 import type { CommonPracticeSettings } from "@/lib/practice-preferences"
+
+const PracticeSettingsDialog = dynamic(
+  () => import("./practice-settings-dialog").then((m) => m.PracticeSettingsDialog),
+  { ssr: false },
+)
 
 export function PracticeSettings<Settings extends CommonPracticeSettings>({ settings, onApply, children }: {
   settings: Settings

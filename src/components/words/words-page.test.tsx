@@ -34,13 +34,13 @@ describe("Words filter initialization", () => {
                 expect(pending).toHaveLength(2)
                 if (applyBeforeLoad) {
                     fireEvent.click(screen.getByTestId("settings-trigger"))
-                    fireEvent.click(screen.getByRole("button", { name: "20" }))
+                    fireEvent.click(await screen.findByRole("button", { name: "20" }))
                     fireEvent.click(screen.getByRole("button", { name: "Save Settings" }))
                 }
                 await act(async () => pending[1]!(groups))
                 await act(async () => pending[0]!([{ ...groups[0]!, id: "obsolete", label: "Obsolete" }]))
                 fireEvent.click(screen.getByTestId("settings-trigger"))
-                fireEvent.click(screen.getByRole("radio", { name: /Custom/ }))
+                fireEvent.click(await screen.findByRole("radio", { name: /Custom/ }))
                 expect(screen.queryByText("Obsolete")).toBeNull()
                 const save = screen.getByRole("button", { name: "Save Settings" })
                 if (applyBeforeLoad) expect(save).toBeDisabled()
@@ -224,19 +224,19 @@ describe("Words mode-aware subtitle", () => {
 
                 // Switch to katakana -> still tipTyping
                 fireEvent.click(screen.getByTestId("settings-trigger"))
-                fireEvent.click(screen.getByRole("radio", { name: new RegExp(locale.katakanaLabel) }))
+                fireEvent.click(await screen.findByRole("radio", { name: new RegExp(locale.katakanaLabel) }))
                 fireEvent.click(screen.getByRole("button", { name: locale["settings.saveSettings"] }))
                 expect(await screen.findByText(locale.tipTyping)).toBeTruthy()
 
                 // Switch to both -> still tipTyping
                 fireEvent.click(screen.getByTestId("settings-trigger"))
-                fireEvent.click(screen.getByRole("radio", { name: new RegExp(locale.bothLabel) }))
+                fireEvent.click(await screen.findByRole("radio", { name: new RegExp(locale.bothLabel) }))
                 fireEvent.click(screen.getByRole("button", { name: locale["settings.saveSettings"] }))
                 expect(await screen.findByText(locale.tipTyping)).toBeTruthy()
 
                 // Switch to custom -> tip (typing + filter)
                 fireEvent.click(screen.getByTestId("settings-trigger"))
-                fireEvent.click(screen.getByRole("radio", { name: new RegExp(locale.custom) }))
+                fireEvent.click(await screen.findByRole("radio", { name: new RegExp(locale.custom) }))
                 fireEvent.click(screen.getByRole("button", { name: locale["settings.saveSettings"] }))
                 expect(await screen.findByText(locale.tip)).toBeTruthy()
             } finally {
