@@ -21,8 +21,14 @@ const FORBIDDEN_CJK_FAMILIES = [
 // Guard against regressions returning large CJK font stylesheets to <head>.
 export const MAX_HEAD_CSS_GZIP_BYTES = 25 * 1024
 
+// Guard against unhashed or unsubsetted bootstrap-injected CJK font stylesheets.
+export const VERSIONED_CJK_CSS_HREF_RE = /^\/fonts\/[a-f0-9]{12}\/notebook-cjk\.css$/
+export const MAX_BOOTSTRAP_CJK_CSS_GZIP_BYTES = 155 * 1024
+
 const HEAD_RE = /<head\b[^>]*>([\s\S]*?)<\/head>/i
 const LINK_TAG_RE = /<link\b[^>]*>/gi
+const SCRIPT_TAG_RE = /<script\b[^>]*>([\s\S]*?)<\/script>/gi
+const BOOTSTRAP_CJK_HREF_RE = /["'](\/fonts\/[^"']*notebook-cjk\.css)["']/g
 const ATTR_RE = /([a-zA-Z0-9_-]+)="([^"]*)"/g
 
 export function extractHeadStylesheetHrefs(html: string): string[] {
@@ -47,25 +53,48 @@ export function extractHeadStylesheetHrefs(html: string): string[] {
   return hrefs
 }
 
+export function extractBootstrapCjkStylesheetHrefs(html: string): string[] {
+  const headMatch = html.match(HEAD_RE)
+  const head = headMatch?.[1]
+  if (!head) return []
+  const hrefs = new Set<string>()
+
+  for (const scriptMatch of head.matchAll(SCRIPT_TAG_RE)) {
+    const scriptBody = scriptMatch[1]
+    if (!scriptBody) continue
+    for (const hrefMatch of scriptBody.matchAll(BOOTSTRAP_CJK_HREF_RE)) {
+      if (hrefMatch[1]) hrefs.add(hrefMatch[1])
+    }
+  }
+  return Array.from(hrefs)
+}
+
 export interface RouteCssAudit {
   route: string
   stylesheets: string[]
   rawBytes: number
   gzipBytes: number
+  bootstrapCjkHrefs: string[]
+  bootstrapCjkRawBytes: number
+  bootstrapCjkGzipBytes: number
   violations: string[]
 }
 
 export async function auditPrerenderedHeadCss(rootDir = process.cwd()): Promise<RouteCssAudit[]> {
   const appServerDir = path.join(rootDir, ".next", "server", "app")
+  const publicFontsDir = path.resolve(rootDir, "public", "fonts")
   const results: RouteCssAudit[] = []
 
   for (const { route, htmlFile } of PRERENDERED_ROUTES) {
     const htmlPath = path.join(appServerDir, htmlFile)
     const html = await readFile(htmlPath, "utf8")
     const hrefs = extractHeadStylesheetHrefs(html)
+    const bootstrapCjkHrefs = extractBootstrapCjkStylesheetHrefs(html)
     const violations: string[] = []
     let rawBytes = 0
     let gzipBytes = 0
+    let bootstrapCjkRawBytes = 0
+    let bootstrapCjkGzipBytes = 0
 
     for (const href of hrefs) {
       if (href.includes("/fonts/") || href.includes("notebook-cjk")) {
@@ -94,7 +123,49 @@ export async function auditPrerenderedHeadCss(rootDir = process.cwd()): Promise<
       )
     }
 
-    results.push({ route, stylesheets: hrefs, rawBytes, gzipBytes, violations })
+    if (bootstrapCjkHrefs.length === 0) {
+      violations.push("Missing bootstrap-injected CJK font stylesheet reference in <head> script")
+    } else {
+      for (const href of bootstrapCjkHrefs) {
+        if (!VERSIONED_CJK_CSS_HREF_RE.test(href)) {
+          violations.push(
+            `Bootstrap-injected CJK font stylesheet URL must be versioned (/fonts/<12-hex>/notebook-cjk.css), found: ${href}`,
+          )
+          continue
+        }
+        const resolvedCssPath = path.resolve(rootDir, "public", href.slice(1))
+        const relToFonts = path.relative(publicFontsDir, resolvedCssPath)
+        if (relToFonts.startsWith("..") || path.isAbsolute(relToFonts)) {
+          violations.push(`Bootstrap-injected CJK font stylesheet escapes public/fonts/: ${href}`)
+          continue
+        }
+        try {
+          const css = await readFile(resolvedCssPath)
+          const raw = css.byteLength
+          const gzip = gzipSync(css).byteLength
+          bootstrapCjkRawBytes += raw
+          bootstrapCjkGzipBytes += gzip
+          if (gzip > MAX_BOOTSTRAP_CJK_CSS_GZIP_BYTES) {
+            violations.push(
+              `Bootstrap-injected CJK CSS ${href} gzipped size ${(gzip / 1024).toFixed(1)} KB exceeds ${(MAX_BOOTSTRAP_CJK_CSS_GZIP_BYTES / 1024).toFixed(1)} KB budget`,
+            )
+          }
+        } catch {
+          violations.push(`Bootstrap-injected CJK font stylesheet file not found at public${href}`)
+        }
+      }
+    }
+
+    results.push({
+      route,
+      stylesheets: hrefs,
+      rawBytes,
+      gzipBytes,
+      bootstrapCjkHrefs,
+      bootstrapCjkRawBytes,
+      bootstrapCjkGzipBytes,
+      violations,
+    })
   }
 
   return results
@@ -107,7 +178,10 @@ if (import.meta.main) {
   for (const audit of audits) {
     const rawKb = (audit.rawBytes / 1024).toFixed(1)
     const gzipKb = (audit.gzipBytes / 1024).toFixed(1)
-    console.log(`${audit.route.padEnd(12)} ${audit.stylesheets.length} stylesheet(s)  ${rawKb} KB raw / ${gzipKb} KB gzip`)
+    const cjkGzipKb = (audit.bootstrapCjkGzipBytes / 1024).toFixed(1)
+    console.log(
+      `${audit.route.padEnd(12)} ${audit.stylesheets.length} stylesheet(s)  ${rawKb} KB raw / ${gzipKb} KB gzip  (bootstrap CJK: ${cjkGzipKb} KB gzip)`,
+    )
     for (const violation of audit.violations) {
       hasViolations = true
       console.error(`  FAIL: ${violation}`)
@@ -117,6 +191,8 @@ if (import.meta.main) {
   if (hasViolations) {
     process.exitCode = 1
   } else {
-    console.log("Head CSS audit passed: zero CJK @font-face stylesheets in render-blocking <head>.")
+    console.log(
+      "Head CSS audit passed: zero CJK @font-face stylesheets in render-blocking <head>, and bootstrap CJK CSS is versioned and within budget.",
+    )
   }
 }
