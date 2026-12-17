@@ -496,7 +496,7 @@ describe('ReaderApp lazy dictionary & Kuromoji bootstrap and restCount gating', 
     })
   })
 
-  it('unmounts the loading skeleton immediately when warm-up or analysis fails and shows the error alert with Retry', async () => {
+  it('unmounts the loading skeleton immediately when warm-up or analysis fails and shows the error card with Retry', async () => {
     spyOn(dictionary, 'loadCore').mockResolvedValue({
       words: 'JMdict common',
       kanji: 'KANJIDIC2',
@@ -533,7 +533,7 @@ describe('ReaderApp lazy dictionary & Kuromoji bootstrap and restCount gating', 
 
     await waitFor(() => {
       expect(container.querySelector('section[aria-busy="true"]') === null).toBe(true)
-      expect(screen.getByRole('alert')).toHaveTextContent('The text analyzer could not be started. Please try again.')
+      expect(screen.getByText('The text analyzer could not be started. Please try again.')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
     })
 
@@ -542,7 +542,8 @@ describe('ReaderApp lazy dictionary & Kuromoji bootstrap and restCount gating', 
 
     await waitFor(() => {
       expect(container.querySelector('section[aria-busy="true"]') === null).toBe(true)
-      expect(screen.getByRole('alert')).toHaveTextContent('Could not analyze this text. Please try again.')
+      expect(screen.queryByText('The text analyzer could not be started. Please try again.')).toBeNull()
+      expect(screen.getByText('Could not analyze this text. Please try again.')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
     })
   })
