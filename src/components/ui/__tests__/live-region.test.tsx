@@ -138,24 +138,27 @@ describe("LiveAnnouncerProvider and LiveRegion", () => {
 })
 
 describe("Accessible live announcements across components", () => {
-  it("preserves the main landmark in PracticeReady during SSR hydration fallback", () => {
+  it("announces loading politely from a card-level PracticeReady fallback inside the page's main landmark", () => {
     const html = renderToString(
       <ThemeProvider>
         <I18nProvider initialLang="en">
-          <PracticeReady>
-            <main>Loaded</main>
-          </PracticeReady>
+          <main id="main-content">
+            <PracticeReady>
+              <p>Loaded</p>
+            </PracticeReady>
+          </main>
         </I18nProvider>
       </ThemeProvider>,
     )
     const wrapper = document.createElement("div")
     wrapper.innerHTML = html
 
-    const main = wrapper.querySelector("main")
-    expect(main).not.toBeNull()
-    expect(main?.getAttribute("role")).toBeNull()
+    expect(wrapper.querySelectorAll("main")).toHaveLength(1)
+    const busy = wrapper.querySelector('main [aria-busy="true"]')
+    expect(busy).not.toBeNull()
+    expect(busy?.getAttribute("role")).toBeNull()
 
-    const status = main?.querySelector('p[role="status"]')
+    const status = busy?.querySelector('p[role="status"]')
     expect(status).not.toBeNull()
     expect(status?.getAttribute("aria-live")).toBe("polite")
     expect(status?.textContent).toBe("Loading...")

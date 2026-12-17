@@ -76,7 +76,11 @@ export function I18nProvider({ children, initialLang = DEFAULT_LANG, translation
 
   const value = useMemo<I18nContextValue>(() => ({ lang, setLang, t, isLoading }), [lang, setLang, t, isLoading])
 
-  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>
+  return <I18nContext value={value}>{children}</I18nContext>
+}
+
+export function useOptionalI18n() {
+  return useContext(I18nContext)
 }
 
 export function useI18n() {

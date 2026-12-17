@@ -1,9 +1,9 @@
 "use client"
 
 import { Component, Fragment, type ErrorInfo, type ReactNode } from "react"
-import { ErrorStateCard } from "@/components/error-state-card"
+import { DefaultErrorStateCard } from "@/components/error-state-card"
 
-export interface ErrorBoundaryFallbackProps {
+interface ErrorBoundaryFallbackProps {
   error: Error
   reset: () => void
 }
@@ -53,19 +53,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       if (fallback !== undefined) {
         return fallback
       }
-      return (
-        <ErrorStateCard
-          isError
-          kickerJa="エラー"
-          kicker="Something went wrong"
-          title="Something interrupted your practice."
-          description="Your saved progress is safe. Try reloading this screen or return home to pick another exercise."
-          retryLabel="Try again"
-          onRetry={this.reset}
-          homeLabel="Back to home"
-          homeHref="/"
-        />
-      )
+      return <DefaultErrorStateCard onRetry={this.reset} />
     }
 
     return <Fragment key={resetKey}>{this.props.children}</Fragment>

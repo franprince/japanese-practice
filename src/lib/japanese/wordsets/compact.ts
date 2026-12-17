@@ -2,30 +2,16 @@
 import type { JapaneseWord } from "@/types/japanese"
 import type { KanaDictionary, KanaGroup } from "@/types/kana"
 import kanaDictionaryData from "../shared/kanaDictionary.json"
+import { buildKanaRomajiMap } from "../shared/kana-dictionary-loader"
+import { buildKanaRomajiTables, convertKanaWithTables, hasRomajiWithTables } from "../shared/romaji"
 import type { WordSets } from "./contracts"
 import { WordsetError } from "./errors"
 
 export const COMPACT_WORDSET_V1_FORMAT = "compact-v1" as const
 export const COMPACT_WORDSET_V2_FORMAT = "compact-v2" as const
-export const COMPACT_WORDSET_FORMAT = COMPACT_WORDSET_V2_FORMAT
 export const EMPTY_ROMAJI_KANA_RE = /^[ゝゞゐゑヽヾヰヱー]$/
 
-export type CompactV1WordTuple =
-  | [string, string, number[]]
-  | [string, string, number[], string | null]
-  | [string, string, number[], string | null, string | null]
-  | [string, string, number[], string | null, string | null, 0 | 1]
-
-export interface CompactV1WordsetPayload {
-  format: typeof COMPACT_WORDSET_V1_FORMAT
-  version: number
-  groupTable: string[]
-  hiraganaWords: CompactV1WordTuple[]
-  katakanaWords: CompactV1WordTuple[]
-  bothForms?: CompactV1WordTuple[]
-}
-
-export type CompactV2WordTuple =
+type CompactV2WordTuple =
   | [string]
   | [string, string | null]
   | [string, string | null, string | null]
@@ -42,9 +28,6 @@ export interface CompactV2WordsetPayload {
   bothForms?: CompactV2WordTuple[]
 }
 
-export type CompactWordTuple = CompactV2WordTuple
-export type CompactWordsetPayload = CompactV2WordsetPayload
-
 const KANA_START = 0x3040
 const KANA_RANGE = 0xc0 // 0x3040..0x30ff
 
@@ -53,7 +36,6 @@ const singleGroupLo = new Uint32Array(KANA_RANGE)
 const singleGroupHi = new Uint32Array(KANA_RANGE)
 const isSecondKanaChar = new Uint8Array(KANA_RANGE)
 const multiGroupMap = new Map<number, [number, number]>()
-const kanaRomajiMap: Record<string, string> = {}
 
 const dictionary = kanaDictionaryData as unknown as KanaDictionary
 for (const groups of Object.values(dictionary) as Record<string, KanaGroup>[]) {
@@ -62,10 +44,7 @@ for (const groups of Object.values(dictionary) as Record<string, KanaGroup>[]) {
     groupIds.push(groupId)
     const loBit = idx < 32 ? (1 << idx) >>> 0 : 0
     const hiBit = idx >= 32 ? (1 << (idx - 32)) >>> 0 : 0
-    for (const [ch, romajiList] of Object.entries(group.characters)) {
-      if (!kanaRomajiMap[ch]) {
-        kanaRomajiMap[ch] = Array.isArray(romajiList) && romajiList.length > 0 ? romajiList[0] ?? "" : ""
-      }
+    for (const ch of Object.keys(group.characters)) {
       if (ch.length === 1) {
         const off = ch.charCodeAt(0) - KANA_START
         if (off >= 0 && off < KANA_RANGE) {
@@ -90,53 +69,10 @@ for (const groups of Object.values(dictionary) as Record<string, KanaGroup>[]) {
   }
 }
 
-const singleRomaji: string[] = new Array(KANA_RANGE).fill("")
-const hasSingleRomaji = new Uint8Array(KANA_RANGE)
-const multiRomaji = new Map<number, string>()
-for (let off = 0; off < KANA_RANGE; off += 1) {
-  const code = KANA_START + off
-  const ch = String.fromCharCode(code)
-  const kataCode = code >= 0x3041 && code <= 0x3096 ? code + 0x60 : code
-  const romaji = kanaRomajiMap[ch] || kanaRomajiMap[String.fromCharCode(kataCode)] || ""
-  singleRomaji[off] = romaji
-  if (code !== 0x3063 && code !== 0x30c3 && code !== 0x30fc && romaji.trim()) {
-    hasSingleRomaji[off] = 1
-  }
-}
-for (const [kanaKey, romajiVal] of Object.entries(kanaRomajiMap)) {
-  if (kanaKey.length === 2) {
-    const c1 = kanaKey.charCodeAt(0)
-    const c2 = kanaKey.charCodeAt(1)
-    const off2 = c2 - KANA_START
-    if (off2 >= 0 && off2 < KANA_RANGE) isSecondKanaChar[off2] = 1
-    multiRomaji.set((c1 << 16) | c2, romajiVal)
-  }
-}
+const romajiTables = buildKanaRomajiTables(buildKanaRomajiMap(dictionary))
 
 function hasDerivedRomaji(text: string): boolean {
-  const len = text.length
-  for (let i = 0; i < len; i += 1) {
-    const c1 = text.charCodeAt(i)
-    if (c1 === 0x3063 || c1 === 0x30c3 || c1 === 0x30fc) {
-      continue
-    }
-    const off1 = c1 - KANA_START
-    if (off1 >= 0 && off1 < KANA_RANGE) {
-      if (hasSingleRomaji[off1]) return true
-    } else {
-      const mapped = kanaRomajiMap[text[i]!]
-      if (mapped && mapped.trim()) return true
-    }
-    if (i + 1 < len) {
-      const c2 = text.charCodeAt(i + 1)
-      const off2 = c2 - KANA_START
-      if (off2 >= 0 && off2 < KANA_RANGE && isSecondKanaChar[off2]) {
-        const m = multiRomaji.get((c1 << 16) | c2)
-        if (m && m.trim()) return true
-      }
-    }
-  }
-  return false
+  return hasRomajiWithTables(text, romajiTables)
 }
 
 export function deriveWordGroups(kana: string): string[] {
@@ -177,85 +113,7 @@ export function deriveWordGroups(kana: string): string[] {
 }
 
 export function deriveWordRomaji(text: string): string {
-  let romaji = ""
-  let i = 0
-  const len = text.length
-  while (i < len) {
-    const c1 = text.charCodeAt(i)
-    if (c1 === 0x3063 || c1 === 0x30c3) {
-      let nextMapped = ""
-      if (i + 1 < len) {
-        const n1 = text.charCodeAt(i + 1)
-        if (i + 2 < len) {
-          const n2 = text.charCodeAt(i + 2)
-          const off2 = n2 - KANA_START
-          if (off2 >= 0 && off2 < KANA_RANGE && isSecondKanaChar[off2]) {
-            nextMapped = multiRomaji.get((n1 << 16) | n2) ?? ""
-          }
-        }
-        if (!nextMapped) {
-          const off1 = n1 - KANA_START
-          if (off1 >= 0 && off1 < KANA_RANGE) nextMapped = singleRomaji[off1]!
-          else nextMapped = kanaRomajiMap[text[i + 1]!] || ""
-        }
-      }
-      if (nextMapped) {
-        const fc = nextMapped.charCodeAt(0) | 32
-        if (fc >= 98 && fc <= 122 && fc !== 101 && fc !== 105 && fc !== 111 && fc !== 117) {
-          romaji += nextMapped[0]
-        }
-      }
-      i += 1
-      continue
-    }
-    if (c1 === 0x30fc) {
-      const rlen = romaji.length
-      if (rlen > 0) {
-        const last = romaji.charCodeAt(rlen - 1)
-        if (last === 97) romaji = romaji.slice(0, -1) + "ā"
-        else if (last === 105) romaji = romaji.slice(0, -1) + "ī"
-        else if (last === 117) romaji = romaji.slice(0, -1) + "ū"
-        else if (last === 101) romaji = romaji.slice(0, -1) + "ē"
-        else if (last === 111) romaji = romaji.slice(0, -1) + "ō"
-      }
-      i += 1
-      continue
-    }
-    if (i + 1 < len) {
-      const c2 = text.charCodeAt(i + 1)
-      const off2 = c2 - KANA_START
-      if (off2 >= 0 && off2 < KANA_RANGE && isSecondKanaChar[off2]) {
-        const m = multiRomaji.get((c1 << 16) | c2)
-        if (m) {
-          romaji += m
-          i += 2
-          continue
-        }
-      }
-    }
-    const off1 = c1 - KANA_START
-    if (off1 >= 0 && off1 < KANA_RANGE) romaji += singleRomaji[off1]!
-    else romaji += kanaRomajiMap[text[i]!] || ""
-    i += 1
-  }
-
-  let hasPair = false
-  for (let j = 0; j + 1 < romaji.length; j += 1) {
-    const a = romaji.charCodeAt(j)
-    const b = romaji.charCodeAt(j + 1)
-    if ((a === b && (a === 97 || a === 105 || a === 117 || a === 101 || a === 111)) || (a === 111 && b === 117)) {
-      hasPair = true
-      break
-    }
-  }
-  if (!hasPair) return romaji
-  return romaji
-    .replace(/aa/g, "ā")
-    .replace(/ii/g, "ī")
-    .replace(/uu/g, "ū")
-    .replace(/ee/g, "ē")
-    .replace(/oo/g, "ō")
-    .replace(/ou/g, "ō")
+  return convertKanaWithTables(text, romajiTables)
 }
 
 function kataToHira(text: string): string {

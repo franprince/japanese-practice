@@ -449,3 +449,167 @@ describe("Words load errors and retry", () => {
         expect(result.current.roundId).toBeGreaterThan(firstRoundId!)
     })
 })
+
+describe("Words keyboard shortcuts", () => {
+    it("selects options with keys 1-3 and advances with Enter in guess mode", async () => {
+        const getChar = spyOn(words, "getRandomCharacter")
+            .mockResolvedValueOnce(word("a"))
+            .mockResolvedValueOnce(word("i"))
+            .mockResolvedValueOnce(word("u"))
+            .mockResolvedValueOnce(word("e"))
+            .mockResolvedValueOnce(word("o"))
+            .mockResolvedValueOnce(word("ka"))
+        try {
+            const { result } = renderHook(() => useWordGame({
+                mode: "hiragana", filter, gameType: "guess",
+                disableNext: false, suppressFocus: false, lang: "en", sessionId: 0, onSessionEvent: mock(),
+            }))
+            await waitFor(() => expect(result.current.options).toHaveLength(3))
+
+            // Out-of-range digits and modifier keys are ignored
+            await act(async () => {
+                window.dispatchEvent(new KeyboardEvent("keydown", { key: "0", bubbles: true }))
+                window.dispatchEvent(new KeyboardEvent("keydown", { key: "4", bubbles: true }))
+                window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", ctrlKey: true, bubbles: true }))
+                window.dispatchEvent(new KeyboardEvent("keydown", { key: "2", metaKey: true, bubbles: true }))
+                window.dispatchEvent(new KeyboardEvent("keydown", { key: "3", altKey: true, bubbles: true }))
+            })
+            expect(result.current.feedback).toBeNull()
+            expect(result.current.selectedOption).toBeNull()
+
+            // Key "2" selects and submits options[1]
+            const secondOption = result.current.options![1]!
+            await act(async () => {
+                window.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true }))
+            })
+            expect(result.current.selectedOption).toBe(secondOption)
+            expect(result.current.userInput).toBe(secondOption)
+            expect(result.current.feedback).toBe(secondOption === "a" ? "correct" : "incorrect")
+
+            // Digits after feedback do not change selection
+            await act(async () => {
+                window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))
+            })
+            expect(result.current.selectedOption).toBe(secondOption)
+
+            // Enter after feedback loads the next word
+            await act(async () => {
+                window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+            })
+            await waitFor(() => expect(result.current.currentWord?.romaji).toBe("e"))
+            expect(result.current.feedback).toBeNull()
+            expect(result.current.selectedOption).toBeNull()
+        } finally {
+            getChar.mockRestore()
+        }
+    })
+
+    for (const gameType of ["words", "characters"] as const) {
+        it(`handles Enter and Escape in ${gameType} typed mode even when input is unfocused`, async () => {
+            resolvers = []
+            const { result } = renderHook(() => useWordGame({
+                mode: "hiragana", filter, gameType,
+                disableNext: false, suppressFocus: false, lang: "en", sessionId: 0, onSessionEvent: mock(),
+            }))
+            await resolveWord(0, "aiu")
+
+            // Enter with empty/whitespace input does nothing
+            act(() => result.current.setUserInput("   "))
+            await act(async () => {
+                window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+            })
+            expect(result.current.feedback).toBeNull()
+
+            // Escape clears input before submission
+            act(() => result.current.setUserInput("partial"))
+            act(() => {
+                window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+            })
+            expect(result.current.userInput).toBe("")
+
+            // Native input Escape is preserved (does not clear via global handler)
+            act(() => result.current.setUserInput("keep"))
+            const inputEl = document.createElement("input")
+            document.body.appendChild(inputEl)
+            try {
+                act(() => {
+                    inputEl.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+                })
+                expect(result.current.userInput).toBe("keep")
+            } finally {
+                inputEl.remove()
+            }
+
+            // Enter submits non-empty input even without input focus
+            act(() => result.current.setUserInput("aiu"))
+            await act(async () => {
+                window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+            })
+            expect(result.current.feedback).toBe("correct")
+
+            // Escape after feedback does not clear userInput
+            act(() => {
+                window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+            })
+            expect(result.current.userInput).toBe("aiu")
+
+            // Enter after feedback loads the next word
+            act(() => {
+                window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+            })
+            expect(resolvers).toHaveLength(2)
+            await resolveWord(1, "kaki")
+            expect(result.current.currentWord?.romaji).toBe("kaki")
+            expect(result.current.feedback).toBeNull()
+        })
+    }
+
+    it("disables keyboard shortcuts when suppressFocus, disableNext, dialog, or IME composition is active", async () => {
+        resolvers = []
+        const { result, rerender } = renderHook(
+            ({ suppressFocus, disableNext }: { suppressFocus: boolean; disableNext: boolean }) => useWordGame({
+                mode: "hiragana", filter, gameType: "words",
+                disableNext, suppressFocus, lang: "en", sessionId: 0, onSessionEvent: mock(),
+            }),
+            { initialProps: { suppressFocus: true, disableNext: false } },
+        )
+        await resolveWord(0, "a")
+        act(() => result.current.setUserInput("a"))
+
+        // suppressFocus=true (settings overlay or mobile modal open) blocks Enter and Escape
+        await act(async () => {
+            window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+            window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+        })
+        expect(result.current.feedback).toBeNull()
+        expect(result.current.userInput).toBe("a")
+
+        // disableNext=true (session summary open) blocks Enter and Escape
+        rerender({ suppressFocus: false, disableNext: true })
+        await act(async () => {
+            window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+            window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+        })
+        expect(result.current.feedback).toBeNull()
+        expect(result.current.userInput).toBe("a")
+
+        // Active with dialog target or IME composing blocks shortcuts
+        rerender({ suppressFocus: false, disableNext: false })
+        const dialog = document.createElement("div")
+        dialog.setAttribute("role", "dialog")
+        const dialogChild = document.createElement("div")
+        dialog.appendChild(dialogChild)
+        document.body.appendChild(dialog)
+        try {
+            await act(async () => {
+                dialogChild.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+                dialogChild.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+                window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }))
+            })
+            expect(result.current.feedback).toBeNull()
+            expect(result.current.userInput).toBe("a")
+        } finally {
+            dialog.remove()
+        }
+    })
+})
