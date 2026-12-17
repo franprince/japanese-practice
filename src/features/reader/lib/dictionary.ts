@@ -37,6 +37,10 @@ const byForm = new Map<string, Word[]>()
 const kanjiByChar = new Map<string, Kanji>()
 const glossIndex = new Map<string, GlossPosting[]>()
 let indexedWordCount = 0
+const GLOSS_SLICE_BUDGET_MS = 8
+let glossIndexPromise: Promise<void> | undefined
+let glossIndexUrgent = false
+let wakeIdleWaiter: (() => void) | undefined
 const STROKE_BUCKET_COUNT = 64
 const strokeBuckets = new Map<number, Promise<Record<string, string[]>>>()
 
@@ -83,6 +87,7 @@ async function loadCoreOnce(): Promise<Meta> {
   for (const [char, meanings, onyomi, kunyomi, strokeCount, grade, jlpt] of kanji) {
     kanjiByChar.set(char, { char, meanings, onyomi, kunyomi, strokeCount, grade, jlpt })
   }
+  scheduleGlossWarmUp()
   return meta
 }
 
@@ -98,6 +103,7 @@ export function loadRest(): Promise<number> {
 async function loadRestOnce(): Promise<number> {
   const rest = await getJSON<RawWord[]>('words-rest.json')
   addWords(rest)
+  if (rest.length > 0) scheduleGlossWarmUp()
   return rest.length
 }
 
@@ -123,6 +129,9 @@ export function resetDictionary(): void {
   kanjiByChar.clear()
   glossIndex.clear()
   indexedWordCount = 0
+  glossIndexUrgent = false
+  glossIndexPromise = undefined
+  wakeIdleWaiter?.()
   core = undefined
   restCount = undefined
   strokeBuckets.clear()
@@ -194,36 +203,139 @@ const normalizeGloss = (g: string) =>
 // Basic vocabulary first: an N5 word beats an N1 word with the same gloss.
 const JLPT_BONUS: Record<string, number> = { N5: 10, N4: 8, N3: 6, N2: 4, N1: 2 }
 
-function syncGlossIndex() {
-  for (; indexedWordCount < words.length; indexedWordCount++) {
-    const word = words[indexedWordCount]!
-    for (let si = 0; si < word.senses.length; si++) {
-      const glosses = word.senses[si]!.glosses
-      for (let gi = 0; gi < glosses.length; gi++) {
-        const normalized = normalizeGloss(glosses[gi]!)
-        const trimmed = normalized.trim()
-        if (!trimmed) continue
-        const posting: GlossPosting = {
-          word,
-          normalized,
-          penalty: si * 6 + Math.min(gi * 0.3, 1.5),
-        }
-        for (const token of new Set(trimmed.split(' '))) {
-          const list = glossIndex.get(token)
-          if (list) list.push(posting)
-          else glossIndex.set(token, [posting])
-        }
+type IdleDeadlineLike = { timeRemaining: () => number }
+type SchedulerLike = { yield?: () => Promise<void> }
+type GlobalScheduling = typeof globalThis & {
+  requestIdleCallback?: (cb: (deadline: IdleDeadlineLike) => void) => number
+  cancelIdleCallback?: (handle: number) => void
+  scheduler?: SchedulerLike
+}
+
+const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now())
+
+function yieldMacrotask(): Promise<void> {
+  return new Promise<void>((resolve) => setTimeout(resolve, 0))
+}
+
+function yieldUrgent(): Promise<void> {
+  const scheduler = (globalThis as GlobalScheduling).scheduler
+  if (typeof scheduler?.yield === 'function') {
+    return scheduler.yield()
+  }
+  return yieldMacrotask()
+}
+
+function waitForIdleSlice(): Promise<number> {
+  const scheduling = globalThis as GlobalScheduling
+  if (typeof scheduling.requestIdleCallback !== 'function') {
+    return yieldMacrotask().then(() => GLOSS_SLICE_BUDGET_MS)
+  }
+  return new Promise<number>((resolve) => {
+    let settled = false
+    const finish = (budgetMs: number) => {
+      if (settled) return
+      settled = true
+      wakeIdleWaiter = undefined
+      resolve(budgetMs)
+    }
+    const handle = scheduling.requestIdleCallback!((deadline) => {
+      const remaining = typeof deadline?.timeRemaining === 'function'
+        ? deadline.timeRemaining()
+        : GLOSS_SLICE_BUDGET_MS
+      finish(Math.min(GLOSS_SLICE_BUDGET_MS, Math.max(1, remaining)))
+    })
+    wakeIdleWaiter = () => {
+      if (typeof scheduling.cancelIdleCallback === 'function') {
+        scheduling.cancelIdleCallback(handle)
+      }
+      finish(GLOSS_SLICE_BUDGET_MS)
+    }
+  })
+}
+
+function indexWord(word: Word) {
+  for (let si = 0; si < word.senses.length; si++) {
+    const glosses = word.senses[si]!.glosses
+    for (let gi = 0; gi < glosses.length; gi++) {
+      const normalized = normalizeGloss(glosses[gi]!)
+      const trimmed = normalized.trim()
+      if (!trimmed) continue
+      const posting: GlossPosting = {
+        word,
+        normalized,
+        penalty: si * 6 + Math.min(gi * 0.3, 1.5),
+      }
+      for (const token of new Set(trimmed.split(' '))) {
+        const list = glossIndex.get(token)
+        if (list) list.push(posting)
+        else glossIndex.set(token, [posting])
       }
     }
   }
 }
 
-/** English → Japanese search over the glosses. */
-export function searchEnglish(query: string, limit = 40): Word[] {
-  const q = normalizeGloss(query)
-  const trimmed = q.trim()
-  if (trimmed.length < 2) return []
-  syncGlossIndex()
+function indexGlossSlice(budgetMs: number) {
+  const start = nowMs()
+  let processed = 0
+  while (indexedWordCount < words.length) {
+    indexWord(words[indexedWordCount++]!)
+    processed++
+    if (budgetMs <= 0 || ((processed & 7) === 0 && nowMs() - start >= budgetMs)) {
+      break
+    }
+  }
+}
+
+function syncGlossIndex() {
+  while (indexedWordCount < words.length) {
+    indexWord(words[indexedWordCount++]!)
+  }
+}
+
+function ensureGlossIndex(mode: 'idle' | 'urgent'): Promise<void> {
+  if (indexedWordCount >= words.length) return Promise.resolve()
+  if (mode === 'urgent') {
+    glossIndexUrgent = true
+    wakeIdleWaiter?.()
+  }
+  if (glossIndexPromise) return glossIndexPromise
+
+  const pass = (async () => {
+    let budgetMs = GLOSS_SLICE_BUDGET_MS
+    if (!glossIndexUrgent) {
+      budgetMs = await waitForIdleSlice()
+    }
+    while (indexedWordCount < words.length) {
+      indexGlossSlice(budgetMs)
+      if (indexedWordCount >= words.length) break
+      if (glossIndexUrgent) {
+        await yieldUrgent()
+        budgetMs = GLOSS_SLICE_BUDGET_MS
+      } else {
+        budgetMs = await waitForIdleSlice()
+      }
+    }
+  })()
+  glossIndexPromise = pass
+  // A pass can finish synchronously, so clear the shared state only after it is stored.
+  const settle = () => {
+    if (glossIndexPromise !== pass) return
+    glossIndexPromise = undefined
+    glossIndexUrgent = false
+    wakeIdleWaiter = undefined
+  }
+  pass.then(settle, settle)
+
+  return pass
+}
+
+function scheduleGlossWarmUp() {
+  if (indexedWordCount < words.length) {
+    ensureGlossIndex('idle').catch(() => {})
+  }
+}
+
+function queryGlossIndex(q: string, trimmed: string, limit: number): Word[] {
   const tokens = trimmed.split(' ')
   let shortest: GlossPosting[] | undefined
   for (const token of tokens) {
@@ -254,6 +366,26 @@ export function searchEnglish(query: string, limit = 40): Word[] {
     .sort((a, b) => b[1] - a[1] || a[0].id - b[0].id)
     .slice(0, limit)
     .map(([w]) => w)
+}
+
+/** English → Japanese search over the glosses (synchronous). */
+export function searchEnglish(query: string, limit = 40): Word[] {
+  const q = normalizeGloss(query)
+  const trimmed = q.trim()
+  if (trimmed.length < 2) return []
+  syncGlossIndex()
+  return queryGlossIndex(q, trimmed, limit)
+}
+
+/** English → Japanese search over the glosses, indexing incrementally with time-sliced yielding. */
+export async function searchEnglishAsync(query: string, limit = 40): Promise<Word[]> {
+  const q = normalizeGloss(query)
+  const trimmed = q.trim()
+  if (trimmed.length < 2) return []
+  while (indexedWordCount < words.length) {
+    await ensureGlossIndex('urgent')
+  }
+  return queryGlossIndex(q, trimmed, limit)
 }
 
 /** Words written with a kanji, common and JLPT-listed first. */

@@ -47,6 +47,9 @@ jobs:
       - name: Build
         run: bun run build
 
+      - name: Audit head CSS
+        run: bun run check:head-css
+
       - name: Install Chromium
         run: node node_modules/@playwright/test/cli.js install --with-deps chromium
 
