@@ -27,7 +27,7 @@ beforeEach(() => {
   const replaceState = spyOn(window.history, 'replaceState').mockImplementation(() => {})
   const core = spyOn(dictionary, 'loadCore').mockResolvedValue({ words: 'test', kanji: 'test' } as never)
   const rest = spyOn(dictionary, 'loadRest').mockResolvedValue(0 as never)
-  searchEnglishSpy = spyOn(dictionary, 'searchEnglish').mockImplementation((query: string) =>
+  searchEnglishSpy = spyOn(dictionary, 'searchEnglishAsync').mockImplementation(async (query: string) =>
     query.trim().toLowerCase() === 'to remember' ? [REMEMBER_WORD] : [],
   )
   const warm = spyOn(tokenizer, 'warmUp').mockResolvedValue(undefined)
