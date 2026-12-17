@@ -374,6 +374,35 @@ describe('ReaderApp persistent Spotify track banner', () => {
     expect(screen.queryByText('Loading lyrics…')).toBeNull()
   })
 
+  it('resets a pending lyrics request when the same Spotify link is entered again', async () => {
+    let infoCalls = 0
+    fetchSpotifyInfoSpy.mockImplementation(() => {
+      infoCalls += 1
+      return infoCalls === 1
+        ? Promise.resolve({ title: '花鬘', artist: '植田真梨恵' })
+        : new Promise<spotify.SpotifyInfo>(() => {})
+    })
+    fetchSpotifyLyricsSpy.mockImplementation(() => new Promise<string>(() => {}))
+
+    const user = userEvent.setup()
+    renderReader()
+
+    const textarea = screen.getByLabelText('Text to read')
+    fireEvent.change(textarea, { target: { value: link.url } })
+    await waitFor(() => {
+      expect(screen.getByText('花鬘 · 植田真梨恵')).toBeInTheDocument()
+    })
+    await user.click(screen.getByRole('button', { name: 'Load song lyrics' }))
+    expect(screen.getByText('Loading lyrics…')).toBeInTheDocument()
+
+    fireEvent.change(textarea, { target: { value: `${link.url}?si=abc123` } })
+    fireEvent.change(textarea, { target: { value: '新しい日本語' } })
+
+    expect(screen.getByText('花鬘 · 植田真梨恵')).toBeInTheDocument()
+    expect(screen.queryByText('Loading lyrics…')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Load song lyrics' })).toBeEnabled()
+  })
+
   it('unmounts the track banner cleanly when clearing the textarea to empty', async () => {
     fetchSpotifyInfoSpy.mockResolvedValue({ title: '花鬘', artist: '植田真梨恵' })
 

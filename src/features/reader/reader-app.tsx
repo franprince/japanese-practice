@@ -300,7 +300,13 @@ export default function ReaderApp({ title }: { title: string }) {
       const next = classifySpotifyInput(trimmed)
       if (next.status === 'valid') {
         lyricsRequest.current?.abort()
-        setSpotify((current) => (current && current.link.url !== next.link.url ? undefined : current))
+        setSpotify((current) =>
+          !current || current.link.url !== next.link.url
+            ? undefined
+            : current.status === 'done' && current.lyrics?.status === 'loading'
+              ? { ...current, lyrics: undefined }
+              : current,
+        )
       }
     }
   }, [])
