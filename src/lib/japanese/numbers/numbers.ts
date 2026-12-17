@@ -119,73 +119,95 @@ export function japaneseToArabic(japanese: string): number {
 }
 
 
-const onesKana = ["", "いち", "に", "さん", "よん", "ご", "ろく", "なな", "はち", "きゅう"]
-const onesRomaji = ["", "ichi", "ni", "san", "yon", "go", "roku", "nana", "hachi", "kyuu"]
-
-const tensKana = ["", "じゅう", "にじゅう", "さんじゅう", "よんじゅう", "ごじゅう", "ろくじゅう", "ななじゅう", "はちじゅう", "きゅうじゅう"]
-const tensRomaji = ["", "juu", "nijuu", "sanjuu", "yonjuu", "gojuu", "rokujuu", "nanajuu", "hachijuu", "kyuujuu"]
-
-const hundredsKana = ["", "ひゃく", "にひゃく", "さんびゃく", "よんひゃく", "ごひゃく", "ろっぴゃく", "ななひゃく", "はっぴゃく", "きゅうひゃく"]
-const hundredsRomaji = ["", "hyaku", "nihyaku", "sanbyaku", "yonhyaku", "gohyaku", "roppyaku", "nanahyaku", "happyaku", "kyuuhyaku"]
-
-const thousandsKana = ["", "せん", "にせん", "さんぜん", "よんせん", "ごせん", "ろくせん", "ななせん", "はっせん", "きゅうせん"]
-const thousandsRomaji = ["", "sen", "nisen", "sanzen", "yonsen", "gosen", "rokusen", "nanasen", "hassen", "kyuusen"]
-
-function readUnderTenThousand(num: number): { kanaParts: string[]; romajiParts: string[] } {
-    const kanaParts: string[] = []
-    const romajiParts: string[] = []
-
-    const thousands = Math.floor(num / 1000) % 10
-    const hundreds = Math.floor(num / 100) % 10
-    const tens = Math.floor(num / 10) % 10
-    const ones = num % 10
-
-    if (thousands > 0) {
-        kanaParts.push(thousandsKana[thousands]!)
-        romajiParts.push(thousandsRomaji[thousands]!)
-    }
-    if (hundreds > 0) {
-        kanaParts.push(hundredsKana[hundreds]!)
-        romajiParts.push(hundredsRomaji[hundreds]!)
-    }
-    if (tens > 0) {
-        kanaParts.push(tensKana[tens]!)
-        romajiParts.push(tensRomaji[tens]!)
-    }
-    if (ones > 0) {
-        kanaParts.push(onesKana[ones]!)
-        romajiParts.push(onesRomaji[ones]!)
-    }
-
-    return { kanaParts, romajiParts }
+export interface NumberReading {
+    hiragana: string
+    romaji: string
 }
 
-export function arabicToReading(num: number): { kana: string; romaji: string } {
-    if (!Number.isFinite(num) || num < 0) return { kana: "", romaji: "" }
-    const n = Math.floor(num)
-    if (n === 0) return { kana: "ぜろ", romaji: "zero" }
+const onesReadings: readonly NumberReading[] = [
+    { hiragana: "", romaji: "" },
+    { hiragana: "いち", romaji: "ichi" },
+    { hiragana: "に", romaji: "ni" },
+    { hiragana: "さん", romaji: "san" },
+    { hiragana: "よん", romaji: "yon" },
+    { hiragana: "ご", romaji: "go" },
+    { hiragana: "ろく", romaji: "roku" },
+    { hiragana: "なな", romaji: "nana" },
+    { hiragana: "はち", romaji: "hachi" },
+    { hiragana: "きゅう", romaji: "kyuu" },
+]
 
-    const kanaParts: string[] = []
-    const romajiParts: string[] = []
+const tensReadings: readonly NumberReading[] = [
+    { hiragana: "", romaji: "" },
+    { hiragana: "じゅう", romaji: "juu" },
+    { hiragana: "にじゅう", romaji: "nijuu" },
+    { hiragana: "さんじゅう", romaji: "sanjuu" },
+    { hiragana: "よんじゅう", romaji: "yonjuu" },
+    { hiragana: "ごじゅう", romaji: "gojuu" },
+    { hiragana: "ろくじゅう", romaji: "rokujuu" },
+    { hiragana: "ななじゅう", romaji: "nanajuu" },
+    { hiragana: "はちじゅう", romaji: "hachijuu" },
+    { hiragana: "きゅうじゅう", romaji: "kyuujuu" },
+]
 
-    const man = Math.floor(n / 10000)
-    const rest = n % 10000
+const hundredsReadings: readonly NumberReading[] = [
+    { hiragana: "", romaji: "" },
+    { hiragana: "ひゃく", romaji: "hyaku" },
+    { hiragana: "にひゃく", romaji: "nihyaku" },
+    { hiragana: "さんびゃく", romaji: "sanbyaku" },
+    { hiragana: "よんひゃく", romaji: "yonhyaku" },
+    { hiragana: "ごひゃく", romaji: "gohyaku" },
+    { hiragana: "ろっぴゃく", romaji: "roppyaku" },
+    { hiragana: "ななひゃく", romaji: "nanahyaku" },
+    { hiragana: "はっぴゃく", romaji: "happyaku" },
+    { hiragana: "きゅうひゃく", romaji: "kyuuhyaku" },
+]
 
-    if (man > 0) {
-        const manReading = readUnderTenThousand(man)
-        kanaParts.push(`${manReading.kanaParts.join("")}まん`)
-        romajiParts.push(`${manReading.romajiParts.join(" ")}man`)
+const thousandsReadings: readonly NumberReading[] = [
+    { hiragana: "", romaji: "" },
+    { hiragana: "せん", romaji: "sen" },
+    { hiragana: "にせん", romaji: "nisen" },
+    { hiragana: "さんぜん", romaji: "sanzen" },
+    { hiragana: "よんせん", romaji: "yonsen" },
+    { hiragana: "ごせん", romaji: "gosen" },
+    { hiragana: "ろくせん", romaji: "rokusen" },
+    { hiragana: "ななせん", romaji: "nanasen" },
+    { hiragana: "はっせん", romaji: "hassen" },
+    { hiragana: "きゅうせん", romaji: "kyuusen" },
+]
+
+const tenThousandsReadings: readonly NumberReading[] = [
+    { hiragana: "", romaji: "" },
+    { hiragana: "いちまん", romaji: "ichiman" },
+    { hiragana: "にまん", romaji: "niman" },
+    { hiragana: "さんまん", romaji: "sanman" },
+    { hiragana: "よんまん", romaji: "yonman" },
+    { hiragana: "ごまん", romaji: "goman" },
+    { hiragana: "ろくまん", romaji: "rokuman" },
+    { hiragana: "ななまん", romaji: "nanaman" },
+    { hiragana: "はちまん", romaji: "hachiman" },
+    { hiragana: "きゅうまん", romaji: "kyuuman" },
+]
+
+export function getNumberReading(num: number): NumberReading {
+    if (!Number.isInteger(num) || num < 0 || num > 99999) {
+        return { hiragana: "", romaji: "" }
+    }
+    if (num === 0) {
+        return { hiragana: "ぜろ", romaji: "zero" }
     }
 
-    if (rest > 0) {
-        const restReading = readUnderTenThousand(rest)
-        kanaParts.push(...restReading.kanaParts)
-        romajiParts.push(...restReading.romajiParts)
-    }
+    const parts: NumberReading[] = [
+        tenThousandsReadings[Math.floor(num / 10000)]!,
+        thousandsReadings[Math.floor((num % 10000) / 1000)]!,
+        hundredsReadings[Math.floor((num % 1000) / 100)]!,
+        tensReadings[Math.floor((num % 100) / 10)]!,
+        onesReadings[num % 10]!,
+    ].filter((part) => part.hiragana.length > 0)
 
     return {
-        kana: kanaParts.join(""),
-        romaji: romajiParts.join(" "),
+        hiragana: parts.map((part) => part.hiragana).join(" "),
+        romaji: parts.map((part) => part.romaji).join(" "),
     }
 }
 

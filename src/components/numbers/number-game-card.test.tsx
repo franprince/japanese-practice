@@ -14,6 +14,7 @@ describe("NumberGameCard speech playback", () => {
     [800, "はっぴゃく", "happyaku"],
     [3000, "さんぜん", "sanzen"],
     [8000, "はっせん", "hassen"],
+    [38600, "さんまんはっせんろっぴゃく", "sanman hassen roppyaku"],
   ])("renders SpeakButton inside ResultDisplay and speaks phonetic hiragana for %i", (value, expectedKana, expectedRomaji) => {
     const cancel = mock()
     const spoken: string[] = []

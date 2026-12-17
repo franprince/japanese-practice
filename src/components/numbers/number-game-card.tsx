@@ -37,8 +37,8 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
     setShuffleNumbers,
     questionText,
     correctAnswerDisplay,
-    correctAnswerReading,
     correctAnswerRomaji,
+    correctAnswerHiragana,
     handleKeyPress,
     handleDelete,
     handleClear,
@@ -111,7 +111,20 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
             userAnswer={userAnswer || "—"}
             userAnswerLang={mode === "arabicToKanji" ? "ja" : undefined}
             romaji={correctAnswerRomaji}
-            speechText={correctAnswerReading}
+            additionalInfo={
+              correctAnswerHiragana ? (
+                <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                  <span className="text-muted-foreground">{t("hiraganaLabel")}:</span>
+                  <span
+                    lang="ja"
+                    className="min-w-0 break-words text-right font-hand text-base font-medium text-foreground [overflow-wrap:anywhere]"
+                  >
+                    {correctAnswerHiragana}
+                  </span>
+                </div>
+              ) : undefined
+            }
+            speechText={correctAnswerHiragana.replace(/ /g, "")}
             t={t}
           />
         )}
