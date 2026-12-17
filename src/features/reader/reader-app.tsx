@@ -477,7 +477,6 @@ export default function ReaderApp({ title }: { title: string }) {
                 placeholder={t("reader.inputPlaceholder")}
                 aria-label={t('reader.inputLabel')}
                 rows={3}
-                autoFocus
                 spellCheck={false}
                 lang="ja"
                 aria-invalid={invalidSpotify ? true : undefined}

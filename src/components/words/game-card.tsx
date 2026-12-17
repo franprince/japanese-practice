@@ -12,6 +12,7 @@ import { useI18n } from "@/lib/i18n"
 import type { GameMode, WordsGameType } from "@/types/game"
 import { Check, X } from "lucide-react"
 import { useWordGame } from "@/hooks/use-word-game"
+import { useGameFocusHandoff } from "@/hooks/use-game-focus-handoff"
 import { GameCardContainer, QuestionDisplay, AnswerSection, ResultDisplay, ActionBar, OptionStateIndicator } from "@/components/game/primitives"
 import { useAnnounce } from "@/components/ui/live-region"
 import { useEffect, useRef } from "react"
@@ -57,7 +58,7 @@ export function GameCard({
   const { t, lang } = useI18n()
 
   const firstGuessOptionRef = useRef<HTMLButtonElement>(null)
-  const hadLoadedWordRef = useRef(false)
+  const nextButtonRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     preloadKanaDictionary()
@@ -77,6 +78,7 @@ export function GameCard({
     inputRef,
     options,
     selectedOption,
+    roundId,
     checkAnswer,
     skipWord,
     loadNewWord,
@@ -94,21 +96,15 @@ export function GameCard({
     onQuestionMissed,
   })
 
-
-
-  useEffect(() => {
-    if (isLoading || !currentWord) return
-    const wasLoadedBefore = hadLoadedWordRef.current
-    hadLoadedWordRef.current = true
-    if (!wasLoadedBefore || gameType !== "guess" || suppressFocus || disableNext || feedback !== null) return
-    const target = firstGuessOptionRef.current
-    if (!target || target.disabled) return
-    const active = document.activeElement
-    const card = target.closest("[data-game-card]")
-    if (!active || active === document.body || active === document.documentElement || card?.contains(active)) {
-      target.focus()
-    }
-  }, [isLoading, currentWord, gameType, suppressFocus, disableNext, feedback])
+  useGameFocusHandoff({
+    showResult: feedback !== null,
+    nextDisabled: disableNext,
+    suppressFocus,
+    nextButtonRef,
+    returnFocusTarget: gameType === "guess" ? firstGuessOptionRef : inputRef,
+    isReady: !isLoading && Boolean(currentWord),
+    roundKey: roundId,
+  })
 
   
   const announce = useAnnounce()
@@ -347,6 +343,8 @@ export function GameCard({
             nextDisabled={disableNext}
             suppressFocus={suppressFocus}
             returnFocusTarget={gameType === "guess" ? firstGuessOptionRef : inputRef}
+            nextButtonRef={nextButtonRef}
+            manageFocus={false}
             nextLabel={t("nextWord")}
             t={t}
           />

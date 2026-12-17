@@ -26,6 +26,7 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
     showNumbers,
     setShowNumbers,
     inputRef,
+    roundId,
     handleSubmit,
     handleSkip,
     generateNewQuestion,
@@ -135,6 +136,7 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
         skipDisabled={disableNext}
         nextDisabled={disableNext}
         returnFocusTarget={inputRef}
+        roundKey={roundId}
         nextLabel={t("nextDate")}
         t={t}
       />
