@@ -20,8 +20,14 @@ const SPOTIFY_LIMIT: RateLimitRule = {
 const NEXT_DATA = /<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/
 // Each upstream call gets its own budget, so one slow provider cannot hold the whole request.
 const TIMEOUT_MS = 5000
+// Cap each NetEase fallback attempt (search POST + lyric GETs) so a slow region cannot stall the request.
+const NETEASE_TIMEOUT_MS = 2000
+// Overall budget across all metadata and lyrics stages to stay safely under serverless timeouts.
+const LYRICS_BUDGET_MS = 7500
 // Start the unofficial NetEase fallback in parallel only if LRCLIB misses early or stalls past this delay.
 const NETEASE_HEDGE_MS = 350
+// Brief head-start for Stage 1 NetEase when Stage 1 LRCLIB misses early before starting Stage 2 concurrently.
+const STAGE2_HEDGE_MS = 25
 const HIT_TTL_MS = 86_400_000
 const MISS_TTL_MS = 600_000
 const CACHED = 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800'
@@ -290,21 +296,29 @@ async function fetchNetEaseLyric(id: number, signal?: AbortSignal): Promise<stri
 async function fetchFromNetEase(song: Song, signal?: AbortSignal): Promise<string | undefined> {
   if (signal?.aborted) return undefined
   const { title, artist } = song.names[0]!
+  const timeoutController = new AbortController()
+  const timeoutTimer = setTimeout(
+    () => timeoutController.abort(new DOMException('NetEase lookup timed out', 'TimeoutError')),
+    NETEASE_TIMEOUT_MS,
+  )
+  const attemptSignal = signal ? AbortSignal.any([signal, timeoutController.signal]) : timeoutController.signal
   try {
     const searchRes = await get('https://music.163.com/api/search/get', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: 'https://music.163.com' },
       body: new URLSearchParams({ s: [title, artist].filter(Boolean).join(' '), type: '1', limit: '10' }),
-      signal,
+      signal: attemptSignal,
     })
-    if (!searchRes.ok || signal?.aborted) return undefined
+    if (!searchRes.ok || attemptSignal.aborted) return undefined
     const searchData = (await searchRes.json()) as { result?: { songs?: NetEaseSong[] } }
     const matches = (searchData.result?.songs ?? []).filter((s) => s.id && sameSong(song, s.name, s.artists?.map((a) => a.name ?? '')))
     // The same song is often listed more than once (single, album) and only some copies have lyrics.
     const tasks = matches.slice(0, 3).map((match) => (taskSignal: AbortSignal) => fetchNetEaseLyric(match.id!, taskSignal))
-    return await resolveFirstInOrder(tasks, signal)
+    return await resolveFirstInOrder(tasks, attemptSignal)
   } catch {
     return undefined
+  } finally {
+    clearTimeout(timeoutTimer)
   }
 }
 
@@ -432,6 +446,167 @@ function oembedErrorResponse(oembed: Extract<OEmbedResult, { ok: false }>): Resp
     : spotifyErrorResponse('Could not load Spotify details', 'load_failed', 502)
 }
 
+/**
+ * Runs Stage 1 (Japanese-locale LRCLIB with NetEase hedge) and races Stage 2 (default-locale embed + lookup)
+ * concurrently against Stage 1 NetEase once Stage 1 LRCLIB misses, aborting all remaining requests on first hit.
+ */
+async function fetchStagedLyrics(
+  jaSong: Song,
+  runStage2: (signal: AbortSignal) => Promise<string | undefined>,
+  parentSignal?: AbortSignal,
+): Promise<string | undefined> {
+  if (parentSignal?.aborted) return undefined
+
+  const lrcController = new AbortController()
+  const netEaseController = new AbortController()
+  const stage2Controller = new AbortController()
+  const lrcSignal = parentSignal ? AbortSignal.any([parentSignal, lrcController.signal]) : lrcController.signal
+  const netEaseSignal = parentSignal ? AbortSignal.any([parentSignal, netEaseController.signal]) : netEaseController.signal
+  const stage2Signal = parentSignal ? AbortSignal.any([parentSignal, stage2Controller.signal]) : stage2Controller.signal
+
+  let hedgeTimer: ReturnType<typeof setTimeout> | undefined
+  let stage2Timer: ReturnType<typeof setTimeout> | undefined
+  let onParentAbort: (() => void) | undefined
+
+  const clearHedgeTimer = () => {
+    if (hedgeTimer !== undefined) {
+      clearTimeout(hedgeTimer)
+      hedgeTimer = undefined
+    }
+  }
+
+  const clearStage2Timer = () => {
+    if (stage2Timer !== undefined) {
+      clearTimeout(stage2Timer)
+      stage2Timer = undefined
+    }
+  }
+
+  try {
+    return await new Promise<string | undefined>((resolve) => {
+      let settled = false
+      let lrcDone = false
+      let netEaseStarted = false
+      let netEaseDone = false
+      let stage2Started = false
+      let stage2Done = false
+
+      const finish = (lyrics: string | undefined) => {
+        if (settled) return
+        settled = true
+        clearHedgeTimer()
+        clearStage2Timer()
+        lrcController.abort()
+        netEaseController.abort()
+        stage2Controller.abort()
+        resolve(lyrics)
+      }
+
+      onParentAbort = () => {
+        lrcController.abort(parentSignal?.reason)
+        netEaseController.abort(parentSignal?.reason)
+        stage2Controller.abort(parentSignal?.reason)
+        finish(undefined)
+      }
+
+      const startStage2 = () => {
+        if (settled || stage2Started) return
+        stage2Started = true
+        clearStage2Timer()
+        void runStage2(stage2Signal).then(
+          (lyrics) => {
+            stage2Done = true
+            if (settled) return
+            if (lyrics) {
+              finish(lyrics)
+            } else if (lrcDone && netEaseDone) {
+              finish(undefined)
+            }
+          },
+          () => {
+            stage2Done = true
+            if (!settled && lrcDone && netEaseDone) finish(undefined)
+          },
+        )
+      }
+
+      const startNetEase = () => {
+        if (settled || netEaseStarted) return
+        netEaseStarted = true
+        clearHedgeTimer()
+        void fetchFromNetEase(jaSong, netEaseSignal).then(
+          (raw) => {
+            netEaseDone = true
+            if (settled) return
+            const lyrics = raw ? japaneseGlyphs(raw) || undefined : undefined
+            if (lyrics) {
+              finish(lyrics)
+            } else if (lrcDone) {
+              if (!stage2Started) {
+                startStage2()
+              } else if (stage2Done) {
+                finish(undefined)
+              }
+            }
+          },
+          () => {
+            netEaseDone = true
+            if (settled) return
+            if (lrcDone) {
+              if (!stage2Started) {
+                startStage2()
+              } else if (stage2Done) {
+                finish(undefined)
+              }
+            }
+          },
+        )
+      }
+
+      const onLrcMiss = () => {
+        lrcDone = true
+        if (settled) return
+        if (!netEaseStarted) {
+          startNetEase()
+          // Give a fast Stage 1 NetEase hit a brief head start before fetching default-locale embed;
+          // if Stage 1 NetEase misses sooner, its handler launches Stage 2 immediately.
+          stage2Timer = setTimeout(startStage2, STAGE2_HEDGE_MS)
+        } else {
+          // Stage 1 NetEase was already running via the hedge timer; start Stage 2 immediately.
+          startStage2()
+        }
+      }
+
+      parentSignal?.addEventListener('abort', onParentAbort, { once: true })
+      hedgeTimer = setTimeout(startNetEase, NETEASE_HEDGE_MS)
+
+      void fetchFromLrcLib(jaSong, lrcSignal).then(
+        (raw) => {
+          if (settled) return
+          const lyrics = raw ? japaneseGlyphs(raw) || undefined : undefined
+          if (lyrics) {
+            lrcDone = true
+            finish(lyrics)
+          } else {
+            onLrcMiss()
+          }
+        },
+        () => {
+          if (settled) return
+          onLrcMiss()
+        },
+      )
+    })
+  } finally {
+    clearHedgeTimer()
+    clearStage2Timer()
+    if (onParentAbort) parentSignal?.removeEventListener('abort', onParentAbort)
+    if (!lrcController.signal.aborted) lrcController.abort()
+    if (!netEaseController.signal.aborted) netEaseController.abort()
+    if (!stage2Controller.signal.aborted) stage2Controller.abort()
+  }
+}
+
 async function lyricsResponse(url: string, kind: string, id: string, signal?: AbortSignal): Promise<Response> {
   if (kind !== 'track') return spotifyErrorResponse('Only songs have lyrics', 'lyrics_unsupported', 400)
   if (signal?.aborted) return Response.json({}, { headers: { 'Cache-Control': 'no-store' } })
@@ -449,50 +624,81 @@ async function lyricsResponse(url: string, kind: string, id: string, signal?: Ab
     result = await spotifyCache.getOrFetch(
       `lyrics:${id}`,
       async (upstreamSignal): Promise<Loaded> => {
-        const jaMeta = await fetchTrackMeta(id, 'ja', upstreamSignal)
         if (upstreamSignal.aborted) return aborted
 
-        const jaName = jaMeta?.title ? { title: jaMeta.title, artist: jaMeta.artists[0] } : undefined
-        if (jaName) {
-          const jaFound = await fetchLyricsWithHedge({ names: [jaName], durationSec: jaMeta?.durationSec }, upstreamSignal)
-          if (upstreamSignal.aborted) return aborted
-          const jaLyrics = jaFound && japaneseGlyphs(jaFound)
-          if (jaLyrics) return found(jaLyrics)
-        }
+        const deadlineController = new AbortController()
+        const deadlineTimer = setTimeout(
+          () => deadlineController.abort(new DOMException('Lyrics lookup timed out', 'TimeoutError')),
+          LYRICS_BUDGET_MS,
+        )
+        const budgetSignal = AbortSignal.any([upstreamSignal, deadlineController.signal])
 
-        const defaultMeta = await fetchTrackMeta(id, undefined, upstreamSignal)
-        if (upstreamSignal.aborted) return aborted
+        try {
+          const jaMeta = await fetchTrackMeta(id, 'ja', budgetSignal)
+          if (budgetSignal.aborted) return aborted
 
-        const defaultName = defaultMeta?.title ? { title: defaultMeta.title, artist: defaultMeta.artists[0] } : undefined
-        if (defaultName) {
-          const sameAsJa =
-            jaName !== undefined &&
-            defaultName.title === jaName.title &&
-            defaultName.artist === jaName.artist &&
-            (jaMeta?.durationSec !== undefined || defaultMeta?.durationSec === undefined)
-          if (!sameAsJa) {
-            const matchNames = jaName ? [defaultName, jaName] : [defaultName]
-            const defaultFound = await fetchLyricsWithHedge(
-              { names: [defaultName], matchNames, durationSec: defaultMeta?.durationSec ?? jaMeta?.durationSec },
-              upstreamSignal,
+          const jaName = jaMeta?.title ? { title: jaMeta.title, artist: jaMeta.artists[0] } : undefined
+          if (jaName) {
+            const runStage2 = async (stage2Signal: AbortSignal): Promise<string | undefined> => {
+              const defaultMeta = await fetchTrackMeta(id, undefined, stage2Signal)
+              if (stage2Signal.aborted) return undefined
+
+              const defaultName = defaultMeta?.title ? { title: defaultMeta.title, artist: defaultMeta.artists[0] } : undefined
+              if (!defaultName) return undefined
+
+              const sameAsJa =
+                defaultName.title === jaName.title &&
+                defaultName.artist === jaName.artist &&
+                (jaMeta?.durationSec !== undefined || defaultMeta?.durationSec === undefined)
+              if (sameAsJa) return undefined
+
+              const defaultFound = await fetchLyricsWithHedge(
+                {
+                  names: [defaultName],
+                  matchNames: [defaultName, jaName],
+                  durationSec: defaultMeta?.durationSec ?? jaMeta?.durationSec,
+                },
+                stage2Signal,
+              )
+              if (stage2Signal.aborted) return undefined
+              return defaultFound ? japaneseGlyphs(defaultFound) || undefined : undefined
+            }
+
+            const stagedLyrics = await fetchStagedLyrics(
+              { names: [jaName], durationSec: jaMeta?.durationSec },
+              runStage2,
+              budgetSignal,
             )
-            if (upstreamSignal.aborted) return aborted
-            const defaultLyrics = defaultFound && japaneseGlyphs(defaultFound)
-            if (defaultLyrics) return found(defaultLyrics)
+            if (budgetSignal.aborted) return aborted
+            return stagedLyrics ? found(stagedLyrics) : missed
           }
-          return missed
-        }
 
-        if (jaName) return missed
-        const oembed = await fetchOEmbed(url, upstreamSignal)
-        if (upstreamSignal.aborted) return aborted
-        if (!oembed.ok) return { value: { ok: false, buildResponse: () => oembedErrorResponse(oembed) }, cache: false }
-        const title = typeof oembed.data.title === 'string' ? oembed.data.title : undefined
-        if (!title) return missed
-        const oembedFound = await fetchLyricsWithHedge({ names: [{ title, artist: undefined }] }, upstreamSignal)
-        if (upstreamSignal.aborted) return aborted
-        const oembedLyrics = oembedFound && japaneseGlyphs(oembedFound)
-        return oembedLyrics ? found(oembedLyrics) : missed
+          const defaultMeta = await fetchTrackMeta(id, undefined, budgetSignal)
+          if (budgetSignal.aborted) return aborted
+
+          const defaultName = defaultMeta?.title ? { title: defaultMeta.title, artist: defaultMeta.artists[0] } : undefined
+          if (defaultName) {
+            const defaultFound = await fetchLyricsWithHedge(
+              { names: [defaultName], durationSec: defaultMeta?.durationSec },
+              budgetSignal,
+            )
+            if (budgetSignal.aborted) return aborted
+            const defaultLyrics = defaultFound && japaneseGlyphs(defaultFound)
+            return defaultLyrics ? found(defaultLyrics) : missed
+          }
+
+          const oembed = await fetchOEmbed(url, budgetSignal)
+          if (budgetSignal.aborted) return aborted
+          if (!oembed.ok) return { value: { ok: false, buildResponse: () => oembedErrorResponse(oembed) }, cache: false }
+          const title = typeof oembed.data.title === 'string' ? oembed.data.title : undefined
+          if (!title) return missed
+          const oembedFound = await fetchLyricsWithHedge({ names: [{ title, artist: undefined }] }, budgetSignal)
+          if (budgetSignal.aborted) return aborted
+          const oembedLyrics = oembedFound && japaneseGlyphs(oembedFound)
+          return oembedLyrics ? found(oembedLyrics) : missed
+        } finally {
+          clearTimeout(deadlineTimer)
+        }
       },
       { signal },
     )

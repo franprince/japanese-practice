@@ -1196,6 +1196,161 @@ describe('api/spotify', () => {
     expect(await resB.json()).toEqual({ lyrics: '沈むように溶けてゆくように' })
     expect(embedCalls).toBe(1)
   })
+
+  it('races Stage 2 LRCLIB against a stalled Stage 1 NetEase lookup, resolving under 200ms and aborting NetEase', async () => {
+    let netEaseSignal: AbortSignal | undefined
+    const fetch = vi.fn().mockImplementation(async (input: string, init?: RequestInit) => {
+      if (input === 'https://open.spotify.com/embed/track/6KcVn17IwE2D4HqZ70yYUL?locale=ja') {
+        return embed({ title: '春風', artists: [{ name: '家入レオ' }], duration: 236000 })
+      }
+      if (input === 'https://open.spotify.com/embed/track/6KcVn17IwE2D4HqZ70yYUL') {
+        return embed({ title: 'Harukaze', artists: [{ name: 'Leo Ieiri' }], duration: 236000 })
+      }
+      if (input.startsWith('https://lrclib.net/api/get?')) {
+        const artist = new URL(input).searchParams.get('artist_name')
+        if (artist === 'Leo Ieiri') {
+          await abortableDelay(20, init?.signal)
+          return Response.json({ trackName: 'Harukaze', artistName: 'Leo Ieiri', plainLyrics: '春の風が吹く' })
+        }
+        return new Response('', { status: 404 })
+      }
+      if (input.startsWith('https://lrclib.net/api/search?')) {
+        return new Response('', { status: 404 })
+      }
+      if (input === 'https://music.163.com/api/search/get') {
+        netEaseSignal = init?.signal ?? undefined
+        await abortableDelay(5000, init?.signal)
+        return Response.json({ result: { songs: [] } })
+      }
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const url = encodeURIComponent('https://open.spotify.com/track/6KcVn17IwE2D4HqZ70yYUL')
+    const started = performance.now()
+    const res = await spotify(new Request(`https://site.example/api/spotify?url=${url}&lyrics=1`))
+    const elapsed = performance.now() - started
+
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ lyrics: '春の風が吹く' })
+    expect(res.headers.get('cache-control')).toContain('s-maxage=86400')
+    expect(elapsed).toBeLessThan(200)
+    expect(netEaseSignal).toBeDefined()
+    expect(netEaseSignal!.aborted).toBe(true)
+  })
+
+  it('cancels in-flight Stage 2 lookup immediately when Stage 1 NetEase wins the race', async () => {
+    let defaultEmbedSignal: AbortSignal | undefined
+    const fetch = vi.fn().mockImplementation(async (input: string, init?: RequestInit) => {
+      if (input === 'https://open.spotify.com/embed/track/6KcVn17IwE2D4HqZ70yYUL?locale=ja') {
+        return embed({ title: 'Pain', artists: [{ name: '家入レオ' }], duration: 236000 })
+      }
+      if (input === 'https://open.spotify.com/embed/track/6KcVn17IwE2D4HqZ70yYUL') {
+        defaultEmbedSignal = init?.signal ?? undefined
+        await abortableDelay(2000, init?.signal)
+        return embed({ title: 'Pain', artists: [{ name: 'Leo Ieiri' }], duration: 236000 })
+      }
+      if (input.startsWith('https://lrclib.net/')) {
+        return new Response('', { status: 404 })
+      }
+      if (input === 'https://music.163.com/api/search/get') {
+        await abortableDelay(80, init?.signal)
+        return Response.json({
+          result: { songs: [{ id: 101, name: 'Pain', artists: [{ name: '家入レオ' }] }] },
+        })
+      }
+      if (input.startsWith('https://music.163.com/api/song/lyric?id=101')) {
+        return Response.json({ lrc: { lyric: '[00:01.00]步いてゆく' } })
+      }
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const url = encodeURIComponent('https://open.spotify.com/track/6KcVn17IwE2D4HqZ70yYUL')
+    const started = performance.now()
+    const res = await spotify(new Request(`https://site.example/api/spotify?url=${url}&lyrics=1`))
+    const elapsed = performance.now() - started
+
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ lyrics: '歩いてゆく' })
+    expect(elapsed).toBeLessThan(250)
+    expect(defaultEmbedSignal).toBeDefined()
+    expect(defaultEmbedSignal!.aborted).toBe(true)
+  })
+
+  it('caps a single NetEase attempt across search POST and lyric GET at NETEASE_TIMEOUT_MS', async () => {
+    let lyricSignal: AbortSignal | undefined
+    const fetch = vi.fn().mockImplementation(async (input: string, init?: RequestInit) => {
+      if (input.startsWith('https://open.spotify.com/embed/track/')) return embed(yoasobi)
+      if (input.startsWith('https://lrclib.net/')) return new Response('', { status: 404 })
+      if (input === 'https://music.163.com/api/search/get') {
+        await abortableDelay(1200, init?.signal)
+        return Response.json({
+          result: { songs: [{ id: 501, name: '夜に駆ける', artists: [{ name: 'YOASOBI' }] }] },
+        })
+      }
+      if (input.startsWith('https://music.163.com/api/song/lyric?id=501')) {
+        lyricSignal = init?.signal ?? undefined
+        await abortableDelay(10_000, init?.signal)
+        return Response.json({ lrc: { lyric: '[00:01.00]遅すぎる歌詞' } })
+      }
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const started = performance.now()
+    const res = await spotify(new Request(`https://site.example/api/spotify?url=${yoasobiUrl}&lyrics=1`))
+    const elapsed = performance.now() - started
+
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({})
+    expect(lyricSignal).toBeDefined()
+    expect(lyricSignal!.aborted).toBe(true)
+    // Shared 2000ms attempt timeout covers both the 1200ms search POST and stalled lyric GET,
+    // instead of waiting 1200ms + 5000ms = 6200ms.
+    expect(elapsed).toBeGreaterThanOrEqual(1900)
+    expect(elapsed).toBeLessThan(3000)
+  }, 10_000)
+
+  it('enforces the aggregate lyrics deadline when all upstream providers hang, returning no-store without caching a miss', async () => {
+    const upstreamSignals: AbortSignal[] = []
+    let hangUpstreams = true
+    const fetch = vi.fn().mockImplementation(async (input: string, init?: RequestInit) => {
+      if (hangUpstreams) {
+        if (init?.signal) upstreamSignals.push(init.signal)
+        return await new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason ?? new DOMException('Aborted', 'AbortError')), {
+            once: true,
+          })
+        })
+      }
+      if (input.startsWith('https://open.spotify.com/embed/track/')) return embed(yoasobi)
+      if (input.startsWith('https://lrclib.net/api/get?')) {
+        return Response.json({ trackName: '夜に駆ける', artistName: 'YOASOBI', plainLyrics: '沈むように溶けてゆくように' })
+      }
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const started = performance.now()
+    const res = await spotify(new Request(`https://site.example/api/spotify?url=${yoasobiUrl}&lyrics=1`))
+    const elapsed = performance.now() - started
+
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({})
+    expect(res.headers.get('Cache-Control')).toBe('no-store')
+    expect(elapsed).toBeGreaterThanOrEqual(7400)
+    expect(elapsed).toBeLessThan(8500)
+    expect(upstreamSignals.length).toBeGreaterThan(0)
+    expect(upstreamSignals.every((s) => s.aborted)).toBe(true)
+
+    // Timed-out lookup must not poison the origin cache; a retry succeeds immediately once upstream recovers.
+    hangUpstreams = false
+    const retryRes = await spotify(new Request(`https://site.example/api/spotify?url=${yoasobiUrl}&lyrics=1`))
+    expect(retryRes.status).toBe(200)
+    expect(await retryRes.json()).toEqual({ lyrics: '沈むように溶けてゆくように' })
+    expect(retryRes.headers.get('cache-control')).toContain('s-maxage=86400')
+  }, 15_000)
 })
 
 describe('trackMetaCache', () => {
