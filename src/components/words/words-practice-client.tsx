@@ -17,6 +17,7 @@ import { resolvePracticeFilter, type WordQuestion, type WordFilter, type Charact
 import { getCharacterGroups, preloadKanaDictionary } from "@/lib/japanese/shared"
 import { beginnerSettings } from "@/lib/practice-preferences"
 import { wordReviewKey } from "@/lib/review-deck"
+import { useHydrated } from "@/hooks/use-hydrated"
 import { usePracticePreferences } from "@/hooks/use-practice-preferences"
 import { useReviewDeck } from "@/hooks/use-review-deck"
 import { useSessionProgress } from "@/hooks/use-session-progress"
@@ -44,24 +45,25 @@ function WordsSearchParamsSync({
 }) {
   const router = useRouter()
   const searchParams = useSearchParams()
+  const hydrated = useHydrated()
   const appliedBeginnerRef = useRef(false)
   const autoReviewedRef = useRef(false)
   const isBeginner = searchParams.get("preset") === "beginner"
   const isReview = searchParams.get("review") === "1"
 
   useEffect(() => {
-    if (!isBeginner || appliedBeginnerRef.current) return
+    if (!hydrated || !isBeginner || appliedBeginnerRef.current) return
     appliedBeginnerRef.current = true
     onBeginnerPreset()
     if (searchParams.has("preset")) router.replace("/words", { scroll: false })
-  }, [isBeginner, onBeginnerPreset, searchParams, router])
+  }, [hydrated, isBeginner, onBeginnerPreset, searchParams, router])
 
   useEffect(() => {
-    if (autoReviewedRef.current || !isReview) return
+    if (!hydrated || autoReviewedRef.current || !isReview) return
     autoReviewedRef.current = true
     onAutoReview()
     router.replace("/words", { scroll: false })
-  }, [isReview, onAutoReview, router])
+  }, [hydrated, isReview, onAutoReview, router])
 
   return null
 }

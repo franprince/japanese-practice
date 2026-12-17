@@ -15,9 +15,11 @@ for (const language of ["en", "es"]) {
         await expect(page.getByTestId("question-display")).not.toHaveText("", { timeout: 30000 })
         await expect.poll(async () => page.evaluate(lang => new Promise(resolve => {
             const open = indexedDB.open("kana-words", 3)
+            open.onupgradeneeded = () => { open.transaction?.abort() }
             open.onerror = () => resolve(false)
             open.onsuccess = () => {
                 const db = open.result
+                if (!db.objectStoreNames.contains("wordSets")) { db.close(); resolve(false); return }
                 const tx = db.transaction("wordSets", "readonly")
                 const read = tx.objectStore("wordSets").get(`prod-${lang}`)
                 tx.oncomplete = () => { resolve(typeof read.result?.assetChecksum === "string"); db.close() }
