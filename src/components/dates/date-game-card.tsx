@@ -4,7 +4,6 @@ import type { DateQuestion } from "@/lib/japanese/dates"
 
 import type { GameSessionProps } from "@/lib/core/game-session"
 
-import type React from "react"
 import { Calendar, CalendarDays, Hash, Type } from "lucide-react"
 import type { DateMode } from "@/lib/japanese/dates"
 import { useI18n } from "@/lib/i18n"
