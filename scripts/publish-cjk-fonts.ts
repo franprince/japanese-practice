@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { copyFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { createRequire } from "node:module"
 import path from "node:path"
@@ -26,11 +27,7 @@ export interface TransformResult {
   ruleCount: number
 }
 
-/**
- * Rewrites @fontsource CSS blocks into self-hosted woff2-only @font-face rules
- * under `/fonts/<slug>/` with `font-display: swap`.
- */
-export function transformFontsourceCss(rawCss: string, slug: string): TransformResult {
+export function transformFontsourceCss(rawCss: string, urlPrefix: string): TransformResult {
   const blocks = rawCss.match(FONT_FACE_BLOCK_RE) ?? []
   const woff2Files: string[] = []
   const outputBlocks: string[] = []
@@ -43,7 +40,7 @@ export function transformFontsourceCss(rawCss: string, slug: string): TransformR
 
     let normalized = block.replace(
       /src:\s*[^;]+;/,
-      `src: url('/fonts/${slug}/${fileName}') format('woff2');`,
+      `src: url('${urlPrefix}/${fileName}') format('woff2');`,
     )
 
     if (/font-display\s*:/.test(normalized)) {
@@ -70,6 +67,16 @@ export async function publishCjkFonts(publicDir: string): Promise<{
 }> {
   const require = createRequire(import.meta.url)
   const fontsDir = path.join(publicDir, "fonts")
+  const packages = await Promise.all(CJK_FONT_SPECS.map(async spec => {
+    const manifestPath = require.resolve(`${spec.packageName}/package.json`)
+    const { version } = JSON.parse(await readFile(manifestPath, "utf8")) as { version: string }
+    return { spec, pkgDir: path.dirname(manifestPath), version }
+  }))
+  // Font files are served as immutable, so their URLs must change whenever the packaged files can.
+  const fontsVersion = createHash("sha256")
+    .update(JSON.stringify(packages.map(({ spec, version }) => [spec, version])))
+    .digest("hex")
+    .slice(0, 12)
 
   await rm(fontsDir, { recursive: true, force: true })
   await mkdir(fontsDir, { recursive: true })
@@ -80,9 +87,8 @@ export async function publishCjkFonts(publicDir: string): Promise<{
   let totalWoff2 = 0
   let totalRules = 0
 
-  for (const spec of CJK_FONT_SPECS) {
-    const pkgDir = path.dirname(require.resolve(`${spec.packageName}/package.json`))
-    const destSlugDir = path.join(fontsDir, spec.slug)
+  for (const { spec, pkgDir } of packages) {
+    const destSlugDir = path.join(fontsDir, fontsVersion, spec.slug)
     await mkdir(destSlugDir, { recursive: true })
 
     const copiedFiles = new Set<string>()
@@ -90,7 +96,7 @@ export async function publishCjkFonts(publicDir: string): Promise<{
     for (const weight of spec.weights) {
       const weightCssPath = path.join(pkgDir, `${weight}.css`)
       const rawCss = await readFile(weightCssPath, "utf8")
-      const { css, woff2Files, ruleCount } = transformFontsourceCss(rawCss, spec.slug)
+      const { css, woff2Files, ruleCount } = transformFontsourceCss(rawCss, `/fonts/${fontsVersion}/${spec.slug}`)
       if (ruleCount === 0) {
         throw new Error(`No @font-face woff2 rules found in ${spec.packageName}/${weight}.css`)
       }

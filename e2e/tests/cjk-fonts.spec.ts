@@ -41,7 +41,7 @@ test.describe("self-hosted async CJK font loading", () => {
       expect(csp).not.toContain("fonts.gstatic.com")
       const ssrHtml = await ssrResponse.text()
       const headHtml = ssrHtml.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1] ?? ""
-      expect(headHtml).not.toContain(NOTEBOOK_CJK_FONTS_HREF)
+      expect(headHtml).not.toMatch(/<link\b[^>]*notebook-cjk/i)
 
       await page.addInitScript(
         ({ key, value }) => localStorage.setItem(key, value),
@@ -69,7 +69,7 @@ test.describe("self-hosted async CJK font loading", () => {
       const cssResponse = cjkResponses.find(r => r.path === NOTEBOOK_CJK_FONTS_HREF)
       expect(cssResponse).toBeDefined()
       expect(cssResponse?.status).toBe(200)
-      expect(cssResponse?.cacheControl).toBe("public, max-age=31536000, immutable")
+      expect(cssResponse?.cacheControl).toBe("public, max-age=0, must-revalidate")
 
       const woff2Responses = cjkResponses.filter(r => r.path.endsWith(".woff2"))
       expect(woff2Responses.length).toBeGreaterThan(0)
@@ -78,17 +78,12 @@ test.describe("self-hosted async CJK font loading", () => {
         expect(woff2.cacheControl).toBe("public, max-age=31536000, immutable")
       }
 
-      // Verify computed font families on body, .font-hand, and .hanko on home page.
-      const homeFonts = await page.evaluate(() => ({
-        body: getComputedStyle(document.body).fontFamily,
-        fontHand: document.querySelector(".font-hand") ? getComputedStyle(document.querySelector(".font-hand")!).fontFamily : "",
-        hanko: document.querySelector(".hanko") ? getComputedStyle(document.querySelector(".hanko")!).fontFamily : "",
-      }))
-      expect(homeFonts.body).toContain("Zen Kaku Gothic New")
-      expect(homeFonts.fontHand).toContain("Klee One")
-      if (homeFonts.hanko) {
-        expect(homeFonts.hanko).toContain("Shippori Mincho")
-      }
+      const fontsLoaded = await page.evaluate(async () => {
+        const faces = ['400 16px "Zen Kaku Gothic New"', '400 16px "Klee One"', '800 16px "Shippori Mincho"']
+        await Promise.all(faces.map(face => document.fonts.load(face, "あ")))
+        return faces.map(face => document.fonts.check(face, "あ"))
+      })
+      expect(fontsLoaded).toEqual([true, true, true])
 
       // Verify .pad-key-glyph on /numbers uses Shippori Mincho.
       await page.goto("/numbers")
@@ -122,7 +117,7 @@ test.describe("self-hosted async CJK font loading", () => {
 
     // Switch to notebook via theme selector popover
     await page.locator(".theme-trigger").click()
-    await page.getByRole("dialog").getByRole("button", { name: /notebook|cuaderno/i }).first().click()
+    await page.getByRole("dialog").getByRole("button", { name: /^(notebook grid paper|cuaderno papel)/i }).click()
     await page.waitForLoadState("networkidle")
 
     expect(await page.locator("html").getAttribute("data-theme")).toBe("notebook")

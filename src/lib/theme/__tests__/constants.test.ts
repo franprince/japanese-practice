@@ -3,6 +3,8 @@ import {
   DARK_THEMES,
   DEFAULT_THEME,
   LIGHT_THEMES,
+  NOTEBOOK_CJK_FONTS_HREF,
+  NOTEBOOK_CJK_FONTS_LINK_ID,
   THEME_BOOTSTRAP_SCRIPT,
   THEME_STORAGE_KEY,
   VALID_THEMES,
@@ -58,6 +60,35 @@ describe("theme constants and validation", () => {
 })
 
 describe("THEME_BOOTSTRAP_SCRIPT", () => {
+  const fontLinks = () => document.head.querySelectorAll(`#${NOTEBOOK_CJK_FONTS_LINK_ID}`)
+
+  afterEach(() => {
+    localStorage.clear()
+    for (const link of Array.from(fontLinks())) link.remove()
+  })
+
+  it("starts loading notebook CJK fonts before hydration when the resolved theme is a notebook theme", () => {
+    document.documentElement.setAttribute("data-theme", DEFAULT_THEME)
+    localStorage.setItem(THEME_STORAGE_KEY, "notebook-indigo")
+
+    new Function(THEME_BOOTSTRAP_SCRIPT)()
+    new Function(THEME_BOOTSTRAP_SCRIPT)()
+
+    const links = fontLinks()
+    expect(links).toHaveLength(1)
+    expect(links[0]?.getAttribute("href")).toBe(NOTEBOOK_CJK_FONTS_HREF)
+    expect(links[0]?.getAttribute("rel")).toBe("stylesheet")
+  })
+
+  it("does not load notebook CJK fonts for a saved non-notebook theme", () => {
+    document.documentElement.setAttribute("data-theme", DEFAULT_THEME)
+    localStorage.setItem(THEME_STORAGE_KEY, "midnight")
+
+    new Function(THEME_BOOTSTRAP_SCRIPT)()
+
+    expect(fontLinks()).toHaveLength(0)
+  })
+
   it("applies a valid saved theme to documentElement before paint", () => {
     document.documentElement.setAttribute("data-theme", DEFAULT_THEME)
     localStorage.setItem(THEME_STORAGE_KEY, "notebook-dark")
