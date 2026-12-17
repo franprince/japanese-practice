@@ -1,4 +1,4 @@
-import { toRomaji, isKatakana } from "wanakana"
+import { isKana, isKatakana, toRomaji } from "wanakana"
 import type { JapaneseWord, KanjiEntry } from "@/types/japanese"
 import type { WordQuestion } from "@/lib/japanese/words"
 
@@ -242,7 +242,7 @@ export function createWordReviewQuestion(input: {
   meaning?: string
 }): WordQuestion | null {
   const kana = input.kana.trim()
-  if (!kana) return null
+  if (!kana || !isKana(kana)) return null
   const romaji = toRomaji(kana).trim().toLowerCase()
   if (!romaji) return null
   const type: "hiragana" | "katakana" = isKatakana(kana) ? "katakana" : "hiragana"

@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { ArrowRight, Bookmark, RotateCcw, X } from 'lucide-react'
 import { memo, useEffect, useMemo, useState } from 'react'
 import { Dialog, DialogContent, DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog'
+import { useAnnounce } from '@/components/ui/live-region'
 import { useI18n } from '@/lib/i18n'
 import { useReviewDeck } from '@/hooks/use-review-deck'
 import { createKanjiReviewEntry } from '@/lib/review-deck'
@@ -94,6 +95,7 @@ export const KanjiDetails = memo(function KanjiDetails({
   onClose?: () => void
 }) {
   const { t } = useI18n()
+  const announce = useAnnounce()
   const kanjiDeck = useReviewDeck('kanji')
   const k = useMemo(() => {
     void dictVersion
@@ -105,13 +107,9 @@ export const KanjiDetails = memo(function KanjiDetails({
   }, [char, dictVersion])
   const reviewEntry = useMemo(
     () =>
-      createKanjiReviewEntry({
-        char,
-        meanings: k?.meanings,
-        onyomi: k?.onyomi,
-        kunyomi: k?.kunyomi,
-        jlpt: k?.jlpt,
-      }),
+      k
+        ? createKanjiReviewEntry({ char, meanings: k.meanings, onyomi: k.onyomi, kunyomi: k.kunyomi, jlpt: k.jlpt })
+        : null,
     [char, k],
   )
   const saved = reviewEntry ? kanjiDeck.has(reviewEntry) : false
@@ -125,9 +123,10 @@ export const KanjiDetails = memo(function KanjiDetails({
               <button
                 type="button"
                 aria-pressed={saved}
-                aria-label={saved ? t('reviewDeck.removeFromReview') : t('reviewDeck.saveToReview')}
-                title={saved ? t('reviewDeck.removeFromReview') : t('reviewDeck.saveToReview')}
-                onClick={() => kanjiDeck.toggle(reviewEntry, 'saved')}
+                onClick={() => {
+                  const result = kanjiDeck.toggle(reviewEntry, 'saved')
+                  announce(t(result.saved ? 'reviewDeck.savedToReview' : 'reviewDeck.removedFromReview'))
+                }}
                 className={
                   saved
                     ? 'inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-primary/35 bg-primary/10 px-2 text-[11px] font-medium text-primary transition hover:bg-primary/15'
@@ -135,7 +134,7 @@ export const KanjiDetails = memo(function KanjiDetails({
                 }
               >
                 <Bookmark aria-hidden="true" className={saved ? 'size-3 fill-current' : 'size-3'} />
-                <span>{saved ? t('reviewDeck.savedToReview') : t('reviewDeck.saveToReview')}</span>
+                <span>{t('reviewDeck.saveToReview')}</span>
               </button>
             )}
             <SpeakButton text={char} />

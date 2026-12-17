@@ -391,16 +391,15 @@
     "studyBridge.openInJisho": "Jisho",
     "studyBridge.backToWords": "Back to Words Practice",
     "studyBridge.backToKanji": "Back to Kanji Practice",
-    "reviewDeck.summary": "Review Deck · {count} saved",
+    "reviewDeck.summary": "Review Deck · {count}",
     "reviewDeck.practiceWords": "Practice words ({count})",
     "reviewDeck.practiceKanji": "Practice kanji ({count})",
     "reviewDeck.practiceSavedKanji": "Practice saved kanji",
     "reviewDeck.saveToReview": "Save to review",
-    "reviewDeck.saved": "Saved",
     "reviewDeck.savedToReview": "Saved to review",
-    "reviewDeck.removeFromReview": "Remove from review",
     "reviewDeck.bannerCount": "{count} saved & missed items ready to review",
     "reviewDeck.startReview": "Review saved & missed",
     "reviewDeck.reviewingBanner": "Reviewing saved & missed items",
-    "reviewDeck.exitReview": "Back to practice"
+    "reviewDeck.exitReview": "Back to practice",
+    "reviewDeck.removedFromReview": "Removed from review"
 }

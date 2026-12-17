@@ -105,7 +105,7 @@ export default function ReaderApp({ title }: { title: string }) {
   const [analysisError, setAnalysisError] = useState<string>()
   const [analysisRetry, setAnalysisRetry] = useState(0)
   const [rawBusy, setBusy] = useState(false)
-  const [kanji, setKanji] = useState<string | undefined>(undefined)
+  const [kanji, setKanji] = useState<string>()
   // Song mode can fold the kanji panel away to give the lyrics the full width.
   const [kanjiOpen, setKanjiOpen] = useState(true)
   const [selected, setSelected] = useState<number>()
@@ -142,7 +142,7 @@ export default function ReaderApp({ title }: { title: string }) {
     if (initialQuery) setText(initialQuery)
     if (initialMode && MODES.some((item) => item.id === initialMode)) setMode(initialMode)
     if (initialFrom === 'words' || initialFrom === 'kanji') setFromModule(initialFrom)
-    if (initialKanji) setKanji(initialKanji)
+    if (initialKanji && [...initialKanji].length === 1) setKanji(initialKanji)
     setKanjiOpen(store.get('reader-kanjiOpen', true))
     setOptions(store.get('reader-display', { furigana: true, romaji: true }))
     setHistory(store.get('reader-history', []))
@@ -150,6 +150,11 @@ export default function ReaderApp({ title }: { title: string }) {
     setChoice(savedChoice.mode === 'en' || (savedChoice.mode === 'custom' && typeof savedChoice.lang === 'string') ? savedChoice : { mode: 'auto' })
     setIme(store.get('reader-ime', false))
   }
+  // A ?kanji= link is only honoured once the dictionary knows the character.
+  const knownKanji = useMemo(() => {
+    void dictVersion
+    return kanji && getKanji(kanji) ? kanji : undefined
+  }, [kanji, dictVersion])
 
   useEffect(() => {
     let cancelled = false
@@ -345,7 +350,7 @@ export default function ReaderApp({ title }: { title: string }) {
     const params = new URLSearchParams()
     if (input) params.set('q', input)
     if (mode !== 'auto') params.set('m', mode)
-    if (kanji) params.set('kanji', kanji)
+    if (knownKanji) params.set('kanji', knownKanji)
     if (fromModule) params.set('from', fromModule)
     const qs = params.toString()
     window.history.replaceState(null, '', qs ? `?${qs}` : location.pathname)
@@ -358,7 +363,7 @@ export default function ReaderApp({ title }: { title: string }) {
       })
     }, 2500)
     return () => clearTimeout(timer)
-  }, [hydratedSynced, input, spotifyLink, mode, kanji, fromModule])
+  }, [hydratedSynced, input, spotifyLink, mode, knownKanji, fromModule])
 
   const selectWord = useCallback((index: number) => {
     setSelected(index)
@@ -405,7 +410,7 @@ export default function ReaderApp({ title }: { title: string }) {
         ? [...(result.words[0]?.kanji[0] ?? '')].find((c) => getKanji(c))
         : undefined
   }, [result, dictVersion])
-  const panelKanji = kanji ?? firstKanji
+  const panelKanji = knownKanji ?? firstKanji
   const folded = lyrics && !kanjiOpen
   useEffect(() => () => clearTimeout(pasteTimer.current), [])
   const showPasteFeedback = (message: string) => {
@@ -733,7 +738,7 @@ export default function ReaderApp({ title }: { title: string }) {
         <span>{t('reader.attribution.translationsBy', { provider: 'DeepL' })}</span>
       </p>
 
-      <KanjiSheet open={Boolean(kanji && !wide)} char={kanji} dictVersion={dictVersion} onClose={closeKanji} onKanji={setKanji} />
+      <KanjiSheet open={Boolean(knownKanji && !wide)} char={knownKanji} dictVersion={dictVersion} onClose={closeKanji} onKanji={setKanji} />
     </div>
   )
 

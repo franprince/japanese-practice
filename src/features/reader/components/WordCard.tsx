@@ -1,5 +1,6 @@
 import { ArrowRight, Bookmark, ChevronDown } from 'lucide-react'
 import { createContext, memo, useContext, useMemo, useState, type ReactNode } from 'react'
+import { useAnnounce } from '@/components/ui/live-region'
 import { useI18n } from '@/lib/i18n'
 import { useReviewDeck } from '@/hooks/use-review-deck'
 import { createWordReviewQuestion } from '@/lib/review-deck'
@@ -130,25 +131,27 @@ export function KanjiChips({ text, extra = '', onKanji }: { text: string; extra?
 
 function SaveWordButton({ question }: { question: WordQuestion | null }) {
   const { t } = useI18n()
+  const announce = useAnnounce()
   const wordsDeck = useReviewDeck('words')
   if (!question) return null
   const saved = wordsDeck.has(question)
-  const label = saved ? t('reviewDeck.removeFromReview') : t('reviewDeck.saveToReview')
   return (
     <button
       type="button"
       aria-pressed={saved}
-      aria-label={label}
-      title={label}
-      onClick={() => wordsDeck.toggle(question, 'saved')}
+      aria-label={t('reviewDeck.saveToReview')}
+      title={t('reviewDeck.saveToReview')}
+      onClick={() => {
+        const result = wordsDeck.toggle(question, 'saved')
+        announce(t(result.saved ? 'reviewDeck.savedToReview' : 'reviewDeck.removedFromReview'))
+      }}
       className={
         saved
-          ? 'inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-primary/35 bg-primary/10 px-2 text-[11px] font-medium text-primary transition hover:bg-primary/15'
+          ? 'inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary transition hover:bg-primary/15'
           : 'inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-primary/10 hover:text-primary'
       }
     >
-      <Bookmark aria-hidden="true" className={saved ? 'size-3.5 fill-current' : 'size-4'} />
-      {saved && <span>{t('reviewDeck.saved')}</span>}
+      <Bookmark aria-hidden="true" className={saved ? 'size-4 fill-current' : 'size-4'} />
     </button>
   )
 }
