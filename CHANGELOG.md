@@ -1,3 +1,15 @@
+# [3.27.0](https://github.com/franprince/nihongo-renshuu/compare/v3.26.0...v3.27.0) (2026-12-17)
+
+
+### Bug Fixes
+
+* **words:** keep typed input when the desktop upgrade follows the reroll ([741986c](https://github.com/franprince/nihongo-renshuu/commit/741986c451dd0adb6bb75e3e230bfe87f4dd6b0a))
+
+
+### Features
+
+* **practice:** draw a random first question after hydration ([8809a37](https://github.com/franprince/nihongo-renshuu/commit/8809a37e76cff3f99c07f3b6981b9c5eb86cc0fe)), closes [main#main-content](https://github.com/main/issues/main-content)
+
 # [3.26.0](https://github.com/franprince/nihongo-renshuu/compare/v3.25.0...v3.26.0) (2026-12-17)
 
 
