@@ -1,7 +1,7 @@
 import { ArrowRight, ChevronDown } from 'lucide-react'
 import { createContext, memo, useContext, useMemo, useState, type ReactNode } from 'react'
 import { LangText } from '@/components/ui/lang-text'
-import { useI18n } from '@/lib/i18n'
+import { useReaderI18n as useI18n } from '../i18n'
 import type { Segment } from '../lib/analyze'
 import { getKanji, type Word } from '../lib/dictionary'
 import { furigana, hepburn, isKanji, type FuriganaPart } from '../lib/japanese'

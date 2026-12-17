@@ -1,6 +1,6 @@
 import { ExternalLink, Info, RotateCcw } from 'lucide-react'
 import { memo } from 'react'
-import { useI18n } from '@/lib/i18n'
+import { useReaderI18n as useI18n } from '../i18n'
 import type { Segment } from '../lib/analyze'
 import type { Provider } from '../lib/translate'
 import type { TranslationGroup } from '../lib/translationTypes'

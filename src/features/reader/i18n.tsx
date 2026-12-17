@@ -1,0 +1,106 @@
+"use client"
+
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
+import { DEFAULT_LANG, useI18n, type Language, type TranslationParams } from "@/lib/i18n"
+import readerEs from "@/locales/reader/es.json"
+import type readerEn from "@/locales/reader/en.json"
+
+export type ReaderTranslationKey = keyof typeof readerEn
+
+interface ReaderI18nContextValue {
+  lang: Language
+  t: (key: ReaderTranslationKey, params?: TranslationParams) => string
+  isLoading: boolean
+}
+
+const ReaderI18nContext = createContext<ReaderI18nContextValue | null>(null)
+
+const readerTranslationCache = new Map<Language, Record<string, string>>([[DEFAULT_LANG, readerEs]])
+
+export const loadReaderTranslations = async (lang: Language): Promise<Record<string, string>> => {
+  switch (lang) {
+    case "es":
+      return readerEs
+    case "ja":
+      return (await import("@/locales/reader/ja.json")).default
+    case "en":
+    default:
+      return (await import("@/locales/reader/en.json")).default
+  }
+}
+
+export function seedReaderTranslationCacheForTests(lang: Language, messages: Record<string, string>) {
+  readerTranslationCache.set(lang, messages)
+}
+
+export function resetReaderTranslationCacheForTests() {
+  readerTranslationCache.clear()
+  readerTranslationCache.set(DEFAULT_LANG, readerEs)
+}
+
+function interpolate(template: string, params?: TranslationParams): string {
+  if (!params) return template
+  return template.replace(/\{(\w+)\}/g, (match, name: string) =>
+    Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match
+  )
+}
+
+function useReaderTranslationsState(
+  lang: Language,
+  loader: typeof loadReaderTranslations = loadReaderTranslations,
+  enabled = true,
+): ReaderI18nContextValue {
+  const [loaded, setLoaded] = useState<{ lang: Language; messages: Record<string, string> } | null>(null)
+  const isDefaultLoader = loader === loadReaderTranslations
+  const staticMessages: Record<string, string> | null = !enabled
+    ? readerEs
+    : isDefaultLoader
+      ? (readerTranslationCache.get(lang) ?? null)
+      : (lang === DEFAULT_LANG ? readerEs : null)
+  const messages = staticMessages ?? (loaded?.lang === lang ? loaded.messages : readerEs)
+  const isLoading = enabled && staticMessages === null && loaded?.lang !== lang
+
+  useEffect(() => {
+    if (!enabled || staticMessages !== null) return
+    let active = true
+    loader(lang)
+      .then((trans) => {
+        if (isDefaultLoader) readerTranslationCache.set(lang, trans)
+        if (active) setLoaded({ lang, messages: trans })
+      })
+      .catch((err) => {
+        if (!active) return
+        console.error("Failed to load reader translations", err)
+        setLoaded({ lang, messages: readerEs })
+      })
+    return () => { active = false }
+  }, [enabled, lang, staticMessages, loader, isDefaultLoader])
+
+  const t = useMemo(() => {
+    return (key: ReaderTranslationKey, params?: TranslationParams) => {
+      const template = messages[key] || readerEs[key as keyof typeof readerEs] || key
+      return interpolate(template, params)
+    }
+  }, [messages])
+
+  return useMemo(() => ({ lang, t, isLoading }), [lang, t, isLoading])
+}
+
+export function ReaderI18nProvider({
+  children,
+  translationLoader = loadReaderTranslations,
+}: {
+  children: ReactNode
+  translationLoader?: typeof loadReaderTranslations
+}) {
+  const { lang } = useI18n()
+  const value = useReaderTranslationsState(lang, translationLoader, true)
+  return <ReaderI18nContext value={value}>{children}</ReaderI18nContext>
+}
+
+export function useReaderI18n(): ReaderI18nContextValue {
+  const ctx = useContext(ReaderI18nContext)
+  const { lang } = useI18n()
+  const fallback = useReaderTranslationsState(lang, loadReaderTranslations, ctx === null)
+  return ctx ?? fallback
+}

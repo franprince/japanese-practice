@@ -6,7 +6,15 @@ import { SiteHeader } from "@/components/layouts/site-header"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/core"
 import { useOptionalI18n } from "@/lib/i18n"
-import en from "@/locales/en.json"
+
+const FALLBACK_ERROR_COPY = {
+  kicker: "Something went wrong",
+  title: "Something interrupted your practice.",
+  description:
+    "Your saved progress is safe. Try reloading this screen or return home to pick another exercise.",
+  retry: "Try again",
+  backHome: "Back to home",
+} as const
 
 export interface ErrorStateCardProps {
   /** Short Japanese label shown at the start of the kicker (e.g. "エラー" or "404"). */
@@ -222,12 +230,12 @@ export function DefaultErrorStateCard({
       showHeader={showHeader}
       isError
       kickerJa="エラー"
-      kicker={t ? t("error.kicker") : en["error.kicker"]}
-      title={t ? t("error.title") : en["error.title"]}
-      description={t ? t("error.description") : en["error.description"]}
-      retryLabel={t ? t("error.retry") : en["error.retry"]}
+      kicker={t ? t("error.kicker") : FALLBACK_ERROR_COPY.kicker}
+      title={t ? t("error.title") : FALLBACK_ERROR_COPY.title}
+      description={t ? t("error.description") : FALLBACK_ERROR_COPY.description}
+      retryLabel={t ? t("error.retry") : FALLBACK_ERROR_COPY.retry}
       onRetry={onRetry}
-      homeLabel={t ? t("error.backHome") : en["error.backHome"]}
+      homeLabel={t ? t("error.backHome") : FALLBACK_ERROR_COPY.backHome}
       homeHref={homeHref}
       kanjiGrid={DEFAULT_KANJI_GRID}
       className={className}

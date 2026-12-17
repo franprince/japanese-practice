@@ -1,6 +1,7 @@
 import { Languages } from 'lucide-react'
 import { useId, useState } from 'react'
-import { useI18n, type Language as AppLanguage } from '@/lib/i18n'
+import type { Language as AppLanguage } from '@/lib/i18n'
+import { useReaderI18n as useI18n } from '../i18n'
 import { ENGLISH, filterLanguages, nativeName, type Language } from '../lib/languages'
 
 export type LanguageChoice = { mode: 'auto' } | { mode: 'en' } | { mode: 'custom'; lang: string }
