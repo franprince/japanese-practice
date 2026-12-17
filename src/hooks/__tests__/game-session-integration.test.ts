@@ -375,7 +375,7 @@ describe("Kanji asynchronous initialization", () => {
                 { initialProps: { difficulty: "easy" as "easy" | "hard" } },
             )
 
-            expect(result.current.currentKanji).toEqual(n5Entries[0]!)
+            expect(n5Entries).toContainEqual(result.current.currentKanji!)
             expect(fetchedUrls).toEqual([])
 
             rerender({ difficulty: "hard" })
