@@ -1,5 +1,5 @@
 import { I18nProvider } from '@/lib/i18n'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test'
 import * as dictionary from '../lib/dictionary'
 import * as languages from '../lib/languages'
@@ -323,6 +323,42 @@ describe('ReaderApp lazy Kuromoji warm-up and restCount gating', () => {
       expect(screen.getByRole('button', { name: 'ふりがな (Furigana)' })).toBeInTheDocument()
       expect(screen.getAllByRole('button', { name: /私/ }).length).toBeGreaterThanOrEqual(1)
     })
+  })
+
+  it('keeps the skeleton card mounted between warm-up finishing and the debounced analysis starting', async () => {
+    spyOn(dictionary, 'loadCore').mockResolvedValue({
+      words: 'JMdict common',
+      kanji: 'KANJIDIC2',
+      restCount: 0,
+    })
+    spyOn(dictionary, 'loadRest').mockResolvedValue(0)
+    mockLanguages()
+
+    let resolveWarmUp!: () => void
+    spyOn(tokenizer, 'warmUp').mockImplementation(
+      () => new Promise<undefined>((resolve) => { resolveWarmUp = () => resolve(undefined) }),
+    )
+    spyOn(tokenizer, 'tokenize').mockImplementation(() => new Promise(() => {}))
+
+    const { container } = render(
+      <I18nProvider initialLang="en">
+        <ReaderApp title="Text Analyzer" />
+      </I18nProvider>,
+    )
+    await waitFor(() => {
+      expect(container.querySelector('[role="progressbar"]')).toBeNull()
+    })
+
+    fireEvent.change(screen.getByLabelText('Text to read'), { target: { value: '猫' } })
+    await waitFor(() => {
+      expect(container.querySelector('section[aria-busy="true"]')?.textContent).toContain('Loading the dictionary')
+    })
+
+    await act(async () => {
+      resolveWarmUp()
+    })
+    expect(container.querySelector('[role="progressbar"]')).toBeNull()
+    expect(container.querySelector('section[aria-busy="true"]')?.textContent).toContain('Working')
   })
 
   it('announces and displays localized loadingDictionary copy in Spanish and Japanese', async () => {

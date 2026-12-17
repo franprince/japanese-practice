@@ -464,7 +464,8 @@ export default function ReaderApp({ title }: { title: string }) {
     : busy || spotifyView?.status === 'loading'
       ? t('reader.working')
       : null
-  const showAnalysisLoading = !suppressAnalysis && !result && !loadError && !visibleAnalysisError && (loading || busy)
+  const showAnalysisLoading =
+    !suppressAnalysis && !result && !loadError && !visibleAnalysisError && (loading || busy || needsTokenizer)
   const announce = useAnnounce()
   const noMatches = result?.kind === 'english' && result.words.length === 0
   useEffect(() => {
