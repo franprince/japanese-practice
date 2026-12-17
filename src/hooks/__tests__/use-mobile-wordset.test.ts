@@ -19,19 +19,23 @@ afterEach(() => {
     window.matchMedia = originalMatchMedia
 })
 
-function harness() {
-    const saved = new Map<string, unknown>()
+function harness(customManifest = fixtureManifest(data), initialSaved?: Record<string, unknown>) {
+    const saved = new Map<string, unknown>(Object.entries(initialSaved ?? {}))
+    const storageRead = mock(async (lang: string) => saved.get(lang))
+    const manifestFetch = mock(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify(customManifest)))
     const fetcher = mock<WordsetFetch>(async () => new Response(JSON.stringify(data)))
     const confirmation = mock((_lang: string, _value: boolean) => {})
     const service = new WordsetAcquisition({
         storage: {
-            read: async lang => saved.get(lang),
+            read: storageRead,
             write: async (lang, value) => { saved.set(lang, value) },
             remove: async lang => { saved.delete(lang) },
         },
-        fetch: (input, init) => String(input).endsWith("manifest.json") ? Promise.resolve(new Response(JSON.stringify(fixtureManifest(data)))) : fetcher(input, init), mobile: () => true, confirmation,
+        fetch: (input, init) => String(input).endsWith("manifest.json") ? manifestFetch(input, init) : fetcher(input, init),
+        mobile: () => true,
+        confirmation,
     })
-    return { service, fetcher, confirmation, saved }
+    return { service, fetcher, manifestFetch, storageRead, confirmation, saved }
 }
 async function openWords(result: { current: ReturnType<typeof useMobileWordset> }) {
     await waitFor(() => expect(result.current.busy).toBe(false))
@@ -46,24 +50,28 @@ describe("mobile acquisition UI", () => {
     test("uses manifest byte metadata for consent size without downloading", async () => {
         const manifest = fixtureManifest(data)
         manifest.datasets.en.bytes = 12 * 1024 * 1024
-        globalThis.fetch = mock(async () => new Response(JSON.stringify(manifest))) as unknown as typeof fetch
-        const h = harness()
+        const globalFetch = mock(async () => new Response(JSON.stringify(manifest)))
+        globalThis.fetch = globalFetch as unknown as typeof fetch
+        const h = harness(manifest)
         const { result } = renderHook(() => useMobileWordset("en", h.service))
         await openWords(result)
         await waitFor(() => expect(result.current.wordsetSizeMB).toBe(12))
         expect(h.fetcher).not.toHaveBeenCalled()
+        expect(globalFetch).not.toHaveBeenCalled()
     })
 
     test("displays mobile tier byte size when manifest includes mobile metadata", async () => {
         const manifest = fixtureManifest(data, { version: 1 })
         manifest.datasets.en.bytes = 18 * 1024 * 1024
         manifest.datasets.en.mobile!.bytes = 200 * 1024
-        globalThis.fetch = mock(async () => new Response(JSON.stringify(manifest))) as unknown as typeof fetch
-        const h = harness()
+        const globalFetch = mock(async () => new Response(JSON.stringify(manifest)))
+        globalThis.fetch = globalFetch as unknown as typeof fetch
+        const h = harness(manifest)
         const { result } = renderHook(() => useMobileWordset("en", h.service))
         await openWords(result)
         await waitFor(() => expect(result.current.wordsetSizeMB).toBe(0.2))
         expect(h.fetcher).not.toHaveBeenCalled()
+        expect(globalFetch).not.toHaveBeenCalled()
     })
 
     test("guess mode remains available without downloading a wordset", async () => {
@@ -248,5 +256,129 @@ describe("desktop gating", () => {
         rerender({ lang: "es" })
         expect(result.current.wordsetSizeMB).toBe(2.5)
         expect(manifestFetch).not.toHaveBeenCalled()
+    })
+})
+
+describe("manifest coordination and post-hydration preference reconciliation", () => {
+    test("warm mobile mount records 1 storage.read and 1 manifest fetch from background revalidation", async () => {
+        const manifest = fixtureManifest(data)
+        const cached = { ...data, assetChecksum: manifest.datasets.en.checksum }
+        const globalFetch = mock(async () => new Response(JSON.stringify(manifest)))
+        globalThis.fetch = globalFetch as unknown as typeof fetch
+        const h = harness(manifest, { en: cached })
+
+        const { result } = renderHook(() => useMobileWordset("en", h.service, "words"))
+        await waitFor(() => expect(result.current.gameType).toBe("words"))
+        await waitFor(() => expect(h.manifestFetch).toHaveBeenCalledTimes(1))
+        await new Promise(resolve => setTimeout(resolve, 10))
+
+        expect(result.current.mobileConfirmOpen).toBe(false)
+        expect(h.storageRead).toHaveBeenCalledTimes(1)
+        expect(h.manifestFetch).toHaveBeenCalledTimes(1)
+        expect(h.fetcher).not.toHaveBeenCalled()
+        expect(globalFetch).not.toHaveBeenCalled()
+    })
+
+    test("cold mobile mount followed by setGameType('words') and confirmWordMode() issues 1 manifest fetch before asset download", async () => {
+        const manifest = fixtureManifest(data)
+        const globalFetch = mock(async () => new Response(JSON.stringify(manifest)))
+        globalThis.fetch = globalFetch as unknown as typeof fetch
+        const h = harness(manifest)
+
+        const { result } = renderHook(() => useMobileWordset("en", h.service))
+        await waitFor(() => expect(result.current.busy).toBe(false))
+        expect(h.manifestFetch).not.toHaveBeenCalled()
+
+        await openWords(result)
+        await waitFor(() => expect(h.manifestFetch).toHaveBeenCalledTimes(1))
+        expect(h.fetcher).not.toHaveBeenCalled()
+
+        await act(async () => { await result.current.confirmWordMode() })
+        expect(result.current.gameType).toBe("words")
+        expect(result.current.mobileConfirmOpen).toBe(false)
+        expect(h.manifestFetch).toHaveBeenCalledTimes(1)
+        expect(h.fetcher).toHaveBeenCalledTimes(1)
+        expect(globalFetch).not.toHaveBeenCalled()
+    })
+
+    test("preferredType transition from null to 'words' during checking-cache aborts 0 acquires, reads storage once, and opens modal when uncached", async () => {
+        const manifest = fixtureManifest(data)
+        let resolveRead!: (value: unknown) => void
+        const storageRead = mock(() => new Promise<unknown>(resolve => { resolveRead = resolve }))
+        const manifestFetch = mock(async () => new Response(JSON.stringify(manifest)))
+        const fetcher = mock<WordsetFetch>(async () => new Response(JSON.stringify(data)))
+        const service = new WordsetAcquisition({
+            storage: {
+                read: storageRead,
+                write: async () => {},
+                remove: async () => {},
+            },
+            fetch: (input, init) => String(input).endsWith("manifest.json") ? manifestFetch() : fetcher(input, init),
+            mobile: () => true,
+            confirmation: () => {},
+        })
+
+        const signals: Array<AbortSignal | undefined> = []
+        const originalAcquire = service.acquire.bind(service)
+        const acquireSpy = mock((lang: string, options?: Parameters<WordsetAcquisition["acquire"]>[1]) => {
+            signals.push(options?.signal)
+            return originalAcquire(lang, options)
+        })
+        service.acquire = acquireSpy
+
+        const { result, rerender } = renderHook(
+            ({ preferred }: { preferred: "words" | "characters" | "guess" | null }) =>
+                useMobileWordset("en", service, preferred),
+            { initialProps: { preferred: null as "words" | "characters" | "guess" | null } },
+        )
+
+        await waitFor(() => expect(storageRead).toHaveBeenCalledTimes(1))
+        rerender({ preferred: "words" })
+        expect(signals.every(signal => !signal?.aborted)).toBe(true)
+        expect(acquireSpy).toHaveBeenCalledTimes(1)
+
+        await act(async () => {
+            resolveRead(undefined)
+            await new Promise(resolve => setTimeout(resolve, 0))
+        })
+
+        await waitFor(() => expect(result.current.mobileConfirmOpen).toBe(true))
+        expect(storageRead).toHaveBeenCalledTimes(1)
+        expect(acquireSpy).toHaveBeenCalledTimes(1)
+        expect(signals.every(signal => !signal?.aborted)).toBe(true)
+        expect(manifestFetch).toHaveBeenCalledTimes(1)
+    })
+
+    test("preferredType transition from null to 'words' after awaiting-consent aborts 0 acquires, reads storage once, and opens modal", async () => {
+        const h = harness()
+        const signals: Array<AbortSignal | undefined> = []
+        const originalAcquire = h.service.acquire.bind(h.service)
+        const acquireSpy = mock((lang: string, options?: Parameters<WordsetAcquisition["acquire"]>[1]) => {
+            signals.push(options?.signal)
+            return originalAcquire(lang, options)
+        })
+        h.service.acquire = acquireSpy
+
+        const { result, rerender } = renderHook(
+            ({ preferred }: { preferred: "words" | "characters" | "guess" | null }) =>
+                useMobileWordset("en", h.service, preferred),
+            { initialProps: { preferred: null as "words" | "characters" | "guess" | null } },
+        )
+
+        await waitFor(() => expect(h.service.state("en").status).toBe("awaiting-consent"))
+        expect(result.current.mobileConfirmOpen).toBe(false)
+        expect(h.storageRead).toHaveBeenCalledTimes(1)
+
+        rerender({ preferred: "words" })
+        await waitFor(() => expect(result.current.mobileConfirmOpen).toBe(true))
+        await waitFor(() => expect(h.manifestFetch).toHaveBeenCalledTimes(1))
+
+        expect(h.storageRead).toHaveBeenCalledTimes(1)
+        expect(acquireSpy).toHaveBeenCalledTimes(1)
+        expect(signals.every(signal => !signal?.aborted)).toBe(true)
+
+        act(() => result.current.cancelConfirm())
+        expect(result.current.mobileConfirmOpen).toBe(false)
+        expect(result.current.gameType).toBe("characters")
     })
 })

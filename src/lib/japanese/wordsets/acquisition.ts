@@ -1,18 +1,21 @@
 /** Own acquisition state, shared requests, memory and background refreshes. */
-import type { AcquisitionState, DatasetLanguage, StoredWordsetEnvelope, WordsetEvent, WordsetFetch, WordsetMetadata, WordsetStorage, WordSets } from "./contracts"
+import type { AcquisitionState, DatasetLanguage, StoredWordsetEnvelope, WordsetEvent, WordsetFetch, WordsetManifest, WordsetMetadata, WordsetStorage, WordsetTier, WordSets } from "./contracts"
 import { ConsentRequired, wordsetFailure as failure, WordsetError } from "./errors"
+import { resolveWordsetTierMetadata } from "./manifest"
 import { normalizeLang, isMobileDevice, recordConfirmation } from "./policy"
 import { createWordsetEnvelope, hasValidEnvelopeShape, indexedDbStorage, isStoredWordsetEnvelope } from "./storage"
-import { downloadWordsetWithEnvelope, fetchWordsetMetadata } from "./transport"
+import { downloadWordsetWithEnvelope, fetchWordsetManifest } from "./transport"
 import { validateWordset } from "./validation"
 import { defaultWordsetDecoder, type WordsetDecoder } from "./worker-client"
 
 const checkAbort = (signal?: AbortSignal) => { signal?.throwIfAborted() }
 const downloadingPercent = (received: number, total: number | null) =>
   total && total > 0 ? Math.max(0, Math.min(99, Math.floor((received / total) * 100))) : 0
+const DEFAULT_MANIFEST_CACHE_TTL_MS = 30_000
 
 type Options = { consent?: boolean; signal?: AbortSignal; verifyCache?: boolean }
 type Operation = { controller: AbortController; promise: Promise<WordSets>; users: number }
+type ManifestOperation = { controller: AbortController; promise: Promise<WordsetManifest>; users: number }
 export class WordsetAcquisition {
   private states = new Map<DatasetLanguage, AcquisitionState>()
   private readonly idleStates: Record<DatasetLanguage, AcquisitionState> = {
@@ -22,15 +25,85 @@ export class WordsetAcquisition {
   private memory = new Map<DatasetLanguage, WordSets>()
   private operations = new Map<DatasetLanguage, Operation>()
   private refreshing = new Map<DatasetLanguage, Promise<void>>()
+  private cachedManifest: { manifest: WordsetManifest; fetchedAt: number } | null = null
+  private inFlightManifest: ManifestOperation | null = null
   private stateListeners = new Set<(state: AcquisitionState) => void>()
   private eventListeners = new Set<(event: WordsetEvent) => void>()
   constructor(private deps: {
     storage: WordsetStorage; fetch: WordsetFetch; mobile: () => boolean
     confirmation: (lang: string, confirmed: boolean) => void
     decoder?: WordsetDecoder
+    now?: () => number
+    manifestCacheTtlMs?: number
   }) {}
   private get decoder(): WordsetDecoder {
     return this.deps.decoder ?? defaultWordsetDecoder
+  }
+  private now(): number {
+    return this.deps.now ? this.deps.now() : Date.now()
+  }
+  private get manifestCacheTtlMs(): number {
+    return this.deps.manifestCacheTtlMs ?? DEFAULT_MANIFEST_CACHE_TTL_MS
+  }
+  private loadManifest(options: { signal?: AbortSignal; forceRefresh?: boolean } = {}): Promise<WordsetManifest> {
+    if (options.signal?.aborted) return Promise.reject(options.signal.reason)
+    if (
+      !options.forceRefresh &&
+      this.cachedManifest &&
+      (this.now() - this.cachedManifest.fetchedAt) < this.manifestCacheTtlMs
+    ) {
+      return Promise.resolve(this.cachedManifest.manifest)
+    }
+    let operation = this.inFlightManifest
+    if (!operation || operation.controller.signal.aborted) {
+      const controller = new AbortController()
+      operation = { controller, users: 0, promise: Promise.resolve(null as unknown as WordsetManifest) }
+      const current = operation
+      operation.promise = Promise.resolve()
+        .then(() => fetchWordsetManifest(this.deps.fetch, controller.signal))
+        .then(manifest => {
+          this.cachedManifest = { manifest, fetchedAt: this.now() }
+          return manifest
+        })
+        .finally(() => {
+          if (this.inFlightManifest === current) this.inFlightManifest = null
+        })
+      operation.promise.catch(() => {})
+      this.inFlightManifest = operation
+    }
+    const shared = operation
+    shared.users++
+    return new Promise((resolve, reject) => {
+      let settled = false
+      const finish = (error?: unknown, manifest?: WordsetManifest) => {
+        if (settled) return
+        settled = true
+        options.signal?.removeEventListener("abort", abort)
+        shared.users--
+        if (error !== undefined) reject(error)
+        else resolve(manifest!)
+      }
+      const abort = () => {
+        finish(options.signal!.reason)
+        if (!shared.users) {
+          if (this.inFlightManifest === shared) this.inFlightManifest = null
+          shared.controller.abort()
+        }
+      }
+      options.signal?.addEventListener("abort", abort, { once: true })
+      shared.promise.then(manifest => finish(undefined, manifest), error => finish(error))
+    })
+  }
+  async getMetadata(language: string, tier: WordsetTier = "full", signal?: AbortSignal): Promise<WordsetMetadata> {
+    const lang = normalizeLang(language)
+    const manifest = await this.loadManifest({ signal })
+    return resolveWordsetTierMetadata(manifest.datasets[lang], tier)
+  }
+  peekMetadata(language: string, tier: WordsetTier = "full"): WordsetMetadata | null {
+    if (!this.cachedManifest || (this.now() - this.cachedManifest.fetchedAt) >= this.manifestCacheTtlMs) {
+      return null
+    }
+    return resolveWordsetTierMetadata(this.cachedManifest.manifest.datasets[normalizeLang(language)], tier)
   }
   state(lang: string): AcquisitionState {
     const normalized = normalizeLang(lang)
@@ -194,7 +267,7 @@ export class WordsetAcquisition {
       publish({ lang, status: "downloading", received: 0, total: null })
       const progress = (received: number, total: number | null) => publish({ lang, status: "downloading", received, total })
       if (!this.deps.mobile()) {
-        const manifestEntry = await fetchWordsetMetadata(this.deps.fetch, lang, signal, "full")
+        const manifestEntry = await this.getMetadata(lang, "full", signal)
         checkAbort(signal)
         const hasStarterTier = manifestEntry.mobile !== undefined && manifestEntry.mobile.checksum !== manifestEntry.checksum
         const downloaded = await downloadWordsetWithEnvelope(this.deps.fetch, lang, {
@@ -221,8 +294,10 @@ export class WordsetAcquisition {
         publish({ lang, status: "ready", persistence: "durable" })
         return data
       }
+      const metadata = await this.getMetadata(lang, "mobile", signal)
+      checkAbort(signal)
       const downloaded = await downloadWordsetWithEnvelope(this.deps.fetch, lang, {
-        signal, tier: "mobile", decoder: this.decoder, progress,
+        signal, tier: "mobile", metadata, decoder: this.decoder, progress,
       })
       if (typeof downloaded === "string") throw new WordsetError("http")
       const { data, envelope } = downloaded
@@ -274,7 +349,16 @@ export class WordsetAcquisition {
     if (existing) return existing
     const pending = (async () => {
       try {
-        const result = await downloadWordsetWithEnvelope(this.deps.fetch, lang, { checksum: cached.assetChecksum, metadataOnly: this.deps.mobile(), tier: this.deps.mobile() ? "mobile" : "full", decoder: this.decoder })
+        const tier = this.deps.mobile() ? "mobile" : "full"
+        const manifest = await this.loadManifest({ forceRefresh: true })
+        const metadata = resolveWordsetTierMetadata(manifest.datasets[lang], tier)
+        const result = await downloadWordsetWithEnvelope(this.deps.fetch, lang, {
+          checksum: cached.assetChecksum,
+          metadataOnly: this.deps.mobile(),
+          tier,
+          metadata,
+          decoder: this.decoder,
+        })
         if (result === "not-modified") return
         if (result === "update-available") { this.emit({ type: result, lang }); return }
         await this.persistValidated(lang, result.data, result.envelope)
@@ -290,7 +374,9 @@ export class WordsetAcquisition {
     const lang = normalizeLang(language)
     await this.refreshing.get(lang)
     const tier = this.deps.mobile() ? "mobile" : "full"
-    const downloaded = await downloadWordsetWithEnvelope(this.deps.fetch, lang, { tier, decoder: this.decoder })
+    const manifest = await this.loadManifest({ forceRefresh: true })
+    const metadata = resolveWordsetTierMetadata(manifest.datasets[lang], tier)
+    const downloaded = await downloadWordsetWithEnvelope(this.deps.fetch, lang, { tier, metadata, decoder: this.decoder })
     if (typeof downloaded === "string") throw new WordsetError("http")
     await this.persistValidated(lang, downloaded.data, downloaded.envelope)
     this.publish({ lang, status: "ready", persistence: "durable" })
