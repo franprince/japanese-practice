@@ -124,6 +124,7 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
                 </div>
               ) : undefined
             }
+            speechText={correctAnswerHiragana.replace(/ /g, "")}
             t={t}
           />
         )}
