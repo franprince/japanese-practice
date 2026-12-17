@@ -1,3 +1,10 @@
+## [3.24.1](https://github.com/franprince/nihongo-renshuu/compare/v3.24.0...v3.24.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **a11y:** add semantic soft-surface tokens, shared radio sublabels, and contrast guard ([9991f61](https://github.com/franprince/nihongo-renshuu/commit/9991f616a7d202d999b17b6527b4669ebfed201c))
+
 # [3.24.0](https://github.com/franprince/nihongo-renshuu/compare/v3.23.1...v3.24.0) (2026-12-17)
 
 
