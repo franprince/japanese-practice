@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { test, expect } from '../fixtures'
-import { mockWordset, kanji, fiveQuestionSession } from '../fixtures/practice'
+import { mockWordset, mockWordsetManifest, kanji, fiveQuestionSession } from '../fixtures/practice'
 import type { Page } from '@playwright/test'
 
 const n5Kanji = JSON.parse(
@@ -255,3 +255,15 @@ for (const storedPacing of [null, { playMode: 'infinite', targetCount: 20 }] as 
         await expect(page).toHaveURL('/words')
     })
 }
+
+test('a miss on the server-rendered kana question before the desktop wordset loads stays out of the words deck', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await mockWordsetManifest(page)
+    await page.route('**/wordsets/*-*.json', () => new Promise(() => {}))
+    await page.goto('/words')
+    await expect(question(page)).toBeVisible()
+    await page.getByRole('textbox').fill('zzzz')
+    await page.getByRole('button', { name: 'Check', exact: true }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Incorrect' })).toBeVisible()
+    expect(await page.evaluate(() => localStorage.getItem('review-deck-words-v1'))).toBeNull()
+})

@@ -72,9 +72,10 @@ export function WordsPracticeClient({ initialCharacterGroups, initialQuestion }:
   } = useMobileWordset(lang, undefined, settings.gameType)
   const wordsDeck = useReviewDeck("words")
   const { save: saveWord, removeMissed: removeMissedWord, questions: deckQuestions } = wordsDeck
+  const initialWord = initialQuestion?.question.word
   const onPersistMissed = useCallback((question: WordQuestion) => {
-    if (gameType === "words") saveWord(question, "missed")
-  }, [gameType, saveWord])
+    if (gameType === "words" && question.word !== initialWord) saveWord(question, "missed")
+  }, [gameType, saveWord, initialWord])
   const session = useSessionProgress<WordQuestion>({
     t,
     basePoints: 1,
