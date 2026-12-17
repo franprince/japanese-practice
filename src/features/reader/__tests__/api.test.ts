@@ -1326,9 +1326,9 @@ describe('api/spotify', () => {
       timers.fire(NETEASE_TIMEOUT_MS)
       const res = await pending
 
-      // A miss that rests on a timed-out attempt is not a confirmed "no lyrics": fail uncached instead.
-      expect(res.status).toBe(504)
-      expect(await res.json()).toEqual({ error: 'Lyrics lookup timed out', code: 'lyrics_failed' })
+      // A miss that rests on a timed-out attempt is not a confirmed "no lyrics": mark it and cache it nowhere.
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ incomplete: true })
       expect(res.headers.get('Cache-Control')).toBe('no-store')
       expect(lyricSignal!.aborted).toBe(true)
       expect(searchSignal!.aborted).toBe(true)
@@ -1353,15 +1353,15 @@ describe('api/spotify', () => {
     }
   })
 
-  it('does not report a cacheable miss when an LRCLIB request timed out and nothing else found lyrics', async () => {
+  it('marks the miss incomplete and uncacheable when an LRCLIB request timed out and nothing else found lyrics', async () => {
     vi.stubGlobal('fetch', upstream({
       'https://open.spotify.com/embed/track/': () => embed(yoasobi),
       'https://lrclib.net/': () => Promise.reject(new DOMException('timed out', 'TimeoutError')),
       'https://music.163.com/api/search/get': () => Response.json({ result: { songs: [] } }),
     }))
     const res = await spotify(new Request(`https://site.example/api/spotify?url=${yoasobiUrl}&lyrics=1`))
-    expect(res.status).toBe(504)
-    expect(await res.json()).toEqual({ error: 'Lyrics lookup timed out', code: 'lyrics_failed' })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ incomplete: true })
     expect(res.headers.get('Cache-Control')).toBe('no-store')
   })
 

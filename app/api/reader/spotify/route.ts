@@ -461,8 +461,7 @@ async function lyricsResponse(url: string, kind: string, id: string, signal?: Ab
     value: { ok: false, buildResponse: () => Response.json({}, { headers: { 'Cache-Control': 'no-store' } }) },
     cache: false,
   }
-  // Not the empty miss body: the client caches that as "no lyrics" for this track. Used when the
-  // deadline fires, and for a miss where some provider request timed out.
+  // Not the empty miss body: the client caches that as "no lyrics" for this track.
   const timedOut: Loaded = {
     value: {
       ok: false,
@@ -476,6 +475,8 @@ async function lyricsResponse(url: string, kind: string, id: string, signal?: Ab
   }
   const found = (lyrics: string): Loaded => ({ value: { ok: true, body: { lyrics }, cacheControl: CACHED }, cache: true, ttlMs: HIT_TTL_MS })
   const missed: Loaded = { value: { ok: true, body: {}, cacheControl: MISS }, cache: true, ttlMs: MISS_TTL_MS }
+  // A miss resting on a timed-out request: shown as "no lyrics" but cached nowhere (the client checks `incomplete`).
+  const incompleteMiss: Loaded = { value: { ok: true, body: { incomplete: true }, cacheControl: 'no-store' }, cache: false }
 
   let result: SpotifyCacheResult
   try {
@@ -487,7 +488,7 @@ async function lyricsResponse(url: string, kind: string, id: string, signal?: Ab
         const budgetSignal = AbortSignal.any([upstreamSignal, AbortSignal.timeout(LYRICS_BUDGET_MS)])
         const halted = (): Loaded => (upstreamSignal.aborted ? aborted : timedOut)
         const trace: LookupTrace = { timedOut: false }
-        const miss = (): Loaded => (trace.timedOut ? timedOut : missed)
+        const miss = (): Loaded => (trace.timedOut ? incompleteMiss : missed)
 
         // Stages stay sequential: Stage 2 (default-locale names) and oEmbed run only after earlier stages miss.
         const jaMeta = await fetchTrackMeta(id, 'ja', budgetSignal)
