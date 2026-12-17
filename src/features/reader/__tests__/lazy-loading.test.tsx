@@ -361,6 +361,35 @@ describe('ReaderApp lazy Kuromoji warm-up and restCount gating', () => {
     expect(container.querySelector('section[aria-busy="true"]')?.textContent).toContain('Working')
   })
 
+  it('keeps the skeleton card mounted for an English query between the dictionary loading and the debounced search starting', async () => {
+    let resolveCore!: (meta: Awaited<ReturnType<typeof dictionary.loadCore>>) => void
+    spyOn(dictionary, 'loadCore').mockImplementation(
+      () => new Promise((resolve) => { resolveCore = resolve }),
+    )
+    spyOn(dictionary, 'loadRest').mockResolvedValue(0)
+    spyOn(dictionary, 'searchEnglishAsync').mockImplementation(() => new Promise(() => {}))
+    const warmUpSpy = spyOn(tokenizer, 'warmUp').mockResolvedValue(undefined)
+    mockLanguages()
+
+    const { container } = render(
+      <I18nProvider initialLang="en">
+        <ReaderApp title="Text Analyzer" />
+      </I18nProvider>,
+    )
+
+    fireEvent.change(screen.getByLabelText('Text to read'), { target: { value: 'to remember' } })
+    await waitFor(() => {
+      expect(container.querySelector('section[aria-busy="true"]')?.textContent).toContain('Loading the dictionary')
+    })
+
+    await act(async () => {
+      resolveCore({ words: 'JMdict common', kanji: 'KANJIDIC2', restCount: 0 })
+    })
+    expect(container.querySelector('[role="progressbar"]')).toBeNull()
+    expect(container.querySelector('section[aria-busy="true"]')?.textContent).toContain('Working')
+    expect(warmUpSpy).not.toHaveBeenCalled()
+  })
+
   it('announces and displays localized loadingDictionary copy in Spanish and Japanese', async () => {
     spyOn(dictionary, 'loadCore').mockResolvedValue({
       words: 'JMdict common',

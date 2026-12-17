@@ -464,8 +464,8 @@ export default function ReaderApp({ title }: { title: string }) {
     : busy || spotifyView?.status === 'loading'
       ? t('reader.working')
       : null
-  const showAnalysisLoading =
-    !suppressAnalysis && !result && !loadError && !visibleAnalysisError && (loading || busy || needsTokenizer)
+  // Unsuppressed input with no result or error yet is waiting on the dictionary, the tokenizer, the debounce or the analysis itself.
+  const showAnalysisLoading = !suppressAnalysis && !result && !loadError && !visibleAnalysisError
   const announce = useAnnounce()
   const noMatches = result?.kind === 'english' && result.words.length === 0
   useEffect(() => {
