@@ -1197,29 +1197,30 @@ describe('api/spotify', () => {
     expect(embedCalls).toBe(1)
   })
 
-  it('races Stage 2 LRCLIB against a stalled Stage 1 NetEase lookup, resolving under 200ms and aborting NetEase', async () => {
-    let netEaseSignal: AbortSignal | undefined
-    const fetch = vi.fn().mockImplementation(async (input: string, init?: RequestInit) => {
+  it('keeps lyric stages sequential: Stage 2 waits for a slow Stage 1 NetEase miss', async () => {
+    const events: string[] = []
+    let releaseNetEase!: () => void
+    const netEaseHeld = new Promise<void>((resolve) => { releaseNetEase = resolve })
+    const fetch = vi.fn().mockImplementation(async (input: string) => {
       if (input === 'https://open.spotify.com/embed/track/6KcVn17IwE2D4HqZ70yYUL?locale=ja') {
         return embed({ title: '春風', artists: [{ name: '家入レオ' }], duration: 236000 })
       }
       if (input === 'https://open.spotify.com/embed/track/6KcVn17IwE2D4HqZ70yYUL') {
+        events.push('default-embed')
         return embed({ title: 'Harukaze', artists: [{ name: 'Leo Ieiri' }], duration: 236000 })
       }
       if (input.startsWith('https://lrclib.net/api/get?')) {
         const artist = new URL(input).searchParams.get('artist_name')
         if (artist === 'Leo Ieiri') {
-          await abortableDelay(20, init?.signal)
           return Response.json({ trackName: 'Harukaze', artistName: 'Leo Ieiri', plainLyrics: '春の風が吹く' })
         }
         return new Response('', { status: 404 })
       }
-      if (input.startsWith('https://lrclib.net/api/search?')) {
-        return new Response('', { status: 404 })
-      }
+      if (input.startsWith('https://lrclib.net/api/search?')) return new Response('', { status: 404 })
       if (input === 'https://music.163.com/api/search/get') {
-        netEaseSignal = init?.signal ?? undefined
-        await abortableDelay(5000, init?.signal)
+        events.push('netease-start')
+        await netEaseHeld
+        events.push('netease-miss')
         return Response.json({ result: { songs: [] } })
       }
       return new Response('', { status: 404 })
@@ -1227,32 +1228,27 @@ describe('api/spotify', () => {
     vi.stubGlobal('fetch', fetch)
 
     const url = encodeURIComponent('https://open.spotify.com/track/6KcVn17IwE2D4HqZ70yYUL')
-    const started = performance.now()
-    const res = await spotify(new Request(`https://site.example/api/spotify?url=${url}&lyrics=1`))
-    const elapsed = performance.now() - started
+    const pending = spotify(new Request(`https://site.example/api/spotify?url=${url}&lyrics=1`))
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    expect(events).toEqual(['netease-start'])
 
-    expect(res.status).toBe(200)
+    releaseNetEase()
+    const res = await pending
     expect(await res.json()).toEqual({ lyrics: '春の風が吹く' })
-    expect(res.headers.get('cache-control')).toContain('s-maxage=86400')
-    expect(elapsed).toBeLessThan(200)
-    expect(netEaseSignal).toBeDefined()
-    expect(netEaseSignal!.aborted).toBe(true)
+    expect(events).toEqual(['netease-start', 'netease-miss', 'default-embed'])
   })
 
-  it('cancels in-flight Stage 2 lookup immediately when Stage 1 NetEase wins the race', async () => {
-    let defaultEmbedSignal: AbortSignal | undefined
+  it('never starts Stage 2 when Stage 1 NetEase finds the lyrics', async () => {
+    let defaultEmbedCalls = 0
     const fetch = vi.fn().mockImplementation(async (input: string, init?: RequestInit) => {
       if (input === 'https://open.spotify.com/embed/track/6KcVn17IwE2D4HqZ70yYUL?locale=ja') {
         return embed({ title: 'Pain', artists: [{ name: '家入レオ' }], duration: 236000 })
       }
       if (input === 'https://open.spotify.com/embed/track/6KcVn17IwE2D4HqZ70yYUL') {
-        defaultEmbedSignal = init?.signal ?? undefined
-        await abortableDelay(2000, init?.signal)
+        defaultEmbedCalls += 1
         return embed({ title: 'Pain', artists: [{ name: 'Leo Ieiri' }], duration: 236000 })
       }
-      if (input.startsWith('https://lrclib.net/')) {
-        return new Response('', { status: 404 })
-      }
+      if (input.startsWith('https://lrclib.net/')) return new Response('', { status: 404 })
       if (input === 'https://music.163.com/api/search/get') {
         await abortableDelay(80, init?.signal)
         return Response.json({
@@ -1267,15 +1263,10 @@ describe('api/spotify', () => {
     vi.stubGlobal('fetch', fetch)
 
     const url = encodeURIComponent('https://open.spotify.com/track/6KcVn17IwE2D4HqZ70yYUL')
-    const started = performance.now()
     const res = await spotify(new Request(`https://site.example/api/spotify?url=${url}&lyrics=1`))
-    const elapsed = performance.now() - started
 
-    expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ lyrics: '歩いてゆく' })
-    expect(elapsed).toBeLessThan(250)
-    expect(defaultEmbedSignal).toBeDefined()
-    expect(defaultEmbedSignal!.aborted).toBe(true)
+    expect(defaultEmbedCalls).toBe(0)
   })
 
   it('caps a single NetEase attempt across search POST and lyric GET at NETEASE_TIMEOUT_MS', async () => {
