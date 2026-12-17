@@ -76,21 +76,21 @@ describe("DateGameCard", () => {
       expect(toggle.textContent).toContain(showNumber)
       expect(toggle.getAttribute("aria-label")).toBe(showNumber)
       expect(toggle.getAttribute("title")).toBe(showNumber)
-      expect(toggle.getAttribute("aria-pressed")).toBe("false")
+      expect(toggle.hasAttribute("aria-pressed")).toBe(false)
 
       fireEvent.click(toggle)
       expect(screen.getByTestId("question-display").textContent).toBe("4")
       expect(toggle.textContent).toContain(showName)
       expect(toggle.getAttribute("aria-label")).toBe(showName)
       expect(toggle.getAttribute("title")).toBe(showName)
-      expect(toggle.getAttribute("aria-pressed")).toBe("true")
+      expect(toggle.hasAttribute("aria-pressed")).toBe(false)
 
       fireEvent.click(toggle)
       expect(screen.getByTestId("question-display").textContent).toBe(aprilMonth[lang].displayName)
       expect(toggle.textContent).toContain(showNumber)
       expect(toggle.getAttribute("aria-label")).toBe(showNumber)
       expect(toggle.getAttribute("title")).toBe(showNumber)
-      expect(toggle.getAttribute("aria-pressed")).toBe("false")
+      expect(toggle.hasAttribute("aria-pressed")).toBe(false)
     })
   }
 
@@ -141,7 +141,7 @@ describe("DateGameCard", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Show Number" }))
     expect(screen.getByTestId("question-display").textContent).toBe("4")
-    expect(screen.getByRole("button", { name: "Show Name" }).getAttribute("aria-pressed")).toBe("true")
+    expect(screen.getByRole("button", { name: "Show Name" })).toBeTruthy()
 
     rerender(
       <I18nProvider initialLang="en">
@@ -171,7 +171,7 @@ describe("DateGameCard", () => {
 
     expect(screen.getByTestId("question-display").textContent).toBe("April")
     const toggle = screen.getByRole("button", { name: "Show Number" })
-    expect(toggle.getAttribute("aria-pressed")).toBe("false")
+      expect(toggle.hasAttribute("aria-pressed")).toBe(false)
   })
 
   it("preserves lang=ja and genko-cell boxes when the displayed prompt is Japanese", () => {

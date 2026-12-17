@@ -48,7 +48,7 @@ test.describe('Dates game', () => {
         await expect(toggle).toHaveAttribute('aria-label', 'Show Number')
         await toggle.click()
         const showNameToggle = page.getByRole('button', { name: 'Show Name', exact: true })
-        await expect(showNameToggle).toHaveAttribute("aria-pressed", "true")
+        await expect(showNameToggle).not.toHaveAttribute('aria-pressed')
         await expect(showNameToggle).toContainText('Show Name')
         await expect(showNameToggle).toHaveAttribute('aria-label', 'Show Name')
         await expect(input).toHaveValue('partial')
