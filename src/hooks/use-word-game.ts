@@ -343,7 +343,8 @@ export function useWordGame({
     useEffect(() => {
         if (disableNext) return
         if (initialConfigKeyRef.current === configKey && requestIdRef.current === 1 && !reviewQuestions?.length) {
-            return
+            void generateWord(true)
+            return () => { requestIdRef.current += 1 }
         }
         if (!requestInFlightRef.current && loadedRef.current?.configKey === configKey) {
             return
