@@ -454,7 +454,7 @@ describe('JapaneseTextarea IME recovery', () => {
     })
 
     // Crash the worker while conversion is in flight.
-    act(() => {
+    await act(async () => {
       FakeWorker.instances[0]?.onerror?.({ message: 'worker failed', preventDefault() {} } as unknown as ErrorEvent)
     })
 
