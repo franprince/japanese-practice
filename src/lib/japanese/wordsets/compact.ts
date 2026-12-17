@@ -32,6 +32,9 @@ const KANA_START = 0x3040
 const KANA_RANGE = 0xc0 // 0x3040..0x30ff
 
 const groupIds: string[] = []
+const groupIdToIndex = new Map<string, number>()
+let allGroupsLo = 0
+let allGroupsHi = 0
 const singleGroupLo = new Uint32Array(KANA_RANGE)
 const singleGroupHi = new Uint32Array(KANA_RANGE)
 const isSecondKanaChar = new Uint8Array(KANA_RANGE)
@@ -42,8 +45,11 @@ for (const groups of Object.values(dictionary) as Record<string, KanaGroup>[]) {
   for (const [groupId, group] of Object.entries(groups)) {
     const idx = groupIds.length
     groupIds.push(groupId)
+    groupIdToIndex.set(groupId, idx)
     const loBit = idx < 32 ? (1 << idx) >>> 0 : 0
     const hiBit = idx >= 32 ? (1 << (idx - 32)) >>> 0 : 0
+    allGroupsLo = (allGroupsLo | loBit) >>> 0
+    allGroupsHi = (allGroupsHi | hiBit) >>> 0
     for (const ch of Object.keys(group.characters)) {
       if (ch.length === 1) {
         const off = ch.charCodeAt(0) - KANA_START
@@ -306,6 +312,70 @@ function lazyField<T>(key: string, derive: (kana: string) => T): PropertyDescrip
 const lazyRomaji = lazyField("romaji", deriveWordRomaji)
 const lazyGroups = lazyField("groups", deriveWordGroups)
 
+export type WordGroupMatcher = (word: JapaneseWord) => boolean
+
+export function hasLazyDerivedGroups(word: JapaneseWord): boolean {
+  return Object.getOwnPropertyDescriptor(word, "groups")?.get === lazyGroups.get
+}
+
+export function createWordGroupMatcher(selectedGroups: readonly string[]): WordGroupMatcher {
+  if (selectedGroups.length === 0) {
+    return () => false
+  }
+  const selectedGroupSet = new Set(selectedGroups)
+  let allowedLo = 0
+  let allowedHi = 0
+  for (let i = 0; i < selectedGroups.length; i += 1) {
+    const idx = groupIdToIndex.get(selectedGroups[i]!)
+    if (idx !== undefined) {
+      if (idx < 32) {
+        allowedLo = (allowedLo | (1 << idx)) >>> 0
+      } else {
+        allowedHi = (allowedHi | (1 << (idx - 32))) >>> 0
+      }
+    }
+  }
+  const allDictionaryGroupsSelected = allowedLo === allGroupsLo && allowedHi === allGroupsHi
+  const disallowedLo = ~allowedLo
+  const disallowedHi = ~allowedHi
+
+  return (word: JapaneseWord): boolean => {
+    if (hasLazyDerivedGroups(word)) {
+      if (allDictionaryGroupsSelected) return true
+      const kana = word.kana
+      const len = kana.length
+      for (let i = 0; i < len; i += 1) {
+        const c1 = kana.charCodeAt(i)
+        const off1 = c1 - KANA_START
+        if (off1 >= 0 && off1 < KANA_RANGE) {
+          if (((singleGroupLo[off1]! & disallowedLo) | (singleGroupHi[off1]! & disallowedHi)) !== 0) {
+            return false
+          }
+          if (i + 1 < len) {
+            const c2 = kana.charCodeAt(i + 1)
+            const off2 = c2 - KANA_START
+            if (off2 >= 0 && off2 < KANA_RANGE && isSecondKanaChar[off2]) {
+              const m = multiGroupMap.get((c1 << 16) | c2)
+              if (m && (((m[0] & disallowedLo) | (m[1] & disallowedHi)) !== 0)) {
+                return false
+              }
+            }
+          }
+        }
+      }
+      return true
+    }
+
+    const groups = word.groups
+    for (let g = 0; g < groups.length; g += 1) {
+      if (!selectedGroupSet.has(groups[g]!)) {
+        return false
+      }
+    }
+    return true
+  }
+}
+
 function createCompactWord(kana: string, type: JapaneseWord["type"], romaji?: string, groups?: string[]): JapaneseWord {
   const word = { kana, type } as JapaneseWord
   if (romaji === undefined) Object.defineProperty(word, "romaji", lazyRomaji)
@@ -451,21 +521,27 @@ export function decodeCompactWordset(value: unknown): WordSets {
 }
 
 
+function lazyBothFormsGetter(this: WordSets): JapaneseWord[] {
+  const derived = deriveBothForms(this.hiraganaWords, this.katakanaWords)
+  Object.defineProperty(this, "bothForms", {
+    value: derived,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  })
+  return derived
+}
+
 export function installLazyBothForms(decoded: WordSets) {
   Object.defineProperty(decoded, "bothForms", {
     enumerable: true,
     configurable: true,
-    get() {
-      const derived = deriveBothForms(decoded.hiraganaWords, decoded.katakanaWords)
-      Object.defineProperty(this, "bothForms", {
-        value: derived,
-        enumerable: true,
-        writable: true,
-        configurable: true,
-      })
-      return derived
-    },
+    get: lazyBothFormsGetter,
   })
+}
+
+export function hasLazyDerivedBothForms(wordSets: Pick<WordSets, "bothForms">): boolean {
+  return Object.getOwnPropertyDescriptor(wordSets, "bothForms")?.get === lazyBothFormsGetter
 }
 
 // Structured cloning invokes enumerable getters. Send only stored fields and

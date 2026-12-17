@@ -1,5 +1,7 @@
 /** Candidate composition, filtering and cache keys; never mutates source data. */
 import { blacklist } from "../shared/blacklist"
+import { createWordGroupMatcher, hasLazyDerivedBothForms } from "../wordsets"
+import type { WordGroupMatcher } from "../wordsets"
 import type { GameMode } from "@/types/game"
 import type { CharacterGroup, JapaneseWord, WordFilter } from "@/types/japanese"
 import type { WordSets } from "@/types/api"
@@ -77,6 +79,9 @@ export function sanitizeWordSets(wordSets: WordSets): SanitizedWordSets {
 export function selectWordPools(wordSets: SanitizedWordSets, type: GameMode): JapaneseWord[][] {
   if (type === "hiragana") return [wordSets.hiraganaWords]
   if (type === "katakana") return [wordSets.katakanaWords]
+  if (hasLazyDerivedBothForms(wordSets)) {
+    return [wordSets.hiraganaWords, wordSets.katakanaWords]
+  }
   return wordSets.bothForms
     ? [wordSets.hiraganaWords, wordSets.katakanaWords, wordSets.bothForms]
     : [wordSets.hiraganaWords, wordSets.katakanaWords]
@@ -92,10 +97,12 @@ export function selectWordPool(wordSets: WordSets, type: GameMode): JapaneseWord
 export function filterWordPools(
   pools: readonly (readonly JapaneseWord[])[],
   filter?: WordFilter,
-  options?: { skipBlacklist?: boolean },
+  options?: { skipBlacklist?: boolean; matchesGroups?: WordGroupMatcher | null },
 ): JapaneseWord[] {
   if (filter && filter.selectedGroups.length === 0) return []
-  const selectedGroupSet = filter ? new Set(filter.selectedGroups) : null
+  const matchesGroups = options?.matchesGroups !== undefined
+    ? options.matchesGroups
+    : (filter ? createWordGroupMatcher(filter.selectedGroups) : null)
   const skipBlacklist = options?.skipBlacklist ?? false
   const minLength = filter?.minLength
   const maxLength = filter?.maxLength
@@ -108,16 +115,8 @@ export function filterWordPools(
       if (filter && (word.kana.length < minLength! || word.kana.length > maxLength!)) {
         continue
       }
-      if (selectedGroupSet) {
-        let allGroupsMatch = true
-        const groups = word.groups
-        for (let g = 0; g < groups.length; g += 1) {
-          if (!selectedGroupSet.has(groups[g]!)) {
-            allGroupsMatch = false
-            break
-          }
-        }
-        if (!allGroupsMatch) continue
+      if (matchesGroups && !matchesGroups(word)) {
+        continue
       }
       if (!skipBlacklist && isMeaningBlacklisted(word.meaning)) {
         continue

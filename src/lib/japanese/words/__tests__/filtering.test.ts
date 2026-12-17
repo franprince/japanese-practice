@@ -10,6 +10,8 @@ import {
     selectWordPools,
 } from "../filtering"
 import { blacklist } from "../../shared/blacklist"
+import { COMPACT_WORDSET_V2_FORMAT, decodeCompactWordset } from "../../wordsets/build"
+import kanaDictionary from "../../shared/kanaDictionary.json"
 import { createSeededRandom } from "@/lib/core/random"
 import type { JapaneseWord } from "@/types/japanese"
 
@@ -120,6 +122,35 @@ describe("candidate filtering boundaries", () => {
         expect(pools[2]).toBe(cleanBoth)
         expect(filterWordPools(pools, { selectedGroups: ["a"], minLength: 1, maxLength: 2 }, { skipBlacklist: true }))
             .toEqual([cleanH[0]!, cleanK[0]!, cleanBoth[0]!])
+    })
+    test("skips lazy derived bothForms in selectWordPools and filters compact-v2 words without materializing groups", () => {
+        const decoded = decodeCompactWordset({
+            format: COMPACT_WORDSET_V2_FORMAT,
+            version: 1,
+            deriveBothForms: true,
+            hiraganaWords: [
+                ["あい", "love"],
+                ["かき", "persimmon"],
+            ],
+            katakanaWords: [
+                ["アイ", "eye"],
+                ["あイ", "mixed"],
+                ["カスタム", "override", null, null, null, ["custom-override"]],
+            ],
+        })
+
+        const bothPools = selectWordPools(decoded, "both")
+        expect(bothPools).toEqual([decoded.hiraganaWords, decoded.katakanaWords])
+        expect(Object.getOwnPropertyDescriptor(decoded, "bothForms")?.get).toBeDefined()
+
+        const kataGroups = Object.keys(kanaDictionary.katakana)
+        const pureKata = filterWordPools([decoded.katakanaWords], { selectedGroups: kataGroups, minLength: 2, maxLength: 4 })
+        expect(pureKata.map(w => w.kana)).toEqual(["アイ"])
+        expect(Object.getOwnPropertyDescriptor(decoded.katakanaWords[0]!, "groups")?.get).toBeDefined()
+        expect(Object.getOwnPropertyDescriptor(decoded.katakanaWords[1]!, "groups")?.get).toBeDefined()
+
+        const overrideMatch = filterWordPools([decoded.katakanaWords], { selectedGroups: ["custom-override"], minLength: 2, maxLength: 4 })
+        expect(overrideMatch.map(w => w.kana)).toEqual(["カスタム"])
     })
 })
 
