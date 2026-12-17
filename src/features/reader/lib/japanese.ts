@@ -104,7 +104,7 @@ const U_SOUND = /[うくぐすずつづぬふぶぷむゆゅるぅ]/
  * ええ and えい stay as written, since they so often span two parts of a word
  * (場合 baai, 先生 sensei). A verb's final う is its ending (思う → omou).
  */
-export function longVowels(kana: string, verb = false): string {
+function longVowels(kana: string, verb = false): string {
   const chars = [...kataToHira(kana)]
   return chars
     .map((c, i) => {

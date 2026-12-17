@@ -20,6 +20,11 @@ interface FilterSectionProps {
   sectionRef: React.Ref<HTMLDivElement>
 }
 
+const KANA_SUBSECTIONS = [
+  { type: "hiragana", labelKey: "hiraganaLabel" },
+  { type: "katakana", labelKey: "katakanaLabel" },
+] as const
+
 // Renders group and length controls from the shell-owned draft.
 export function FilterSection({ mode, gameType, filter, characterGroups, onFilterChange, sectionRef }: FilterSectionProps) {
   const { t } = useI18n()
@@ -111,69 +116,38 @@ export function FilterSection({ mode, gameType, filter, characterGroups, onFilte
       )}
 
       <div className="space-y-6">
-        {/* Hiragana Subsection */}
-        <div className="space-y-3">
-          <h4 className="text-sm font-medium px-1">{t("hiraganaLabel")}</h4>
-          <div className="grid grid-cols-[repeat(4,1fr)] sm:grid-cols-[repeat(6,1fr)] gap-2 max-w-sm mx-auto w-full">
-            {characterGroups.filter(g => g.type === "hiragana").map(group => {
-              const isSelected = filter.selectedGroups.includes(group.id)
-              const char = group.characters?.[0] || "?"
+        {KANA_SUBSECTIONS.map(subsection => (
+          <div key={subsection.type} className="space-y-3">
+            <h4 className="text-sm font-medium px-1">{t(subsection.labelKey)}</h4>
+            <div className="grid grid-cols-[repeat(4,1fr)] sm:grid-cols-[repeat(6,1fr)] gap-2 max-w-sm mx-auto w-full">
+              {characterGroups.filter(g => g.type === subsection.type).map(group => {
+                const isSelected = filter.selectedGroups.includes(group.id)
+                const char = group.characters?.[0] || "?"
 
-              return (
-                <button
-                  aria-pressed={isSelected}
-                  key={group.id}
-                  onClick={() => toggleGroup(group.id)}
-                  className={cn(
-                    "flex aspect-square w-full items-center justify-center p-0 rounded-2xl border transition-all relative overflow-hidden",
-                    isSelected
-                      ? "bg-primary text-primary-foreground border-primary z-10"
-                      : "bg-secondary border-border text-muted-foreground hover:bg-muted"
-                  )}
-                >
-                  <LangText lang="ja" className="text-xl font-medium leading-none">{char}</LangText>
-                  {isSelected && (
-                    <div className="absolute top-1 right-1">
-                      <CheckCircle2 className="w-2.5 h-2.5" />
-                    </div>
-                  )}
-                </button>
-              )
-            })}
+                return (
+                  <button
+                    aria-pressed={isSelected}
+                    key={group.id}
+                    onClick={() => toggleGroup(group.id)}
+                    className={cn(
+                      "flex aspect-square w-full items-center justify-center p-0 rounded-2xl border transition-all relative overflow-hidden",
+                      isSelected
+                        ? "bg-primary text-primary-foreground border-primary z-10"
+                        : "bg-secondary border-border text-muted-foreground hover:bg-muted"
+                    )}
+                  >
+                    <LangText lang="ja" className="text-xl font-medium leading-none">{char}</LangText>
+                    {isSelected && (
+                      <div className="absolute top-1 right-1">
+                        <CheckCircle2 className="w-2.5 h-2.5" />
+                      </div>
+                    )}
+                  </button>
+                )
+              })}
+            </div>
           </div>
-        </div>
-
-        {/* Katakana Subsection */}
-        <div className="space-y-3">
-          <h4 className="text-sm font-medium px-1">{t("katakanaLabel")}</h4>
-          <div className="grid grid-cols-[repeat(4,1fr)] sm:grid-cols-[repeat(6,1fr)] gap-2 max-w-sm mx-auto w-full">
-            {characterGroups.filter(g => g.type === "katakana").map(group => {
-              const isSelected = filter.selectedGroups.includes(group.id)
-              const char = group.characters?.[0] || "?"
-
-              return (
-                <button
-                  aria-pressed={isSelected}
-                  key={group.id}
-                  onClick={() => toggleGroup(group.id)}
-                  className={cn(
-                    "flex aspect-square w-full items-center justify-center p-0 rounded-2xl border transition-all relative overflow-hidden",
-                    isSelected
-                      ? "bg-primary text-primary-foreground border-primary z-10"
-                      : "bg-secondary border-border text-muted-foreground hover:bg-muted"
-                  )}
-                >
-                  <LangText lang="ja" className="text-xl font-medium leading-none">{char}</LangText>
-                  {isSelected && (
-                    <div className="absolute top-1 right-1">
-                      <CheckCircle2 className="w-2.5 h-2.5" />
-                    </div>
-                  )}
-                </button>
-              )
-            })}
-          </div>
-        </div>
+        ))}
       </div>
 
       <LiveRegion role="alert" className="!mt-0">

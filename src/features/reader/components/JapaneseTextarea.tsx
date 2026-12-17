@@ -3,6 +3,7 @@
 // Space converts the kana to kanji, and ↓/↑ (or Space) step through the other spellings of a phrase.
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type RefObject, type TextareaHTMLAttributes } from 'react'
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
 import { createPortal } from 'react-dom'
 import { toKana } from 'wanakana'
 import { useI18n } from '@/lib/i18n'
@@ -85,7 +86,7 @@ export function JapaneseTextarea({
   }
 
   // A rewritten value sends the caret to the end; put it back where the input method left it.
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (caret.current === undefined) return
     textareaRef.current?.setSelectionRange(caret.current, caret.current)
     caret.current = undefined
@@ -263,7 +264,7 @@ export function JapaneseTextarea({
   const composed = composition && !conversion ? value.slice(composition.start, composition.end) : ''
   const hint = !converting && hasJapanese(composed)
   const open = !!conversion || converting || hint
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!open) return
     const place = () => {
       const span = marked.current
@@ -285,7 +286,7 @@ export function JapaneseTextarea({
   const syncScroll = () => {
     if (overlay.current && textareaRef.current) overlay.current.scrollTop = textareaRef.current.scrollTop
   }
-  useLayoutEffect(syncScroll)
+  useIsomorphicLayoutEffect(syncScroll)
 
   const phrase = conversion?.phrases[conversion.active]
   const page = phrase ? Math.floor(phrase.chosen / PAGE) : 0

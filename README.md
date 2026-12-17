@@ -179,15 +179,15 @@ docs: update README
 **Maintenance scripts (Bun)**:
   - Build dataset with fallback pipeline (Jisho API + Playwright scrape):  
     ```bash
-    bunx tsx scripts/build-kanjiset.ts
+    bun scripts/build-kanjiset.ts
     ```
   - Report JLPT entries missing Spanish (configurable):  
     ```bash
-    bunx tsx scripts/report-n1-missing-es.ts --input data/kanjiset-v7.json --jlpt jlpt-n1 --output data/kanjiset-n1-missing-es.json
+    bun scripts/report-n1-missing-es.ts --input data/kanjiset-v7.json --jlpt jlpt-n1 --output data/kanjiset-n1-missing-es.json
     ```
   - Merge translated entries into a dataset (ID-based merge):  
     ```bash
-    bunx tsx scripts/merge-n1-translations.ts --input data/kanjiset-v7.json --translations data/kanjiset-n1-missing-es.json --output data/kanjiset-v7-merged.json
+    bun scripts/merge-n1-translations.ts --input data/kanjiset-v7.json --translations data/kanjiset-n1-missing-es.json --output data/kanjiset-v7-merged.json
     ```
 
 ### Numbers & Dates

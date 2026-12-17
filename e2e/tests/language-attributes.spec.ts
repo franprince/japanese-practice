@@ -30,6 +30,38 @@ test.describe('Language attributes (WCAG 3.1.1 & 3.1.2)', () => {
         await expect(prompt).not.toHaveAttribute('lang', 'ja')
     })
 
+    test('numbers page tags 漢 with lang="ja" in config tag and mode buttons with zero unmarked Japanese nodes', async ({ page }) => {
+        await page.goto('/numbers')
+        const configTag = page.locator('.config-tag')
+        await expect(configTag).toBeVisible()
+        await expect(configTag.locator('span[lang="ja"]')).toHaveText('漢')
+
+        await page.getByRole('button', { name: /Ajustes/i }).click()
+        const arabicToKanjiBtn = page.getByRole('button', { name: '123 → 漢' })
+        const kanjiToArabicBtn = page.getByRole('button', { name: '漢 → 123' })
+        await expect(arabicToKanjiBtn.locator('span[lang="ja"]')).toHaveText('漢')
+        await expect(kanjiToArabicBtn.locator('span[lang="ja"]')).toHaveText('漢')
+
+        const unmarkedJapanese = await page.evaluate(() => {
+            const jpRegex = /[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FFF]/
+            const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+            const violations: string[] = []
+            let node: Node | null
+            while ((node = walker.nextNode())) {
+                const text = node.textContent?.trim() ?? ''
+                if (!text || !jpRegex.test(text)) continue
+                const el = node.parentElement
+                if (!el || el.tagName === 'SCRIPT' || el.tagName === 'STYLE' || el.closest('[aria-hidden="true"]')) continue
+                const langHost = el.closest('[lang]')
+                if (langHost?.getAttribute('lang') !== 'ja') {
+                    violations.push(`${el.tagName}.${el.className}: ${text}`)
+                }
+            }
+            return violations
+        })
+        expect(unmarkedJapanese).toEqual([])
+    })
+
     test('analyzer sets lang="es" on .reader and lang="ja" only on Japanese chips', async ({ page }) => {
         await page.goto('/analyzer')
         const reader = page.locator('.reader')
