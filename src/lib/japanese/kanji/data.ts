@@ -214,10 +214,10 @@ export async function loadKanjiByLevels(levels: string[]): Promise<KanjiEntry[]>
         }
 
         if (toWrite.length > 0) {
-          await writeKanjiCacheBatch(toWrite)
           for (const [level, data] of toWrite) {
             deferreds.get(level)!.resolve(data)
           }
+          void writeKanjiCacheBatch(toWrite)
         }
       } catch (error) {
         for (const level of uncachedLevels) {

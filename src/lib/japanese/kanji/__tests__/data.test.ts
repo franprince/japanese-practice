@@ -281,7 +281,7 @@ describe("Kanji IndexedDB cache transactions and connection closing", () => {
     })
 })
 
-function installInstrumentedIndexedDb() {
+function installInstrumentedIndexedDb(options: { holdWrites?: boolean } = {}) {
     const originalIndexedDb = globalThis.indexedDB
     const storeMap = new Map<string, unknown>()
     let openCalls = 0
@@ -344,11 +344,13 @@ function installInstrumentedIndexedDb() {
                             },
                         }),
                     } as unknown as IDBTransaction
-                    queueMicrotask(() => {
+                    if (!(options.holdWrites && mode === "readwrite")) {
                         queueMicrotask(() => {
-                            tx.oncomplete?.(new Event("complete"))
+                            queueMicrotask(() => {
+                                tx.oncomplete?.(new Event("complete"))
+                            })
                         })
-                    })
+                    }
                     return tx
                 },
             } as unknown as IDBDatabase
@@ -423,6 +425,7 @@ describe("loadKanjiByLevels batching, connection reuse, and memory seeding", () 
             // Cold Hard-mode load: n5 is seeded, n4-n1 miss IDB and are fetched + written in one batch.
             const cold = await loadKanjiByLevels(["n5", "n4", "n3", "n2", "n1"])
             expect(cold).toEqual([entry("五"), entry("n4-字"), entry("n3-字"), entry("n2-字"), entry("n1-字")])
+            await new Promise(resolve => setTimeout(resolve, 0))
             expect(idb.openCalls).toBe(1)
             expect(idb.closeCalls).toBe(0)
             expect(idb.transactions).toEqual([
@@ -452,6 +455,31 @@ describe("loadKanjiByLevels batching, connection reuse, and memory seeding", () 
             expect(idb.transactions.slice(txCountBeforeWarm)).toEqual([
                 { mode: "readonly", keys: ["kanji-level-n4", "kanji-level-n3", "kanji-level-n2", "kanji-level-n1"] },
             ])
+        } finally {
+            fetchSpy.mockRestore()
+            idb.restore()
+        }
+    })
+
+    it("resolves fetched levels without waiting for the cache write to commit", async () => {
+        const idb = installInstrumentedIndexedDb({ holdWrites: true })
+        const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
+            Object.assign(
+                async (input: RequestInfo | URL) => {
+                    const level = String(input).replace("/kanji-", "").replace(".json", "")
+                    return new Response(JSON.stringify([entry(`${level}-字`)]))
+                },
+                { preconnect: globalThis.fetch.preconnect },
+            ),
+        )
+
+        try {
+            const result = await Promise.race([
+                loadKanjiByLevels(["n4"]),
+                new Promise<"timeout">(resolve => setTimeout(() => resolve("timeout"), 200)),
+            ])
+            expect(result).toEqual([entry("n4-字")])
+            expect(idb.transactions.map(tx => tx.mode)).toEqual(["readonly", "readwrite"])
         } finally {
             fetchSpy.mockRestore()
             idb.restore()
