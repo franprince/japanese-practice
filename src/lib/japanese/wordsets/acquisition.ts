@@ -308,6 +308,7 @@ export class WordsetAcquisition {
     } catch (error) {
       checkAbort(signal)
       if (error instanceof ConsentRequired) throw error
+      this.cachedManifest = null
       const typed = failure(error, "network")
       publish({ lang, status: "failed", error: typed })
       throw typed

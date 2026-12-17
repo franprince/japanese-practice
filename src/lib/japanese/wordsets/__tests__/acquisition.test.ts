@@ -1053,4 +1053,49 @@ describe("manifest coordination", () => {
     await service.getMetadata("en", "mobile")
     expect(manifestCalls).toHaveBeenCalledTimes(2)
   })
+
+  test("invalidates cached manifest on download failure so retry fetches a fresh manifest", async () => {
+    const sample = dataset()
+    const brokenBody = "{"
+    const brokenDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(brokenBody))
+    const brokenChecksum = Array.from(new Uint8Array(brokenDigest), b => b.toString(16).padStart(2, "0")).join("")
+    const brokenManifest = fixtureManifest(sample)
+    brokenManifest.datasets.en.bytes = brokenBody.length
+    brokenManifest.datasets.en.checksum = brokenChecksum
+    brokenManifest.datasets.en.url = `/wordsets/en-${brokenChecksum}.json`
+    const validManifest = fixtureManifest(sample)
+
+    let downloads = 0
+    const entries = new Map<string, unknown>()
+    const manifestCalls = mock(async () => response(downloads === 0 ? brokenManifest : validManifest))
+    const assetCalls = mock(async () => {
+      downloads++
+      return downloads === 1 ? new Response(brokenBody) : response(sample)
+    })
+    const service = new WordsetAcquisition({
+      storage: {
+        read: async lang => entries.get(lang),
+        write: async (lang, value) => { entries.set(lang, value) },
+        remove: async lang => { entries.delete(lang) },
+      },
+      fetch: async input => String(input).endsWith("manifest.json") ? manifestCalls() : assetCalls(),
+      mobile: () => true,
+      confirmation: () => {},
+    })
+
+    // Consent modal populates the manifest cache with the initially broken manifest.
+    await service.getMetadata("en", "mobile")
+    expect(manifestCalls).toHaveBeenCalledTimes(1)
+
+    // First download fails JSON parsing and invalidates the cached manifest.
+    await expect(service.acquire("en", { consent: true })).rejects.toMatchObject({ kind: "parse" })
+    expect(manifestCalls).toHaveBeenCalledTimes(1)
+    expect(service.peekMetadata("en", "mobile")).toBeNull()
+
+    // Retry fetches a fresh manifest and succeeds.
+    const acquired = await service.acquire("en", { consent: true })
+    expect(acquired).toEqual({ ...sample, assetChecksum: validManifest.datasets.en.checksum })
+    expect(manifestCalls).toHaveBeenCalledTimes(2)
+    expect(assetCalls).toHaveBeenCalledTimes(2)
+  })
 })
