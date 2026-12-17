@@ -184,6 +184,23 @@ describe('dictionary-loader', () => {
       await expectSameTokens(tokenizer)
     }, 30_000)
 
+    it('keeps streaming when fetch yields an empty chunk mid-body', async () => {
+      const tracked = createTrackedDecompressionStream()
+      const fetchImpl = serveFile((_, bytes) => makeChunkedResponse([bytes.slice(0, 2), new Uint8Array(0), bytes.slice(2)]))
+
+      const outcome = await Promise.race([
+        buildBrowserTokenizer(DICT_URL, {
+          fetchImpl: fetchImpl as unknown as typeof fetch,
+          decompressionStreamCtor: tracked.Ctor,
+        }),
+        new Promise<'stalled'>((resolve) => setTimeout(() => resolve('stalled'), 10_000)),
+      ])
+
+      expect(outcome).not.toBe('stalled')
+      expect(tracked.getCalls()).toBe(12)
+      await expectSameTokens(outcome as Tokenizer<IpadicFeatures>)
+    }, 30_000)
+
     it('rejects when a dictionary file cannot be fetched', async () => {
       const fetchImpl = serveFile((file, bytes) =>
         file === 'cc.dat.gz' ? new Response('missing', { status: 404 }) : new Response(bytes, { status: 200 }),
