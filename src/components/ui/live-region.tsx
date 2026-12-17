@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react"
 
-export type LivePoliteness = "polite" | "assertive"
+type LivePoliteness = "polite" | "assertive"
 export type AnnounceFn = (message: string, politeness?: LivePoliteness) => void
 
 interface ChannelState {
@@ -45,7 +45,7 @@ export function LiveAnnouncerProvider({ children }: { children: ReactNode }) {
   }, [])
 
   return (
-    <LiveAnnouncerContext.Provider value={announce}>
+    <LiveAnnouncerContext value={announce}>
       {children}
       <div className="sr-only" data-live-announcer="">
         <div role="status" aria-live="polite" aria-atomic="true">
@@ -61,7 +61,7 @@ export function LiveAnnouncerProvider({ children }: { children: ReactNode }) {
           {assertive.slots[1]}
         </div>
       </div>
-    </LiveAnnouncerContext.Provider>
+    </LiveAnnouncerContext>
   )
 }
 

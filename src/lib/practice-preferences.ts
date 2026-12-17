@@ -11,14 +11,14 @@ export interface WordsPracticeSettings extends CommonPracticeSettings {
   gameType: WordsGameType | null
   filter: WordFilter | null
 }
-export interface NumbersPracticeSettings extends CommonPracticeSettings {
+interface NumbersPracticeSettings extends CommonPracticeSettings {
   difficulty: "easy" | "medium" | "hard" | "expert"
   mode: "arabicToKanji" | "kanjiToArabic"
 }
-export interface DatesPracticeSettings extends CommonPracticeSettings {
+interface DatesPracticeSettings extends CommonPracticeSettings {
   mode: "week_days" | "months" | "full"
 }
-export interface KanjiPracticeSettings extends CommonPracticeSettings {
+interface KanjiPracticeSettings extends CommonPracticeSettings {
   difficulty: "easy" | "medium" | "hard"
 }
 export interface PracticeSettingsByKind {
