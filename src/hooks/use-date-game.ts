@@ -4,11 +4,12 @@ import type { PracticeReviewProps } from "./use-mistake-review"
 import { useState, useEffect, useCallback, useRef, useMemo } from "react"
 import { generateDateQuestion, type DateMode, type DateQuestion } from "@/lib/japanese/dates"
 import { createRandomSeed, createSeededRandom } from "@/lib/core/random"
-import { useHydrated } from "./use-hydrated"
 import { useBaseGame } from "./use-base-game"
 import type { GameSessionProps } from "@/lib/core/game-session"
 import { useKeyboardNavigation } from "./use-keyboard-navigation"
 import type { TranslationKey } from "@/lib/i18n/translations"
+
+const INITIAL_DATE_SEED = 0x5e6f7a8b
 
 export interface UseDateGameProps extends GameSessionProps, PracticeReviewProps<DateQuestion> {
     mode: DateMode
@@ -42,14 +43,13 @@ export function useDateGame({
     onQuestionMissed,
     t,
 }: UseDateGameProps): UseDateGameReturn {
-    const hydrated = useHydrated()
-    const [round, setRound] = useState(() => ({ sessionId, mode, translate: t, index: 0, id: 1, seed: createRandomSeed(), input: "" }))
+    const [round, setRound] = useState(() => ({ sessionId, mode, translate: t, index: 0, id: 1, seed: INITIAL_DATE_SEED, input: "" }))
     if (round.sessionId !== sessionId || (!disableNext && (round.mode !== mode || round.translate !== t))) {
         setRound({ sessionId, mode, translate: t, index: 0, id: round.id + 1, seed: round.seed + 1, input: "" })
     }
     const generated = useMemo(() => generateDateQuestion(round.mode, round.translate, createSeededRandom(round.seed)),
         [round.mode, round.translate, round.seed])
-    const question = hydrated ? (reviewQuestions?.length ? reviewQuestions[round.index % reviewQuestions.length]! : generated) : null
+    const question = reviewQuestions?.length ? reviewQuestions[round.index % reviewQuestions.length]! : generated
     const userInput = round.input
     const setUserInput = useCallback((input: string) => setRound(previous => ({ ...previous, input })), [])
     const [numberDisplay, setNumberDisplay] = useState({ sessionId, mode, visible: false })
@@ -68,7 +68,7 @@ export function useDateGame({
         isCurrentQuestion,
         submitAnswer,
         skipQuestion
-    } = useBaseGame({ sessionId, questionId: round.id, onSessionEvent, disabled: disableNext || !hydrated })
+    } = useBaseGame({ sessionId, questionId: round.id, onSessionEvent, disabled: disableNext })
 
     const showResult = feedback !== null
     const isCorrect = feedback === "correct"

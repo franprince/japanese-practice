@@ -1,5 +1,11 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { test, expect } from '../fixtures'
 import { fiveQuestionSession, finishSession, kanji } from '../fixtures/practice'
+
+const n5Kanji = JSON.parse(
+    readFileSync(path.join(process.cwd(), 'public', 'kanji-n5.json'), 'utf8'),
+) as Array<{ char: string; reading: string; meaning_en?: string }>
 
 test.describe('Kanji game', () => {
     test.beforeEach(async ({ kanjiPage, page }) => {
@@ -9,8 +15,11 @@ test.describe('Kanji game', () => {
     })
     test('difficulty changes the available hints', async ({ page }) => {
         const options = page.locator('#kanji-options')
-        await expect(options.getByText('sun', { exact: true })).toBeVisible()
-        await expect(options.getByText('hi', { exact: true }).first()).toBeVisible()
+        // Easy (SSR N5) shows reading, romaji, and meaning on each option card.
+        const firstEasyOption = options.locator('button').first()
+        await expect(firstEasyOption.locator('[lang="ja"]')).toBeVisible()
+        expect((await firstEasyOption.textContent())?.trim().length).toBeGreaterThan(2)
+
         await page.getByTestId('settings-trigger').click()
         let settings = page.getByRole('dialog', { name: 'Practice Settings', exact: true })
         await settings.getByRole('radio', { name: /^Medium/ }).click()
@@ -27,15 +36,17 @@ test.describe('Kanji game', () => {
     test('correct and incorrect options produce distinct feedback and lock answers', async ({ page }) => {
         for (const correct of [true, false]) {
             const char = (await page.getByTestId('question-display').textContent())?.trim()
-            const expected = kanji.find(entry => entry.char === char)
+            const expected = n5Kanji.find(entry => entry.char === char)
             expect(expected).toBeDefined()
-            const answer = correct ? expected! : kanji.find(entry => entry.char !== char)!
-            const option = page.locator('#kanji-options button').filter({ has: page.getByText(answer.meaning_en, { exact: true }) })
-            await option.click()
+            const optionButtons = page.locator('#kanji-options button')
+            const target = correct
+                ? optionButtons.filter({ has: page.locator('[lang="ja"]', { hasText: expected!.reading }) }).first()
+                : optionButtons.filter({ hasNot: page.locator('[lang="ja"]', { hasText: expected!.reading }) }).first()
+            await target.click()
             await expect(page.getByText(correct ? 'Correct!' : 'Incorrect', { exact: true })).toBeVisible()
-            for (const button of await page.locator('#kanji-options button').all()) await expect(button).toBeDisabled()
+            for (const button of await optionButtons.all()) await expect(button).toBeDisabled()
             await page.keyboard.press('Enter')
-            await expect(page.locator('#kanji-options button').first()).toBeEnabled()
+            await expect(optionButtons.first()).toBeEnabled()
             await expect(page.getByRole('button', { name: 'Next Kanji', exact: true })).toBeHidden()
         }
     })
@@ -64,8 +75,13 @@ test.describe('Kanji answer choices', () => {
             { char: '二', reading: 'に', meaning_en: 'two' },
             { char: '三', reading: 'さん', meaning_en: 'three' },
         ]
-        await page.addInitScript(() => { Math.random = () => 0 })
-        await page.route('**/kanji-n*.json', route => route.fulfill({ json: entries }))
+        await page.addInitScript(() => {
+            Math.random = () => 0
+            localStorage.setItem('practice-settings-kanji-v1', JSON.stringify({
+                version: 1, playMode: 'session', targetCount: 10, difficulty: 'medium',
+            }))
+        })
+        await page.route('**/kanji-n*.json', route => route.fulfill({ json: route.request().url().endsWith('kanji-n5.json') ? entries : [] }))
         await kanjiPage.goto()
         await expect(page.getByTestId('question-display')).toHaveText('一')
         const readings = page.locator('#kanji-options button [lang="ja"]')
@@ -79,6 +95,9 @@ test.describe('Kanji answer choices', () => {
 test.describe('Kanji IndexedDB cache lifecycle', () => {
     test('persists level cache, reuses it on reload, and closes connections without blocking schema upgrades', async ({ kanjiPage, page }) => {
         await page.addInitScript(() => {
+            localStorage.setItem('practice-settings-kanji-v1', JSON.stringify({
+                version: 1, playMode: 'session', targetCount: 10, difficulty: 'medium',
+            }))
             const stats = { closed: 0 }
             ;(window as unknown as { __kanjiDbStats: { closed: number } }).__kanjiDbStats = stats
             const originalClose = IDBDatabase.prototype.close
@@ -89,9 +108,13 @@ test.describe('Kanji IndexedDB cache lifecycle', () => {
         })
 
         let n5NetworkFetches = 0
-        await page.route('**/kanji-n5.json', async route => {
-            n5NetworkFetches += 1
-            await route.fulfill({ json: kanji })
+        await page.route('**/kanji-n*.json', async route => {
+            if (route.request().url().endsWith('kanji-n5.json')) {
+                n5NetworkFetches += 1
+                await route.fulfill({ json: kanji })
+            } else {
+                await route.fulfill({ json: [] })
+            }
         })
 
         await kanjiPage.goto()

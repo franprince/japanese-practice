@@ -12,6 +12,15 @@ import type { Language } from "@/lib/i18n/translations"
 import { useBaseGame } from "./use-base-game"
 import { useKeyboardNavigation } from "./use-keyboard-navigation"
 
+export interface InitialWordQuestion {
+    mode: GameMode
+    gameType: WordsGameType
+    filter: WordFilter
+    question: WordQuestion
+}
+
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect
+
 export interface UseWordGameProps extends GameSessionProps, PracticeReviewProps<WordQuestion> {
     mode: GameMode
     filter: WordFilter
@@ -19,6 +28,7 @@ export interface UseWordGameProps extends GameSessionProps, PracticeReviewProps<
     disableNext: boolean
     suppressFocus: boolean
     lang: Language
+    initialQuestion?: InitialWordQuestion
     onIncorrectCharsChange?: (chars: Map<string, { count: number; romaji: string }>) => void
 }
 
@@ -59,26 +69,59 @@ export function useWordGame({
     onIncorrectCharsChange,
     reviewQuestions,
     onQuestionMissed,
+    initialQuestion,
 }: UseWordGameProps): UseWordGameReturn {
-    
-    const [currentWord, setCurrentWord] = useState<JapaneseWord | null>(null)
-    const [userInput, setUserInput] = useState("")
-    const [options, setOptions] = useState<string[] | null>(null)
+    const filterKey = JSON.stringify({ ...filter, selectedGroups: [...filter.selectedGroups].sort() })
+    const stableFilter = useMemo<WordFilter>(() => JSON.parse(filterKey), [filterKey])
+    const configKey = JSON.stringify([mode, gameType, lang, sessionId, filterKey])
+    const matchesInitial = Boolean(
+        initialQuestion &&
+        initialQuestion.question.word &&
+        initialQuestion.mode === mode &&
+        initialQuestion.gameType === gameType &&
+        JSON.stringify({ ...initialQuestion.filter, selectedGroups: [...initialQuestion.filter.selectedGroups].sort() }) === filterKey &&
+        !reviewQuestions?.length
+    )
+
+    const [currentWord, setCurrentWord] = useState<JapaneseWord | null>(() =>
+        matchesInitial ? initialQuestion!.question.word : null,
+    )
+    const [userInput, setUserInputState] = useState("")
+    const userInputRef = useRef("")
+    const setUserInput = useCallback((value: string) => {
+        userInputRef.current = value
+        setUserInputState(value)
+    }, [])
+    const [options, setOptions] = useState<string[] | null>(() =>
+        matchesInitial ? initialQuestion!.question.options : null,
+    )
     const [selectedOption, setSelectedOption] = useState<string | null>(null)
     const [noWordsAvailable, setNoWordsAvailable] = useState(false)
     const [loadError, setLoadError] = useState(false)
     const [pending, setPending] = useState(false)
-    const filterKey = JSON.stringify({ ...filter, selectedGroups: [...filter.selectedGroups].sort() })
-    const stableFilter = useMemo<WordFilter>(() => JSON.parse(filterKey), [filterKey])
-    const configKey = JSON.stringify([mode, gameType, lang, sessionId, filterKey])
-    const [loaded, setLoaded] = useState<{ configKey: string; sessionId: number; questionId: number } | null>(null)
-    const isLoading = pending || !loaded || (!disableNext && loaded.configKey !== configKey)
+    const [loaded, setLoaded] = useState<{ configKey: string; sessionId: number; questionId: number } | null>(() =>
+        matchesInitial ? { configKey, sessionId, questionId: 1 } : null,
+    )
+    const isDesktopUpgrade = Boolean(
+        initialQuestion &&
+        loaded &&
+        loaded.questionId === 1 &&
+        loaded.sessionId === sessionId &&
+        initialQuestion.gameType === "characters" &&
+        gameType === "words" &&
+        currentWord !== null &&
+        !pending &&
+        !reviewQuestions?.length
+    )
+    const isLoading = pending || !loaded || (!disableNext && !isDesktopUpgrade && loaded.configKey !== configKey)
     const generation = useRef<string | null>(configKey)
-    useLayoutEffect(() => {
+    useIsomorphicLayoutEffect(() => {
         generation.current = configKey
         return () => { generation.current = null }
     }, [configKey])
-    const [displayRomaji, setDisplayRomaji] = useState("")
+    const [displayRomaji, setDisplayRomaji] = useState(() =>
+        matchesInitial ? (initialQuestion!.question.word?.romaji ?? "") : "",
+    )
     const [errorDetails, setErrorDetails] = useState<ErrorDetectionResult | null>(null)
     const [incorrectChars, setIncorrectChars] = useState<Map<string, { count: number; romaji: string }>>(new Map())
     const inputRef = useRef<HTMLInputElement>(null)
@@ -90,7 +133,8 @@ export function useWordGame({
     // stale) result after a later call has already started/finished —
     // e.g. double-clicking Next or holding Enter.
     const reviewCursor = useRef({ sessionId, index: 0 })
-    const requestIdRef = useRef(0)
+    const requestIdRef = useRef(matchesInitial ? 1 : 0)
+    const initialConfigKeyRef = useRef<string | null>(matchesInitial ? configKey : null)
     const validationRequestRef = useRef<number | null>(null)
     const diagnosticsSessionRef = useRef(sessionId)
 
@@ -99,11 +143,15 @@ export function useWordGame({
         submitAnswer,
         skipQuestion
     } = useBaseGame({ sessionId, questionId: loaded?.questionId ?? 0, onSessionEvent, disabled: disableNext || isLoading })
+    const feedbackRef = useRef(feedback)
+    useEffect(() => {
+        feedbackRef.current = feedback
+    }, [feedback])
 
     
 
     
-    const generateWord = useCallback(async () => {
+    const generateWord = useCallback(async (preserveActiveInput = false) => {
         if (generation.current !== configKey) return
         const requestId = ++requestIdRef.current
         validationRequestRef.current = null
@@ -117,6 +165,10 @@ export function useWordGame({
         // A newer loadNewWord() call has already superseded this one —
         // discard this (stale) result instead of overwriting newer state.
         if (requestId !== requestIdRef.current || generation.current !== configKey) return
+        if (preserveActiveInput && (userInputRef.current !== "" || feedbackRef.current !== null)) {
+            setLoaded(previous => previous ? { ...previous, configKey } : previous)
+            return
+        }
         reviewCursor.current = { sessionId, index: index + 1 }
         setPending(false)
         setLoaded({ configKey, sessionId, questionId: requestId })
@@ -149,7 +201,7 @@ export function useWordGame({
             setOptions(null)
         }
 
-    }, [mode, stableFilter, lang, gameType, sessionId, configKey, reviewQuestions])
+    }, [mode, stableFilter, lang, gameType, sessionId, configKey, reviewQuestions, setUserInput])
 
     const loadNewWord = useCallback(async () => {
         if (disableNext || generation.current !== configKey) return
@@ -208,7 +260,7 @@ export function useWordGame({
     const handleClear = useCallback(() => {
         if (feedback !== null || disableNext || isLoading) return
         setUserInput("")
-    }, [feedback, disableNext, isLoading])
+    }, [feedback, disableNext, isLoading, setUserInput])
 
     const handleDigit = useCallback((digit: string) => {
         if (gameType !== "guess" || feedback !== null || !options) return
@@ -218,7 +270,7 @@ export function useWordGame({
         if (!option) return
         setUserInput(option)
         void checkAnswer(option)
-    }, [gameType, feedback, options, checkAnswer])
+    }, [gameType, feedback, options, checkAnswer, setUserInput])
 
     useKeyboardNavigation(
         {
@@ -233,9 +285,20 @@ export function useWordGame({
 
     
     useEffect(() => {
-        if (!disableNext) void generateWord()
+        if (disableNext) return
+        if (initialConfigKeyRef.current === configKey && requestIdRef.current === 1 && !reviewQuestions?.length) {
+            return
+        }
+        const upgradingFromInitial = Boolean(
+            initialConfigKeyRef.current !== null &&
+            initialQuestion?.gameType === "characters" &&
+            gameType === "words" &&
+            !reviewQuestions?.length
+        )
+        initialConfigKeyRef.current = null
+        void generateWord(upgradingFromInitial)
         return () => { requestIdRef.current += 1 }
-    }, [generateWord, disableNext])
+    }, [generateWord, disableNext, configKey, reviewQuestions, initialQuestion, gameType])
 
     
     useEffect(() => {

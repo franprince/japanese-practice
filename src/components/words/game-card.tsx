@@ -11,7 +11,7 @@ import type { WordFilter } from "@/lib/japanese/words"
 import { useI18n } from "@/lib/i18n"
 import type { GameMode, WordsGameType } from "@/types/game"
 import { Check, X } from "lucide-react"
-import { useWordGame } from "@/hooks/use-word-game"
+import { useWordGame, type InitialWordQuestion } from "@/hooks/use-word-game"
 import { GameCardContainer, QuestionDisplay, AnswerSection, ResultDisplay, ActionBar, OptionStateIndicator } from "@/components/game/primitives"
 import { useAnnounce } from "@/components/ui/live-region"
 import { useEffect, useRef } from "react"
@@ -38,6 +38,7 @@ interface GameCardProps extends GameSessionProps, PracticeReviewProps<WordQuesti
   suppressFocus?: boolean
   onRequestOpenSettings?: () => void
   disableNext?: boolean
+  initialQuestion?: InitialWordQuestion
   onIncorrectCharsChange?: (chars: Map<string, { count: number; romaji: string }>) => void
 }
 
@@ -50,6 +51,7 @@ export function GameCard({
   suppressFocus = false,
   onRequestOpenSettings,
   disableNext = false,
+  initialQuestion,
   onIncorrectCharsChange,
   reviewQuestions,
   onQuestionMissed,
@@ -92,6 +94,7 @@ export function GameCard({
     onIncorrectCharsChange,
     reviewQuestions,
     onQuestionMissed,
+    initialQuestion,
   })
 
 

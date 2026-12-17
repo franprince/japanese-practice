@@ -5,6 +5,7 @@ import { StrictMode } from "react"
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import WordsPage from "../../../app/words/page"
 import { GameCard } from "./game-card"
+import { WordsPracticeClient } from "./words-practice-client"
 import { getWordsSubtitleKey } from "./words-subtitle"
 import { I18nProvider } from "@/lib/i18n"
 import en from "@/locales/en.json"
@@ -19,8 +20,23 @@ import { fixtureManifest } from "@/test/wordset-fixture"
 const groups: CharacterGroup[] = [{ id: "vowels", label: "Vowels", labelJp: "あ", type: "hiragana", characters: ["あ"] }]
 const router = { bfcacheId: "test", back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch() {} }
 const ui = <StrictMode><AppRouterContext value={router}><SearchParamsContext value={new URLSearchParams()}><ThemeProvider><I18nProvider initialLang="en"><WordsPage /></I18nProvider></ThemeProvider></SearchParamsContext></AppRouterContext></StrictMode>
+const clientOnlyUi = <StrictMode><AppRouterContext value={router}><SearchParamsContext value={new URLSearchParams()}><ThemeProvider><I18nProvider initialLang="en"><WordsPracticeClient /></I18nProvider></ThemeProvider></SearchParamsContext></AppRouterContext></StrictMode>
 
 describe("Words filter initialization", () => {
+    it("mounts GameCard immediately with server-provided character groups without calling getCharacterGroups", () => {
+        const load = spyOn(shared, "getCharacterGroups")
+        const getWord = spyOn(words, "getRandomWord").mockResolvedValue({ kana: "あいう", romaji: "aiu", type: "hiragana", groups: [] })
+        const fetcher = spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(fixtureManifest({ version: 1 }))))
+        try {
+            const { container, unmount } = render(ui)
+            expect(load).not.toHaveBeenCalled()
+            expect(container.querySelector('[aria-busy="true"]')).toBeNull()
+            unmount()
+        } finally {
+            load.mockRestore(); getWord.mockRestore(); fetcher.mockRestore()
+        }
+    })
+
     for (const applyBeforeLoad of [false, true]) {
         it(`loads current groups without overwriting an applied filter (${applyBeforeLoad})`, async () => {
             const pending: ((groups: CharacterGroup[]) => void)[] = []
@@ -30,7 +46,7 @@ describe("Words filter initialization", () => {
             const originalScroll = HTMLElement.prototype.scrollIntoView
             HTMLElement.prototype.scrollIntoView = () => {}
             try {
-                const { unmount } = render(ui)
+                const { unmount } = render(clientOnlyUi)
                 expect(pending).toHaveLength(2)
                 if (applyBeforeLoad) {
                     fireEvent.click(screen.getByTestId("settings-trigger"))

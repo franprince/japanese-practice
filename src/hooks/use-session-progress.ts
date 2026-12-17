@@ -1,5 +1,5 @@
 import { useMistakeReview } from "./use-mistake-review"
-import { useCallback, useReducer } from "react"
+import { useCallback, useReducer, useState } from "react"
 import type { TranslationKey } from "@/lib/i18n"
 import { createSession, sessionReducer, type PlayMode, type SessionOutcomeEvent } from "@/lib/core/game-session"
 
@@ -15,6 +15,13 @@ type SessionProgressOptions<Question> = {
 
 export function useSessionProgress<Question = never>({ defaultTargetCount = 10, defaultPlayMode = "session", basePoints = 10, t, questionKey }: SessionProgressOptions<Question> = {}) {
     const [state, dispatch] = useReducer(sessionReducer, { targetCount: defaultTargetCount, playMode: defaultPlayMode, basePoints }, createSession)
+    const [syncedDefaults, setSyncedDefaults] = useState({ targetCount: defaultTargetCount, playMode: defaultPlayMode })
+    if (syncedDefaults.targetCount !== defaultTargetCount || syncedDefaults.playMode !== defaultPlayMode) {
+        setSyncedDefaults({ targetCount: defaultTargetCount, playMode: defaultPlayMode })
+        if (state.answeredCount === 0 && (state.targetCount !== defaultTargetCount || state.playMode !== defaultPlayMode)) {
+            dispatch({ type: "session-restarted", playMode: defaultPlayMode, targetCount: defaultTargetCount })
+        }
+    }
     const { answeredCount, correctCount, skippedCount, playMode, targetCount } = state
     const handleSessionEvent = useCallback((event: SessionOutcomeEvent) => dispatch(event), [])
     const review = useMistakeReview<Question>(state.sessionId, questionKey)

@@ -1,6 +1,12 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { test, expect } from '../fixtures'
 import { mockWordset, kanji, fiveQuestionSession } from '../fixtures/practice'
 import type { Page } from '@playwright/test'
+
+const n5Kanji = JSON.parse(
+    readFileSync(path.join(process.cwd(), 'public', 'kanji-n5.json'), 'utf8'),
+) as Array<{ char: string; reading: string }>
 
 const settings = (page: Page) => page.getByRole('dialog', { name: 'Practice Settings', exact: true })
 const question = (page: Page) => page.getByTestId('question-display')
@@ -24,8 +30,8 @@ for (const game of ['words', 'numbers', 'dates', 'kanji'] as const) {
                 await page.locator('#number-pad').getByRole('button', { name: '万', exact: true }).click()
                 await page.getByRole('button', { name: 'Check', exact: true }).click()
             } else {
-                const wrong = kanji.find(item => item.char !== prompt)!
-                await page.locator('#kanji-options').getByRole('button', { name: new RegExp(wrong.reading) }).click()
+                const expected = n5Kanji.find(item => item.char === prompt)!
+                await page.locator('#kanji-options button').filter({ hasNot: page.locator('[lang="ja"]', { hasText: expected.reading }) }).first().click()
             }
             await expect(page.getByText('Incorrect', { exact: true })).toBeVisible()
             if (index < 4) await page.getByRole('button', { name: next, exact: true }).click()
@@ -47,8 +53,8 @@ for (const game of ['words', 'numbers', 'dates', 'kanji'] as const) {
                 await page.locator('#number-pad').getByRole('button', { name: symbols[Number(prompt)]!, exact: true }).click()
                 await page.getByRole('button', { name: 'Check', exact: true }).click()
             } else if (game === 'kanji') {
-                const answer = kanji.find(item => item.char === prompt)!
-                await page.locator('#kanji-options').getByRole('button', { name: new RegExp(answer.reading) }).click()
+                const answer = n5Kanji.find(item => item.char === prompt)!
+                await page.locator('#kanji-options button').filter({ has: page.locator('[lang="ja"]', { hasText: answer.reading }) }).first().click()
             } else await page.getByRole('button', { name: 'Skip', exact: true }).click()
             if (game !== 'dates') {
                 await expect(page.getByText('Correct!', { exact: true })).toBeVisible()
