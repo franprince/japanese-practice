@@ -141,22 +141,26 @@ describe("KanjiGameCard", () => {
     const loadSpy = spyOn(kanjiLib, "loadKanjiByLevels").mockResolvedValue(entries)
     const onSessionEvent = mock()
     try {
-      render(
+      const card = (disableNext: boolean) => (
         <I18nProvider initialLang="en">
           <KanjiGameCard
             difficulty="easy"
             sessionId={1}
-            disableNext
+            disableNext={disableNext}
             onSessionEvent={onSessionEvent}
             reviewQuestions={[entries[0]!]}
           />
         </I18nProvider>
       )
+      const { container, rerender } = render(card(false))
+      await waitFor(() => expect(screen.getByTestId("question-display").textContent).toBe("日"))
 
+      rerender(card(true))
       act(() => {
         window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))
       })
       expect(onSessionEvent).not.toHaveBeenCalled()
+      expect(container.querySelector(".ink-card")?.getAttribute("data-feedback")).toBeNull()
     } finally {
       loadSpy.mockRestore()
     }
