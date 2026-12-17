@@ -12,6 +12,7 @@ test.describe('Kanji game', () => {
         await page.route('**/kanji-n*.json', route => route.fulfill({ json: route.request().url().endsWith('kanji-n5.json') ? kanji : [] }))
         await kanjiPage.goto()
         await expect(page.locator('#kanji-options button')).toHaveCount(3)
+        await expect(page.getByTestId('question-display')).toHaveText(/^[日月水]$/)
     })
     test('difficulty changes the available hints', async ({ page }) => {
         const options = page.locator('#kanji-options')
