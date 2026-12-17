@@ -85,7 +85,7 @@ for (const game of games) {
             await testInfo.attach('bonus-and-skipped-round', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' })
         })
 
-        test('target and play-mode changes preserve aggregates and recompute session completion', async ({ page }) => {
+        test('target changes and switching to infinite preserve aggregates; switching back to session starts fresh', async ({ page }) => {
             await answerCorrectly(page, game)
             await expectStats(page, 10, 1, 1)
             await changeSettings(page, '5')
@@ -113,9 +113,10 @@ for (const game of games) {
             await answerCorrectly(page, game)
             await expectStats(page, 30, 1, 2)
             await changeSettings(page, 'Session')
-            await expectStats(page, 30, 1, 2)
-            await expect(page.getByTestId('stats-display')).toContainText('0 rounds left')
-            await expect(page.getByRole('heading', { name: 'Session complete', exact: true })).toBeVisible()
+            await expectStats(page, 0, 0, 0)
+            await expect(page.getByTestId('stats-display')).toContainText('5 rounds left')
+            await expect(page.getByRole('heading', { name: 'Session complete', exact: true })).toBeHidden()
+            await expectFreshQuestion(page, game)
         })
 
         test('a final skip completes the session and locks every answering control', async ({ page }, testInfo) => {

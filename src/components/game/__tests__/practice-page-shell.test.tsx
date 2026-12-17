@@ -96,6 +96,7 @@ describe("PracticePageShell", () => {
       targetCount: 10,
       mode: "week_days",
     }))
+    let nextQuestionId = 0
 
     render(
       <ThemeProvider>
@@ -116,22 +117,24 @@ describe("PracticePageShell", () => {
                 <span data-testid="session-id">{sessionProps.sessionId}</span>
                 <span data-testid="card-mode">{settings.mode}</span>
                 <span data-testid="disable-next">{String(sessionProps.disableNext)}</span>
+                <span data-testid="review-questions">{sessionProps.reviewQuestions?.join(",") ?? ""}</span>
                 <button
                   type="button"
                   onClick={() => {
                     sessionProps.onSessionEvent({
                       type: "answer-submitted",
                       sessionId: sessionProps.sessionId,
-                      questionId: 1,
+                      questionId: ++nextQuestionId,
                       correct: true,
                     })
+                    const missedId = ++nextQuestionId
                     sessionProps.onSessionEvent({
                       type: "answer-submitted",
                       sessionId: sessionProps.sessionId,
-                      questionId: 2,
+                      questionId: missedId,
                       correct: false,
                     })
-                    sessionProps.onQuestionMissed?.("missed-1")
+                    sessionProps.onQuestionMissed?.(`missed-${missedId}`)
                   }}
                 >
                   Answer two
@@ -144,6 +147,8 @@ describe("PracticePageShell", () => {
     )
 
     const initialSessionId = Number(screen.getByTestId("session-id").textContent)
+    const progressBar = () => screen.getByRole("progressbar")
+    const stats = () => screen.getByTestId("stats-display").textContent
 
     // At 0 answered questions, even a subject edit hides restartNotice
     act(() => screen.getByRole("button", { name: en["practice.settings"] }).click())
@@ -153,6 +158,8 @@ describe("PracticePageShell", () => {
 
     // Answer 2 questions (1 correct, 1 missed)
     act(() => screen.getByText("Answer two").click())
+    expect(progressBar().getAttribute("value")).toBe("2")
+    expect(stats()).toContain(en.roundsLeft.replace("{count}", "8"))
 
     // Open settings mid-session: pacing-only edit hides restartNotice and preserves sessionId & progress
     act(() => screen.getByRole("button", { name: en["practice.settings"] }).click())
@@ -163,6 +170,28 @@ describe("PracticePageShell", () => {
     expect(Number(screen.getByTestId("session-id").textContent)).toBe(initialSessionId)
     expect(screen.getByTestId("disable-next").textContent).toBe("false")
     expect(JSON.parse(localStorage.getItem(practiceKey("dates"))!).targetCount).toBe(20)
+    expect(progressBar().getAttribute("value")).toBe("2")
+    expect(progressBar().getAttribute("max")).toBe("20")
+    expect(stats()).toContain(en.roundsLeft.replace("{count}", "18"))
+    expect(stats()).toContain(`${en.score}10`)
+
+    act(() => screen.getByText("Answer two").click())
+    act(() => screen.getByText("Answer two").click())
+    act(() => screen.getByRole("button", { name: en["practice.settings"] }).click())
+    act(() => screen.getByRole("button", { name: "5" }).click())
+    act(() => screen.getByRole("button", { name: en["settings.saveSettings"] }).click())
+
+    expect(Number(screen.getByTestId("session-id").textContent)).toBe(initialSessionId)
+    expect(screen.getByTestId("disable-next").textContent).toBe("true")
+    expect(stats()).toContain(`${en.score}30`)
+    expect(screen.getByText(en["practice.missedCount"].replace("{count}", "3"))).toBeTruthy()
+
+    act(() => screen.getByRole("button", { name: en["practice.settings"] }).click())
+    act(() => screen.getByRole("button", { name: "50" }).click())
+    act(() => screen.getByRole("button", { name: en["settings.saveSettings"] }).click())
+    expect(Number(screen.getByTestId("session-id").textContent)).toBe(initialSessionId)
+    expect(screen.getByTestId("disable-next").textContent).toBe("false")
+    expect(progressBar().getAttribute("value")).toBe("6")
 
     // Mid-session subject edit displays restartNotice and resets session on save
     act(() => screen.getByRole("button", { name: en["practice.settings"] }).click())
@@ -172,5 +201,63 @@ describe("PracticePageShell", () => {
 
     expect(Number(screen.getByTestId("session-id").textContent)).toBe(initialSessionId + 1)
     expect(screen.getByTestId("card-mode").textContent).toBe("months")
+  })
+
+  it("ends an active mistake review when pacing changes and warns before doing so", () => {
+    localStorage.setItem(practiceKey("dates"), JSON.stringify({
+      version: 1,
+      playMode: "session",
+      targetCount: 5,
+      mode: "week_days",
+    }))
+    let nextQuestionId = 0
+
+    render(
+      <ThemeProvider>
+        <I18nProvider initialLang="en">
+          <PracticePageShell<"dates", string>
+            kind="dates"
+            kicker="日付の練習"
+            titleKey="datesTitle"
+            subtitleKey="datesSubtitle"
+            formatConfiguration={(settings, t) => t(settings.mode === "week_days" ? "weekDays" : "monthsOnly")}
+            renderSubjectSettings={() => null}
+            renderGameCard={sessionProps => (
+              <div>
+                <span data-testid="session-id">{sessionProps.sessionId}</span>
+                <span data-testid="review-questions">{sessionProps.reviewQuestions?.join(",") ?? ""}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const questionId = ++nextQuestionId
+                    sessionProps.onSessionEvent({ type: "answer-submitted", sessionId: sessionProps.sessionId, questionId, correct: false })
+                    sessionProps.onQuestionMissed?.(`missed-${questionId}`)
+                  }}
+                >
+                  Miss one
+                </button>
+              </div>
+            )}
+          />
+        </I18nProvider>
+      </ThemeProvider>,
+    )
+
+    for (let index = 0; index < 5; index++) act(() => screen.getByText("Miss one").click())
+    act(() => screen.getByRole("button", { name: en["practice.review"] }).click())
+    expect(screen.getByTestId("review-questions").textContent).toBe("missed-1,missed-2,missed-3,missed-4,missed-5")
+    const reviewSessionId = Number(screen.getByTestId("session-id").textContent)
+
+    act(() => screen.getByText("Miss one").click())
+    act(() => screen.getByRole("button", { name: en["practice.settings"] }).click())
+    act(() => screen.getByRole("button", { name: "20" }).click())
+    expect(screen.getByText(en["practice.restartNotice"])).toBeTruthy()
+    act(() => screen.getByRole("button", { name: en["settings.saveSettings"] }).click())
+
+    expect(Number(screen.getByTestId("session-id").textContent)).toBe(reviewSessionId + 1)
+    expect(screen.getByTestId("review-questions").textContent).toBe("")
+    expect(screen.queryByText(en["practice.reviewing"])).toBeNull()
+    expect(screen.getByRole("progressbar").getAttribute("value")).toBe("0")
+    expect(screen.getByRole("progressbar").getAttribute("max")).toBe("20")
   })
 })

@@ -54,6 +54,10 @@ export function createSession({ targetCount = 10, playMode = "session", basePoin
     }
 }
 
+export function pacingChangeRestartsSession({ reviewing, playMode }: { reviewing: boolean; playMode: PlayMode }, nextPlayMode?: PlayMode): boolean {
+    return reviewing || (playMode === "infinite" && nextPlayMode === "session")
+}
+
 export function sessionReducer(state: SessionState, event: SessionEvent): SessionState {
     switch (event.type) {
         case "pacing-updated": {

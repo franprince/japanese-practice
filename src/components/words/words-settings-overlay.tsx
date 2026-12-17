@@ -7,17 +7,19 @@ import { ModeSection } from "./settings/mode-section"
 import { SessionSection } from "@/components/game/session-settings-section"
 import { FilterSection } from "./settings/filter-section"
 import { PracticeSettingsDialog } from "@/components/game/practice-settings-dialog"
+import { pacingChangeRestartsSession } from "@/lib/core/game-session"
 interface WordsSettingsOverlayProps {
   open: boolean; onOpenChange: (open: boolean) => void
   mode: GameMode; gameType: WordsGameType; playMode: "infinite" | "session"; targetCount: number; filter: WordFilter
   onApply: (mode: GameMode, gameType: WordsGameType, playMode: "infinite" | "session", targetCount: number, filter: WordFilter) => void
   characterGroups: CharacterGroup[]
   hasActiveSession?: boolean
+  reviewing?: boolean
 }
 export function WordsSettingsOverlay(props: WordsSettingsOverlayProps) {
   return props.open ? <WordsSettingsDraft {...props} /> : null
 }
-function WordsSettingsDraft({ onOpenChange, mode, gameType, playMode, targetCount, filter, onApply, characterGroups, hasActiveSession = false }: WordsSettingsOverlayProps) {
+function WordsSettingsDraft({ onOpenChange, mode, gameType, playMode, targetCount, filter, onApply, characterGroups, hasActiveSession = false, reviewing = false }: WordsSettingsOverlayProps) {
   const { t } = useI18n()
   const ref = useRef<HTMLDivElement>(null)
   const [localMode, setLocalMode] = useState(mode)
@@ -26,7 +28,9 @@ function WordsSettingsDraft({ onOpenChange, mode, gameType, playMode, targetCoun
   const [localTargetCount, setLocalTargetCount] = useState(targetCount)
   const [localFilter, setLocalFilter] = useState(filter)
   const subjectChanged = localMode !== mode || localGameType !== gameType || JSON.stringify(localFilter) !== JSON.stringify(filter)
-  return <PracticeSettingsDialog open onOpenChange={onOpenChange} showRestartNotice={hasActiveSession && subjectChanged} invalid={localMode === "custom" && !localFilter.selectedGroups.length} onApply={() => {
+  const pacingChanged = localPlayMode !== playMode || localTargetCount !== targetCount
+  const restarts = subjectChanged || (pacingChanged && pacingChangeRestartsSession({ reviewing, playMode }, localPlayMode))
+  return <PracticeSettingsDialog open onOpenChange={onOpenChange} showRestartNotice={hasActiveSession && restarts} invalid={localMode === "custom" && !localFilter.selectedGroups.length} onApply={() => {
     onApply(localMode, localGameType, localPlayMode, localTargetCount, localFilter); onOpenChange(false)
   }}>
     <ModeSection mode={localMode} gameType={localGameType} onModeChange={setLocalMode} onGameTypeChange={setLocalGameType} />

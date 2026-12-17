@@ -6,6 +6,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import WordsPage from "../../../app/words/page"
 import { GameCard } from "./game-card"
 import { I18nProvider } from "@/lib/i18n"
+import en from "@/locales/en.json"
 import { ThemeProvider } from "@/lib/theme"
 import * as shared from "@/lib/japanese/shared"
 import * as words from "@/lib/japanese/words"
@@ -177,7 +178,7 @@ describe("Words pacing updates", () => {
             // Open settings and change only targetCount to 20 -> no restart notice, progress preserved
             fireEvent.click(screen.getByTestId("settings-trigger"))
             fireEvent.click(screen.getByRole("button", { name: "20" }))
-            expect(screen.queryByText("Changing settings starts a new session. Your current session will end.")).toBeNull()
+            expect(screen.queryByText(en["practice.restartNotice"])).toBeNull()
             fireEvent.click(screen.getByRole("button", { name: "Save Settings" }))
 
             await waitFor(() => {
@@ -189,7 +190,7 @@ describe("Words pacing updates", () => {
             // Open settings and change subject mode to Katakana -> restart notice shown, session resets on save
             fireEvent.click(screen.getByTestId("settings-trigger"))
             fireEvent.click(screen.getByRole("radio", { name: /katakana/i }))
-            expect(screen.getByText("Changing settings starts a new session. Your current session will end.")).toBeTruthy()
+            expect(screen.getByText(en["practice.restartNotice"])).toBeTruthy()
             fireEvent.click(screen.getByRole("button", { name: "Save Settings" }))
 
             await waitFor(() => {

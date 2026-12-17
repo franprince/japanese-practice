@@ -59,6 +59,7 @@ function PracticePageContent<Kind extends PracticeKind, Question>({ kind, kicker
     settingsTrigger={<PracticeSettings
       settings={settings}
       hasActiveSession={session.answeredCount > 0 && !session.sessionComplete}
+      reviewing={session.reviewing}
       onApply={next => {
         saveSettings(next)
         if (hasSubjectSettingsChanged(settings, next)) session.resetSession(next.playMode, next.targetCount)
