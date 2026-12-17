@@ -17,6 +17,7 @@ import {
 } from "../storage"
 import { createWorkerWordsetDecoder, decodeDownloadedBytesSync, type WordsetDecoder } from "../worker-client"
 import { fixtureChecksum, fixtureManifest } from "@/test/wordset-fixture"
+import { readReviewDeck, saveReviewItem } from "@/lib/review-deck"
 
 const sampleWordset = (version = 1): WordSets => ({
   version,
@@ -561,6 +562,20 @@ test("regression: worker-side transfer decoding emits plain records without own-
   } finally {
     defineClientSpy.mockRestore()
     decoder.terminate()
+  }
+})
+
+test("a review item saved from a never-read worker-hydrated word persists its derived romaji and groups", () => {
+  const word = restoreTransferWord({ kana: "みず", type: "hiragana", meaning: "water" })
+  expect(Object.hasOwn(word, "romaji")).toBe(false)
+  expect(Object.hasOwn(word, "groups")).toBe(false)
+  try {
+    saveReviewItem("words", { word, options: null }, "missed", 100)
+    const [item] = readReviewDeck("words")
+    expect(item?.question.word).toMatchObject({ kana: "みず", romaji: "mizu", type: "hiragana", meaning: "water" })
+    expect(item?.question.word?.groups.length).toBeGreaterThan(0)
+  } finally {
+    localStorage.clear()
   }
 })
 
