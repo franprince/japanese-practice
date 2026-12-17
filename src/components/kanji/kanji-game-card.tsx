@@ -81,7 +81,7 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
                 <div className="flex items-center justify-between">
                   {usedEnglishMeaning && (
                     <span
-                      className="inline-flex items-center gap-1 text-[11px] text-muted-foreground/80 border border-border/50 rounded-full px-2 py-[2px]"
+                      className="inline-flex items-center gap-1 text-[11px] text-muted-foreground border border-border/50 rounded-full px-2 py-[2px]"
                       title={t("kanji.fallback.englishMeaning")}
                     >
                       <Info className="w-3 h-3" />

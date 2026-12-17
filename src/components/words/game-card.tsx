@@ -155,7 +155,7 @@ export function GameCard({
           <CardContent className="py-12 text-center space-y-4">
             <div>
               <p className="text-muted-foreground mb-2">{t("noWordsTitle")}</p>
-              <p className="text-sm text-muted-foreground/70">{t("noWordsBody")}</p>
+              <p className="text-sm text-muted-foreground">{t("noWordsBody")}</p>
             </div>
             <Button
               variant="secondary"
@@ -367,10 +367,10 @@ export function GameCard({
               .map(([kana, { count, romaji }]) => (
                 <div
                   key={kana}
-                  className="flex items-center gap-1 px-2 py-1 rounded-md text-sm font-mono bg-destructive/10 text-destructive border border-destructive/20"
+                  className="flex items-center gap-1 px-2 py-1 rounded-md text-sm font-mono bg-destructive-soft text-destructive-soft-foreground border border-destructive/20"
                 >
                   <span lang="ja" className="text-lg">{kana}</span>
-                  <span className="text-xs opacity-60">({romaji}) ×{count}</span>
+                  <span className="text-xs">({romaji}) ×{count}</span>
                 </div>
               ))}
           </div>

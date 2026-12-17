@@ -73,7 +73,7 @@ export function FilterSection({ mode, gameType, filter, characterGroups, onFilte
                 >
                   {t("settings.any") || "Any"}
                 </Button>
-                <span className="flex items-center gap-1 text-sm font-medium tabular-nums bg-primary/10 text-primary px-2 py-1.5 rounded-lg border border-primary/20 transition-all duration-300">
+                <span className="flex items-center gap-1 text-sm font-medium tabular-nums bg-primary-soft text-primary-soft-foreground px-2 py-1.5 rounded-lg border border-primary/20 transition-all duration-300">
                   {filter.maxLength > 10 ? (
                     <>
                       <LucideInfinity className="w-3 h-3" />
@@ -178,7 +178,7 @@ export function FilterSection({ mode, gameType, filter, characterGroups, onFilte
 
       <LiveRegion role="alert" className="!mt-0">
         {mode === "custom" && filter.selectedGroups.length === 0 && (
-          <div className="mt-4 flex items-center gap-2 p-3 rounded-2xl bg-destructive/10 border border-destructive/20 text-destructive text-sm font-medium animate-in slide-in-from-top-2">
+          <div className="mt-4 flex items-center gap-2 p-3 rounded-2xl bg-destructive-soft border border-destructive/20 text-destructive-soft-foreground text-sm font-medium animate-in slide-in-from-top-2">
             <AlertCircle className="w-3 h-3" aria-hidden="true" />
             {t("selectGroupsHint")}
           </div>

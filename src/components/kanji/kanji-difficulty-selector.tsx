@@ -26,13 +26,10 @@ export function KanjiDifficultySelector({ difficulty, onDifficultyChange }: Kanj
       className="flex flex-wrap items-center gap-0.5 p-1 rounded-full bg-card/70 border border-border/60"
       options={difficulties.map((d) => ({
         value: d.value,
-        content: (
-          <>
-            {t(d.value)}
-            <span className="ml-1 opacity-60">({d.level})</span>
-          </>
-        ),
+        content: t(d.value),
+        sublabel: `(${d.level})`,
       }))}
+      sublabelClassName="text-xs font-normal"
       optionClassName={(_option, selected) =>
         `min-h-11 rounded-full px-2 md:px-3 py-1 md:py-1.5 text-sm font-medium transition-colors whitespace-nowrap ${
           selected
