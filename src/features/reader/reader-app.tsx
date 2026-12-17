@@ -187,6 +187,7 @@ export default function ReaderApp({ title }: { title: string }) {
         if (cancelled) return
         setMeta(m)
         setDictVersion((v) => v + 1)
+        if (m.restCount === 0) return 0
         return loadRest()
       })
       .then((n) => {
@@ -194,13 +195,6 @@ export default function ReaderApp({ title }: { title: string }) {
       })
       .catch(() => {
         if (!cancelled) setLoadError('reader.dictionaryFailed')
-      })
-    warmUp()
-      .then(() => {
-        if (!cancelled) setTokenizerReady(true)
-      })
-      .catch(() => {
-        if (!cancelled) setLoadError('reader.analyzerFailed')
       })
     return () => {
       cancelled = true
@@ -245,8 +239,25 @@ export default function ReaderApp({ title }: { title: string }) {
     spotifyInput.status === 'shortened' || spotifyInput.status === 'malformed'
       ? spotifyInput.status
       : undefined
+  const needsTokenizer = ime || (Boolean(input) && !spotifyLink && !invalidSpotify && resolved !== 'english')
   // In Auto mode, the tab of the detected input type is tinted.
   const detected = mode === 'auto' && input && !spotifyLink && !invalidSpotify ? resolved : undefined
+
+  // Defer Kuromoji worker initialization until Japanese/romaji input or the Japanese IME is active.
+  useEffect(() => {
+    if (!needsTokenizer || tokenizerReady) return
+    let cancelled = false
+    warmUp()
+      .then(() => {
+        if (!cancelled) setTokenizerReady(true)
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError('reader.analyzerFailed')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [needsTokenizer, tokenizerReady, bootAttempt])
 
   // A pasted Spotify link is replaced by the title of the song, album or playlist; a song's lyrics load on request.
   useEffect(() => {
@@ -437,7 +448,7 @@ export default function ReaderApp({ title }: { title: string }) {
     () => (result?.kind === 'analysis' && !lyrics ? transcriptions(result.segments) : undefined),
     [result, lyrics],
   )
-  const loading = !loadError && (!meta || !tokenizerReady)
+  const loading = !loadError && (!meta || (needsTokenizer && !tokenizerReady))
   const announce = useAnnounce()
   const noMatches = result?.kind === 'english' && result.words.length === 0
   useEffect(() => {

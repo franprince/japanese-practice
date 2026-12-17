@@ -293,7 +293,11 @@ async function main() {
   }
   writeFileSync(
     join(out, 'meta.json'),
-    JSON.stringify({ words: source, kanji: `KANJIDIC2 / KanjiVG (${bundled.version.split(' / ')[1]})` }),
+    JSON.stringify({
+      words: source,
+      kanji: `KANJIDIC2 / KanjiVG (${bundled.version.split(' / ')[1]})`,
+      restCount: rest.length,
+    }),
   )
 
   console.log(`data: ${common.length} common + ${rest.length} other words from ${source}; ${kanji.length} kanji`)

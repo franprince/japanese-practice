@@ -8,6 +8,7 @@ import { JapaneseTextarea } from '../components/JapaneseTextarea'
 import { LyricsView } from '../components/LyricsView'
 import { Transcriptions, TranslationContent } from '../components/SentenceView'
 import { CopyButton, SpeakButton } from '../components/ui'
+import * as dictionary from '../lib/dictionary'
 import { FALLBACK_LANGUAGES } from '../lib/languages'
 import { resetTokenizerForTests, setTokenizerTimeoutForTests, tokenize, warmUp } from '../lib/tokenizer'
 import { vi } from './vi'
@@ -441,6 +442,7 @@ describe('JapaneseTextarea IME recovery', () => {
   it('clears converting state when the worker fails during conversion', async () => {
     FakeWorker.instances = []
     vi.stubGlobal('Worker', FakeWorker as unknown as typeof Worker)
+    vi.spyOn(dictionary, 'getImeCommonWords').mockResolvedValue([])
     const user = userEvent.setup({ delay: null })
 
     render(<ImeHarness />)
@@ -454,7 +456,7 @@ describe('JapaneseTextarea IME recovery', () => {
     })
 
     // Crash the worker while conversion is in flight.
-    act(() => {
+    await act(async () => {
       FakeWorker.instances[0]?.onerror?.({ message: 'worker failed', preventDefault() {} } as unknown as ErrorEvent)
     })
 
