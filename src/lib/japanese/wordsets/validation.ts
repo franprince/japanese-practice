@@ -1,6 +1,12 @@
 /** Validate complete persisted/downloaded datasets without changing their contents. */
 import type { WordSets } from "./contracts"
-import { decodeCompactWordset, EMPTY_ROMAJI_KANA_RE, isCompactWordset } from "./compact"
+import {
+  decodeCompactWordset,
+  decodeCompactWordsetForTransfer,
+  EMPTY_ROMAJI_KANA_RE,
+  isCompactWordset,
+  type TransferWordSets,
+} from "./compact"
 import { WordsetError } from "./errors"
 
 const WORD_LIST_KEYS = ["hiraganaWords", "katakanaWords", "bothForms"] as const
@@ -8,6 +14,13 @@ const CHECKSUM_RE = /^[a-f0-9]{64}$/
 
 const object = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
+
+export function validateWordsetForTransfer(value: unknown): TransferWordSets {
+  if (isCompactWordset(value)) {
+    return decodeCompactWordsetForTransfer(value)
+  }
+  return validateWordset(value)
+}
 
 export function validateWordset(value: unknown): WordSets {
   if (isCompactWordset(value)) {

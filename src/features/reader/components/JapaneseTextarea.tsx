@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type Ke
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
 import { createPortal } from 'react-dom'
 import { toKana } from 'wanakana'
-import { useI18n } from '@/lib/i18n'
+import { useReaderI18n as useI18n } from '../i18n'
 import { writeJson } from '@/lib/safe-storage'
 import type { Phrase } from '../lib/convert'
 import { convertible, imeInput, type Pending } from '../lib/ime'

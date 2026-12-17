@@ -1,7 +1,7 @@
 /** Public Words practice contract, independent of feature presentation. */
 export { getRandomWord } from "./selection"
 export { resolvePracticeFilter } from "./filtering"
-export { getRandomCharacter } from "./characters"
+export { getRandomCharacter, generateCharacters } from "./characters"
 export { kanaToRomaji } from "./romaji"
 export type { JapaneseWord, WordFilter, CharacterGroup } from "@/types/japanese"
 export { loadWordQuestion } from "./question"

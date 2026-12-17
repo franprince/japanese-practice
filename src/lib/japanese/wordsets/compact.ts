@@ -306,11 +306,22 @@ function lazyField<T>(key: string, derive: (kana: string) => T): PropertyDescrip
       Object.defineProperty(this, key, { value, writable: true, enumerable: true, configurable: true })
       return value
     },
+    set(this: JapaneseWord, value: T) {
+      Object.defineProperty(this, key, { value, writable: true, enumerable: true, configurable: true })
+    },
   }
 }
 
 const lazyRomaji = lazyField("romaji", deriveWordRomaji)
 const lazyGroups = lazyField("groups", deriveWordGroups)
+
+export const compactWordPrototype = Object.defineProperties(
+  {},
+  {
+    romaji: lazyRomaji,
+    groups: lazyGroups,
+  },
+)
 
 export type WordGroupMatcher = (word: JapaneseWord) => boolean
 
@@ -387,13 +398,31 @@ function createCompactWord(kana: string, type: JapaneseWord["type"], romaji?: st
   return word
 }
 
+function createTransferWord(kana: string, type: JapaneseWord["type"], romaji?: string, groups?: string[]): TransferWord {
+  const word: TransferWord = { kana, type }
+  if (romaji !== undefined) word.romaji = romaji
+  if (groups !== undefined) word.groups = groups
+  return word
+}
+
 function decodeV2WordList(
   rawList: unknown,
   defaultType: "hiragana" | "katakana",
-): JapaneseWord[] {
+  plainWords: true,
+): TransferWord[]
+function decodeV2WordList(
+  rawList: unknown,
+  defaultType: "hiragana" | "katakana",
+  plainWords?: false,
+): JapaneseWord[]
+function decodeV2WordList(
+  rawList: unknown,
+  defaultType: "hiragana" | "katakana",
+  plainWords = false,
+): TransferWord[] {
   if (!Array.isArray(rawList)) throw new WordsetError("validation")
 
-  const words: JapaneseWord[] = new Array(rawList.length)
+  const words: TransferWord[] = new Array(rawList.length)
   for (let i = 0; i < rawList.length; i += 1) {
     const tuple = rawList[i]
     if (!Array.isArray(tuple) || tuple.length < 1 || tuple.length > 7) {
@@ -455,7 +484,9 @@ function decodeV2WordList(
       explicitGroups = derivedGroups
     }
 
-    const word = createCompactWord(kana, type, explicitRomaji, explicitGroups)
+    const word = plainWords
+      ? createTransferWord(kana, type, explicitRomaji, explicitGroups)
+      : createCompactWord(kana, type, explicitRomaji, explicitGroups)
 
     if (tuple.length === 7) {
       if (!Number.isSafeInteger(tuple[6]) || tuple[6] < 0) throw new WordsetError("validation")
@@ -469,7 +500,9 @@ function decodeV2WordList(
   return words
 }
 
-export function decodeCompactWordset(value: unknown): WordSets {
+function decodeCompactWordsetInternal(value: unknown, plainWords: true): TransferWordSets
+function decodeCompactWordsetInternal(value: unknown, plainWords: false): WordSets
+function decodeCompactWordsetInternal(value: unknown, plainWords: boolean): TransferWordSets {
   if (!isRecord(value)) {
     throw new WordsetError("validation")
   }
@@ -504,22 +537,36 @@ export function decodeCompactWordset(value: unknown): WordSets {
     if (value.deriveBothForms !== undefined && value.deriveBothForms !== true) {
       throw new WordsetError("validation")
     }
-    const hiraganaWords = decodeV2WordList(value.hiraganaWords, "hiragana")
-    const katakanaWords = decodeV2WordList(value.katakanaWords, "katakana")
-    const decoded: WordSets = {
+    const hiraganaWords = plainWords
+      ? decodeV2WordList(value.hiraganaWords, "hiragana", true)
+      : decodeV2WordList(value.hiraganaWords, "hiragana", false)
+    const katakanaWords = plainWords
+      ? decodeV2WordList(value.katakanaWords, "katakana", true)
+      : decodeV2WordList(value.katakanaWords, "katakana", false)
+    const decoded: TransferWordSets = {
       version: value.version as number,
       hiraganaWords,
       katakanaWords,
     }
     if (value.bothForms !== undefined) {
-      decoded.bothForms = decodeV2WordList(value.bothForms, "katakana")
+      decoded.bothForms = plainWords
+        ? decodeV2WordList(value.bothForms, "katakana", true)
+        : decodeV2WordList(value.bothForms, "katakana", false)
     } else if (value.deriveBothForms === true) {
-      installLazyBothForms(decoded)
+      installLazyBothForms(decoded as WordSets)
     }
     return decoded
   }
 
   throw new WordsetError("validation")
+}
+
+export function decodeCompactWordset(value: unknown): WordSets {
+  return decodeCompactWordsetInternal(value, false)
+}
+
+export function decodeCompactWordsetForTransfer(value: unknown): TransferWordSets {
+  return decodeCompactWordsetInternal(value, true)
 }
 
 
@@ -546,19 +593,19 @@ export function hasLazyDerivedBothForms(wordSets: Pick<WordSets, "bothForms">): 
   return Object.getOwnPropertyDescriptor(wordSets, "bothForms")?.get === lazyBothFormsGetter
 }
 
-// Structured cloning invokes enumerable getters. Send only stored fields and
-// restore shared accessors on the receiving side, one bounded chunk at a time.
+// Structured cloning invokes enumerable getters. The worker decodes plain
+// transfer records directly and the main thread attaches a shared prototype.
 export type TransferWord = Omit<JapaneseWord, "romaji" | "groups"> & Partial<Pick<JapaneseWord, "romaji" | "groups">>
 
-export function prepareTransferWord(word: JapaneseWord): TransferWord {
-  const stored: TransferWord = word
-  if (Object.getOwnPropertyDescriptor(word, "romaji")?.get) delete stored.romaji
-  if (Object.getOwnPropertyDescriptor(word, "groups")?.get) delete stored.groups
-  return stored
+export type TransferWordSets = Omit<WordSets, "hiraganaWords" | "katakanaWords" | "bothForms"> & {
+  hiraganaWords: TransferWord[]
+  katakanaWords: TransferWord[]
+  bothForms?: TransferWord[]
 }
 
 export function restoreTransferWord(word: TransferWord): JapaneseWord {
-  if (word.romaji === undefined) Object.defineProperty(word, "romaji", lazyRomaji)
-  if (word.groups === undefined) Object.defineProperty(word, "groups", lazyGroups)
+  if (word.romaji === undefined || word.groups === undefined) {
+    Object.setPrototypeOf(word, compactWordPrototype)
+  }
   return word as JapaneseWord
 }

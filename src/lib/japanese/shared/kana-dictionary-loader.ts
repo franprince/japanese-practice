@@ -39,7 +39,7 @@ export async function loadKanaDictionary(): Promise<KanaDictionary> {
 }
 
 
-function buildCharacterGroups(dictionary: KanaDictionary): CharacterGroup[] {
+export function buildCharacterGroups(dictionary: KanaDictionary): CharacterGroup[] {
     return Object.entries(dictionary).flatMap(([typeKey, groups]) =>
         Object.entries(groups as Record<string, KanaGroup>).map(([groupId, group]) => {
             const characters = Object.keys(group.characters)

@@ -1,9 +1,12 @@
 /** Dedicated module Web Worker for off-thread wordset UTF-8 decoding, JSON parsing, and validation. */
-import type { JapaneseWord } from "@/types/japanese"
-import { prepareTransferWord, type TransferWord } from "./compact"
+import type { TransferWord, TransferWordSets } from "./compact"
 import type { StoredWordsetEnvelope, WordSets } from "./contracts"
 import { WordsetError, type FailureKind } from "./errors"
-import { decodeDownloadedBytesSync, decodeWordsetEnvelope, STORED_WORDSET_FORMAT } from "./storage"
+import {
+  decodeDownloadedBytesForTransfer,
+  decodeWordsetEnvelopeForTransfer,
+  STORED_WORDSET_FORMAT,
+} from "./storage"
 
 const STREAM_CHUNK_SIZE = 1500
 
@@ -72,19 +75,19 @@ const canTransferBuffer = (bytes: Uint8Array): boolean =>
   bytes.byteOffset === 0 &&
   bytes.byteLength === bytes.buffer.byteLength
 
-function postWordListChunks(id: number, list: WordListKey, words: JapaneseWord[]): void {
+function postWordListChunks(id: number, list: WordListKey, words: TransferWord[]): void {
   for (let offset = 0; offset < words.length; offset += STREAM_CHUNK_SIZE) {
     workerScope.postMessage({
       type: "chunk",
       id,
       list,
       offset,
-      words: words.slice(offset, offset + STREAM_CHUNK_SIZE).map(prepareTransferWord),
+      words: words.slice(offset, offset + STREAM_CHUNK_SIZE),
     })
   }
 }
 
-function postDecodedWordset(id: number, wordset: WordSets, envelope?: StoredWordsetEnvelope): void {
+function postDecodedWordset(id: number, wordset: TransferWordSets, envelope?: StoredWordsetEnvelope): void {
   const transfer: Transferable[] =
     envelope && canTransferBuffer(envelope.bytes) ? [envelope.bytes.buffer] : []
 
@@ -114,12 +117,12 @@ function postDecodedWordset(id: number, wordset: WordSets, envelope?: StoredWord
 }
 
 function handleDecodeEnvelope(request: WorkerDecodeEnvelopeRequest): void {
-  const data = decodeWordsetEnvelope({ ...request, format: STORED_WORDSET_FORMAT })
+  const data = decodeWordsetEnvelopeForTransfer({ ...request, format: STORED_WORDSET_FORMAT })
   postDecodedWordset(request.id, data)
 }
 
 function handleDecodeDownload(request: WorkerDecodeDownloadRequest): void {
-  const { data, envelope } = decodeDownloadedBytesSync(request.bytes, {
+  const { data, envelope } = decodeDownloadedBytesForTransfer(request.bytes, {
     version: request.expectedVersion,
     checksum: request.checksum,
   })

@@ -7,9 +7,18 @@ import { useBaseGame } from "./use-base-game"
 import type { GameSessionProps } from "@/lib/core/game-session"
 import { useKeyboardNavigation } from "./use-keyboard-navigation"
 
+export interface InitialKanjiEasyData {
+    entries: KanjiEntry[]
+    question: {
+        currentKanji: KanjiEntry
+        options: KanjiEntry[]
+    }
+}
+
 export interface UseKanjiGameProps extends GameSessionProps, PracticeReviewProps<KanjiEntry> {
     difficulty: KanjiDifficulty
     disableNext?: boolean
+    initialEasyData?: InitialKanjiEasyData
 }
 
 export interface UseKanjiGameReturn {
@@ -36,18 +45,33 @@ export function useKanjiGame({
     reviewQuestions,
     onQuestionMissed,
     onQuestionCorrect,
+    initialEasyData,
 }: UseKanjiGameProps): UseKanjiGameReturn {
+    const canUseInitial = Boolean(
+        initialEasyData?.entries.length &&
+        difficulty === "easy" &&
+        !reviewQuestions?.length
+    )
     const [failed, setFailed] = useState(false)
     const [attempt, setAttempt] = useState(0)
     const retry = () => { setFailed(false); setAttempt(value => value + 1) }
-    const [kanjiPool, setKanjiPool] = useState<{ difficulty: KanjiDifficulty; entries: KanjiEntry[] } | null>(null)
+    const [kanjiPool, setKanjiPool] = useState<{ difficulty: KanjiDifficulty; entries: KanjiEntry[] } | null>(() =>
+        canUseInitial ? { difficulty: "easy", entries: initialEasyData!.entries } : null,
+    )
     const kanjiSet = kanjiPool?.difficulty === difficulty ? kanjiPool.entries : null
-    const [loaded, setLoaded] = useState<{ sessionId: number; difficulty: KanjiDifficulty; id: number } | null>(null)
-    const request = useRef(0)
+    const [loaded, setLoaded] = useState<{ sessionId: number; difficulty: KanjiDifficulty; id: number } | null>(() =>
+        canUseInitial ? { sessionId, difficulty: "easy", id: 1 } : null,
+    )
+    const request = useRef(canUseInitial ? 1 : 0)
+    const initialLoadKeyRef = useRef<string | null>(canUseInitial ? `${sessionId}:${difficulty}:0` : null)
     const reviewIndex = useRef(0)
     const ready = loaded?.sessionId === sessionId && loaded.difficulty === difficulty
-    const [currentKanji, setCurrentKanji] = useState<KanjiEntry | null>(null)
-    const [options, setOptions] = useState<KanjiEntry[]>([])
+    const [currentKanji, setCurrentKanji] = useState<KanjiEntry | null>(() =>
+        canUseInitial ? initialEasyData!.question.currentKanji : null,
+    )
+    const [options, setOptions] = useState<KanjiEntry[]>(() =>
+        canUseInitial ? initialEasyData!.question.options : [],
+    )
     const [selectedOption, setSelectedOption] = useState<KanjiEntry | null>(null)
 
     
@@ -63,23 +87,33 @@ export function useKanjiGame({
 
     useEffect(() => {
         if (disableNext) return
+        const loadKey = `${sessionId}:${difficulty}:${attempt}`
+        if (initialLoadKeyRef.current === loadKey && !reviewQuestions?.length) {
+            return
+        }
+        initialLoadKeyRef.current = null
         const id = ++request.current
         let active = true
-        let levels: string[] = []
-        switch (difficulty) {
-            case "easy":
-                levels = ["n5"]
-                break
-            case "medium":
-                levels = ["n5", "n4", "n3"]
-                break
-            case "hard":
-                levels = ["n5", "n4", "n3", "n2", "n1"]
-                break
-        }
 
-        loadKanjiByLevels(levels)
-            .then(list => list.filter(k => k.reading)) 
+        const source = difficulty === "easy" && initialEasyData?.entries.length
+            ? Promise.resolve(initialEasyData.entries)
+            : (() => {
+                let levels: string[] = []
+                switch (difficulty) {
+                    case "easy":
+                        levels = ["n5"]
+                        break
+                    case "medium":
+                        levels = ["n5", "n4", "n3"]
+                        break
+                    case "hard":
+                        levels = ["n5", "n4", "n3", "n2", "n1"]
+                        break
+                }
+                return loadKanjiByLevels(levels).then(list => list.filter(k => k.reading))
+            })()
+
+        source
             .then(list => {
                 if (!active) return
                 if (!list.length) throw new Error("No kanji found")
@@ -99,7 +133,7 @@ export function useKanjiGame({
                 setKanjiPool(null)
             })
         return () => { active = false }
-    }, [difficulty, sessionId, disableNext, reviewQuestions, attempt])
+    }, [difficulty, sessionId, disableNext, reviewQuestions, attempt, initialEasyData])
 
     const loadNewKanji = useCallback(
         (exclude?: KanjiEntry | null) => {

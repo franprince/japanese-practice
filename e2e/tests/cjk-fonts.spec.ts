@@ -69,7 +69,7 @@ test.describe("self-hosted async CJK font loading", () => {
       const cssResponse = cjkResponses.find(r => r.path === NOTEBOOK_CJK_FONTS_HREF)
       expect(cssResponse).toBeDefined()
       expect(cssResponse?.status).toBe(200)
-      expect(cssResponse?.cacheControl).toBe("public, max-age=0, must-revalidate")
+      expect(cssResponse?.cacheControl).toBe("public, max-age=31536000, immutable")
 
       const woff2Responses = cjkResponses.filter(r => r.path.endsWith(".woff2"))
       expect(woff2Responses.length).toBeGreaterThan(0)
@@ -79,8 +79,12 @@ test.describe("self-hosted async CJK font loading", () => {
       }
 
       const fontsLoaded = await page.evaluate(async () => {
-        const faces = ['400 16px "Zen Kaku Gothic New"', '400 16px "Klee One"', '800 16px "Shippori Mincho"']
-        const loaded = await Promise.all(faces.map(face => document.fonts.load(face, "あ")))
+        const checks: Array<[string, string]> = [
+          ['400 16px "Zen Kaku Gothic New"', "あ"],
+          ['400 16px "Klee One"', "あ"],
+          ['800 16px "Shippori Mincho"', "よくできた完正一二三四五六七八九十百千万〇0123456789"],
+        ]
+        const loaded = await Promise.all(checks.map(([face, text]) => document.fonts.load(face, text)))
         return loaded.map(fontFaces => fontFaces.filter(fontFace => fontFace.status === "loaded").length)
       })
       for (const count of fontsLoaded) expect(count).toBeGreaterThan(0)
