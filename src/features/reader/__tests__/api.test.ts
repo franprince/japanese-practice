@@ -6,6 +6,7 @@ import { GET as languages } from '../../../../app/api/reader/languages/route'
 import { GET as locale } from '../../../../app/api/reader/locale/route'
 import { resetRateLimiters } from '../../../../app/api/reader/rateLimit'
 import { GET as spotify } from '../../../../app/api/reader/spotify/route'
+import { createTrackMetaCache, resetTrackMetaCache } from '../../../../app/api/reader/spotify/trackMetaCache'
 import { GET as translate } from '../../../../app/api/reader/translate/route'
 
 const call = (handler: (r: Request) => Promise<Response>, path: string, headers?: HeadersInit) =>
@@ -16,6 +17,7 @@ afterEach(() => {
   vi.unstubAllEnvs()
   resetRateLimiters()
   resetOriginCaches()
+  resetTrackMetaCache()
 })
 
 describe('api/translate', () => {
@@ -470,7 +472,11 @@ describe('api/spotify', () => {
     const url = encodeURIComponent('https://open.spotify.com/track/6KcVn17IwE2D4HqZ70yYUL')
     expect(await call(spotify, `/api/spotify?url=${url}&lyrics=1`)).toEqual({ status: 200, body: { lyrics: '痛みを抱えて' } })
     const lrclib = fetch.mock.calls.map(([input]) => String(input)).filter((u) => u.startsWith('https://lrclib.net/api/get'))
-    expect(lrclib.map((u) => new URL(u).searchParams.get('artist_name'))).toEqual(['家入レオ', 'Leo Ieiri'])
+    expect(lrclib.map((u) => new URL(u).searchParams.get('artist_name'))).toEqual(['家入レオ'])
+    const defaultEmbedCalls = fetch.mock.calls.filter(
+      ([input]) => String(input) === 'https://open.spotify.com/embed/track/6KcVn17IwE2D4HqZ70yYUL',
+    )
+    expect(defaultEmbedCalls).toHaveLength(0)
   })
 
   it('uses the oEmbed title for lyrics when the embed page cannot be read', async () => {
@@ -739,16 +745,16 @@ describe('api/spotify', () => {
     expect(netEaseCalls).toBe(0)
   })
 
-  it('holds a lower-priority LRCLIB hit while a higher-priority lookup is pending and aborts candidates ranked below it', async () => {
-    const lowerPrioritySignals: AbortSignal[] = []
-    let lowerPriorityAbortedAt: number | undefined
+  it('holds a lower-priority LRCLIB hit while a higher-priority lookup is pending without fetching default-locale embed', async () => {
     let higherPrioritySettledAt: number | undefined
+    let defaultEmbedCalls = 0
 
     const fetch = vi.fn().mockImplementation(async (input: string, init?: RequestInit) => {
-      if (input.startsWith('https://open.spotify.com/embed/track/6KcVn17IwE2D4HqZ70yYUL?locale=ja')) {
+      if (input === 'https://open.spotify.com/embed/track/6KcVn17IwE2D4HqZ70yYUL?locale=ja') {
         return embed({ title: 'Pain', artists: [{ name: '家入レオ' }], duration: 236000 })
       }
       if (input.startsWith('https://open.spotify.com/embed/track/')) {
+        defaultEmbedCalls++
         return embed({ title: 'Pain', artists: [{ name: 'Leo Ieiri' }], duration: 236000 })
       }
       if (input.startsWith('https://lrclib.net/')) {
@@ -765,14 +771,6 @@ describe('api/spotify', () => {
           await abortableDelay(30, init?.signal)
           return Response.json([{ trackName: 'Pain', artistName: '家入レオ', plainLyrics: '痛みを抱えて' }])
         }
-        // Priorities 2 & 3 (Leo Ieiri get/search): slow siblings that should be aborted when priority 1 hits
-        if (init?.signal) {
-          lowerPrioritySignals.push(init.signal)
-          init.signal.addEventListener('abort', () => {
-            lowerPriorityAbortedAt ??= performance.now()
-          }, { once: true })
-        }
-        await abortableDelay(1500, init?.signal)
         return new Response('', { status: 404 })
       }
       return new Response('', { status: 404 })
@@ -782,15 +780,14 @@ describe('api/spotify', () => {
     const url = encodeURIComponent('https://open.spotify.com/track/6KcVn17IwE2D4HqZ70yYUL')
     const started = performance.now()
     const result = await call(spotify, `/api/spotify?url=${url}&lyrics=1`)
-    const elapsed = performance.now() - started
+    const finishedAt = performance.now()
+    const elapsed = finishedAt - started
 
     expect(result).toEqual({ status: 200, body: { lyrics: '痛みを抱えて' } })
     expect(elapsed).toBeLessThan(250)
-    expect(lowerPrioritySignals.length).toBe(2)
-    expect(lowerPrioritySignals.every((s) => s.aborted)).toBe(true)
-    expect(lowerPriorityAbortedAt).toBeDefined()
     expect(higherPrioritySettledAt).toBeDefined()
-    expect(lowerPriorityAbortedAt!).toBeLessThan(higherPrioritySettledAt!)
+    expect(finishedAt).toBeGreaterThanOrEqual(higherPrioritySettledAt!)
+    expect(defaultEmbedCalls).toBe(0)
   })
 
   it('starts NetEase immediately when LRCLIB misses before the hedge delay', async () => {
@@ -924,6 +921,370 @@ describe('api/spotify', () => {
     expect(await res.json()).toEqual({})
     expect(upstreamSignals.length).toBe(2)
     expect(upstreamSignals.every((s) => s.aborted)).toBe(true)
+  })
+
+  it('reuses cached Japanese embed metadata across metadata and lyrics requests with zero default-locale fetches', async () => {
+    let jaEmbedCalls = 0
+    let defaultEmbedCalls = 0
+    const fetch = vi.fn().mockImplementation(async (input: string) => {
+      if (input.startsWith('https://open.spotify.com/oembed')) {
+        return Response.json({ title: 'Racing into the Night', thumbnail_url: 'https://i.scdn.co/y' })
+      }
+      if (input === 'https://open.spotify.com/embed/track/3dPtXHP0oXQ4HCWHsOA9js?locale=ja') {
+        jaEmbedCalls++
+        return embed(yoasobi)
+      }
+      if (input === 'https://open.spotify.com/embed/track/3dPtXHP0oXQ4HCWHsOA9js') {
+        defaultEmbedCalls++
+        return embed({ title: 'Racing into the Night', artists: [{ name: 'YOASOBI' }], duration: 261000 })
+      }
+      if (input.startsWith('https://lrclib.net/api/get?')) {
+        return Response.json({ trackName: '夜に駆ける', artistName: 'YOASOBI', plainLyrics: '沈むように溶けてゆくように' })
+      }
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const metaRes = await call(spotify, `/api/spotify?url=${yoasobiUrl}`)
+    expect(metaRes).toEqual({
+      status: 200,
+      body: { title: '夜に駆ける', artist: 'YOASOBI', thumbnail: 'https://i.scdn.co/y' },
+    })
+
+    const lyricsRes = await spotify(new Request(`https://site.example/api/spotify?url=${yoasobiUrl}&lyrics=1`))
+    expect(lyricsRes.status).toBe(200)
+    expect(await lyricsRes.json()).toEqual({ lyrics: '沈むように溶けてゆくように' })
+    expect(lyricsRes.headers.get('cache-control')).toContain('s-maxage=86400')
+    expect(jaEmbedCalls).toBe(1)
+    expect(defaultEmbedCalls).toBe(0)
+  })
+
+  it('starts lyrics lookup immediately without blocking on a 6000ms stalled default-locale embed', async () => {
+    let jaEmbedCalls = 0
+    let defaultEmbedCalls = 0
+    const fetch = vi.fn().mockImplementation(async (input: string, init?: RequestInit) => {
+      if (input === 'https://open.spotify.com/embed/track/3dPtXHP0oXQ4HCWHsOA9js?locale=ja') {
+        jaEmbedCalls++
+        await abortableDelay(50, init?.signal)
+        return embed(yoasobi)
+      }
+      if (input === 'https://open.spotify.com/embed/track/3dPtXHP0oXQ4HCWHsOA9js') {
+        defaultEmbedCalls++
+        await abortableDelay(6000, init?.signal)
+        return embed({ title: 'Racing into the Night', artists: [{ name: 'YOASOBI' }], duration: 261000 })
+      }
+      if (input.startsWith('https://lrclib.net/api/get?')) {
+        await abortableDelay(50, init?.signal)
+        return Response.json({ trackName: '夜に駆ける', artistName: 'YOASOBI', plainLyrics: '沈むように溶けてゆくように' })
+      }
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const started = performance.now()
+    const res = await spotify(new Request(`https://site.example/api/spotify?url=${yoasobiUrl}&lyrics=1`))
+    const elapsed = performance.now() - started
+
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ lyrics: '沈むように溶けてゆくように' })
+    expect(elapsed).toBeLessThan(200)
+    expect(jaEmbedCalls).toBe(1)
+    expect(defaultEmbedCalls).toBe(0)
+  })
+
+  it('falls back to default-locale embed metadata when Japanese-metadata lookup returns no lyrics', async () => {
+    const fetch = upstream({
+      'https://open.spotify.com/embed/track/6KcVn17IwE2D4HqZ70yYUL?locale=ja': () =>
+        embed({ title: 'Pain', artists: [{ name: '家入レオ' }], duration: 236000 }),
+      'https://open.spotify.com/embed/track/6KcVn17IwE2D4HqZ70yYUL': () =>
+        embed({ title: 'Pain', artists: [{ name: 'Leo Ieiri' }], duration: 236000 }),
+      'https://lrclib.net/api/get?': () => new Response('', { status: 404 }),
+    })
+    const impl = fetch.getMockImplementation()!
+    fetch.mockImplementation((input: string) => {
+      if (input.startsWith('https://lrclib.net/api/get?') && new URL(input).searchParams.get('artist_name') === 'Leo Ieiri') {
+        return Promise.resolve(Response.json({ trackName: 'Pain', artistName: 'Leo Ieiri', plainLyrics: '痛みを抱えて' }))
+      }
+      return impl(input)
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const url = encodeURIComponent('https://open.spotify.com/track/6KcVn17IwE2D4HqZ70yYUL')
+    const res = await spotify(new Request(`https://site.example/api/spotify?url=${url}&lyrics=1`))
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ lyrics: '痛みを抱えて' })
+    expect(res.headers.get('cache-control')).toContain('s-maxage=86400')
+
+    const lrclibArtists = fetch.mock.calls
+      .map(([input]) => String(input))
+      .filter((u) => u.startsWith('https://lrclib.net/api/get?'))
+      .map((u) => new URL(u).searchParams.get('artist_name'))
+    expect(lrclibArtists).toEqual(['家入レオ', 'Leo Ieiri'])
+  })
+
+  it('normalizes Chinese-only kanji glyphs with japaneseGlyphs on staged and fallback lyrics', async () => {
+    const fetch = vi.fn().mockImplementation(async (input: string) => {
+      if (input === 'https://open.spotify.com/embed/track/6KcVn17IwE2D4HqZ70yYUL?locale=ja') {
+        return embed({ title: 'Pain', artists: [{ name: '家入レオ' }], duration: 236000 })
+      }
+      if (input === 'https://open.spotify.com/embed/track/6KcVn17IwE2D4HqZ70yYUL') {
+        return embed({ title: 'Pain', artists: [{ name: 'Leo Ieiri' }], duration: 236000 })
+      }
+      if (input.startsWith('https://lrclib.net/api/get?')) {
+        const artist = new URL(input).searchParams.get('artist_name')
+        if (artist === 'Leo Ieiri') {
+          return Response.json({ trackName: 'Pain', artistName: 'Leo Ieiri', plainLyrics: '步いてゆく' })
+        }
+      }
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const url = encodeURIComponent('https://open.spotify.com/track/6KcVn17IwE2D4HqZ70yYUL')
+    expect(await call(spotify, `/api/spotify?url=${url}&lyrics=1`)).toEqual({
+      status: 200,
+      body: { lyrics: '歩いてゆく' },
+    })
+  })
+
+  it('falls back to NetEase using default-locale metadata when Japanese-metadata lookup misses on all providers', async () => {
+    const fetch = vi.fn().mockImplementation(async (input: string, init?: RequestInit) => {
+      if (input === 'https://open.spotify.com/embed/track/6KcVn17IwE2D4HqZ70yYUL?locale=ja') {
+        return embed({ title: 'Pain', artists: [{ name: '家入レオ' }], duration: 236000 })
+      }
+      if (input === 'https://open.spotify.com/embed/track/6KcVn17IwE2D4HqZ70yYUL') {
+        return embed({ title: 'Pain', artists: [{ name: 'Leo Ieiri' }], duration: 236000 })
+      }
+      if (input.startsWith('https://lrclib.net/')) {
+        return new Response('', { status: 404 })
+      }
+      if (input === 'https://music.163.com/api/search/get') {
+        const query = init?.body instanceof URLSearchParams ? init.body.get('s') : String(init?.body ?? '')
+        if (query?.includes('Leo Ieiri')) {
+          return Response.json({
+            result: { songs: [{ id: 9001, name: 'Pain', artists: [{ name: 'Leo Ieiri' }] }] },
+          })
+        }
+        return Response.json({ result: { songs: [] } })
+      }
+      if (input.startsWith('https://music.163.com/api/song/lyric?id=9001')) {
+        return Response.json({ lrc: { lyric: '[00:05.00]痛みを抱えて' } })
+      }
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const url = encodeURIComponent('https://open.spotify.com/track/6KcVn17IwE2D4HqZ70yYUL')
+    expect(await call(spotify, `/api/spotify?url=${url}&lyrics=1`)).toEqual({
+      status: 200,
+      body: { lyrics: '痛みを抱えて' },
+    })
+  })
+
+  it('falls back to default-locale embed when Japanese embed scrape fails', async () => {
+    const fetch = vi.fn().mockImplementation(async (input: string) => {
+      if (input === 'https://open.spotify.com/embed/track/6KcVn17IwE2D4HqZ70yYUL?locale=ja') {
+        return new Response('', { status: 503 })
+      }
+      if (input === 'https://open.spotify.com/embed/track/6KcVn17IwE2D4HqZ70yYUL') {
+        return embed({ title: 'Pain', artists: [{ name: 'Leo Ieiri' }], duration: 236000 })
+      }
+      if (input.startsWith('https://lrclib.net/api/get?')) {
+        return Response.json({ trackName: 'Pain', artistName: 'Leo Ieiri', plainLyrics: '痛みを抱えて' })
+      }
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const url = encodeURIComponent('https://open.spotify.com/track/6KcVn17IwE2D4HqZ70yYUL')
+    expect(await call(spotify, `/api/spotify?url=${url}&lyrics=1`)).toEqual({
+      status: 200,
+      body: { lyrics: '痛みを抱えて' },
+    })
+  })
+
+  it('never caches failed responses, parse errors, or timeouts from fetchTrackMeta', async () => {
+    let attempt = 0
+    const fetch = vi.fn().mockImplementation(async (input: string) => {
+      if (input.startsWith('https://open.spotify.com/oembed')) {
+        return Response.json({ title: 'Racing into the Night', thumbnail_url: 'https://i.scdn.co/y' })
+      }
+      if (input === 'https://open.spotify.com/embed/track/3dPtXHP0oXQ4HCWHsOA9js?locale=ja') {
+        attempt++
+        if (attempt === 1) return new Response('', { status: 500 })
+        if (attempt === 2) return new Response('<html>not json</html>', { status: 200 })
+        if (attempt === 3) throw new DOMException('timed out', 'TimeoutError')
+        return embed(yoasobi)
+      }
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    expect(await call(spotify, `/api/spotify?url=${yoasobiUrl}`)).toEqual({
+      status: 200,
+      body: { title: 'Racing into the Night', thumbnail: 'https://i.scdn.co/y' },
+    })
+    expect(await call(spotify, `/api/spotify?url=${yoasobiUrl}`)).toEqual({
+      status: 200,
+      body: { title: 'Racing into the Night', thumbnail: 'https://i.scdn.co/y' },
+    })
+    expect(await call(spotify, `/api/spotify?url=${yoasobiUrl}`)).toEqual({
+      status: 200,
+      body: { title: 'Racing into the Night', thumbnail: 'https://i.scdn.co/y' },
+    })
+    // Fourth call succeeds and caches the parsed metadata.
+    expect(await call(spotify, `/api/spotify?url=${yoasobiUrl}`)).toEqual({
+      status: 200,
+      body: { title: '夜に駆ける', artist: 'YOASOBI', thumbnail: 'https://i.scdn.co/y' },
+    })
+    // Fifth call hits the cache without another embed fetch.
+    expect(await call(spotify, `/api/spotify?url=${yoasobiUrl}`)).toEqual({
+      status: 200,
+      body: { title: '夜に駆ける', artist: 'YOASOBI', thumbnail: 'https://i.scdn.co/y' },
+    })
+    expect(attempt).toBe(4)
+  })
+
+  it('deduplicates concurrent embed fetches and keeps shared fetch alive when only one caller aborts', async () => {
+    let embedCalls = 0
+    let embedSignalAborted = false
+    let releaseEmbed!: () => void
+    const embedStarted = new Promise<void>((resolve) => {
+      releaseEmbed = resolve
+    })
+    let finishEmbed!: () => void
+    const embedGate = new Promise<void>((resolve) => {
+      finishEmbed = resolve
+    })
+
+    const fetch = vi.fn().mockImplementation(async (input: string, init?: RequestInit) => {
+      if (input.startsWith('https://open.spotify.com/oembed')) {
+        return Response.json({ title: 'Racing into the Night', thumbnail_url: 'https://i.scdn.co/y' })
+      }
+      if (input === 'https://open.spotify.com/embed/track/3dPtXHP0oXQ4HCWHsOA9js?locale=ja') {
+        embedCalls++
+        init?.signal?.addEventListener('abort', () => {
+          embedSignalAborted = true
+        })
+        releaseEmbed()
+        await embedGate
+        return embed(yoasobi)
+      }
+      if (input.startsWith('https://lrclib.net/api/get?')) {
+        return Response.json({ trackName: '夜に駆ける', artistName: 'YOASOBI', plainLyrics: '沈むように溶けてゆくように' })
+      }
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const controllerA = new AbortController()
+    const controllerB = new AbortController()
+    const reqA = spotify(new Request(`https://site.example/api/spotify?url=${yoasobiUrl}`, { signal: controllerA.signal }))
+    const reqB = spotify(new Request(`https://site.example/api/spotify?url=${yoasobiUrl}&lyrics=1`, { signal: controllerB.signal }))
+
+    await embedStarted
+    // Abort caller A while caller B is still awaiting the same in-flight embed fetch.
+    controllerA.abort()
+    const resA = await reqA
+    expect(resA.headers.get('Cache-Control')).toBe('no-store')
+    expect(embedSignalAborted).toBe(false)
+
+    // Complete the shared upstream embed fetch; caller B must succeed with 1 total embed fetch.
+    finishEmbed()
+    const resB = await reqB
+    expect(resB.status).toBe(200)
+    expect(await resB.json()).toEqual({ lyrics: '沈むように溶けてゆくように' })
+    expect(embedCalls).toBe(1)
+  })
+})
+
+describe('trackMetaCache', () => {
+  it('expires cached entries after TTL and refetches', async () => {
+    let currentTime = 1_000
+    const cache = createTrackMetaCache({ ttlMs: 5_000, maxEntries: 10, now: () => currentTime })
+    let fetches = 0
+
+    const first = await cache.getOrFetch('t1:ja', async () => {
+      fetches++
+      return { title: 'First', artists: ['A'] }
+    })
+    expect(first).toEqual({ title: 'First', artists: ['A'] })
+    expect(fetches).toBe(1)
+
+    currentTime += 4_999
+    const hit = await cache.getOrFetch('t1:ja', async () => {
+      fetches++
+      return { title: 'Second', artists: ['A'] }
+    })
+    expect(hit).toEqual({ title: 'First', artists: ['A'] })
+    expect(fetches).toBe(1)
+
+    currentTime += 1
+    const expired = await cache.getOrFetch('t1:ja', async () => {
+      fetches++
+      return { title: 'Second', artists: ['A'] }
+    })
+    expect(expired).toEqual({ title: 'Second', artists: ['A'] })
+    expect(fetches).toBe(2)
+  })
+
+  it('evicts the oldest entry when maxEntries cap is exceeded', async () => {
+    let currentTime = 1_000
+    const cache = createTrackMetaCache({ ttlMs: 60_000, maxEntries: 2, now: () => currentTime })
+    const fetchedKeys: string[] = []
+    const fetchFor = (key: string) =>
+      cache.getOrFetch(key, async () => {
+        fetchedKeys.push(key)
+        return { title: key, artists: [] }
+      })
+
+    await fetchFor('k1')
+    currentTime += 10
+    await fetchFor('k2')
+    expect(cache.size()).toBe(2)
+
+    currentTime += 10
+    await fetchFor('k3')
+    expect(cache.size()).toBe(2)
+
+    // k2 and k3 remain cached; k1 was evicted as the oldest entry.
+    await fetchFor('k2')
+    await fetchFor('k3')
+    expect(fetchedKeys).toEqual(['k1', 'k2', 'k3'])
+
+    await fetchFor('k1')
+    expect(fetchedKeys).toEqual(['k1', 'k2', 'k3', 'k1'])
+  })
+
+  it('aborts shared upstream fetch only when all awaiting callers abort', async () => {
+    const cache = createTrackMetaCache()
+    let upstreamSignal: AbortSignal | undefined
+    let started!: () => void
+    const startedPromise = new Promise<void>((resolve) => {
+      started = resolve
+    })
+
+    const fetcher = (signal: AbortSignal) => {
+      upstreamSignal = signal
+      started()
+      return new Promise<undefined>((resolve) => {
+        signal.addEventListener('abort', () => resolve(undefined), { once: true })
+      })
+    }
+
+    const c1 = new AbortController()
+    const c2 = new AbortController()
+    const p1 = cache.getOrFetch('shared:ja', fetcher, c1.signal)
+    const p2 = cache.getOrFetch('shared:ja', fetcher, c2.signal)
+
+    await startedPromise
+    c1.abort()
+    expect(await p1).toBeUndefined()
+    expect(upstreamSignal?.aborted).toBe(false)
+
+    c2.abort()
+    expect(await p2).toBeUndefined()
+    expect(upstreamSignal?.aborted).toBe(true)
   })
 })
 
