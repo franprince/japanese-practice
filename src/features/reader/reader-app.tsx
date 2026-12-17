@@ -639,7 +639,7 @@ export default function ReaderApp({ title }: { title: string }) {
       </div>
 
       {(lyrics || words.length > 0 || result?.kind === 'english') && (
-        <ActiveKanji.Provider value={wide ? panelKanji : undefined}>
+        <ActiveKanji value={wide ? panelKanji : undefined}>
           <div className={`mt-8 grid items-start gap-6 ${folded ? '' : 'lg:grid-cols-[minmax(0,1fr)_340px]'}`}>
             <div className="min-w-0">
               {result?.kind === 'analysis' && lyrics && (
@@ -706,7 +706,7 @@ export default function ReaderApp({ title }: { title: string }) {
               </aside>
             )}
           </div>
-        </ActiveKanji.Provider>
+        </ActiveKanji>
       )}
 
       <p className="mt-10 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
