@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test'
-import { fetchSpotifyInfo, fetchSpotifyLyrics, parseLrc, parseSpotifyLink } from '../lib/spotify'
+import { classifySpotifyInput, fetchSpotifyInfo, fetchSpotifyLyrics, parseLrc, parseSpotifyLink } from '../lib/spotify'
 import { chunk } from '../lib/translate'
 import { vi } from './vi'
 
@@ -20,6 +20,47 @@ describe('parseSpotifyLink', () => {
     expect(parseSpotifyLink('https://evil.example/track/2hoKhipu6bG2FpYDXLUk7v')).toBeUndefined()
     expect(parseSpotifyLink('https://open.spotify.com/track/short')).toBeUndefined()
     expect(parseSpotifyLink('花鬘')).toBeUndefined()
+  })
+})
+
+describe('classifySpotifyInput', () => {
+  const canonical = { kind: 'track', url: 'https://open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v' }
+
+  it('returns valid with canonical link for valid Spotify URLs and URIs', () => {
+    expect(classifySpotifyInput('https://open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v?si=abc')).toEqual({
+      status: 'valid',
+      link: canonical,
+    })
+    expect(classifySpotifyInput('  spotify:track:2hoKhipu6bG2FpYDXLUk7v  ')).toEqual({
+      status: 'valid',
+      link: canonical,
+    })
+  })
+
+  it('classifies shortened spotify.link and spoti.fi URLs', () => {
+    expect(classifySpotifyInput('https://spotify.link/abc123XYZ')).toEqual({ status: 'shortened' })
+    expect(classifySpotifyInput('http://spoti.fi/3abcXYZ')).toEqual({ status: 'shortened' })
+    expect(classifySpotifyInput('spotify.link/abc123')).toEqual({ status: 'shortened' })
+    expect(classifySpotifyInput('spoti.fi/abc123')).toEqual({ status: 'shortened' })
+  })
+
+  it('classifies malformed open.spotify.com URLs and spotify: URIs', () => {
+    expect(classifySpotifyInput('https://open.spotify.com/track/notavalidtrackid999')).toEqual({ status: 'malformed' })
+    expect(classifySpotifyInput('https://open.spotify.com/track/short')).toEqual({ status: 'malformed' })
+    expect(classifySpotifyInput('https://open.spotify.com/')).toEqual({ status: 'malformed' })
+    expect(classifySpotifyInput('open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v')).toEqual({ status: 'malformed' })
+    expect(classifySpotifyInput('spotify:track:short')).toEqual({ status: 'malformed' })
+    expect(classifySpotifyInput('spotify:invalid')).toEqual({ status: 'malformed' })
+  })
+
+  it('returns none for empty text, normal queries, sentences, and non-Spotify links', () => {
+    expect(classifySpotifyInput('')).toEqual({ status: 'none' })
+    expect(classifySpotifyInput('   ')).toEqual({ status: 'none' })
+    expect(classifySpotifyInput('spotify')).toEqual({ status: 'none' })
+    expect(classifySpotifyInput('quiero recordar')).toEqual({ status: 'none' })
+    expect(classifySpotifyInput('花鬘')).toEqual({ status: 'none' })
+    expect(classifySpotifyInput('listen: https://open.spotify.com/track/2hoKhipu6bG2FpYDXLUk7v')).toEqual({ status: 'none' })
+    expect(classifySpotifyInput('https://evil.example/track/2hoKhipu6bG2FpYDXLUk7v')).toEqual({ status: 'none' })
   })
 })
 

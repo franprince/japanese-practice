@@ -2,11 +2,20 @@
 
 const LINK = /^https?:\/\/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(track|album|playlist|episode|show|artist)\/([A-Za-z0-9]{22})(?:[/?#]\S*)?$/i
 const URI = /^spotify:(track|album|playlist|episode|show|artist):([A-Za-z0-9]{22})$/i
+const SHORTENED_LINK = /^(?:https?:\/\/)?(?:www\.)?(?:spotify\.link|spoti\.fi)(?:[/?#]\S*)?$/i
+const SPOTIFY_HOST = /^(?:https?:\/\/)?(?:open|play)\.spotify\.com(?:[/?#]\S*)?$/i
+const SPOTIFY_URI = /^spotify:\S*$/i
 
 export interface SpotifyLink {
   kind: string
   url: string
 }
+
+export type SpotifyInputClassification =
+  | { status: 'valid'; link: SpotifyLink }
+  | { status: 'shortened' }
+  | { status: 'malformed' }
+  | { status: 'none' }
 
 export interface SpotifyInfo {
   title: string
@@ -73,6 +82,17 @@ export function parseSpotifyLink(text: string): SpotifyLink | undefined {
   if (!m) return undefined
   const kind = m[1]!.toLowerCase()
   return { kind, url: `https://open.spotify.com/${kind}/${m[2]}` }
+}
+
+/** Classifies standalone Spotify input as valid, shortened, malformed, or non-Spotify text. */
+export function classifySpotifyInput(text: string): SpotifyInputClassification {
+  const trimmed = text.trim()
+  if (!trimmed) return { status: 'none' }
+  const link = parseSpotifyLink(trimmed)
+  if (link) return { status: 'valid', link }
+  if (SHORTENED_LINK.test(trimmed)) return { status: 'shortened' }
+  if (SPOTIFY_HOST.test(trimmed) || SPOTIFY_URI.test(trimmed)) return { status: 'malformed' }
+  return { status: 'none' }
 }
 
 async function read(res: Response): Promise<SpotifyInfo> {

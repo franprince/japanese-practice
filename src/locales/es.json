@@ -386,5 +386,13 @@
     "reader.analyzerFailed": "No se pudo iniciar el analizador. Vuelve a intentarlo.",
     "reader.word.hideMatches": "Ocultar otras coincidencias del diccionario",
     "reader.language.options": "Idiomas de traducción",
-    "reader.detected": "detectado"
+    "reader.detected": "detectado",
+    "reader.spotify.invalid.shortenedTitle": "No se admiten enlaces acortados de Spotify",
+    "reader.spotify.invalid.shortenedDescription": "Abre el enlace en Spotify y copia la URL completa open.spotify.com/track/ (ID de 22 caracteres) o un URI spotify:track:.",
+    "reader.spotify.invalid.malformedTitle": "Este enlace de Spotify no parece válido",
+    "reader.spotify.invalid.malformedDescription": "Pega un enlace completo open.spotify.com/track/ (ID de 22 caracteres) o un URI spotify:track:. La búsqueda del diccionario solo busca palabras en inglés.",
+    "reader.spotify.invalid.tryExample": "Probar canción de ejemplo",
+    "reader.englishEmpty.title": "Sin resultados en el diccionario en inglés",
+    "reader.englishEmpty.description": "La búsqueda del diccionario solo busca significados en inglés (JMdict). Prueba con una palabra o frase en inglés, o traduce este texto en DeepL.",
+    "reader.englishEmpty.tryExample": "Probar ejemplo en inglés"
 }
