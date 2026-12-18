@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation"
 import { ArrowRight } from "lucide-react"
 import { SiteHeader } from "@/components/layouts/site-header"
 import { GameSelectorCard } from "@/components/game-selector-card"
+import { HomeReviewDeckCard } from "@/components/game/home-review-deck-card"
 import { Button } from "@/components/ui/button"
 import { useI18n, useLanguage } from "@/lib/i18n"
 import { useStoredPreference } from "@/hooks/use-stored-preference"
@@ -81,6 +82,8 @@ export default function HomePage() {
             </Button>
           </section>
         )}
+
+        <HomeReviewDeckCard onStartReview={(deckKind) => { router.push(`/${deckKind}?review=1`) }} />
 
         <section className="pb-14 pt-6 sm:pt-7" aria-labelledby="choose-heading">
           <div className="mb-4 flex flex-col justify-between gap-2 border-b border-border pb-2.5 sm:flex-row sm:items-baseline">

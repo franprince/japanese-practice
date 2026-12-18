@@ -9,9 +9,12 @@ import type { GameSessionProps } from "@/lib/core/game-session"
 import { KanjiOptionCard } from "./kanji-option-card"
 import type { KanjiDifficulty } from "@/lib/japanese/kanji"
 import { Button } from "@/components/ui/button"
-import { BookOpen, Info } from "lucide-react"
+import { useAnnounce } from "@/components/ui/live-region"
+import { Bookmark, BookOpen, Info } from "lucide-react"
 import { useI18n, type Language } from "@/lib/i18n"
+import { cn } from "@/lib/core"
 import { useKanjiGame, type InitialKanjiQuestion } from "@/hooks/use-kanji-game"
+import { useReviewDeck } from "@/hooks/use-review-deck"
 import { ActionBar, GameCardContainer, QuestionDisplay, ResultDisplay } from "@/components/game/primitives"
 
 interface KanjiGameCardProps extends GameSessionProps, PracticeReviewProps<KanjiEntry> {
@@ -22,6 +25,8 @@ interface KanjiGameCardProps extends GameSessionProps, PracticeReviewProps<Kanji
 
 export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNext = false, reviewQuestions, onQuestionMissed, onQuestionCorrect, initialEasyQuestion }: KanjiGameCardProps) {
   const { t, lang } = useI18n()
+  const announce = useAnnounce()
+  const kanjiDeck = useReviewDeck("kanji")
   const firstOptionRef = useRef<HTMLButtonElement>(null)
   const {
     currentKanji, error, retry,
@@ -69,6 +74,35 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
       <Info className="h-3 w-3" aria-hidden="true" />
       <span>EN</span>
     </span>
+  )
+  const inReviewDeck = kanjiDeck.has(currentKanji)
+  const resultActions = (
+    <>
+      <button
+        type="button"
+        aria-pressed={inReviewDeck}
+        onClick={() => {
+          const result = kanjiDeck.toggle(currentKanji, "saved")
+          announce(t(result.saved ? "reviewDeck.savedToReview" : "reviewDeck.removedFromReview"))
+        }}
+        className={cn(
+          "inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition",
+          inReviewDeck
+            ? "border-primary bg-primary-soft text-primary-soft-foreground hover:bg-primary-soft"
+            : "border-border bg-card/80 text-foreground hover:bg-secondary",
+        )}
+      >
+        <Bookmark className={cn("size-3.5", inReviewDeck && "fill-current")} aria-hidden="true" />
+        <span>{t(inReviewDeck ? "reviewDeck.removeFromReview" : "reviewDeck.saveToReview")}</span>
+      </button>
+      <Link
+        href={`/analyzer?q=${encodeURIComponent(currentKanji.char)}&kanji=${encodeURIComponent(currentKanji.char)}&from=kanji`}
+        className="inline-flex h-8 min-w-0 items-center gap-1.5 rounded-lg border border-primary bg-primary-soft px-2.5 text-xs font-semibold text-primary-soft-foreground transition hover:bg-primary-soft sm:px-3"
+      >
+        <BookOpen className="size-3.5 shrink-0" aria-hidden="true" />
+        <span className="truncate">{t("studyBridge.inspectInAnalyzer")}</span>
+      </Link>
+    </>
   )
 
   return (
@@ -119,15 +153,7 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
             }
             speechText={currentKanji.reading || currentKanji.char}
             t={t}
-            actions={
-              <Link
-                href={`/analyzer?q=${encodeURIComponent(currentKanji.char)}&kanji=${encodeURIComponent(currentKanji.char)}&from=kanji`}
-                className="inline-flex h-8 min-w-0 items-center gap-1.5 rounded-lg border border-primary bg-primary-soft px-2.5 text-xs font-semibold text-primary-soft-foreground transition hover:bg-primary-soft sm:px-3"
-              >
-                <BookOpen className="size-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">{t("studyBridge.inspectInAnalyzer")}</span>
-              </Link>
-            }
+            actions={resultActions}
           />
         </div>
       )}
