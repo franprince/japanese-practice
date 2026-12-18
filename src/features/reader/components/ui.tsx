@@ -52,6 +52,7 @@ export function CopyButton({ text, label }: { text: string; label?: string }) {
   const handleCopy = () => {
     if (!navigator.clipboard?.writeText) {
       setStatus('error')
+      announce(t('reader.copyBlocked'))
       scheduleReset(2500)
       return
     }
@@ -63,6 +64,7 @@ export function CopyButton({ text, label }: { text: string; label?: string }) {
       },
       () => {
         setStatus('error')
+        announce(t('reader.copyBlocked'))
         scheduleReset(2500)
       },
     )
@@ -77,7 +79,7 @@ export function CopyButton({ text, label }: { text: string; label?: string }) {
         {status === 'copied' ? <Check className="size-4 text-success" /> : <Copy className="size-4" />}
       </IconButton>
       {status === 'error' && (
-        <span role="status" aria-live="polite" className="text-xs text-destructive">
+        <span className="text-xs text-destructive">
           {t('reader.copyBlocked')}
         </span>
       )}
