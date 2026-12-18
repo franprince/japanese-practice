@@ -145,34 +145,65 @@ export const googleCode = (code: string) => GOOGLE[toTag(code)] ?? toTag(code)
 
 const capitalize = (s: string, tag: string) => s.charAt(0).toLocaleUpperCase(tag) + s.slice(1)
 
+const nativeNameCache = new Map<string, string>()
+
 /** The language's own name for itself: ES → Español, ZH-HANS → 简体中文. */
 export function nativeName(code: string): string {
+  const cached = nativeNameCache.get(code)
+  if (cached !== undefined) return cached
   const tag = toTag(code)
+  let resolved: string
   try {
-    return capitalize(new Intl.DisplayNames([tag], { type: 'language' }).of(tag) ?? code, tag)
+    resolved = capitalize(new Intl.DisplayNames([tag], { type: 'language' }).of(tag) ?? code, tag)
   } catch {
-    return code
+    resolved = code
   }
+  nativeNameCache.set(code, resolved)
+  return resolved
 }
 
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+export type IndexedLanguage = {
+  language: Language
+  foldedNames: [string, string, string]
+}
+
+/** Pre-computes folded code, English name, and native name strings once per language list. */
+export function indexLanguages(languages: readonly Language[]): IndexedLanguage[] {
+  return languages.map((language) => ({
+    language,
+    foldedNames: [fold(language.code), fold(language.name), fold(nativeName(language.code))],
+  }))
+}
+
+function scoreFoldedNames(names: readonly string[], q: string): number {
+  if (names.some((n) => n === q)) return 0
+  if (names.some((n) => n.startsWith(q) || n.split(/[\s(]+/).some((w) => w.startsWith(q)))) return 1
+  return names.some((n) => n.includes(q)) ? 2 : -1
+}
+
+function runIndexedFilter(q: string, indexed: readonly IndexedLanguage[], limit: number): Language[] {
+  return indexed
+    .map((entry) => [entry.language, scoreFoldedNames(entry.foldedNames, q)] as const)
+    .filter(([, s]) => s >= 0)
+    .sort((a, b) => a[1] - b[1] || a[0].name.localeCompare(b[0].name))
+    .slice(0, limit)
+    .map(([l]) => l)
+}
+
+/** Filters a pre-indexed language list by folded code, English name, or native name. */
+export function filterIndexedLanguages(query: string, indexed: readonly IndexedLanguage[], limit = 8): Language[] {
+  const q = fold(query.trim())
+  if (!q) return []
+  return runIndexedFilter(q, indexed, limit)
+}
 
 /** Languages whose code, English name or own name contain the query (accents and case ignored). */
 export function filterLanguages(query: string, languages: Language[], limit = 8): Language[] {
   const q = fold(query.trim())
   if (!q) return []
-  const score = (l: Language) => {
-    const names = [l.code, l.name, nativeName(l.code)].map(fold)
-    if (names.some((n) => n === q)) return 0
-    if (names.some((n) => n.startsWith(q) || n.split(/[\s(]+/).some((w) => w.startsWith(q)))) return 1
-    return names.some((n) => n.includes(q)) ? 2 : -1
-  }
-  return languages
-    .map((l) => [l, score(l)] as const)
-    .filter(([, s]) => s >= 0)
-    .sort((a, b) => a[1] - b[1] || a[0].name.localeCompare(b[0].name))
-    .slice(0, limit)
-    .map(([l]) => l)
+  return runIndexedFilter(q, indexLanguages(languages), limit)
 }
 
 const LANGUAGES_SESSION_KEY = 'reader-cache-languages'
@@ -333,6 +364,7 @@ export function readCachedLanguages(): DetectedLanguages | undefined {
 
 /** Clears module-memory and sessionStorage language/locale caches. Intended for unit tests. */
 export function resetLanguageCacheForTests(): void {
+  nativeNameCache.clear()
   cachedLanguagesPayload = undefined
   cachedLocalePayload = undefined
   inFlightLanguages = undefined
