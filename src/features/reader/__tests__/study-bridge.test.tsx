@@ -1,10 +1,11 @@
+import { Profiler } from "react"
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "bun:test"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { I18nProvider } from "@/lib/i18n"
 import { StudyBridgeBar } from "../components/StudyBridgeBar"
 import { EntryCard } from "../components/WordCard"
 import { KanjiDetails } from "../components/KanjiSheet"
-import { readReviewDeck } from "@/lib/review-deck"
+import { readReviewDeck, REVIEW_DECK_EVENT } from "@/lib/review-deck"
 import * as dictionary from "../lib/dictionary"
 import type { Word } from "../lib/dictionary"
 import { vi } from "./vi"
@@ -94,5 +95,108 @@ describe("Text Analyzer study bridge & review deck toggles", () => {
     )
 
     expect(screen.queryByRole("button", { name: "Save to review" })).toBeNull()
+  })
+
+  it("shares one window listener hub across many EntryCards and re-renders only the toggled card", () => {
+    const words: Word[] = Array.from({ length: 40 }, (_, i) => ({
+      id: 100 + i,
+      kanji: [`詞${i}`],
+      kana: [`ことば${"あ".repeat(i + 1)}`],
+      common: true,
+      jlpt: "N5",
+      senses: [{ pos: ["noun"], glosses: [`word ${i}`], notes: [] }],
+    }))
+    const onKanji = () => {}
+
+    const updatesByCard = new Map<string, number>()
+    const onRender = (id: string, phase: "mount" | "update" | "nested-update") => {
+      if (phase !== "mount") {
+        updatesByCard.set(id, (updatesByCard.get(id) ?? 0) + 1)
+      }
+    }
+
+    const { rerender } = render(<I18nProvider initialLang="en">{null}</I18nProvider>)
+
+    const addSpy = vi.spyOn(window, "addEventListener")
+    const removeSpy = vi.spyOn(window, "removeEventListener")
+    const isDeckEvent = (type: string) => type === "storage" || type === REVIEW_DECK_EVENT
+
+    rerender(
+      <I18nProvider initialLang="en">
+        {words.map((word) => (
+          <Profiler key={word.id} id={`card-${word.id}`} onRender={onRender}>
+            <EntryCard word={word} onKanji={onKanji} />
+          </Profiler>
+        ))}
+      </I18nProvider>,
+    )
+
+    const attachedOnMount = addSpy.mock.calls.filter(([type]) => isDeckEvent(String(type)))
+    expect(attachedOnMount).toHaveLength(2)
+
+    let getItemCalls = 0
+    const realStorage = window.localStorage
+    const storageDescriptor = Object.getOwnPropertyDescriptor(window, "localStorage")
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      value: new Proxy(realStorage, {
+        get(target, prop, receiver) {
+          if (prop === "getItem") {
+            return (key: string) => {
+              getItemCalls++
+              return target.getItem(key)
+            }
+          }
+          const value = Reflect.get(target, prop, receiver)
+          return typeof value === "function" ? value.bind(target) : value
+        },
+      }),
+    })
+
+    let keySetRebuilds = 0
+    const OriginalSet = globalThis.Set
+    globalThis.Set = class TrackedSet<T> extends OriginalSet<T> {
+      constructor(iterable?: Iterable<T> | null) {
+        super(iterable)
+        if (Array.isArray(iterable) && iterable.some((v) => typeof v === "string" && v.startsWith("hiragana:"))) {
+          keySetRebuilds++
+        }
+      }
+    } as SetConstructor
+
+    const saveButtons = screen.getAllByRole("button", { name: "Save to review" })
+    expect(saveButtons).toHaveLength(40)
+
+    try {
+      fireEvent.click(saveButtons[0]!)
+    } finally {
+      globalThis.Set = OriginalSet
+      if (storageDescriptor) {
+        Object.defineProperty(window, "localStorage", storageDescriptor)
+      }
+    }
+
+    expect(saveButtons[0]!.getAttribute("aria-pressed")).toBe("true")
+    expect(saveButtons[1]!.getAttribute("aria-pressed")).toBe("false")
+    expect(Array.from(updatesByCard.entries())).toEqual([["card-100", 1]])
+    expect(keySetRebuilds).toBe(1)
+    // 2 reads inside toggleReviewItem/saveReviewItem + 1 read inside the shared hub handler
+    expect(getItemCalls).toBe(3)
+
+    rerender(<I18nProvider initialLang="en">{null}</I18nProvider>)
+
+    const detachedOnUnmount = removeSpy.mock.calls.filter(([type]) => isDeckEvent(String(type)))
+    expect(detachedOnUnmount).toHaveLength(2)
+    addSpy.mockRestore()
+    removeSpy.mockRestore()
+
+    // Clearing localStorage while unmounted must be picked up on the next mount
+    localStorage.clear()
+    rerender(
+      <I18nProvider initialLang="en">
+        <EntryCard word={words[0]!} onKanji={onKanji} />
+      </I18nProvider>,
+    )
+    expect(screen.getByRole("button", { name: "Save to review" }).getAttribute("aria-pressed")).toBe("false")
   })
 })
