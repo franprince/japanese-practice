@@ -47,12 +47,14 @@ export function SessionSummaryCard({
     headingRef.current?.focus()
   }, [])
   return <section className="ink-card relative space-y-4 p-5" aria-label={title}>
-    <span lang="ja" aria-hidden="true" className="hanko notebook-only absolute right-5 top-5 size-20 text-4xl">完</span>
-    <div>
-      <h2 ref={headingRef} tabIndex={-1} className="font-hand text-2xl font-semibold rounded-sm">{title}</h2>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {targetCount} {targetLabel} · <span><span className="font-hand text-xl font-semibold text-primary">{accuracy}%</span> {accuracyLabel}</span>
-      </p>
+    <div className="flex items-start justify-between gap-4">
+      <div className="min-w-0">
+        <h2 ref={headingRef} tabIndex={-1} className="inline-block max-w-full font-hand text-2xl font-semibold rounded-sm">{title}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {targetCount} {targetLabel} · <span><span className="font-hand text-xl font-semibold text-primary">{accuracy}%</span> {accuracyLabel}</span>
+        </p>
+      </div>
+      <span lang="ja" aria-hidden="true" className="hanko notebook-only shrink-0 size-20 text-4xl">完</span>
     </div>
     {missedCount > 0 && <p className="text-sm">{t("practice.missedCount").replace("{count}", String(missedCount))}</p>}
     {incorrectChars && incorrectChars.size > 0 && <details className="text-sm"><summary className="min-h-11 py-3">{incorrectCharsLabel || t("practice.reviewDetails")}</summary>
