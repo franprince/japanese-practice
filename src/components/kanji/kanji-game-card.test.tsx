@@ -1,6 +1,7 @@
 import { describe, expect, it, mock, spyOn } from "bun:test"
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { I18nProvider } from "@/lib/i18n"
+import { LiveAnnouncerProvider } from "@/components/ui/live-region"
 import * as kanjiLib from "@/lib/japanese/kanji"
 import type { KanjiEntry } from "@/lib/japanese/kanji"
 import { KanjiGameCard } from "./kanji-game-card"
@@ -173,6 +174,64 @@ describe("KanjiGameCard", () => {
       expect(container.querySelector(".ink-card")?.getAttribute("data-feedback")).toBeNull()
     } finally {
       loadSpy.mockRestore()
+    }
+  })
+
+  it("announces loading politely and fetch errors assertively via LiveAnnouncerProvider without wrapping Retry in role=alert", async () => {
+    const consoleError = spyOn(console, "error").mockImplementation(() => {})
+    let attempt = 0
+    let rejectFirst: ((err: Error) => void) | undefined
+    const loadSpy = spyOn(kanjiLib, "loadKanjiByLevels").mockImplementation(() => {
+      attempt += 1
+      if (attempt === 1) {
+        return new Promise((_, reject) => {
+          rejectFirst = reject
+        })
+      }
+      return Promise.resolve(entries)
+    })
+    try {
+      const { container } = render(
+        <I18nProvider initialLang="en">
+          <LiveAnnouncerProvider>
+            <KanjiGameCard
+              difficulty="easy"
+              sessionId={1}
+              onSessionEvent={mock()}
+            />
+          </LiveAnnouncerProvider>
+        </I18nProvider>,
+      )
+
+      const inlineLive = () =>
+        Array.from(container.querySelectorAll('[role="status"], [role="alert"]')).filter(
+          (el) => !el.closest("[data-live-announcer]"),
+        )
+      const polite = () =>
+        Array.from(container.querySelectorAll('[data-live-announcer] [role="status"]')).map((el) => el.textContent)
+      const assertive = () =>
+        Array.from(container.querySelectorAll('[data-live-announcer] [role="alert"]')).map((el) => el.textContent)
+
+      expect(inlineLive()).toHaveLength(0)
+      expect(polite()).toContain("Loading...")
+
+      await act(async () => {
+        rejectFirst?.(new Error("kanji fetch failed"))
+      })
+
+      const retryButton = await screen.findByRole("button", { name: "Try again" })
+      expect(retryButton.closest('[role="alert"]')).toBeNull()
+      expect(retryButton.closest('[role="status"]')).toBeNull()
+      expect(inlineLive()).toHaveLength(0)
+      expect(assertive()).toContain("Could not load this practice. Try again.")
+
+      await act(async () => {
+        fireEvent.click(retryButton)
+      })
+      await waitFor(() => expect(screen.getByTestId("question-display")).toBeTruthy())
+    } finally {
+      loadSpy.mockRestore()
+      consoleError.mockRestore()
     }
   })
 })

@@ -100,6 +100,15 @@ export function WordsPracticeClient({ initialCharacterGroups, initialQuestion }:
   const [groupsReady, setGroupsReady] = useState(() => Boolean(initialCharacterGroups?.length))
   const [groupError, setGroupError] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const lastGroupStatusRef = useRef<"error" | "loading" | "ready" | null>(null)
+  const groupStatus: "error" | "loading" | "ready" = groupError ? "error" : !groupsReady ? "loading" : "ready"
+
+  useEffect(() => {
+    if (lastGroupStatusRef.current === groupStatus) return
+    lastGroupStatusRef.current = groupStatus
+    if (groupStatus === "error") announce(t("practice.loadingError"), "assertive")
+    else if (groupStatus === "loading") announce(t("loading"), "polite")
+  }, [announce, groupStatus, t])
   const [incorrectChars, setIncorrectChars] = useState<Map<string, { count: number; romaji: string }>>(new Map())
   const [settingsOpen, setSettingsOpen] = useState(false)
 
@@ -177,9 +186,9 @@ export function WordsPracticeClient({ initialCharacterGroups, initialQuestion }:
       <WordsSettingsOverlay open={settingsOpen} onOpenChange={setSettingsOpen} mode={settings.mode} gameType={gameType} playMode={currentPlayMode} targetCount={session.settingsTargetCount} filter={filter} onApply={apply} characterGroups={characterGroups} hasActiveSession={session.answeredCount > 0 && !session.sessionComplete} reviewing={session.reviewing} />
     )}
     {session.sessionComplete && <SessionSummaryCard {...session.sessionSummaryProps} onRestart={() => reset(settings.playMode, settings.targetCount)} onSwitchToInfinite={() => { saveSettings({ ...settings, playMode: "infinite" }); reset("infinite") }} incorrectChars={incorrectChars} incorrectCharsLabel={t("incorrectChars")} tableCharacterLabel={t("tableCharacter")} tableErrorsLabel={t("tableErrors")} />}
-    {groupError ? <div role="alert" className="space-y-3 rounded-xl border p-5"><p>{t("practice.loadingError")}</p><button className="min-h-11 underline" onClick={() => { setGroupError(false); setAttempt(value => value + 1) }}>{t("practice.retry")}</button></div>
+    {groupError ? <div className="space-y-3 rounded-xl border p-5"><p>{t("practice.loadingError")}</p><button className="min-h-11 underline" onClick={() => { setGroupError(false); setAttempt(value => value + 1) }}>{t("practice.retry")}</button></div>
       : !groupsReady ? (
-        <div className="w-full max-w-none mx-auto" role="status" aria-busy="true">
+        <div className="w-full max-w-none mx-auto" aria-busy="true">
           <Card className="border-border/50 bg-card/80 backdrop-blur-sm">
             <CardContent className="py-12 text-center">
               <p className="text-muted-foreground motion-safe:animate-pulse">{t("loading")}</p>

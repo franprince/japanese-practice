@@ -466,6 +466,26 @@ export default function ReaderApp({ title }: { title: string }) {
     }
   }, [announce, noMatches, t])
 
+  const lastReaderErrorRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (loadError) {
+      const key = `load:${loadError}`
+      if (lastReaderErrorRef.current !== key) {
+        lastReaderErrorRef.current = key
+        announce(t(loadError), 'assertive')
+      }
+      return
+    }
+    if (visibleAnalysisError) {
+      if (lastReaderErrorRef.current !== 'analysis') {
+        lastReaderErrorRef.current = 'analysis'
+        announce(t('reader.analysisFailed'), 'assertive')
+      }
+      return
+    }
+    lastReaderErrorRef.current = null
+  }, [announce, loadError, t, visibleAnalysisError])
+
   const language = useMemo(
     () => ({ languages: langs?.languages ?? [], detected: langs?.detected, choice, onChoice: setChoice, target }),
     [langs, choice, target],
@@ -560,7 +580,7 @@ export default function ReaderApp({ title }: { title: string }) {
                 aria-describedby={invalidSpotify ? spotifyHintId : undefined}
                 className="block min-h-28 w-full resize-y bg-transparent px-6 py-5 pr-12 font-hand text-[22px] leading-relaxed placeholder:text-base placeholder:text-muted-foreground focus:outline-none sm:text-[26px] sm:placeholder:text-lg"
               />
-              <LiveRegion className="sr-only">{busy || spotifyView?.status === 'loading' ? t('reader.working') : null}</LiveRegion>
+              <LiveRegion className="sr-only">{busy ? t('reader.working') : null}</LiveRegion>
               {(busy || spotifyView?.status === 'loading') && (
                 <LoaderCircle aria-hidden="true" className="absolute top-4 right-4 size-4 animate-spin text-muted-foreground" />
               )}
@@ -721,7 +741,7 @@ export default function ReaderApp({ title }: { title: string }) {
 
           {loadError && (
             <Card className="border-destructive/40 bg-destructive-soft p-4 text-sm text-destructive-soft-foreground">
-              <div role="alert" className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <span>{t(loadError)}</span>
                 <button
                   type="button"
@@ -737,7 +757,7 @@ export default function ReaderApp({ title }: { title: string }) {
 
           {visibleAnalysisError && (
             <Card className="border-destructive/40 bg-destructive-soft p-4 text-sm text-destructive-soft-foreground">
-              <div role="alert" className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <span>{t("reader.analysisFailed")}</span>
                 <button
                   type="button"
@@ -924,8 +944,61 @@ export function SpotifySource({
   onRequestLyrics?: () => void
 }) {
   const { t } = useReaderI18n()
-  if (state.status === 'loading') return null
+  const announce = useAnnounce()
+  const lastStateKeyRef = useRef<string | null>(null)
+  const lastLyricsKeyRef = useRef<string | null>(null)
   const lyrics = state.status === 'done' && state.link.kind === 'track' ? (state.lyrics ?? { status: 'idle' as const }) : undefined
+  const stateStatus = state.status
+  const stateErrorCode = state.status === 'error' ? state.code : undefined
+  const lyricsStatus = lyrics?.status
+  const lyricsErrorCode = lyrics?.status === 'error' ? lyrics.code : undefined
+
+  useEffect(() => {
+    if (stateStatus === 'loading') {
+      if (lastStateKeyRef.current !== 'loading') {
+        lastStateKeyRef.current = 'loading'
+        announce(t('reader.working'), 'polite')
+      }
+      return
+    }
+    if (stateStatus === 'error' && stateErrorCode) {
+      const key = `error:${stateErrorCode}`
+      if (lastStateKeyRef.current !== key) {
+        lastStateKeyRef.current = key
+        announce(`Spotify: ${t(SPOTIFY_ERROR_KEYS[stateErrorCode])}`, 'assertive')
+      }
+      return
+    }
+    lastStateKeyRef.current = null
+  }, [announce, stateErrorCode, stateStatus, t])
+
+  useEffect(() => {
+    if (lyricsStatus === 'loading') {
+      if (lastLyricsKeyRef.current !== 'loading') {
+        lastLyricsKeyRef.current = 'loading'
+        announce(t('reader.spotify.loadingLyrics'), 'polite')
+      }
+      return
+    }
+    if (lyricsStatus === 'missing') {
+      if (lastLyricsKeyRef.current !== 'missing') {
+        lastLyricsKeyRef.current = 'missing'
+        announce(t('reader.spotify.noLyrics'), 'polite')
+      }
+      return
+    }
+    if (lyricsStatus === 'error' && lyricsErrorCode) {
+      const key = `error:${lyricsErrorCode}`
+      if (lastLyricsKeyRef.current !== key) {
+        lastLyricsKeyRef.current = key
+        announce(t(SPOTIFY_ERROR_KEYS[lyricsErrorCode]), 'assertive')
+      }
+      return
+    }
+    lastLyricsKeyRef.current = null
+  }, [announce, lyricsErrorCode, lyricsStatus, t])
+
+  if (state.status === 'loading') return null
   const label = state.status === 'error'
     ? `Spotify: ${t(SPOTIFY_ERROR_KEYS[state.code])}`
     : state.artist
@@ -933,7 +1006,6 @@ export function SpotifySource({
       : state.title
   return (
     <div
-      role={state.status === 'error' ? 'alert' : undefined}
       className="ink-card flex flex-wrap items-center gap-3 px-3 py-2.5 text-sm"
     >
       {state.status === 'done' && state.thumbnail ? (
@@ -964,14 +1036,16 @@ export function SpotifySource({
           {t("reader.spotify.retry")}
         </button>
       )}
-      {lyrics && <>
-        <LiveRegion as="span" className={lyrics.status === 'missing' ? 'text-muted-foreground' : 'sr-only'}>
-          {lyrics.status === 'missing' ? t("reader.spotify.noLyrics") : null}
-        </LiveRegion>
-        <LiveRegion as="span" role="alert" className={lyrics.status === 'error' ? 'min-w-0 truncate text-destructive' : 'sr-only'}>
-          {lyrics.status === 'error' ? t(SPOTIFY_ERROR_KEYS[lyrics.code]) : null}
-        </LiveRegion>
-      </>}
+      {lyrics?.status === 'missing' && (
+        <span className="text-muted-foreground">
+          {t("reader.spotify.noLyrics")}
+        </span>
+      )}
+      {lyrics?.status === 'error' && (
+        <span className="min-w-0 truncate text-destructive">
+          {t(SPOTIFY_ERROR_KEYS[lyrics.code])}
+        </span>
+      )}
       {lyrics && lyrics.status !== 'done' && lyrics.status !== 'missing' && onRequestLyrics && (
         <button
           type="button"
