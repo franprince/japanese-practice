@@ -329,6 +329,7 @@
   "common.opensInNewTab": "（新しいタブで開きます）",
   "speech.listen": "聴く",
   "speech.noSpeech": "このブラウザは読み上げに対応していません",
+  "speech.noJapaneseVoice": "日本語の音声がインストールされていません",
   "speech.errors.unavailable": "このブラウザでは音声再生を利用できません。",
   "speech.errors.playback_failed": "音声を再生できませんでした。"
 }

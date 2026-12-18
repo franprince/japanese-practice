@@ -52,7 +52,7 @@ export function HomeReviewDeckCard({ onStartReview }: { onStartReview?: (kind: R
                 asChild
                 variant="outline"
                 size="sm"
-                className="min-h-9 border-primary/35 bg-primary-soft text-xs font-semibold text-primary-soft-foreground hover:bg-primary-soft hover:text-primary-soft-foreground"
+                className="min-h-9 border-primary bg-primary-soft text-xs font-semibold text-primary-soft-foreground hover:bg-primary-soft hover:text-primary-soft-foreground"
               >
                 <Link href="/words?review=1">
                   {t("reviewDeck.practiceWords", { count: wordsCount })}
@@ -66,7 +66,7 @@ export function HomeReviewDeckCard({ onStartReview }: { onStartReview?: (kind: R
                 size="sm"
                 className={
                   wordsCount === 0
-                    ? "min-h-9 border-primary/35 bg-primary-soft text-xs font-semibold text-primary-soft-foreground hover:bg-primary-soft hover:text-primary-soft-foreground"
+                    ? "min-h-9 border-primary bg-primary-soft text-xs font-semibold text-primary-soft-foreground hover:bg-primary-soft hover:text-primary-soft-foreground"
                     : "min-h-9 text-xs font-semibold"
                 }
               >

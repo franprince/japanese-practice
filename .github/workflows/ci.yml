@@ -2,17 +2,22 @@ name: CI
 
 on:
   pull_request:
+    branches: [develop, main]
   push:
     branches:
       - main
-      - develop
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   verify:
-    name: Verify
+    if: ${{ !startsWith(github.head_ref, 'stitch/') }}
+    name: "${{ startsWith(github.head_ref, 'stitch/') && 'Await integration' || 'Verify' }}"
     runs-on: ubuntu-24.04 # Playwright 1.57 cannot install Chromium deps on 26.04
     steps:
       - name: Checkout

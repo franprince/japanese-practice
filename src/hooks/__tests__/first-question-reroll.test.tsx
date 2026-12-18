@@ -2,8 +2,9 @@ import { afterEach, describe, expect, it, spyOn } from "bun:test"
 import { renderHook } from "@testing-library/react"
 import { renderToString } from "react-dom/server"
 import { useDateGame } from "../use-date-game"
-import { useKanjiGame, type InitialKanjiEasyData } from "../use-kanji-game"
+import { useKanjiGame, type InitialKanjiQuestion } from "../use-kanji-game"
 import { useNumberGame } from "../use-number-game"
+import * as kanjiLib from "@/lib/japanese/kanji"
 import type { KanjiEntry } from "@/types/japanese"
 import type { TranslationKey } from "@/lib/i18n"
 
@@ -55,16 +56,23 @@ describe("first question after hydration", () => {
 
     it("replaces the server-rendered kanji with a random one from the same set", () => {
         const entries: KanjiEntry[] = ["日", "月", "火", "水", "木", "金", "土", "山"].map(char => ({ char, reading: char }))
-        const initialEasyData: InitialKanjiEasyData = {
-            entries,
-            question: { currentKanji: entries[0]!, options: entries.slice(1, 4) },
+        const initialEasyQuestion: InitialKanjiQuestion = {
+            currentKanji: entries[0]!,
+            options: entries.slice(1, 4),
+            candidates: entries,
         }
+        const loadSpy = spyOn(kanjiLib, "loadKanjiByLevels").mockImplementation(() => new Promise<KanjiEntry[]>(() => {}))
         stubRandom(0.99)
-        const { result } = renderHook(() => useKanjiGame({ difficulty: "easy", sessionId: 1, onSessionEvent: noop, initialEasyData }))
-        const kanji = result.current.currentKanji
-        expect(kanji).not.toBeNull()
-        expect(kanji!.char).not.toBe("日")
-        expect(entries).toContain(kanji!)
-        expect(result.current.options.map(option => option.char)).toContain(kanji!.char)
+        const { result, unmount } = renderHook(() => useKanjiGame({ difficulty: "easy", sessionId: 1, onSessionEvent: noop, initialEasyQuestion }))
+        try {
+            const kanji = result.current.currentKanji
+            expect(kanji).not.toBeNull()
+            expect(kanji!.char).not.toBe("日")
+            expect(entries).toContain(kanji!)
+            expect(result.current.options.map(option => option.char)).toContain(kanji!.char)
+        } finally {
+            unmount()
+            loadSpy.mockRestore()
+        }
     })
 })

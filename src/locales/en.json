@@ -329,6 +329,7 @@
   "common.opensInNewTab": "(opens in a new tab)",
   "speech.listen": "Listen",
   "speech.noSpeech": "Speech is not available in this browser",
+  "speech.noJapaneseVoice": "No Japanese voice installed",
   "speech.errors.unavailable": "Audio playback is unavailable in this browser.",
   "speech.errors.playback_failed": "Could not play audio."
 }

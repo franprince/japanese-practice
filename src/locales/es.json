@@ -329,6 +329,7 @@
   "common.opensInNewTab": "(se abre en una pestaña nueva)",
   "speech.listen": "Escuchar",
   "speech.noSpeech": "Este navegador no admite lectura en voz alta",
+  "speech.noJapaneseVoice": "No hay voz japonesa instalada",
   "speech.errors.unavailable": "La reproducción de audio no está disponible en este navegador.",
   "speech.errors.playback_failed": "No se pudo reproducir el audio."
 }

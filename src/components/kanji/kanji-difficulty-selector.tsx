@@ -28,7 +28,7 @@ export function KanjiDifficultySelector({ difficulty, onDifficultyChange }: Kanj
         onValueChange={onDifficultyChange}
         ariaLabel={t("selectDifficulty")}
         ariaDescribedBy={hintId}
-        className="flex flex-wrap items-center gap-0.5 p-1 rounded-full bg-card/70 border border-border/60"
+        className="flex flex-wrap items-center gap-0.5 p-1 rounded-full bg-card/70 border border-border"
         options={difficulties.map((d) => ({
           value: d.value,
           content: t(d.value),
