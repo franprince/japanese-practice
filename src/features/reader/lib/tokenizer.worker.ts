@@ -1,13 +1,22 @@
 import kuromoji, { type IpadicFeatures, type Tokenizer } from 'kuromoji'
 import { convert, type Lexicon } from './convert'
+import { buildBrowserTokenizer } from './dictionary-loader'
 import { commonWordsFromTuples, kuromojiLexiconAsync, type CommonWordTuple } from './lexicon'
 
 let tokenizer: Promise<Tokenizer<IpadicFeatures>> | undefined
 let lexicon: Promise<Lexicon> | undefined
 
+function isRemoteDicPath(dicPath: string): boolean {
+  return /^https?:\/\//i.test(dicPath)
+}
+
 function build(dicPath: string) {
-  tokenizer ??= new Promise<Tokenizer<IpadicFeatures>>((resolve, reject) =>
-    kuromoji.builder({ dicPath }).build((err, t) => (err ? reject(err) : resolve(t))),
+  tokenizer ??= (
+    isRemoteDicPath(dicPath)
+      ? buildBrowserTokenizer(dicPath)
+      : new Promise<Tokenizer<IpadicFeatures>>((resolve, reject) =>
+          kuromoji.builder({ dicPath }).build((err, t) => (err ? reject(err) : resolve(t))),
+        )
   ).catch((err) => {
     tokenizer = undefined
     throw err

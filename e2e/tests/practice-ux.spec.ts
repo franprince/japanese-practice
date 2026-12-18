@@ -30,7 +30,7 @@ for (const game of ['words', 'numbers', 'dates', 'kanji'] as const) {
                 await page.locator('#number-pad').getByRole('button', { name: '万', exact: true }).click()
                 await page.getByRole('button', { name: 'Check', exact: true }).click()
             } else {
-                const expected = n5Kanji.find(item => item.char === prompt)!
+                const expected = (n5Kanji.find(item => item.char === prompt) ?? kanji.find(item => item.char === prompt))!
                 await page.locator('#kanji-options button').filter({ hasNot: page.locator('[lang="ja"]', { hasText: expected.reading }) }).first().click()
             }
             if (index < 4) {
@@ -55,7 +55,7 @@ for (const game of ['words', 'numbers', 'dates', 'kanji'] as const) {
                 await page.locator('#number-pad').getByRole('button', { name: symbols[Number(prompt)]!, exact: true }).click()
                 await page.getByRole('button', { name: 'Check', exact: true }).click()
             } else if (game === 'kanji') {
-                const answer = n5Kanji.find(item => item.char === prompt)!
+                const answer = (n5Kanji.find(item => item.char === prompt) ?? kanji.find(item => item.char === prompt))!
                 await page.locator('#kanji-options button').filter({ has: page.locator('[lang="ja"]', { hasText: answer.reading }) }).first().click()
             } else await page.getByRole('button', { name: 'Skip', exact: true }).click()
             if (game !== 'dates' && index < missed.size - 1) {

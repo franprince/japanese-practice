@@ -42,6 +42,8 @@ describe("ReaderApp SSR and hydration", () => {
   })
 
   afterEach(() => {
+    const win = window as unknown as { happyDOM?: { setURL: (url: string) => void } }
+    win.happyDOM?.setURL("http://localhost:3000/analyzer")
     localStorage.clear()
     tokenizer.resetTokenizerForTests()
     vi.restoreAllMocks()
