@@ -1,5 +1,5 @@
 import { Languages } from 'lucide-react'
-import { useId, useState } from 'react'
+import { memo, useId, useState } from 'react'
 import type { Language as AppLanguage } from '@/lib/i18n'
 import { useReaderI18n as useI18n } from '../i18n'
 import { ENGLISH, filterLanguages, nativeName, type Language } from '../lib/languages'
@@ -33,7 +33,7 @@ const Star = () => <sup className="ml-0.5 text-primary">*</sup>
  * [detected language] [English] [type to pick another]. The detected chip is
  * left out when it is English already; suggestions appear once typing starts.
  */
-export function LanguagePicker({
+export const LanguagePicker = memo(function LanguagePicker({
   languages,
   detected,
   choice,
@@ -157,4 +157,4 @@ export function LanguagePicker({
       </div>
     </div>
   )
-}
+})
