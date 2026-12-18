@@ -21,9 +21,10 @@ interface NumberGameCardProps extends GameSessionProps, PracticeReviewProps<numb
   difficulty: Difficulty
   mode: "arabicToKanji" | "kanjiToArabic"
   disableNext?: boolean
+  focusOnMount?: boolean
 }
 
-export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, disableNext = false, reviewQuestions, onQuestionMissed }: NumberGameCardProps) {
+export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, disableNext = false, focusOnMount = false, reviewQuestions, onQuestionMissed }: NumberGameCardProps) {
   const { t } = useI18n()
   const announce = useAnnounce()
   const nextButtonRef = useRef<HTMLButtonElement>(null)
@@ -70,6 +71,7 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
     nextButtonRef,
     returnFocusTarget: firstPadKeyRef,
     isReady,
+    focusOnMount,
   })
 
   if (!isReady) return null

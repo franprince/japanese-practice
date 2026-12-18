@@ -13,9 +13,10 @@ import { GameCardContainer, QuestionDisplay, ResultDisplay, ActionBar } from "@/
 interface DateGameCardProps extends GameSessionProps, PracticeReviewProps<DateQuestion> {
   mode: DateMode
   disableNext?: boolean
+  focusOnMount?: boolean
 }
 
-export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = false, reviewQuestions, onQuestionMissed }: DateGameCardProps) {
+export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = false, focusOnMount = false, reviewQuestions, onQuestionMissed }: DateGameCardProps) {
   const { t } = useI18n()
   const {
     question,
@@ -137,6 +138,7 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
         nextDisabled={disableNext}
         returnFocusTarget={inputRef}
         roundKey={roundId}
+        focusOnMount={focusOnMount}
         nextLabel={t("nextDate")}
         t={t}
       />

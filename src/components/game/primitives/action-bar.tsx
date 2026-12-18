@@ -18,6 +18,7 @@ interface ActionBarProps {
     returnFocusTarget?: FocusTarget
     isReady?: boolean
     roundKey?: string | number | null
+    focusOnMount?: boolean
     nextButtonRef?: RefObject<HTMLButtonElement | null>
     manageFocus?: boolean
     submitLabel?: string
@@ -39,6 +40,7 @@ export function ActionBar({
     returnFocusTarget,
     isReady = true,
     roundKey,
+    focusOnMount = false,
     nextButtonRef,
     manageFocus = true,
     submitLabel,
@@ -57,6 +59,7 @@ export function ActionBar({
         returnFocusTarget,
         isReady,
         roundKey,
+        focusOnMount,
     })
 
     if (showResult) {

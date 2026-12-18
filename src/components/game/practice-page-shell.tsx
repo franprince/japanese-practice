@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { GamePageLayout } from "@/components/layouts/game-page-layout"
 import { PracticeSettings } from "@/components/game/practice-settings"
 import { ReviewDeckBanner } from "@/components/game/review-deck-banner"
@@ -17,7 +17,7 @@ import type { GameSessionProps } from "@/lib/core/game-session"
 import { useI18n, type TranslationKey } from "@/lib/i18n"
 import { hasSubjectSettingsChanged, type PracticeKind, type PracticeSettingsByKind } from "@/lib/practice-preferences"
 
-type PracticeCardSessionProps<Question> = GameSessionProps & PracticeReviewProps<Question> & { disableNext: boolean }
+type PracticeCardSessionProps<Question> = GameSessionProps & PracticeReviewProps<Question> & { disableNext: boolean; focusOnMount?: boolean }
 
 export interface PracticePageShellProps<Kind extends PracticeKind, Question> {
   kind: Kind
@@ -62,8 +62,12 @@ export function PracticePageShell<Kind extends PracticeKind, Question>({ kind, k
     const qs = params.toString()
     window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname)
   }, [hydrated, reviewDeck, startDeckReview])
-  const restart = () => session.resetSession(settings.playMode, settings.targetCount)
-  const cardSessionProps: PracticeCardSessionProps<Question> = { sessionId: session.sessionId, onSessionEvent: session.handleSessionEvent, reviewQuestions: session.reviewQuestions, onQuestionMissed: session.onQuestionMissed, onQuestionCorrect: session.onQuestionCorrect, disableNext: session.sessionComplete }
+  const [focusCardOnMount, setFocusCardOnMount] = useState(false)
+  const restart = () => {
+    setFocusCardOnMount(false)
+    session.resetSession(settings.playMode, settings.targetCount)
+  }
+  const cardSessionProps: PracticeCardSessionProps<Question> = { sessionId: session.sessionId, onSessionEvent: session.handleSessionEvent, reviewQuestions: session.reviewQuestions, onQuestionMissed: session.onQuestionMissed, onQuestionCorrect: session.onQuestionCorrect, disableNext: session.sessionComplete, focusOnMount: focusCardOnMount }
   return <GamePageLayout
     kicker={kicker}
     title={t(titleKey)}
@@ -84,6 +88,7 @@ export function PracticePageShell<Kind extends PracticeKind, Question>({ kind, k
       hasActiveSession={session.answeredCount > 0 && !session.sessionComplete}
       reviewing={session.reviewing}
       onApply={next => {
+        setFocusCardOnMount(false)
         saveSettings(next)
         if (hasSubjectSettingsChanged(settings, next)) session.resetSession(next.playMode, next.targetCount)
         else session.updatePacing(next.playMode, next.targetCount)
@@ -96,7 +101,13 @@ export function PracticePageShell<Kind extends PracticeKind, Question>({ kind, k
     </PracticeSettings>}
     stats={<StatsDisplay {...session} />}
   >
-    {session.sessionComplete && <SessionSummaryCard {...session.sessionSummaryProps} onRestart={restart} onSwitchToInfinite={() => { saveSettings({ ...settings, playMode: "infinite" }); session.resetSession("infinite") }} />}
-    {renderGameCard(cardSessionProps, settings)}
+    {session.sessionComplete
+      ? <SessionSummaryCard
+          {...session.sessionSummaryProps}
+          onReview={session.sessionSummaryProps.onReview ? () => { setFocusCardOnMount(true); session.sessionSummaryProps.onReview?.() } : undefined}
+          onRestart={() => { setFocusCardOnMount(true); session.resetSession(settings.playMode, settings.targetCount) }}
+          onSwitchToInfinite={() => { setFocusCardOnMount(true); saveSettings({ ...settings, playMode: "infinite" }); session.resetSession("infinite") }}
+        />
+      : renderGameCard(cardSessionProps, settings)}
   </GamePageLayout>
 }

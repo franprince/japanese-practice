@@ -170,7 +170,7 @@ test.describe('Keyboard focus handoff across practice routes', () => {
         const summaryHeading = page.getByRole('heading', { level: 2, name: 'Session complete', exact: true })
         await expect(summaryHeading).toBeVisible()
         await expect(summaryHeading).toBeFocused()
-        await expect(input).not.toBeFocused()
+        await expect(input).toBeHidden()
 
         // Tab to <summary>, expand <details>, Tab into scrollable IncorrectCharsTable region, and scroll with ArrowDown
         await page.keyboard.press('Tab')
