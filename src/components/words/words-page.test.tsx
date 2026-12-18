@@ -90,9 +90,11 @@ describe("Words load error recovery", () => {
             expect(screen.queryByText("No words available")).toBeNull()
             expect(retryButton.closest('[role="alert"]')).toBeNull()
             expect(retryButton.closest('[role="status"]')).toBeNull()
-            expect(
-                Array.from(rendered.container.querySelectorAll('[data-live-announcer] [role="alert"]')).map((el) => el.textContent),
-            ).toContain("Could not load this practice. Try again.")
+            await waitFor(() => {
+                expect(
+                    Array.from(rendered.container.querySelectorAll('[data-live-announcer] [role="alert"]')).map((el) => el.textContent),
+                ).toContain("Could not load this practice. Try again.")
+            })
 
             shouldFail = false
             fireEvent.click(retryButton)
@@ -142,9 +144,11 @@ describe("Words load error recovery", () => {
             expect(screen.getByText("Could not load this practice. Try again.", { selector: "p" })).toBeTruthy()
             expect(retryButton.closest('[role="alert"]')).toBeNull()
             expect(rendered.container.querySelector(".animate-spin")).toBeNull()
-            expect(
-                Array.from(rendered.container.querySelectorAll('[data-live-announcer] [role="alert"]')).map((el) => el.textContent),
-            ).toContain("Could not load this practice. Try again.")
+            await waitFor(() => {
+                expect(
+                    Array.from(rendered.container.querySelectorAll('[data-live-announcer] [role="alert"]')).map((el) => el.textContent),
+                ).toContain("Could not load this practice. Try again.")
+            })
 
             fireEvent.click(retryButton)
 
