@@ -5,7 +5,6 @@ import { LiveRegion, useAnnounce } from "@/components/ui/live-region"
 import { RadioOptionGroup } from "@/components/ui/radio-option-group"
 import { BookOpen, ClipboardPaste, Clock, ExternalLink, LoaderCircle, Music, PanelRightClose, RotateCcw, X } from 'lucide-react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { useHydrated } from '@/hooks/use-hydrated'
 import { useReaderI18n, type ReaderTranslationKey } from './i18n'
 import { writeJson } from '@/lib/safe-storage'
 import { JapaneseTextarea } from './components/JapaneseTextarea'
@@ -19,7 +18,7 @@ import { ActiveKanji, EntryCard, KanjiHint, SegmentCard } from './components/Wor
 import { analyze, readingLines, transcriptions, type Segment } from './lib/analyze'
 import { getKanji, loadCore, loadRest, searchEnglishAsync, wordCount, type Meta, type Word } from './lib/dictionary'
 import { hasJapanese, japaneseGlyphs, looksLikeRomaji, romajiToKana } from './lib/japanese'
-import { detectLanguages, readCachedLanguages, type Language } from './lib/languages'
+import { detectLanguages, hasCachedLanguages, readCachedLanguages, type DetectedLanguages } from './lib/languages'
 import {
   classifySpotifyInput,
   fetchSpotifyInfo,
@@ -31,6 +30,11 @@ import {
   type SpotifyLink,
 } from './lib/spotify'
 import {
+  DEFAULT_DISPLAY_OPTIONS,
+  DEFAULT_HISTORY,
+  DEFAULT_IME,
+  DEFAULT_KANJI_OPEN,
+  DEFAULT_LANGUAGE_CHOICE,
   READER_STORAGE_KEYS,
   readDisplayOptions,
   readIme,
@@ -111,9 +115,19 @@ function detect(text: string): Exclude<Mode, 'auto'> {
   return looksLikeRomaji(text) ? 'romaji' : 'english'
 }
 
+function sameDetectedLanguages(a: DetectedLanguages | undefined, b: DetectedLanguages): boolean {
+  if (!a) return false
+  if (a === b) return true
+  return (
+    a.detected === b.detected &&
+    a.translationConfigured === b.translationConfigured &&
+    a.languages.length === b.languages.length &&
+    a.languages.every((item, index) => item.code === b.languages[index]?.code && item.name === b.languages[index]?.name)
+  )
+}
+
 export default function ReaderApp({ title }: { title: string }) {
   const { t, lang } = useReaderI18n()
-  const hydrated = useHydrated()
   const [hydratedSynced, setHydratedSynced] = useState(false)
   const [text, setText] = useState('')
   const [mode, setMode] = useState<Mode>('auto')
@@ -130,10 +144,10 @@ export default function ReaderApp({ title }: { title: string }) {
   const [kanji, setKanji] = useState<string>()
   const [linkKanji, setLinkKanji] = useState<string>()
   // Song mode can fold the kanji panel away to give the lyrics the full width.
-  const [kanjiOpen, setKanjiOpen] = useState(true)
+  const [kanjiOpen, setKanjiOpen] = useState(DEFAULT_KANJI_OPEN)
   const [selected, setSelected] = useState<number>()
-  const [options, setOptions] = useState<DisplayOptions>({ furigana: true, romaji: true })
-  const [history, setHistory] = useState<string[]>([])
+  const [options, setOptions] = useState<DisplayOptions>(DEFAULT_DISPLAY_OPTIONS)
+  const [history, setHistory] = useState<string[]>(DEFAULT_HISTORY)
   const [chipTab, setChipTab] = useState<'examples' | 'recent'>('recent')
   const clearHistory = () => {
     setHistory([])
@@ -144,25 +158,26 @@ export default function ReaderApp({ title }: { title: string }) {
   const [spotifyRetry, setSpotifyRetry] = useState(0)
   const [translated, setTranslated] = useState<{ source: string; target: string; value: Translation }>()
   const [translationRetry, setTranslationRetry] = useState(0)
-  const [langs, setLangs] = useState<{ languages: Language[]; detected: string; translationConfigured: boolean }>()
+  const [langs, setLangs] = useState<DetectedLanguages>()
   const [pasteFeedback, setPasteFeedback] = useState<string>()
   const pasteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const [choice, setChoice] = useState<LanguageChoice>({ mode: 'auto' })
+  const [choice, setChoice] = useState<LanguageChoice>(DEFAULT_LANGUAGE_CHOICE)
   const target = targetOf(choice, langs?.detected, lang)
   const run = useRef(0)
   // The input method turns typed romaji into kana as it is typed, like a Japanese keyboard.
-  const [ime, setIme] = useState(false)
+  const [ime, setIme] = useState(DEFAULT_IME)
   const textarea = useRef<HTMLTextAreaElement>(null)
   const spotifyHintId = useId()
 
-  // Hydrate browser-only URL parameters and stored preferences once after hydration completes.
-  if (hydrated && !hydratedSynced) {
-    setHydratedSynced(true)
+  // Hydrate browser-only URL parameters, stored preferences, and cached languages once after mount.
+  useEffect(() => {
     const initial = new URLSearchParams(window.location.search)
     const initialQuery = initial.get('q')
     const initialMode = parseMode(initial.get('m'))
     const initialFrom = initial.get('from')
     const initialKanji = initial.get('kanji')?.trim()
+    const cachedLangs = readCachedLanguages()
+    /* eslint-disable react-hooks/set-state-in-effect */
     if (initialQuery) setText(initialQuery)
     if (initialMode !== 'auto') setMode(initialMode)
     if (initialFrom === 'words' || initialFrom === 'kanji') setFromModule(initialFrom)
@@ -171,10 +186,11 @@ export default function ReaderApp({ title }: { title: string }) {
     setOptions(readDisplayOptions())
     setHistory(readReaderHistory())
     setChoice(readLanguageChoice())
-    const cachedLangs = readCachedLanguages()
     if (cachedLangs) setLangs(cachedLangs)
     setIme(readIme())
-  }
+    setHydratedSynced(true)
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [])
   // A ?kanji= link is only honoured once the dictionary knows the character.
   const knownLinkKanji = useMemo(() => {
     void dictVersion
@@ -187,31 +203,38 @@ export default function ReaderApp({ title }: { title: string }) {
     setBootAttempt((n) => n + 1)
   }
 
-  useEffect(() => {
-    if (hydratedSynced) writeJson(READER_STORAGE_KEYS.display, options)
-  }, [hydratedSynced, options])
-  useEffect(() => {
-    if (hydratedSynced) writeJson(READER_STORAGE_KEYS.kanjiOpen, kanjiOpen)
-  }, [hydratedSynced, kanjiOpen])
-  useEffect(() => {
-    if (hydratedSynced) writeJson(READER_STORAGE_KEYS.ime, ime)
-  }, [hydratedSynced, ime])
+  const updateOptions = useCallback((next: DisplayOptions) => {
+    setOptions(next)
+    writeJson(READER_STORAGE_KEYS.display, next)
+  }, [])
+  const updateKanjiOpen = useCallback((next: boolean) => {
+    setKanjiOpen(next)
+    writeJson(READER_STORAGE_KEYS.kanjiOpen, next)
+  }, [])
+  const updateChoice = useCallback((next: LanguageChoice) => {
+    setChoice(next)
+    // Only the mode is kept for "auto", so the language follows the visitor's country.
+    writeJson(READER_STORAGE_KEYS.translateTo, next)
+  }, [])
 
   const toggleIme = () => {
+    const next = !ime
     // Kana typed with it on is Japanese, so a Romaji or English tab would read it wrongly.
-    if (!ime && (mode === 'romaji' || mode === 'english')) setMode('auto')
-    setIme(!ime)
+    if (next && (mode === 'romaji' || mode === 'english')) setMode('auto')
+    setIme(next)
+    writeJson(READER_STORAGE_KEYS.ime, next)
     textarea.current?.focus()
   }
-  // Only the mode is kept for "auto", so the language follows the visitor's country.
-  useEffect(() => {
-    if (hydratedSynced) writeJson(READER_STORAGE_KEYS.translateTo, choice)
-  }, [hydratedSynced, choice])
+
   useEffect(() => {
     if (!hydratedSynced) return
+    const skipLocale = choice.mode !== 'auto'
+    if (hasCachedLanguages({ skipLocale })) return
     let cancelled = false
-    detectLanguages({ skipLocale: choice.mode !== 'auto' }).then((next) => {
-      if (!cancelled) setLangs(next)
+    detectLanguages({ skipLocale }).then((next) => {
+      if (!cancelled) {
+        setLangs((current) => (sameDetectedLanguages(current, next) ? current : next))
+      }
     })
     return () => {
       cancelled = true
@@ -479,9 +502,10 @@ export default function ReaderApp({ title }: { title: string }) {
   }, [])
   const openKanji = useCallback((char: string) => {
     setKanji(char)
-    setKanjiOpen(true)
-  }, [])
-  const showKanjiPanel = useCallback(() => setKanjiOpen(true), [])
+    updateKanjiOpen(true)
+  }, [updateKanjiOpen])
+  const showKanjiPanel = useCallback(() => updateKanjiOpen(true), [updateKanjiOpen])
+  const hideKanjiPanel = useCallback(() => updateKanjiOpen(false), [updateKanjiOpen])
   const closeKanji = useCallback(() => {
     setKanji(undefined)
     setLinkKanji(undefined)
@@ -542,8 +566,8 @@ export default function ReaderApp({ title }: { title: string }) {
   }, [announce, visibleAnalysisError, t])
 
   const language = useMemo(
-    () => ({ languages: langs?.languages ?? [], detected: langs?.detected, choice, onChoice: setChoice, target }),
-    [langs, choice, target],
+    () => ({ languages: langs?.languages ?? [], detected: langs?.detected, choice, onChoice: updateChoice, target }),
+    [langs, choice, updateChoice, target],
   )
 
   // Wide screens keep the kanji in a side panel; narrow ones open it as a sheet.
@@ -841,7 +865,7 @@ export default function ReaderApp({ title }: { title: string }) {
                 text={result.text}
                 segments={result.segments}
                 options={options}
-                onOptions={setOptions}
+                onOptions={updateOptions}
                 selected={selected}
                 onSelect={selectWord}
               />
@@ -871,7 +895,7 @@ export default function ReaderApp({ title }: { title: string }) {
                   lines={lines}
                   translation={translation}
                   options={options}
-                  onOptions={setOptions}
+                  onOptions={updateOptions}
                   language={language}
                   selected={selected}
                   onSelect={toggleSelected}
@@ -954,7 +978,7 @@ export default function ReaderApp({ title }: { title: string }) {
                     {lang !== 'ja' && <span lang="ja" aria-hidden="true" className="font-hand text-[15px] text-primary">漢字</span>}
                   </div>
                   {lyrics && (
-                    <IconButton label={t('reader.hideKanjiPanel')} onClick={() => setKanjiOpen(false)}>
+                    <IconButton label={t('reader.hideKanjiPanel')} onClick={hideKanjiPanel}>
                       <PanelRightClose className="size-4" />
                     </IconButton>
                   )}
