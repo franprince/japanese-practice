@@ -65,15 +65,33 @@ function announced() {
     .join(' ')
 }
 
+function politeSlots() {
+  return Array.from(document.querySelectorAll('[data-live-announcer] [role="status"]')).map(
+    (region) => region.textContent,
+  )
+}
+
+function assertiveSlots() {
+  return Array.from(document.querySelectorAll('[data-live-announcer] [role="alert"]')).map(
+    (region) => region.textContent,
+  )
+}
+
+function visibleText(text: string) {
+  return screen.getAllByText(text).find((el) => !el.closest('[data-live-announcer]'))
+}
+
 function pageAlerts() {
   return Array.from(document.querySelectorAll('[role="alert"]')).filter((el) => !el.closest('[data-live-announcer]'))
 }
 
-function spotifyStatus(title: string) {
-  const status = screen.getByText(title).closest('[role="status"]')
-  expect(status).not.toBeNull()
-  expect(status).toHaveAttribute('aria-live', 'polite')
-  return status as HTMLElement
+function spotifyBanner(title: string) {
+  const heading = screen.getByText(title)
+  expect(heading.closest('[role="status"]')).toBeNull()
+  expect(heading.closest('[aria-live]')).toBeNull()
+  const banner = heading.parentElement
+  expect(banner).not.toBeNull()
+  return banner as HTMLElement
 }
 
 function renderReader(lang: Language) {
@@ -94,11 +112,15 @@ describe('Inline Spotify validation guidance', () => {
     const textarea = screen.getByLabelText('Text to read')
     fireEvent.change(textarea, { target: { value: 'https://open.spotify.com/track/notavalidtrackid999' } })
 
-    const status = spotifyStatus("This doesn't look like a valid Spotify link")
-    expect(status).toHaveTextContent('open.spotify.com/track/')
-    expect(status).toHaveTextContent('spotify:track:')
-    expect(status.querySelector('button')).toBeNull()
+    const banner = spotifyBanner("This doesn't look like a valid Spotify link")
+    expect(banner).toHaveTextContent('open.spotify.com/track/')
+    expect(banner).toHaveTextContent('spotify:track:')
+    expect(banner.querySelector('button')).toBeNull()
     expect(pageAlerts()).toEqual([])
+    await waitFor(() => {
+      expect(announced()).toContain("This doesn't look like a valid Spotify link")
+      expect(announced()).toContain('open.spotify.com/track/')
+    })
     expect(textarea).toHaveAttribute('aria-invalid', 'true')
     expect(textarea).toHaveAccessibleDescription(/open\.spotify\.com\/track\//)
 
@@ -131,9 +153,13 @@ describe('Inline Spotify validation guidance', () => {
     const textarea = screen.getByLabelText('Texto para leer')
     fireEvent.change(textarea, { target: { value: 'https://spotify.link/abc123XYZ' } })
 
-    const status = spotifyStatus('No se admiten enlaces acortados de Spotify')
-    expect(status).toHaveTextContent('open.spotify.com/track/')
+    const banner = spotifyBanner('No se admiten enlaces acortados de Spotify')
+    expect(banner).toHaveTextContent('open.spotify.com/track/')
     expect(pageAlerts()).toEqual([])
+    await waitFor(() => {
+      expect(announced()).toContain('No se admiten enlaces acortados de Spotify')
+      expect(announced()).toContain('open.spotify.com/track/')
+    })
     expect(textarea).toHaveAttribute('aria-invalid', 'true')
 
     const englishRadio = screen.getByRole('radio', { name: 'Inglés' })
@@ -194,6 +220,80 @@ describe('English lookup empty-state guidance', () => {
     await waitFor(() => {
       expect(screen.getByText('to remember; to memorize')).toBeInTheDocument()
       expect(screen.queryByText('No matches in the English dictionary')).toBeNull()
+    })
+  })
+})
+
+describe('Reader transient status and error announcements', () => {
+  it('announces repeated paste failures through LiveAnnouncerProvider without mounting an inline live span', async () => {
+    const user = userEvent.setup()
+    const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { readText: async () => { throw new Error('Permission denied') } },
+      configurable: true,
+      writable: true,
+      enumerable: true,
+    })
+
+    try {
+      renderReader('en')
+      const pasteButton = screen.getByRole('button', { name: 'Paste' })
+
+      await user.click(pasteButton)
+      await waitFor(() => {
+        const feedback = visibleText('Clipboard blocked — use Ctrl/Cmd+V')
+        expect(feedback).toBeDefined()
+        expect(feedback).not.toHaveAttribute('role')
+        expect(feedback).not.toHaveAttribute('aria-live')
+        expect(politeSlots()).toEqual(['Clipboard blocked — use Ctrl/Cmd+V', ''])
+      })
+
+      await user.click(pasteButton)
+      await waitFor(() => {
+        expect(politeSlots()).toEqual(['', 'Clipboard blocked — use Ctrl/Cmd+V'])
+      })
+    } finally {
+      if (original) Object.defineProperty(navigator, 'clipboard', original)
+      else Reflect.deleteProperty(navigator, 'clipboard')
+    }
+  })
+
+  it('announces dictionary load failure assertively without mounting an inline role="alert"', async () => {
+    const failCore = spyOn(dictionary, 'loadCore').mockImplementationOnce(async () => {
+      throw new Error('network error')
+    })
+
+    try {
+      const user = userEvent.setup()
+      renderReader('en')
+      await user.type(screen.getByLabelText('Text to read'), 'water')
+      await waitFor(() => {
+        const cardText = visibleText('The dictionary could not be loaded. Please try again.')
+        expect(cardText).toBeDefined()
+        expect(cardText?.closest('[role="alert"]')).toBeNull()
+        expect(pageAlerts()).toEqual([])
+        expect(assertiveSlots()).toContain('The dictionary could not be loaded. Please try again.')
+      })
+    } finally {
+      failCore.mockRestore()
+    }
+  })
+
+  it('announces analysis failure assertively without mounting an inline role="alert"', async () => {
+    searchEnglishSpy.mockImplementationOnce(async () => {
+      throw new Error('boom')
+    })
+
+    renderReader('en')
+    const textarea = screen.getByLabelText('Text to read')
+    fireEvent.change(textarea, { target: { value: 'hello world' } })
+
+    await waitFor(() => {
+      const cardText = visibleText('Could not analyze this text. Please try again.')
+      expect(cardText).toBeDefined()
+      expect(cardText?.closest('[role="alert"]')).toBeNull()
+      expect(pageAlerts()).toEqual([])
+      expect(assertiveSlots()).toContain('Could not analyze this text. Please try again.')
     })
   })
 })

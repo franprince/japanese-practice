@@ -93,7 +93,7 @@ export function NumberPad({
       <div className="grid grid-cols-[1fr_auto_1fr] gap-2 mt-2.5 sm:mt-3 sm:grid-cols-3">
         <Button
           variant="outline"
-          className="pad-key h-11 text-sm font-medium hover:bg-destructive/20 hover:text-destructive hover:border-destructive/50 transition-all bg-transparent"
+          className="pad-key h-11 text-sm font-medium hover:bg-destructive/20 hover:text-destructive hover:border-destructive transition-all bg-transparent"
           onClick={onClear}
           disabled={disabled}
         >

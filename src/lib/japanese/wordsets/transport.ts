@@ -1,5 +1,5 @@
 /** Fetch/revalidate metadata and verify streamed immutable payloads. */
-import type { DatasetLanguage, StoredWordsetEnvelope, WordsetFetch, WordsetMetadata, WordsetTier, WordSets } from "./contracts"
+import type { DatasetLanguage, StoredWordsetEnvelope, WordsetFetch, WordsetManifest, WordsetMetadata, WordsetTier, WordSets } from "./contracts"
 import { WordsetError, wordsetFailure as failure } from "./errors"
 import { WORDSET_MANIFEST_URL, resolveWordsetTierMetadata, validateManifest } from "./manifest"
 import { defaultWordsetDecoder, type WordsetDecoder } from "./worker-client"
@@ -11,9 +11,10 @@ export type DownloadedWordset = {
 
 const checkAbort = (signal?: AbortSignal) => { signal?.throwIfAborted() }
 
-export async function fetchWordsetMetadata(
-  fetcher: WordsetFetch, lang: DatasetLanguage, signal?: AbortSignal, tier: WordsetTier = "full",
-): Promise<WordsetMetadata> {
+export async function fetchWordsetManifest(
+  fetcher: WordsetFetch,
+  signal?: AbortSignal,
+): Promise<WordsetManifest> {
   signal?.throwIfAborted()
   let response: Response
   try {
@@ -32,7 +33,14 @@ export async function fetchWordsetMetadata(
   let value: unknown
   try { value = JSON.parse(body) }
   catch (error) { throw new WordsetError("parse", error) }
-  return resolveWordsetTierMetadata(validateManifest(value).datasets[lang], tier)
+  return validateManifest(value)
+}
+
+export async function fetchWordsetMetadata(
+  fetcher: WordsetFetch, lang: DatasetLanguage, signal?: AbortSignal, tier: WordsetTier = "full",
+): Promise<WordsetMetadata> {
+  const manifest = await fetchWordsetManifest(fetcher, signal)
+  return resolveWordsetTierMetadata(manifest.datasets[lang], tier)
 }
 
 export async function downloadWordsetWithEnvelope(

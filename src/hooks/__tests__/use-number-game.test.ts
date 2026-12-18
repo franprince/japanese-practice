@@ -102,4 +102,32 @@ describe("Number answer syntax", () => {
         expect(result.current.currentNumber).toBe(questionBefore)
         expect(result.current.userAnswer).toBe("二")
     })
+
+    it.each([
+        [300, "さんびゃく", "sanbyaku"],
+        [600, "ろっぴゃく", "roppyaku"],
+        [800, "はっぴゃく", "happyaku"],
+        [3000, "さんぜん", "sanzen"],
+        [8000, "はっせん", "hassen"],
+    ])("derives hiragana reading and romaji for %i", (value, expectedReading, expectedRomaji) => {
+        const { result } = renderHook(() =>
+            useNumberGame({ difficulty: "expert", mode: "arabicToKanji", reviewQuestions: [value], sessionId: 1, onSessionEvent: () => {} })
+        )
+        expect(result.current.correctAnswerHiragana).toBe(expectedReading)
+        expect(result.current.correctAnswerRomaji).toBe(expectedRomaji)
+    })
+
+    it("derives accurate romaji and hiragana readings for irregular and compound numbers", () => {
+        const { result } = renderHook(() =>
+            useNumberGame({ difficulty: "expert", mode: "arabicToKanji", reviewQuestions: [38600, 300], sessionId: 1, onSessionEvent: () => {} })
+        )
+        expect(result.current.correctAnswerKanji).toBe("三万八千六百")
+        expect(result.current.correctAnswerRomaji).toBe("sanman hassen roppyaku")
+        expect(result.current.correctAnswerHiragana).toBe("さんまん はっせん ろっぴゃく")
+
+        act(() => result.current.handleSkip())
+        expect(result.current.correctAnswerKanji).toBe("三百")
+        expect(result.current.correctAnswerRomaji).toBe("sanbyaku")
+        expect(result.current.correctAnswerHiragana).toBe("さんびゃく")
+    })
 })

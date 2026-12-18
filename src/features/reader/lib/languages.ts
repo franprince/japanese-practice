@@ -1,6 +1,7 @@
 // Translation target languages: which ones exist, which one fits the visitor,
 // and how to name and search them. Codes are DeepL's (ES, PT-BR, ZH-HANS…).
 
+import { getSessionStorage } from './session-cache'
 import { readLanguageChoice } from './storage'
 
 export type Language = { code: string; name: string }
@@ -190,14 +191,6 @@ let cachedLanguagesPayload: CachedLanguagesPayload | undefined
 let cachedLocalePayload: CachedLocalePayload | undefined
 let inFlightLanguages: Promise<CachedLanguagesPayload | undefined> | undefined
 let inFlightLocale: Promise<CachedLocalePayload | undefined> | undefined
-
-function getSessionStorage(): Storage | null {
-  try {
-    return typeof sessionStorage === 'undefined' ? null : sessionStorage
-  } catch {
-    return null
-  }
-}
 
 function readSessionValue<T>(key: string, validate: (value: unknown) => value is T): T | undefined {
   const storage = getSessionStorage()
