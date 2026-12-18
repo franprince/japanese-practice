@@ -71,7 +71,22 @@ describe("RootLayout and WordsLayout scoping", () => {
     expect(parseStaticValueImports("src/components/game/practice-settings.tsx")).not.toContain("./practice-settings-dialog")
     expect(parseStaticValueImports("src/components/game/practice-settings-trigger.tsx")).not.toContain("@radix-ui/react-dialog")
 
-    expect(parseStaticValueImports("src/features/reader/reader-app.tsx")).not.toContain("./components/KanjiSheet")
+    const readerAppImports = parseStaticValueImports("src/features/reader/reader-app.tsx")
+    expect(readerAppImports).not.toContain("./components/KanjiSheet")
+    expect(readerAppImports).not.toContain("./components/KanjiDetails")
+    expect(readerAppImports).not.toContain("./components/LyricsView")
+    expect(readerAppImports).not.toContain("./components/SentenceView")
+    expect(readerAppImports).not.toContain("./components/WordCard")
+    expect(readerAppImports).not.toContain("./lib/analyze")
+    expect(readerAppImports).not.toContain("./lib/glyph-normalize")
+    expect(readerAppImports).not.toContain("./lib/glyph-map")
+    expect(readerAppImports).not.toContain("./lib/spotify")
+    expect(readerAppImports).not.toContain("./lib/translate")
+
+    const japaneseLibImports = parseStaticValueImports("src/features/reader/lib/japanese.ts")
+    expect(japaneseLibImports).not.toContain("./glyph-map")
+    expect(japaneseLibImports).not.toContain("./glyph-normalize")
+
     expect(parseStaticValueImports("src/features/reader/components/KanjiDetails.tsx")).not.toContain("@/components/ui/dialog")
     expect(parseStaticValueImports("src/features/reader/components/KanjiDetails.tsx")).not.toContain("@radix-ui/react-dialog")
   })
