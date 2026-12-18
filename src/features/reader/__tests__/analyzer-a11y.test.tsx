@@ -1,3 +1,4 @@
+import { LiveAnnouncerProvider } from '@/components/ui/live-region'
 import { I18nProvider } from '@/lib/i18n'
 import type { ReactElement } from 'react'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
@@ -10,7 +11,18 @@ import { DisplayControls, type DisplayOptions } from '../components/SentenceView
 import { LyricsView } from '../components/LyricsView'
 import { ActiveKanji, KanjiChips, SegmentCard } from '../components/WordCard'
 import type { Segment } from '../lib/analyze'
-const render = (view: ReactElement) => renderView(<I18nProvider initialLang="en">{view}</I18nProvider>)
+const render = (view: ReactElement) =>
+  renderView(
+    <I18nProvider initialLang="en">
+      <LiveAnnouncerProvider>{view}</LiveAnnouncerProvider>
+    </I18nProvider>,
+  )
+
+function politeSlots() {
+  return Array.from(document.querySelectorAll('[data-live-announcer] [role="status"]')).map(
+    (slot) => slot.textContent,
+  )
+}
 
 import { resetTokenizerForTests } from '../lib/tokenizer'
 import * as dictionary from '../lib/dictionary'
@@ -120,7 +132,10 @@ describe('JapaneseTextarea accessibility', () => {
     fireEvent.keyDown(combobox, { key: ' ' })
 
     await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent('Converting…')
+      const converting = screen.getByText('Converting…', { selector: 'p' })
+      expect(converting).not.toHaveAttribute('role')
+      expect(converting).not.toHaveAttribute('aria-live')
+      expect(politeSlots()).toEqual(['Converting…', ''])
     })
     expect(screen.queryByRole('listbox')).toBeNull()
     expect(combobox).toHaveAttribute('aria-expanded', 'false')
@@ -302,5 +317,66 @@ describe('WordCard accessible names', () => {
     expect(chip).not.toHaveAttribute('aria-label')
     expect(chip).toHaveAttribute('title', 'Show 日 in the kanji panel')
     expect(chip).toHaveAttribute('aria-pressed', 'true')
+  })
+})
+
+describe('LyricsView live-region announcements', () => {
+  it('announces translating once per pending transition without mounting per-group role="status" nodes', async () => {
+    const lines = [
+      { text: '猫を見た', segments: [] },
+      { text: '犬も見た', segments: [] },
+    ]
+    const language = { languages: [], choice: { mode: 'auto' as const }, onChoice: () => {} }
+    const viewProps = {
+      text: '猫を見た\n犬も見た',
+      lines,
+      options: { furigana: true, romaji: true },
+      onOptions: () => {},
+      language,
+      onSelect: () => {},
+      onKanji: () => {},
+    }
+
+    const { container, rerender } = render(
+      <LyricsView {...viewProps} translation={{ status: 'loading' }} />,
+    )
+
+    const inlineStatuses = Array.from(container.querySelectorAll('[role="status"]')).filter(
+      (el) => !el.closest('[data-live-announcer]'),
+    )
+    expect(inlineStatuses).toHaveLength(0)
+
+    await waitFor(() => {
+      expect(politeSlots()).toEqual(['Translating', ''])
+    })
+
+    // Re-rendering while still pending must not duplicate the announcement.
+    rerender(
+      <I18nProvider initialLang="en">
+        <LiveAnnouncerProvider>
+          <LyricsView {...viewProps} selected={0} translation={{ status: 'loading' }} />
+        </LiveAnnouncerProvider>
+      </I18nProvider>,
+    )
+    expect(politeSlots()).toEqual(['Translating', ''])
+
+    // Transitioning done -> loading announces once again via the alternate slot.
+    rerender(
+      <I18nProvider initialLang="en">
+        <LiveAnnouncerProvider>
+          <LyricsView {...viewProps} translation={{ status: 'done', value: 'Saw a cat\nSaw a dog', provider: 'DeepL' }} />
+        </LiveAnnouncerProvider>
+      </I18nProvider>,
+    )
+    rerender(
+      <I18nProvider initialLang="en">
+        <LiveAnnouncerProvider>
+          <LyricsView {...viewProps} translation={{ status: 'loading' }} />
+        </LiveAnnouncerProvider>
+      </I18nProvider>,
+    )
+    await waitFor(() => {
+      expect(politeSlots()).toEqual(['', 'Translating'])
+    })
   })
 })

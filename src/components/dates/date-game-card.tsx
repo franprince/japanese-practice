@@ -75,7 +75,7 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
             type="button"
             onClick={() => setShowNumbers(!showNumbers)}
             aria-label={toggleLabel}
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border/60 bg-secondary/50 px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-secondary/50 px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             title={toggleLabel}
           >
             {showNumbers ? <Type className="h-4 w-4 shrink-0" aria-hidden="true" /> : <Hash className="h-4 w-4 shrink-0" aria-hidden="true" />}
@@ -122,6 +122,7 @@ export function DateGameCard({ mode, sessionId, onSessionEvent, disableNext = fa
             userAnswerLang={userAnswerLang}
             romaji={question.romaji}
             additionalInfo={question.kanji && <p lang="ja" className="text-lg text-primary">{question.kanji}</p>}
+            speechText={question.answer}
             t={t}
           />
         </div>

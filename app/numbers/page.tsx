@@ -31,7 +31,7 @@ export default function Page() {
           type="button"
           aria-pressed={draft.mode === mode}
           onClick={() => update({ mode })}
-          className={`min-h-11 rounded-xl border p-3 text-sm font-medium transition-colors ${draft.mode === mode ? "bg-primary text-primary-foreground border-primary" : "bg-secondary border-border hover:border-primary/30 text-muted-foreground hover:text-foreground"}`}
+          className={`min-h-11 rounded-xl border p-3 text-sm font-medium transition-colors ${draft.mode === mode ? "bg-primary text-primary-foreground border-primary" : "bg-secondary border-border hover:border-primary text-muted-foreground hover:text-foreground"}`}
         >{renderModeLabel(mode, t)}</button>)}
       </div>
     </>}

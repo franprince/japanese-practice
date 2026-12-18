@@ -26,7 +26,7 @@ export function DateModeSelector({ mode, onModeChange }: DateModeSelectorProps) 
       value={mode}
       onValueChange={onModeChange}
       ariaLabel={t("modeLabel")}
-      className="flex flex-wrap items-center gap-0.5 p-1 rounded-full bg-card/70 border border-border/60"
+      className="flex flex-wrap items-center gap-0.5 p-1 rounded-full bg-card/70 border border-border"
       options={modes.map(({ value, labelKey, icon }) => ({
         value,
         content: (

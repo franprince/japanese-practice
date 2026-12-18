@@ -473,3 +473,240 @@ describe('bounded chunk concurrency', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('stanza-aware chunk packing and per-chunk client cache', () => {
+  // 12 stanzas x 9 lines + 11 blank separators = 119 lines, 3,169 total characters.
+  function benchmarkPassage(): string[] {
+    const lines: string[] = []
+    let lineIndex = 0
+    for (let stanza = 0; stanza < 12; stanza += 1) {
+      if (stanza > 0) lines.push('')
+      for (let row = 0; row < 9; row += 1) {
+        const tag = `${String(stanza + 1).padStart(2, '0')}${row}`
+        const targetLength = lineIndex < 27 ? 29 : 28
+        const prefix = '花'.repeat(targetLength - tag.length)
+        lines.push(`${prefix}${tag}`)
+        lineIndex += 1
+      }
+    }
+    return lines
+  }
+
+  function mockLinesFetch(requests: string[]) {
+    return vi.fn(async (url: string) => {
+      const params = new URL(url, 'http://localhost').searchParams
+      const text = params.get('text')!
+      requests.push(text)
+      const lines = text.split('\n')
+      const translated = lines.map((line) => (line ? `T:${line.slice(-3)}` : ''))
+      return Response.json({
+        text: translated.join('\n'),
+        groups: translated.map((entry, i) => ({ start: i, end: i, text: entry })),
+      })
+    })
+  }
+
+  it('reuses 3 cached chunks and sends 1 request when editing stanza 12 of the 119-line benchmark passage', async () => {
+    const source = benchmarkPassage()
+    expect(source).toHaveLength(119)
+    expect([...source.join('\n')].length).toBe(3169)
+
+    const requests: string[] = []
+    const fetch = mockLinesFetch(requests)
+    vi.stubGlobal('fetch', fetch)
+
+    const firstMod = await service()
+    const initial = await firstMod.translateLines(source, 'EN-US')
+    expect(requests).toHaveLength(4)
+    expect(requests.join('\n')).toBe(source.join('\n'))
+    // Every chunk boundary must align to a blank-line stanza break (chunks 1-3 begin with a blank line).
+    expect(requests.slice(1).every((chunkText) => chunkText.startsWith('\n'))).toBe(true)
+    expect(initial.lines).toEqual(source.map((line) => (line ? `T:${line.slice(-3)}` : '')))
+
+    // Edit one line in stanza 12 (the final line): only chunk 4 should be re-fetched.
+    const edited = [...source]
+    edited[edited.length - 1] = `${'星'.repeat(25)}999`
+    const updated = await firstMod.translateLines(edited, 'EN-US')
+    expect(requests).toHaveLength(5)
+    expect(requests[4]).toContain('999')
+    expect(updated.lines).toEqual(edited.map((line) => (line ? `T:${line.slice(-3)}` : '')))
+
+    // Reload module (empty in-memory Map) and edit stanza 12 again: chunks 1-3 hit sessionStorage.
+    const reloadedMod = await service()
+    const editedAgain = [...source]
+    editedAgain[editedAgain.length - 1] = `${'月'.repeat(25)}888`
+    const reloaded = await reloadedMod.translateLines(editedAgain, 'EN-US')
+    expect(requests).toHaveLength(6)
+    expect(requests[5]).toContain('888')
+    expect(reloaded.lines).toEqual(editedAgain.map((line) => (line ? `T:${line.slice(-3)}` : '')))
+  })
+
+  it('keeps downstream chunk keys stable and remaps groups when inserting a line in stanza 1', async () => {
+    const source = benchmarkPassage()
+    const requests: string[] = []
+    const fetch = mockLinesFetch(requests)
+    vi.stubGlobal('fetch', fetch)
+
+    const { translateLines } = await service()
+    await translateLines(source, 'EN-US')
+    expect(requests).toHaveLength(4)
+
+    // Insert a short line in stanza 1 while keeping chunk 1 under MAX_BYTES (2,400) and MAX_CHARS (1,000).
+    const insertedLine = `${'風'.repeat(10)}777`
+    const withInsertion = [source[0]!, insertedLine, ...source.slice(1)]
+    const result = await translateLines(withInsertion, 'EN-US')
+
+    // Only chunk 1 should be fetched; chunks 2-4 retain identical keys and hit the client cache.
+    expect(requests).toHaveLength(5)
+    expect(requests[4]).toContain(insertedLine)
+    expect(result.lines).toEqual(withInsertion.map((line) => (line ? `T:${line.slice(-3)}` : '')))
+    expect(result.groups).toEqual(
+      withInsertion.map((line, i) => ({ start: i, end: i, text: line ? `T:${line.slice(-3)}` : '' })),
+    )
+  })
+
+  it('splits at stanza boundaries when stanzas fit and falls back to line splitting for an oversized stanza', async () => {
+    const stanza1 = Array.from({ length: 4 }, (_, i) => `${'春'.repeat(40)}1${i}`)
+    const oversizedStanza = Array.from({ length: 20 }, (_, i) => `${'夏'.repeat(50)}2${String(i).padStart(2, '0')}`)
+    const stanza3 = Array.from({ length: 4 }, (_, i) => `${'秋'.repeat(40)}3${i}`)
+    const source = [...stanza1, '', ...oversizedStanza, '', ...stanza3]
+
+    const requests: string[] = []
+    vi.stubGlobal('fetch', mockLinesFetch(requests))
+
+    const { translateLines } = await service()
+    const result = await translateLines(source, 'EN-US')
+
+    expect(requests[0]).toBe(stanza1.join('\n'))
+    expect(requests.at(-1)).toBe(['', ...stanza3].join('\n'))
+    expect(requests.length).toBeGreaterThan(3)
+    expect(requests.join('\n')).toBe(source.join('\n'))
+    expect(result.lines).toEqual(source.map((line) => (line ? `T:${line.slice(-3)}` : '')))
+  })
+
+  it('caches prose chunks across edits and module reloads in translate()', async () => {
+    const chunks = Array.from({ length: 4 }, (_, i) => `${'猫'.repeat(700)}${i}。`)
+    const requests: string[] = []
+    const fetch = vi.fn(async (url: string) => {
+      const text = new URL(url, 'http://localhost').searchParams.get('text')!
+      requests.push(text)
+      return Response.json({ text: `Prose ${text.at(-2)}` })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const firstMod = await service()
+    const initial = await firstMod.translate(chunks.join(''), 'EN-US')
+    expect(requests).toHaveLength(4)
+    expect(initial).toEqual({ text: 'Prose 0 Prose 1 Prose 2 Prose 3', provider: 'DeepL' })
+
+    const edited = [...chunks.slice(0, 3), `${'猫'.repeat(700)}9。`].join('')
+    const updated = await firstMod.translate(edited, 'EN-US')
+    expect(requests).toHaveLength(5)
+    expect(updated).toEqual({ text: 'Prose 0 Prose 1 Prose 2 Prose 9', provider: 'DeepL' })
+
+    const reloadedMod = await service()
+    const editedAgain = [...chunks.slice(0, 3), `${'猫'.repeat(700)}8。`].join('')
+    const reloaded = await reloadedMod.translate(editedAgain, 'EN-US')
+    expect(requests).toHaveLength(6)
+    expect(reloaded).toEqual({ text: 'Prose 0 Prose 1 Prose 2 Prose 8', provider: 'DeepL' })
+  })
+
+  it('does not persist resolved chunk results when a sibling chunk fails or aborts', async () => {
+    const source = benchmarkPassage()
+    let call = 0
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      const current = call++
+      const text = new URL(url, 'http://localhost').searchParams.get('text')!
+      if (current === 0) {
+        const lines = text.split('\n')
+        const translated = lines.map((line) => (line ? `First:${line.slice(-3)}` : ''))
+        return Promise.resolve(Response.json({
+          text: translated.join('\n'),
+          groups: translated.map((entry, i) => ({ start: i, end: i, text: entry })),
+        }))
+      }
+      if (current === 1) {
+        return Promise.resolve(Response.json({ error: 'Rate limited', code: 'rate_limited' }, { status: 429 }))
+      }
+      const signal = init?.signal as AbortSignal
+      return new Promise<Response>((_resolve, reject) => {
+        signal.addEventListener('abort', () => {
+          reject(signal.reason ?? new DOMException('Aborted', 'AbortError'))
+        }, { once: true })
+      })
+    }))
+
+    const { translateLines, TranslationError } = await service()
+    await expect(translateLines(source, 'EN-US')).rejects.toThrow(TranslationError)
+    expect(sessionStorage.getItem('reader-cache-translations')).toBeNull()
+
+    // Even chunk 0 (which resolved before chunk 1 returned 429) must not be cached.
+    const retryRequests: string[] = []
+    vi.stubGlobal('fetch', mockLinesFetch(retryRequests))
+    const retried = await translateLines(source, 'EN-US')
+    expect(retryRequests).toHaveLength(4)
+    expect(retried.lines).toEqual(source.map((line) => (line ? `T:${line.slice(-3)}` : '')))
+  })
+
+  it('isolates chunk cache entries by mode and target language', async () => {
+    const requests: Array<{ format: string | null; v: string | null; to: string | null; text: string }> = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const params = new URL(url, 'http://localhost').searchParams
+      const text = params.get('text')!
+      requests.push({ format: params.get('format'), v: params.get('v'), to: params.get('to'), text })
+      return Response.json({ text: `${params.get('format') ?? 'text'}:${params.get('to')}:${text}` })
+    }))
+
+    const { translate, translateLines } = await service()
+    const chunkText = '昨日、猫を見た。'
+    await translate(chunkText, 'EN-US')
+    await translateLines([chunkText], 'EN-US')
+    await translateLines([chunkText], 'ES')
+
+    expect(requests).toEqual([
+      { format: null, v: '2', to: 'EN-US', text: chunkText },
+      { format: 'lines', v: '5', to: 'EN-US', text: chunkText },
+      { format: 'lines', v: '5', to: 'ES', text: chunkText },
+    ])
+  })
+
+  it('evicts oldest LRU entries when sessionStorage throws QuotaExceededError', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const text = new URL(url, 'http://localhost').searchParams.get('text')!
+      return Response.json({ text: `Out:${text}` })
+    }))
+
+    const store = new Map<string, string>()
+    let threwQuota = false
+    const fakeStorage = {
+      get length() { return store.size },
+      clear: () => store.clear(),
+      getItem: (key: string) => store.get(key) ?? null,
+      key: (index: number) => [...store.keys()][index] ?? null,
+      removeItem: (key: string) => { store.delete(key) },
+      setItem: (key: string, value: string) => {
+        if (value.length > 400) {
+          threwQuota = true
+          throw new DOMException('Quota exceeded', 'QuotaExceededError')
+        }
+        store.set(key, value)
+      },
+    } satisfies Storage
+
+    const originalDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+    Object.defineProperty(globalThis, 'sessionStorage', { value: fakeStorage, configurable: true })
+    try {
+      const { translate } = await service()
+      await translate('花'.repeat(60), 'EN-US')
+      await translate('月'.repeat(60), 'EN-US')
+      expect(threwQuota).toBe(true)
+
+      const stored = JSON.parse(fakeStorage.getItem('reader-cache-translations') ?? '[]') as Array<[string, unknown]>
+      expect(stored.length).toBeGreaterThan(0)
+      expect(stored.some(([key]) => key.includes('月'.repeat(60)))).toBe(true)
+      expect(stored.some(([key]) => key.includes('花'.repeat(60)))).toBe(false)
+    } finally {
+      if (originalDescriptor) Object.defineProperty(globalThis, 'sessionStorage', originalDescriptor)
+    }
+  })
+})
