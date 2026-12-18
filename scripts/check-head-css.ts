@@ -21,14 +21,16 @@ const FORBIDDEN_CJK_FAMILIES = [
 // Guard against regressions returning large CJK font stylesheets to <head>.
 export const MAX_HEAD_CSS_GZIP_BYTES = 25 * 1024
 
-// Guard against unhashed or unsubsetted bootstrap-injected CJK font stylesheets.
-export const VERSIONED_CJK_CSS_HREF_RE = /^\/fonts\/[a-f0-9]{12}\/notebook-cjk\.css$/
-export const MAX_BOOTSTRAP_CJK_CSS_GZIP_BYTES = 155 * 1024
+// Guard against unhashed or oversized bootstrap-injected CJK font stylesheets.
+export const VERSIONED_CJK_CORE_CSS_HREF_RE = /^\/fonts\/[a-f0-9]{12}\/notebook-cjk-core\.css$/
+export const VERSIONED_CJK_EXTENDED_CSS_HREF_RE = /^\/fonts\/[a-f0-9]{12}\/notebook-cjk-extended\.css$/
+export const MAX_BOOTSTRAP_CJK_CORE_CSS_GZIP_BYTES = 12 * 1024
+export const MAX_BOOTSTRAP_CJK_EXTENDED_CSS_GZIP_BYTES = 125 * 1024
 
 const HEAD_RE = /<head\b[^>]*>([\s\S]*?)<\/head>/i
 const LINK_TAG_RE = /<link\b[^>]*>/gi
 const SCRIPT_TAG_RE = /<script\b[^>]*>([\s\S]*?)<\/script>/gi
-const BOOTSTRAP_CJK_HREF_RE = /["'](\/fonts\/[^"']*notebook-cjk\.css)["']/g
+const BOOTSTRAP_CJK_HREF_RE = /["'](\/fonts\/[^"']*notebook-cjk[^"']*\.css)["']/g
 const ATTR_RE = /([a-zA-Z0-9_-]+)="([^"]*)"/g
 
 export function extractHeadStylesheetHrefs(html: string): string[] {
@@ -75,8 +77,10 @@ export interface RouteCssAudit {
   rawBytes: number
   gzipBytes: number
   bootstrapCjkHrefs: string[]
-  bootstrapCjkRawBytes: number
-  bootstrapCjkGzipBytes: number
+  bootstrapCjkCoreRawBytes: number
+  bootstrapCjkCoreGzipBytes: number
+  bootstrapCjkExtendedRawBytes: number
+  bootstrapCjkExtendedGzipBytes: number
   violations: string[]
 }
 
@@ -93,8 +97,10 @@ export async function auditPrerenderedHeadCss(rootDir = process.cwd()): Promise<
     const violations: string[] = []
     let rawBytes = 0
     let gzipBytes = 0
-    let bootstrapCjkRawBytes = 0
-    let bootstrapCjkGzipBytes = 0
+    let bootstrapCjkCoreRawBytes = 0
+    let bootstrapCjkCoreGzipBytes = 0
+    let bootstrapCjkExtendedRawBytes = 0
+    let bootstrapCjkExtendedGzipBytes = 0
 
     for (const href of hrefs) {
       if (href.includes("/fonts/") || href.includes("notebook-cjk")) {
@@ -123,16 +129,24 @@ export async function auditPrerenderedHeadCss(rootDir = process.cwd()): Promise<
       )
     }
 
+    let foundCore = false
+    let foundExtended = false
+
     if (bootstrapCjkHrefs.length === 0) {
-      violations.push("Missing bootstrap-injected CJK font stylesheet reference in <head> script")
+      violations.push("Missing bootstrap-injected CJK font stylesheet references in <head> script")
     } else {
       for (const href of bootstrapCjkHrefs) {
-        if (!VERSIONED_CJK_CSS_HREF_RE.test(href)) {
+        const isCore = VERSIONED_CJK_CORE_CSS_HREF_RE.test(href)
+        const isExtended = VERSIONED_CJK_EXTENDED_CSS_HREF_RE.test(href)
+        if (!isCore && !isExtended) {
           violations.push(
-            `Bootstrap-injected CJK font stylesheet URL must be versioned (/fonts/<12-hex>/notebook-cjk.css), found: ${href}`,
+            `Bootstrap-injected CJK font stylesheet URL must be versioned (/fonts/<12-hex>/notebook-cjk-{core,extended}.css), found: ${href}`,
           )
           continue
         }
+        if (isCore) foundCore = true
+        if (isExtended) foundExtended = true
+
         const resolvedCssPath = path.resolve(rootDir, "public", href.slice(1))
         const relToFonts = path.relative(publicFontsDir, resolvedCssPath)
         if (relToFonts.startsWith("..") || path.isAbsolute(relToFonts)) {
@@ -143,16 +157,33 @@ export async function auditPrerenderedHeadCss(rootDir = process.cwd()): Promise<
           const css = await readFile(resolvedCssPath)
           const raw = css.byteLength
           const gzip = gzipSync(css).byteLength
-          bootstrapCjkRawBytes += raw
-          bootstrapCjkGzipBytes += gzip
-          if (gzip > MAX_BOOTSTRAP_CJK_CSS_GZIP_BYTES) {
-            violations.push(
-              `Bootstrap-injected CJK CSS ${href} gzipped size ${(gzip / 1024).toFixed(1)} KB exceeds ${(MAX_BOOTSTRAP_CJK_CSS_GZIP_BYTES / 1024).toFixed(1)} KB budget`,
-            )
+          if (isCore) {
+            bootstrapCjkCoreRawBytes += raw
+            bootstrapCjkCoreGzipBytes += gzip
+            if (gzip > MAX_BOOTSTRAP_CJK_CORE_CSS_GZIP_BYTES) {
+              violations.push(
+                `Bootstrap-injected core CJK CSS ${href} gzipped size ${(gzip / 1024).toFixed(1)} KB exceeds ${(MAX_BOOTSTRAP_CJK_CORE_CSS_GZIP_BYTES / 1024).toFixed(1)} KB budget`,
+              )
+            }
+          } else {
+            bootstrapCjkExtendedRawBytes += raw
+            bootstrapCjkExtendedGzipBytes += gzip
+            if (gzip > MAX_BOOTSTRAP_CJK_EXTENDED_CSS_GZIP_BYTES) {
+              violations.push(
+                `Bootstrap-injected extended CJK CSS ${href} gzipped size ${(gzip / 1024).toFixed(1)} KB exceeds ${(MAX_BOOTSTRAP_CJK_EXTENDED_CSS_GZIP_BYTES / 1024).toFixed(1)} KB budget`,
+              )
+            }
           }
         } catch {
           violations.push(`Bootstrap-injected CJK font stylesheet file not found at public${href}`)
         }
+      }
+
+      if (!foundCore) {
+        violations.push("Missing versioned core CJK font stylesheet reference in <head> script")
+      }
+      if (!foundExtended) {
+        violations.push("Missing versioned extended CJK font stylesheet reference in <head> script")
       }
     }
 
@@ -162,8 +193,10 @@ export async function auditPrerenderedHeadCss(rootDir = process.cwd()): Promise<
       rawBytes,
       gzipBytes,
       bootstrapCjkHrefs,
-      bootstrapCjkRawBytes,
-      bootstrapCjkGzipBytes,
+      bootstrapCjkCoreRawBytes,
+      bootstrapCjkCoreGzipBytes,
+      bootstrapCjkExtendedRawBytes,
+      bootstrapCjkExtendedGzipBytes,
       violations,
     })
   }
@@ -178,9 +211,10 @@ if (import.meta.main) {
   for (const audit of audits) {
     const rawKb = (audit.rawBytes / 1024).toFixed(1)
     const gzipKb = (audit.gzipBytes / 1024).toFixed(1)
-    const cjkGzipKb = (audit.bootstrapCjkGzipBytes / 1024).toFixed(1)
+    const coreGzipKb = (audit.bootstrapCjkCoreGzipBytes / 1024).toFixed(1)
+    const extendedGzipKb = (audit.bootstrapCjkExtendedGzipBytes / 1024).toFixed(1)
     console.log(
-      `${audit.route.padEnd(12)} ${audit.stylesheets.length} stylesheet(s)  ${rawKb} KB raw / ${gzipKb} KB gzip  (bootstrap CJK: ${cjkGzipKb} KB gzip)`,
+      `${audit.route.padEnd(12)} ${audit.stylesheets.length} stylesheet(s)  ${rawKb} KB raw / ${gzipKb} KB gzip  (CJK core: ${coreGzipKb} KB, extended: ${extendedGzipKb} KB gzip)`,
     )
     for (const violation of audit.violations) {
       hasViolations = true
@@ -192,7 +226,7 @@ if (import.meta.main) {
     process.exitCode = 1
   } else {
     console.log(
-      "Head CSS audit passed: zero CJK @font-face stylesheets in render-blocking <head>, and bootstrap CJK CSS is versioned and within budget.",
+      "Head CSS audit passed: zero CJK @font-face stylesheets in render-blocking <head>, and versioned core & extended CJK CSS are within budget.",
     )
   }
 }

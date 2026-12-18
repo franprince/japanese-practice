@@ -9,19 +9,18 @@ import type { GameSessionProps } from "@/lib/core/game-session"
 import { KanjiOptionCard } from "./kanji-option-card"
 import type { KanjiDifficulty } from "@/lib/japanese/kanji"
 import { Button } from "@/components/ui/button"
-import { SpeakButton } from "@/components/ui/speak-button"
 import { BookOpen, Info } from "lucide-react"
 import { useI18n, type Language } from "@/lib/i18n"
-import { useKanjiGame, type InitialKanjiEasyData } from "@/hooks/use-kanji-game"
+import { useKanjiGame, type InitialKanjiQuestion } from "@/hooks/use-kanji-game"
 import { ActionBar, GameCardContainer, QuestionDisplay, ResultDisplay } from "@/components/game/primitives"
 
 interface KanjiGameCardProps extends GameSessionProps, PracticeReviewProps<KanjiEntry> {
   difficulty: KanjiDifficulty
   disableNext?: boolean
-  initialEasyData?: InitialKanjiEasyData
+  initialEasyQuestion?: InitialKanjiQuestion
 }
 
-export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNext = false, reviewQuestions, onQuestionMissed, onQuestionCorrect, initialEasyData }: KanjiGameCardProps) {
+export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNext = false, reviewQuestions, onQuestionMissed, onQuestionCorrect, initialEasyQuestion }: KanjiGameCardProps) {
   const { t, lang } = useI18n()
   const firstOptionRef = useRef<HTMLButtonElement>(null)
   const {
@@ -33,7 +32,7 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
     handleOptionClick,
     handleNext,
     handleSkip,
-  } = useKanjiGame({ difficulty, sessionId, onSessionEvent, disableNext, reviewQuestions, onQuestionMissed, onQuestionCorrect, initialEasyData })
+  } = useKanjiGame({ difficulty, sessionId, onSessionEvent, disableNext, reviewQuestions, onQuestionMissed, onQuestionCorrect, initialEasyQuestion })
 
   if (error) return <div role="alert" className="space-y-3 rounded-xl border bg-card p-5"><p>{t("practice.loadingError")}</p><Button onClick={retry} className="min-h-11">{t("practice.retry")}</Button></div>
   if (!currentKanji) return <p role="status" className="rounded-xl border bg-card p-8 text-center">{t("loading")}</p>
@@ -118,22 +117,16 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
                 </span>
               ) : undefined
             }
+            speechText={currentKanji.reading || currentKanji.char}
             t={t}
-            additionalInfo={
-              <div className="flex items-center justify-between gap-2">
-                <SpeakButton
-                  text={currentKanji.reading || currentKanji.char}
-                  showLabel
-                  className="border border-border bg-card/80"
-                />
-                <Link
-                  href={`/analyzer?q=${encodeURIComponent(currentKanji.char)}&kanji=${encodeURIComponent(currentKanji.char)}&from=kanji`}
-                  className="inline-flex h-8 min-w-0 items-center gap-1.5 rounded-lg border border-primary/35 bg-primary-soft px-2.5 text-xs font-semibold text-primary-soft-foreground transition hover:bg-primary-soft sm:px-3"
-                >
-                  <BookOpen className="size-3.5 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{t("studyBridge.inspectInAnalyzer")}</span>
-                </Link>
-              </div>
+            actions={
+              <Link
+                href={`/analyzer?q=${encodeURIComponent(currentKanji.char)}&kanji=${encodeURIComponent(currentKanji.char)}&from=kanji`}
+                className="inline-flex h-8 min-w-0 items-center gap-1.5 rounded-lg border border-primary bg-primary-soft px-2.5 text-xs font-semibold text-primary-soft-foreground transition hover:bg-primary-soft sm:px-3"
+              >
+                <BookOpen className="size-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">{t("studyBridge.inspectInAnalyzer")}</span>
+              </Link>
             }
           />
         </div>

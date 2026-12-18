@@ -1,3 +1,4 @@
+import { useAnnounce } from '@/components/ui/live-region'
 import { ChevronDown, PanelRightOpen, X } from 'lucide-react'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { useReaderI18n as useI18n } from '../i18n'
@@ -34,6 +35,7 @@ export const LyricsView = memo(function LyricsView({ text, lines, translation, o
   onRetryTranslation?: () => void
 }) {
   const { t } = useI18n()
+  const announce = useAnnounce()
   const toolbarRef = useRef<HTMLDivElement>(null)
   const [transcriptionsOpen, setTranscriptionsOpen] = useState(false)
   const readings = useMemo(() => lines.map((line) => transcriptions(line.segments)), [lines])
@@ -77,6 +79,13 @@ export const LyricsView = memo(function LyricsView({ text, lines, translation, o
   )
 
   const pending = !translation || translation.status === 'loading'
+  const wasPending = useRef(false)
+  useEffect(() => {
+    if (pending && !wasPending.current) {
+      announce(t('reader.translation.translating'))
+    }
+    wasPending.current = pending
+  }, [announce, pending, t])
 
   return (
     <Card>
@@ -150,7 +159,7 @@ export const LyricsView = memo(function LyricsView({ text, lines, translation, o
                     })}
                   </div>
                   {pending && (
-                    <div role="status" aria-label={t('reader.translation.translating')} className="min-w-0 self-start pt-2">
+                    <div className="min-w-0 self-start pt-2">
                       <Skeleton widths={source.map((_, i) => ['90%', '65%', '78%'][i % 3]!)} className="py-1" />
                     </div>
                   )}

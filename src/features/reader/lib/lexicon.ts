@@ -2,7 +2,7 @@
 // (every word with its reading and costs) and JMdict's common words (to favour learner vocabulary).
 import type { IpadicFeatures, Tokenizer } from 'kuromoji'
 import type { Entry, Lexicon } from './convert'
-import type { RawWord } from './dictionary'
+import type { RawWord, Word } from './dictionary'
 import { baseReading, kataToHira } from './japanese'
 
 // kuromoji's dictionary internals, which its types do not describe.
@@ -33,25 +33,46 @@ const key = (surface: string, reading: string) => `${surface}\t${reading}`
 // take the bonus of the verb they are made from, found by turning the e-row ending back: ける → く.
 const POTENTIAL: Record<string, string> = { え: 'う', け: 'く', げ: 'ぐ', せ: 'す', て: 'つ', ね: 'ぬ', べ: 'ぶ', め: 'む', れ: 'る' }
 
+function addCommonWordTuples(
+  deduped: Map<string, CommonWordTuple>,
+  kanji: string[],
+  kana: string[],
+  bonus: number,
+  noun: boolean,
+) {
+  for (const reading of kana) {
+    const hira = kataToHira(reading)
+    for (const surface of kanji) {
+      const k = key(surface, hira)
+      const current = deduped.get(k)
+      if (current) {
+        if (bonus > current[2]) current[2] = bonus
+        if (noun) current[3] = true
+      } else {
+        deduped.set(k, [surface, hira, bonus, noun])
+      }
+    }
+  }
+}
+
 export function commonWordTuples(raw: RawWord[]): CommonWordTuple[] {
   const deduped = new Map<string, CommonWordTuple>()
   for (const [kanji, kana, senses, flags, jlpt] of raw) {
     const bonus = JLPT_BONUS[jlpt] ?? ((flags & 1) === 1 ? COMMON_BONUS : 0)
     if (!bonus || !kanji.length) continue
     const noun = senses.some(([pos]) => pos.includes('noun'))
-    for (const reading of kana) {
-      const hira = kataToHira(reading)
-      for (const surface of kanji) {
-        const k = key(surface, hira)
-        const current = deduped.get(k)
-        if (current) {
-          if (bonus > current[2]) current[2] = bonus
-          if (noun) current[3] = true
-        } else {
-          deduped.set(k, [surface, hira, bonus, noun])
-        }
-      }
-    }
+    addCommonWordTuples(deduped, kanji, kana, bonus, noun)
+  }
+  return [...deduped.values()]
+}
+
+export function commonWordTuplesFromWords(words: readonly Word[]): CommonWordTuple[] {
+  const deduped = new Map<string, CommonWordTuple>()
+  for (const { kanji, kana, senses, common, jlpt } of words) {
+    const bonus = JLPT_BONUS[jlpt] ?? (common ? COMMON_BONUS : 0)
+    if (!bonus || !kanji.length) continue
+    const noun = senses.some((s) => s.pos.includes('noun'))
+    addCommonWordTuples(deduped, kanji, kana, bonus, noun)
   }
   return [...deduped.values()]
 }

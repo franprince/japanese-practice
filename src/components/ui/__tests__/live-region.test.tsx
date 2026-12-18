@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { renderToString } from "react-dom/server"
 import { I18nProvider } from "@/lib/i18n"
 import { ThemeProvider } from "@/lib/theme"
-import { LiveAnnouncerProvider, LiveRegion, useAnnounce } from "@/components/ui/live-region"
+import { LiveAnnouncerProvider, LiveRegion, useAnnounce, type LiveAnnouncement } from "@/components/ui/live-region"
 import { PracticeReady } from "@/components/game/practice-ready"
 import { ResultDisplay } from "@/components/game/primitives/result-display"
 import { SessionSummaryCard } from "@/components/game/session-summary-card"
@@ -11,7 +11,7 @@ import { NumberGameCard } from "@/components/numbers/number-game-card"
 import { CopyButton } from "@/features/reader/components/ui"
 import { SpotifySource, type SpotifyState } from "@/features/reader/reader-app"
 
-function AnnounceTrigger({ message, politeness }: { message: string; politeness?: "polite" | "assertive" }) {
+function AnnounceTrigger({ message, politeness }: { message: LiveAnnouncement; politeness?: "polite" | "assertive" }) {
   const announce = useAnnounce()
   return (
     <button type="button" onClick={() => announce(message, politeness)}>
@@ -105,6 +105,83 @@ describe("LiveAnnouncerProvider and LiveRegion", () => {
     expect(assertiveSlots(container).map(slot => slot.textContent)).toEqual(["Error occurred", ""])
   })
 
+  it("renders tagged segments with LangText and retains repeat and A -> B -> A deduplication", () => {
+    function SegmentTrigger() {
+      const announce = useAnnounce()
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() =>
+              announce([
+                "Incorrecto Respuesta correcta: ",
+                { text: "storm", lang: "en" },
+                " (",
+                { text: "あらし", lang: "ja" },
+                ")",
+              ])
+            }
+          >
+            First
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              announce([
+                "Correcto Respuesta correcta: ",
+                { text: "agua" },
+                " (",
+                { text: "みず", lang: "ja" },
+                ")",
+              ])
+            }
+          >
+            Second
+          </button>
+        </>
+      )
+    }
+
+    const { container } = render(
+      <LiveAnnouncerProvider>
+        <SegmentTrigger />
+      </LiveAnnouncerProvider>,
+    )
+
+    const firstButton = screen.getByRole("button", { name: "First" })
+    const secondButton = screen.getByRole("button", { name: "Second" })
+
+    fireEvent.click(firstButton)
+    const firstSlot = politeSlots(container)[0]!
+    expect(firstSlot.textContent).toBe("Incorrecto Respuesta correcta: storm (あらし)")
+    expect(firstSlot.querySelector('span[lang="en"]')).toHaveTextContent("storm")
+    expect(firstSlot.querySelector('span[lang="ja"]')).toHaveTextContent("あらし")
+
+    // Repeating identical segmented announcement clears previous slot and uses alternate slot.
+    fireEvent.click(firstButton)
+    expect(politeSlots(container).map(slot => slot.textContent)).toEqual([
+      "",
+      "Incorrecto Respuesta correcta: storm (あらし)",
+    ])
+    expect(politeSlots(container)[1]!.querySelector('span[lang="ja"]')).toHaveTextContent("あらし")
+
+    // Distinct announcement B fills slot 0, then A -> B -> A mutates slot 1 with a fresh child.
+    fireEvent.click(secondButton)
+    expect(politeSlots(container).map(slot => slot.textContent)).toEqual([
+      "Correcto Respuesta correcta: agua (みず)",
+      "Incorrecto Respuesta correcta: storm (あらし)",
+    ])
+    expect(politeSlots(container)[0]!.querySelector('span[lang="ja"]')).toHaveTextContent("みず")
+    expect(politeSlots(container)[0]!.querySelector('span[lang="en"]')).toBeNull()
+
+    const previousSlot1Child = politeSlots(container)[1]!.firstChild
+    fireEvent.click(firstButton)
+    expect(politeSlots(container)[1]!.firstChild).not.toBe(previousSlot1Child)
+    expect(politeSlots(container)[1]!.textContent).toBe("Incorrecto Respuesta correcta: storm (あらし)")
+    expect(politeSlots(container)[1]!.querySelector('span[lang="en"]')).toHaveTextContent("storm")
+    expect(politeSlots(container)[1]!.querySelector('span[lang="ja"]')).toHaveTextContent("あらし")
+  })
+
   it("renders persistent LiveRegion with polite status and assertive alert semantics", () => {
     const { rerender } = render(
       <>
@@ -194,7 +271,7 @@ describe("Accessible live announcements across components", () => {
     expect(announced).toContain("Session complete. 5 Target · 100% Accuracy")
   })
 
-  it("announces ResultDisplay expectedAnswer with expectedSubtext cleanly", () => {
+  it("announces ResultDisplay expectedAnswer with expectedSubtext cleanly and preserves lang tags", () => {
     const { container } = render(
       <I18nProvider initialLang="en">
         <LiveAnnouncerProvider>
@@ -203,6 +280,7 @@ describe("Accessible live announcements across components", () => {
             expectedAnswer="はじめて"
             expectedAnswerLang="ja"
             expectedSubtext="for the first time"
+            expectedSubtextLang="en"
             userAnswer="はし"
             userAnswerLang="ja"
             userSubtext="bridge"
@@ -212,8 +290,33 @@ describe("Accessible live announcements across components", () => {
       </I18nProvider>,
     )
 
-    const announced = politeSlots(container).map(slot => slot.textContent)
-    expect(announced).toContain("Incorrect Correct answer: はじめて (for the first time)")
+    const slot = politeSlots(container)[0]!
+    expect(slot.textContent).toBe("Incorrect Correct answer: はじめて (for the first time)")
+    expect(slot.querySelector('span[lang="ja"]')).toHaveTextContent("はじめて")
+    expect(slot.querySelector('span[lang="en"]')).toHaveTextContent("for the first time")
+  })
+
+  it("preserves expectedAnswerLang and romajiLang tags inside ResultDisplay live-region announcements", () => {
+    const { container } = render(
+      <I18nProvider initialLang="es">
+        <LiveAnnouncerProvider>
+          <ResultDisplay
+            isCorrect={false}
+            expectedAnswer="storm"
+            expectedAnswerLang="en"
+            userAnswer="agua"
+            romaji="あらし"
+            romajiLang="ja"
+            t={(key) => (key === "incorrect" ? "Incorrecto" : key === "correctAnswer" ? "Respuesta correcta" : key)}
+          />
+        </LiveAnnouncerProvider>
+      </I18nProvider>,
+    )
+
+    const slot = politeSlots(container)[0]!
+    expect(slot.textContent).toBe("Incorrecto Respuesta correcta: storm (あらし)")
+    expect(slot.querySelector('span[lang="en"]')).toHaveTextContent("storm")
+    expect(slot.querySelector('span[lang="ja"]')).toHaveTextContent("あらし")
   })
 
   it("announces CopyButton confirmations on repeated clicks", async () => {
@@ -246,6 +349,52 @@ describe("Accessible live announcements across components", () => {
       })
       await waitFor(() => {
         expect(politeSlots(container).map(slot => slot.textContent)).toEqual(["", "Copied"])
+      })
+    } finally {
+      if (original) Object.defineProperty(navigator, "clipboard", original)
+      else Reflect.deleteProperty(navigator, "clipboard")
+    }
+  })
+
+  it("announces CopyButton errors on repeated failures without mounting inline live regions", async () => {
+    const writeText = mock(async () => {
+      throw new Error("denied")
+    })
+    const original = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+    try {
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText },
+        configurable: true,
+        writable: true,
+        enumerable: true,
+      })
+
+      const { container } = render(
+        <I18nProvider initialLang="en">
+          <LiveAnnouncerProvider>
+            <CopyButton text="日本語" />
+          </LiveAnnouncerProvider>
+        </I18nProvider>,
+      )
+
+      const button = screen.getByRole("button", { name: "Copy" })
+      await act(async () => {
+        fireEvent.click(button)
+      })
+      await waitFor(() => {
+        expect(politeSlots(container).map(slot => slot.textContent)).toEqual(["Copy blocked", ""])
+      })
+
+      const inlineStatuses = Array.from(container.querySelectorAll('[role="status"]')).filter(
+        el => !el.closest("[data-live-announcer]"),
+      )
+      expect(inlineStatuses).toHaveLength(0)
+
+      await act(async () => {
+        fireEvent.click(button)
+      })
+      await waitFor(() => {
+        expect(politeSlots(container).map(slot => slot.textContent)).toEqual(["", "Copy blocked"])
       })
     } finally {
       if (original) Object.defineProperty(navigator, "clipboard", original)

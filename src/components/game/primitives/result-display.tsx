@@ -6,7 +6,8 @@ import { Check, X } from "lucide-react"
 import { cn } from "@/lib/core"
 import type { Language, TranslationKey } from "@/lib/i18n"
 import { LangText } from "@/components/ui/lang-text"
-import { useAnnounce } from "@/components/ui/live-region"
+import { useAnnounce, type LiveAnnouncementPart } from "@/components/ui/live-region"
+import { SpeakButton } from "@/components/ui/speak-button"
 
 interface ResultDisplayProps {
     isCorrect: boolean
@@ -24,6 +25,8 @@ interface ResultDisplayProps {
     romajiLang?: Language
     headerMeta?: React.ReactNode
     additionalInfo?: React.ReactNode
+    actions?: React.ReactNode
+    speechText?: string
     t: (key: TranslationKey) => string
     className?: string
 }
@@ -45,19 +48,48 @@ export function ResultDisplay({
     romajiLang,
     headerMeta,
     additionalInfo,
+    actions,
+    speechText,
     t,
     className,
 }: ResultDisplayProps) {
     const announce = useAnnounce()
     const statusLabel = isCorrect ? t("correct") : t("incorrect")
-    const secondaryDetails = [romaji, expectedSubtext].filter(Boolean).join(", ")
-    const announcement = secondaryDetails
-        ? `${statusLabel} ${t("correctAnswer")}: ${expectedAnswer} (${secondaryDetails})`
-        : `${statusLabel} ${t("correctAnswer")}: ${expectedAnswer}`
+    const correctAnswerLabel = t("correctAnswer")
 
     useEffect(() => {
-        announce(announcement)
-    }, [announce, announcement])
+        const secondarySegments: LiveAnnouncementPart[] = []
+        if (romaji) {
+            secondarySegments.push(romajiLang ? { text: romaji, lang: romajiLang } : romaji)
+        }
+        if (expectedSubtext) {
+            if (secondarySegments.length > 0) secondarySegments.push(", ")
+            secondarySegments.push(
+                expectedSubtextLang ? { text: expectedSubtext, lang: expectedSubtextLang } : expectedSubtext,
+            )
+        }
+
+        const segments: LiveAnnouncementPart[] = [
+            `${statusLabel} ${correctAnswerLabel}: `,
+            expectedAnswerLang ? { text: expectedAnswer, lang: expectedAnswerLang } : expectedAnswer,
+            ...(secondarySegments.length > 0 ? [" (", ...secondarySegments, ")"] : []),
+        ]
+        announce(segments)
+    }, [
+        announce,
+        statusLabel,
+        correctAnswerLabel,
+        expectedAnswer,
+        expectedAnswerLang,
+        romaji,
+        romajiLang,
+        expectedSubtext,
+        expectedSubtextLang,
+    ])
+
+    const hasAdditionalInfo = Boolean(additionalInfo)
+    const hasActions = Boolean(actions)
+    const hasSpeech = Boolean(speechText)
 
     return (
         <div
@@ -122,7 +154,29 @@ export function ResultDisplay({
                     </div>
                 </div>
 
-                {additionalInfo && <div className="pt-2 border-t border-border/50">{additionalInfo}</div>}
+                {hasAdditionalInfo && !hasActions && hasSpeech ? (
+                    <div className="pt-2 border-t border-border/50 flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0 flex-1">{additionalInfo}</div>
+                        <SpeakButton text={speechText!} showLabel className="border border-border bg-card/80" />
+                    </div>
+                ) : (
+                    <>
+                        {hasAdditionalInfo && <div className="pt-2 border-t border-border/50">{additionalInfo}</div>}
+                        {(hasActions || hasSpeech) && (
+                            <div
+                                className={cn(
+                                    "pt-2 border-t border-border/50 flex flex-wrap items-center gap-2",
+                                    hasActions ? "justify-between" : "justify-end",
+                                )}
+                            >
+                                {hasActions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+                                {hasSpeech && (
+                                    <SpeakButton text={speechText!} showLabel className="border border-border bg-card/80" />
+                                )}
+                            </div>
+                        )}
+                    </>
+                )}
             </div>
         </div>
     )
