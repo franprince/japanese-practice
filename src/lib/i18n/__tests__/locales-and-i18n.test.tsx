@@ -23,6 +23,7 @@ import {
   seedTranslationCacheForTests,
   useI18n,
 } from "../i18n"
+import type { Language } from "../translations"
 
 beforeEach(() => {
   resetTranslationCacheForTests()
@@ -230,5 +231,57 @@ describe("stored language preload", () => {
   it("does nothing without a saved language", () => {
     expect(preloadStoredLanguage()).toBeUndefined()
     expect(preloadStoredReaderLanguage()).toBeUndefined()
+  })
+})
+
+describe("reader catalog retention", () => {
+  it("retains the previous reader catalog while switching between English and Japanese and ignores stale responses", async () => {
+    const corePending = new Map<Language, (messages: Record<string, string>) => void>()
+    const readerPending = new Map<Language, (messages: Record<string, string>) => void>()
+    const coreLoader = (lang: Language) => new Promise<Record<string, string>>((resolve) => corePending.set(lang, resolve))
+    const readerLoader = (lang: Language) => new Promise<Record<string, string>>((resolve) => readerPending.set(lang, resolve))
+
+    render(
+      <I18nProvider initialLang="es" translationLoader={coreLoader}>
+        <ReaderI18nProvider translationLoader={readerLoader}>
+          <ReaderInterpolationProbe />
+        </ReaderI18nProvider>
+      </I18nProvider>
+    )
+
+    act(() => screen.getByText("Switch EN").click())
+    await act(async () => {
+      corePending.get("en")!(en)
+      readerPending.get("en")!(readerEn)
+    })
+    expect(screen.getByTestId("loading")).toHaveTextContent("false")
+    expect(screen.getByTestId("strokes")).toHaveTextContent("12 strokes")
+
+    act(() => screen.getByText("Switch JA").click())
+    expect(screen.getByTestId("loading")).toHaveTextContent("true")
+    expect(screen.getByTestId("strokes")).toHaveTextContent("12 strokes")
+    expect(screen.getByTestId("strokes")).not.toHaveTextContent("12 trazos")
+
+    await act(async () => {
+      corePending.get("ja")!(ja)
+      readerPending.get("ja")!(readerJa)
+    })
+    expect(screen.getByTestId("loading")).toHaveTextContent("false")
+    expect(screen.getByTestId("strokes")).toHaveTextContent("12画")
+
+    // Switch back to EN, then rapidly to ES: stale EN reader load must be ignored.
+    act(() => screen.getByText("Switch EN").click())
+    expect(screen.getByTestId("loading")).toHaveTextContent("true")
+    expect(screen.getByTestId("strokes")).toHaveTextContent("12画")
+
+    act(() => screen.getByText("Switch ES").click())
+    expect(screen.getByTestId("loading")).toHaveTextContent("false")
+    expect(screen.getByTestId("strokes")).toHaveTextContent("12 trazos")
+
+    await act(async () => {
+      corePending.get("en")!(en)
+      readerPending.get("en")!(readerEn)
+    })
+    expect(screen.getByTestId("strokes")).toHaveTextContent("12 trazos")
   })
 })
