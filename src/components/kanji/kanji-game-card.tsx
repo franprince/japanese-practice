@@ -20,10 +20,11 @@ import { ActionBar, GameCardContainer, QuestionDisplay, ResultDisplay } from "@/
 interface KanjiGameCardProps extends GameSessionProps, PracticeReviewProps<KanjiEntry> {
   difficulty: KanjiDifficulty
   disableNext?: boolean
+  focusOnMount?: boolean
   initialEasyQuestion?: InitialKanjiQuestion
 }
 
-export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNext = false, reviewQuestions, onQuestionMissed, onQuestionCorrect, initialEasyQuestion }: KanjiGameCardProps) {
+export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNext = false, focusOnMount = false, reviewQuestions, onQuestionMissed, onQuestionCorrect, initialEasyQuestion }: KanjiGameCardProps) {
   const { t, lang } = useI18n()
   const announce = useAnnounce()
   const kanjiDeck = useReviewDeck("kanji")
@@ -167,6 +168,7 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
           nextDisabled={disableNext}
           returnFocusTarget={firstOptionRef}
           isReady={Boolean(currentKanji && options.length > 0)}
+          focusOnMount={focusOnMount}
           nextLabel={t("nextKanji")}
           t={t}
         />

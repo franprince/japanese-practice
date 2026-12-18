@@ -53,6 +53,7 @@ export interface UseWordGameProps extends GameSessionProps, PracticeReviewProps<
     suppressFocus: boolean
     lang: Language
     initialQuestion?: InitialWordQuestion
+    initialIncorrectChars?: Map<string, { count: number; romaji: string }>
     onIncorrectCharsChange?: (chars: Map<string, { count: number; romaji: string }>) => void
 }
 
@@ -96,6 +97,7 @@ export function useWordGame({
     onQuestionMissed,
     onQuestionCorrect,
     initialQuestion,
+    initialIncorrectChars,
 }: UseWordGameProps): UseWordGameReturn {
     const datasetLang = normalizeLang(lang)
     const filterKey = JSON.stringify({ ...filter, selectedGroups: [...filter.selectedGroups].sort() })
@@ -161,7 +163,8 @@ export function useWordGame({
         matchesInitial ? (initialQuestion!.question.word?.romaji ?? "") : "",
     )
     const [errorDetails, setErrorDetails] = useState<ErrorDetectionResult | null>(null)
-    const [incorrectChars, setIncorrectChars] = useState<Map<string, { count: number; romaji: string }>>(new Map())
+    const [incorrectChars, setIncorrectChars] = useState<Map<string, { count: number; romaji: string }>>(() => new Map(initialIncorrectChars))
+    const incorrectCharsRef = useRef(incorrectChars)
     const inputRef = useRef<HTMLInputElement>(null)
 
     
@@ -228,7 +231,10 @@ export function useWordGame({
         setLoaded(nextLoaded)
         if (diagnosticsSessionRef.current !== sessionId) {
             diagnosticsSessionRef.current = sessionId
-            setIncorrectChars(new Map())
+            const empty = new Map<string, { count: number; romaji: string }>()
+            incorrectCharsRef.current = empty
+            setIncorrectChars(empty)
+            onIncorrectCharsChange?.(empty)
         }
         setUserInput("")
         setSelectedOption(null)
@@ -255,7 +261,7 @@ export function useWordGame({
             setOptions(null)
         }
 
-    }, [mode, stableFilter, effectiveDatasetLang, gameType, sessionId, baseConfigKey, configKey, reviewQuestions, setUserInput])
+    }, [mode, stableFilter, effectiveDatasetLang, gameType, sessionId, baseConfigKey, configKey, reviewQuestions, setUserInput, onIncorrectCharsChange])
 
     const loadNewWord = useCallback(async () => {
         if (disableNext || generation.current !== configKey) return
@@ -290,24 +296,24 @@ export function useWordGame({
             setErrorDetails(null)
         } else if (detectionResult) {
             const result = detectionResult
+            const newMap = new Map(incorrectCharsRef.current)
+            for (const char of result.characters) {
+                if (!char.isCorrect) {
+                    const existing = newMap.get(char.kana)
+                    newMap.set(char.kana, {
+                        count: (existing?.count || 0) + 1,
+                        romaji: existing?.romaji || char.expectedRomaji[0] || "",
+                    })
+                }
+            }
+            incorrectCharsRef.current = newMap
+            onIncorrectCharsChange?.(newMap)
             startTransition(() => {
                 setErrorDetails(result)
-                setIncorrectChars((prev) => {
-                    const newMap = new Map(prev)
-                    for (const char of result.characters) {
-                        if (!char.isCorrect) {
-                            const existing = newMap.get(char.kana)
-                            newMap.set(char.kana, {
-                                count: (existing?.count || 0) + 1,
-                                romaji: existing?.romaji || char.expectedRomaji[0] || "",
-                            })
-                        }
-                    }
-                    return newMap
-                })
+                setIncorrectChars(newMap)
             })
         }
-    }, [currentWord, userInput, feedback, disableNext, isLoading, submitAnswer, startTransition, gameType, onQuestionMissed, onQuestionCorrect, options])
+    }, [currentWord, userInput, feedback, disableNext, isLoading, submitAnswer, startTransition, gameType, onQuestionMissed, onQuestionCorrect, options, onIncorrectCharsChange])
 
     const skipWord = useCallback(() => {
         if (!currentWord || isLoading || !skipQuestion()) return
@@ -372,9 +378,6 @@ export function useWordGame({
 
     
     const visibleIncorrectChars = useMemo(() => loaded?.sessionId === sessionId ? incorrectChars : new Map<string, { count: number; romaji: string }>(), [loaded?.sessionId, sessionId, incorrectChars])
-    useEffect(() => {
-        onIncorrectCharsChange?.(visibleIncorrectChars)
-    }, [visibleIncorrectChars, onIncorrectCharsChange])
 
     return {
         
