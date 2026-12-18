@@ -3,6 +3,8 @@ import { act, render, screen, waitFor } from "@testing-library/react"
 import { renderToString } from "react-dom/server"
 import { hydrateRoot, type Root } from "react-dom/client"
 import en from "@/locales/en.json"
+import ja from "@/locales/ja.json"
+import { LanguageSwitcher } from "@/components/language-switcher"
 import { I18nProvider, resetTranslationCacheForTests, seedTranslationCacheForTests, useI18n } from "../i18n"
 import { ThemeProvider, useTheme } from "@/lib/theme"
 import type { Language } from "../translations"
@@ -86,5 +88,88 @@ describe("translation failure ownership", () => {
         expect(screen.getByTestId("preference-value").textContent).toBe("en:notebook:Práctica de Rōmaji:false")
         expect(document.documentElement.lang).toBe("en")
         expect(localStorage.getItem("kana-words-lang")).toBe("en")
+    })
+})
+
+describe("active catalog retention and switcher loading state", () => {
+    it("retains English while Japanese loads and Japanese while English loads without flashing Spanish", async () => {
+        const pending = new Map<Language, (messages: Record<string, string>) => void>()
+        const loader = (lang: Language) => new Promise<Record<string, string>>(resolve => pending.set(lang, resolve))
+        render(
+            <ThemeProvider>
+                <I18nProvider initialLang="es" translationLoader={loader}>
+                    <Preferences />
+                </I18nProvider>
+            </ThemeProvider>
+        )
+
+        act(() => screen.getByText("English").click())
+        await act(async () => pending.get("en")!(en))
+        expect(screen.getByTestId("preference-value").textContent).toBe(`en:notebook:${en.wordsLabel}:false`)
+
+        act(() => screen.getByText("Japanese").click())
+        expect(screen.getByTestId("preference-value").textContent).toBe(`ja:notebook:${en.wordsLabel}:true`)
+        expect(screen.getByTestId("preference-value").textContent).not.toContain("Práctica de Rōmaji")
+
+        await act(async () => pending.get("ja")!(ja))
+        expect(screen.getByTestId("preference-value").textContent).toBe(`ja:notebook:${ja.wordsLabel}:false`)
+
+        act(() => screen.getByText("English").click())
+        expect(screen.getByTestId("preference-value").textContent).toBe(`en:notebook:${ja.wordsLabel}:true`)
+        expect(screen.getByTestId("preference-value").textContent).not.toContain("Práctica de Rōmaji")
+
+        await act(async () => pending.get("en")!(en))
+        expect(screen.getByTestId("preference-value").textContent).toBe(`en:notebook:${en.wordsLabel}:false`)
+    })
+
+    it("retains Spanish when switching ja -> es -> en so stale Japanese does not reappear", async () => {
+        const pending = new Map<Language, (messages: Record<string, string>) => void>()
+        const loader = (lang: Language) => new Promise<Record<string, string>>(resolve => pending.set(lang, resolve))
+        render(
+            <ThemeProvider>
+                <I18nProvider initialLang="es" translationLoader={loader}>
+                    <Preferences />
+                </I18nProvider>
+            </ThemeProvider>
+        )
+
+        act(() => screen.getByText("Japanese").click())
+        await act(async () => pending.get("ja")!(ja))
+        expect(screen.getByTestId("preference-value").textContent).toBe(`ja:notebook:${ja.wordsLabel}:false`)
+
+        act(() => screen.getByText("Spanish").click())
+        expect(screen.getByTestId("preference-value").textContent).toBe("es:notebook:Práctica de Rōmaji:false")
+
+        act(() => screen.getByText("English").click())
+        expect(screen.getByTestId("preference-value").textContent).toBe("en:notebook:Práctica de Rōmaji:true")
+        expect(screen.getByTestId("preference-value").textContent).not.toContain(ja.wordsLabel)
+
+        await act(async () => pending.get("en")!(en))
+        expect(screen.getByTestId("preference-value").textContent).toBe(`en:notebook:${en.wordsLabel}:false`)
+    })
+
+    it("exposes aria-busy on LanguageSwitcher while loading without blocking switches", async () => {
+        const pending = new Map<Language, (messages: Record<string, string>) => void>()
+        const loader = (lang: Language) => new Promise<Record<string, string>>(resolve => pending.set(lang, resolve))
+        render(
+            <I18nProvider initialLang="es" translationLoader={loader}>
+                <LanguageSwitcher />
+            </I18nProvider>
+        )
+
+        const group = screen.getByRole("radiogroup")
+        expect(group).not.toHaveAttribute("aria-busy")
+
+        act(() => screen.getByRole("radio", { name: "Inglés" }).click())
+        expect(group).toHaveAttribute("aria-busy", "true")
+        await act(async () => pending.get("en")!(en))
+        expect(group).not.toHaveAttribute("aria-busy")
+
+        act(() => screen.getByRole("radio", { name: en["languages.ja"] }).click())
+        expect(group).toHaveAttribute("aria-busy", "true")
+        expect(localStorage.getItem("kana-words-lang")).toBe("ja")
+
+        await act(async () => pending.get("ja")!(ja))
+        expect(group).not.toHaveAttribute("aria-busy")
     })
 })

@@ -1,8 +1,8 @@
 import { Languages } from 'lucide-react'
-import { memo, useId, useState } from 'react'
+import { memo, useId, useMemo, useState } from 'react'
 import type { Language as AppLanguage } from '@/lib/i18n'
 import { useReaderI18n as useI18n } from '../i18n'
-import { ENGLISH, filterLanguages, nativeName, type Language } from '../lib/languages'
+import { ENGLISH, filterIndexedLanguages, indexLanguages, nativeName, type Language } from '../lib/languages'
 
 export type LanguageChoice = { mode: 'auto' } | { mode: 'en' } | { mode: 'custom'; lang: string }
 
@@ -49,7 +49,11 @@ export const LanguagePicker = memo(function LanguagePicker({
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const listId = useId()
-  const results = editing ? filterLanguages(query, languages) : []
+  const indexedLanguages = useMemo(() => indexLanguages(languages), [languages])
+  const results = useMemo(
+    () => (editing ? filterIndexedLanguages(query, indexedLanguages) : []),
+    [editing, query, indexedLanguages],
+  )
   const autoTarget = defaultTargetForLocale(lang, detected)
   const englishOn = choice.mode === 'en' || (choice.mode === 'auto' && isEnglish(autoTarget))
 

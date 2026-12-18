@@ -102,6 +102,26 @@ describe("ResultDisplay language attributes", () => {
     )
     expect(screen.getByText("みず")).toHaveAttribute("lang", "ja")
   })
+
+  it("tags expectedSubtext and userSubtext when language props are provided", () => {
+    render(
+      <ResultDisplay
+        isCorrect={false}
+        expectedAnswer="あらし"
+        expectedAnswerLang="ja"
+        expectedSubtext="storm"
+        expectedSubtextLang="en"
+        userAnswer="みず"
+        userAnswerLang="ja"
+        userSubtext="agua"
+        t={t as never}
+      />,
+    )
+    expect(screen.getByText("あらし")).toHaveAttribute("lang", "ja")
+    expect(screen.getByText("storm")).toHaveAttribute("lang", "en")
+    expect(screen.getByText("みず")).toHaveAttribute("lang", "ja")
+    expect(screen.getByText("agua")).not.toHaveAttribute("lang")
+  })
 })
 
 describe("GameSelectorCard language attributes", () => {
@@ -359,10 +379,16 @@ describe("KanjiOptionCard and KanjiGameCard fallback meaning language attributes
       )
       const option = await screen.findByText("storm")
       fireEvent.click(option)
-      expect(container.querySelector(".result-sheet p[lang=en]")).toHaveTextContent("storm")
-      const resultReading = container.querySelector(".result-sheet p span[lang='ja']")
-      expect(resultReading).not.toBeNull()
-      expect(resultReading).toHaveTextContent("あらし")
+      const expectedReading = container.querySelector(".result-sheet p[lang='ja']:not(.result-user)")
+      expect(expectedReading).not.toBeNull()
+      expect(expectedReading).toHaveTextContent("あらし")
+      const userReading = container.querySelector(".result-sheet .result-user[lang='ja']")
+      expect(userReading).not.toBeNull()
+      expect(userReading).toHaveTextContent("あらし")
+      const fallbackMeanings = container.querySelectorAll(".result-sheet p span[lang='en']")
+      expect(fallbackMeanings).toHaveLength(2)
+      expect(fallbackMeanings[0]).toHaveTextContent("storm")
+      expect(fallbackMeanings[1]).toHaveTextContent("storm")
     } finally { loader.mockRestore() }
   })
 
