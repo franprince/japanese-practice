@@ -1,5 +1,7 @@
 // Spotify links → titles and track lyrics, through /api/reader/spotify with a browser oEmbed fallback.
 
+import { BoundedSessionCache } from './session-cache'
+
 const LINK = /^(?:https?:\/\/)?(?:www\.)?open\.spotify\.com\/(?:intl-[a-z-]+\/)?(track|album|playlist|episode|show|artist)\/([A-Za-z0-9]{22})(?:[/?#]\S*)?$/i
 const URI = /^spotify:(track|album|playlist|episode|show|artist):([A-Za-z0-9]{22})$/i
 const SHORTENED_LINK = /^(?:https?:\/\/)?(?:www\.)?(?:spotify\.link|spoti\.fi)(?:[/?#]\S*)?$/i
@@ -165,138 +167,6 @@ const MAX_INFO_BYTES = 64 * 1024
 const MAX_LYRICS_ENTRIES = 30
 const MAX_LYRICS_BYTES = 256 * 1024
 
-interface ClientCacheEntry<T> {
-  value: T
-  expiresAt: number
-}
-
-const byteEncoder = new TextEncoder()
-const byteLength = (text: string) => byteEncoder.encode(text).byteLength
-
-function getSessionStorage(): Storage | null {
-  try {
-    return typeof sessionStorage === 'undefined' ? null : sessionStorage
-  } catch {
-    return null
-  }
-}
-
-class BoundedSessionCache<T> {
-  private readonly entries = new Map<string, ClientCacheEntry<T>>()
-  private hydrated = false
-
-  constructor(
-    private readonly storageKey: string,
-    private readonly maxEntries: number,
-    private readonly maxBytes: number,
-    private readonly validate: (value: unknown) => value is T,
-  ) {}
-
-  private hydrate(): void {
-    if (this.hydrated) return
-    this.hydrated = true
-    const storage = getSessionStorage()
-    if (!storage) return
-    try {
-      const raw = storage.getItem(this.storageKey)
-      if (!raw) return
-      const parsed: unknown = JSON.parse(raw)
-      if (!Array.isArray(parsed)) {
-        storage.removeItem(this.storageKey)
-        return
-      }
-      const now = Date.now()
-      for (const item of parsed) {
-        if (!Array.isArray(item) || item.length !== 2) continue
-        const [key, entry] = item as [unknown, unknown]
-        if (typeof key !== 'string' || !entry || typeof entry !== 'object') continue
-        const { value, expiresAt } = entry as { value?: unknown; expiresAt?: unknown }
-        if (typeof expiresAt !== 'number' || expiresAt <= now) continue
-        if (!this.validate(value)) continue
-        this.entries.set(key, { value, expiresAt })
-      }
-      this.enforceBounds()
-    } catch {
-      // Ignore corrupted or inaccessible sessionStorage.
-    }
-  }
-
-  private enforceBounds(): string {
-    const now = Date.now()
-    for (const [key, entry] of this.entries) {
-      if (entry.expiresAt <= now) this.entries.delete(key)
-    }
-    while (this.entries.size > this.maxEntries) {
-      const oldest = this.entries.keys().next().value
-      if (oldest === undefined) break
-      this.entries.delete(oldest)
-    }
-    let serialized = JSON.stringify([...this.entries.entries()])
-    while (this.entries.size > 0 && byteLength(serialized) > this.maxBytes) {
-      const oldest = this.entries.keys().next().value
-      if (oldest === undefined) break
-      this.entries.delete(oldest)
-      serialized = JSON.stringify([...this.entries.entries()])
-    }
-    return serialized
-  }
-
-  private persist(): void {
-    const storage = getSessionStorage()
-    if (!storage) return
-    let serialized = this.enforceBounds()
-    try {
-      storage.setItem(this.storageKey, serialized)
-    } catch {
-      // Drop oldest entries on quota error and retry once.
-      while (this.entries.size > 1) {
-        const oldest = this.entries.keys().next().value
-        if (oldest === undefined) break
-        this.entries.delete(oldest)
-      }
-      try {
-        serialized = JSON.stringify([...this.entries.entries()])
-        storage.setItem(this.storageKey, serialized)
-      } catch {
-        // Keep in-memory cache even if sessionStorage is full or blocked.
-      }
-    }
-  }
-
-  get(key: string): { hit: true; value: T } | { hit: false } {
-    this.hydrate()
-    const entry = this.entries.get(key)
-    if (!entry) return { hit: false }
-    if (entry.expiresAt <= Date.now()) {
-      this.entries.delete(key)
-      this.persist()
-      return { hit: false }
-    }
-    this.entries.delete(key)
-    this.entries.set(key, entry)
-    return { hit: true, value: entry.value }
-  }
-
-  set(key: string, value: T, ttlMs: number): void {
-    this.hydrate()
-    if (ttlMs <= 0) return
-    this.entries.delete(key)
-    this.entries.set(key, { value, expiresAt: Date.now() + ttlMs })
-    this.persist()
-  }
-
-  clear(): void {
-    this.entries.clear()
-    this.hydrated = false
-    const storage = getSessionStorage()
-    try {
-      storage?.removeItem(this.storageKey)
-    } catch {
-      // Ignore storage removal errors.
-    }
-  }
-}
-
 function isSpotifyInfo(value: unknown): value is SpotifyInfo {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const record = value as Record<string, unknown>
@@ -312,19 +182,21 @@ function isCachedLyrics(value: unknown): value is string | null {
   return value === null || typeof value === 'string'
 }
 
-const infoCache = new BoundedSessionCache<SpotifyInfo>(
-  SPOTIFY_INFO_SESSION_KEY,
-  MAX_INFO_ENTRIES,
-  MAX_INFO_BYTES,
-  isSpotifyInfo,
-)
+const infoCache = new BoundedSessionCache<SpotifyInfo>({
+  storageKey: SPOTIFY_INFO_SESSION_KEY,
+  maxEntries: MAX_INFO_ENTRIES,
+  maxBytes: MAX_INFO_BYTES,
+  validate: isSpotifyInfo,
+  ttl: true,
+})
 
-const lyricsCache = new BoundedSessionCache<string | null>(
-  SPOTIFY_LYRICS_SESSION_KEY,
-  MAX_LYRICS_ENTRIES,
-  MAX_LYRICS_BYTES,
-  isCachedLyrics,
-)
+const lyricsCache = new BoundedSessionCache<string | null>({
+  storageKey: SPOTIFY_LYRICS_SESSION_KEY,
+  maxEntries: MAX_LYRICS_ENTRIES,
+  maxBytes: MAX_LYRICS_BYTES,
+  validate: isCachedLyrics,
+  ttl: true,
+})
 
 /** Clears in-memory and sessionStorage Spotify metadata and lyrics caches. Intended for unit tests. */
 export function resetSpotifyCacheForTests(): void {
@@ -386,6 +258,7 @@ export async function fetchSpotifyLyrics(link: SpotifyLink, signal?: AbortSignal
   }
   const lyrics = typeof data.lyrics === 'string' && data.lyrics.trim() ? data.lyrics.trim() : undefined
   signal?.throwIfAborted()
-  lyricsCache.set(link.url, lyrics ?? null, lyrics ? HIT_TTL_MS : MISS_TTL_MS)
+  // An incomplete miss means a provider timed out, so the track may still have lyrics: do not remember it.
+  if (lyrics || data.incomplete !== true) lyricsCache.set(link.url, lyrics ?? null, lyrics ? HIT_TTL_MS : MISS_TTL_MS)
   return lyrics
 }

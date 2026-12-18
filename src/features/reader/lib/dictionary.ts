@@ -1,4 +1,4 @@
-import { commonWordTuples, type CommonWordTuple } from './lexicon'
+import { commonWordTuplesFromWords, type CommonWordTuple } from './lexicon'
 
 type Sense = { pos: string[]; glosses: string[]; notes: string[] }
 export type Word = {
@@ -40,36 +40,59 @@ const words: Word[] = []
 const byForm = new Map<string, Word[]>()
 const kanjiByChar = new Map<string, Kanji>()
 const glossIndex = new Map<string, GlossPosting[]>()
-let commonRaw: RawWord[] | undefined
+let coreWordCount = 0
 let imeCommonTuples: CommonWordTuple[] | undefined
 let indexedWordCount = 0
 const wordsByKanji = new Map<string, KanjiWordBucket>()
 let kanjiIndexedWordCount = 0
-const GLOSS_SLICE_BUDGET_MS = 8
+const INDEX_SLICE_BUDGET_MS = 8
 let glossIndexPromise: Promise<void> | undefined
-let glossIndexUrgent = false
-let wakeIdleWaiter: (() => void) | undefined
+let dictionaryGeneration = 0
 const STROKE_BUCKET_COUNT = 64
 const strokeBuckets = new Map<number, Promise<Record<string, string[]>>>()
 
+function addWordEntry([kanji, kana, senses, flags, jlpt, hidden = []]: RawWord) {
+  const word: Word = {
+    id: words.length,
+    kanji,
+    kana,
+    senses: senses.map(([pos, glosses, notes]) => ({ pos, glosses, notes })),
+    common: (flags & 1) === 1,
+    jlpt,
+  }
+  words.push(word)
+  for (const form of new Set([...kanji, ...kana, ...hidden])) {
+    const list = byForm.get(form)
+    if (list) list.push(word)
+    else byForm.set(form, [word])
+  }
+}
+
 /** Adds raw entries (the words-*.json format) to the index. Exported for tests. */
 export function addWords(raw: RawWord[]) {
-  for (const [kanji, kana, senses, flags, jlpt, hidden = []] of raw) {
-    const word: Word = {
-      id: words.length,
-      kanji,
-      kana,
-      senses: senses.map(([pos, glosses, notes]) => ({ pos, glosses, notes })),
-      common: (flags & 1) === 1,
-      jlpt,
+  for (const entry of raw) {
+    addWordEntry(entry)
+  }
+}
+
+async function addWordsChunked(raw: RawWord[], gen: number, budgetMs = INDEX_SLICE_BUDGET_MS): Promise<boolean> {
+  let i = 0
+  while (i < raw.length) {
+    if (gen !== dictionaryGeneration) return false
+    const start = nowMs()
+    let processed = 0
+    while (i < raw.length) {
+      addWordEntry(raw[i++]!)
+      processed++
+      if (budgetMs <= 0 || ((processed & 63) === 0 && nowMs() - start >= budgetMs)) {
+        break
+      }
     }
-    words.push(word)
-    for (const form of new Set([...kanji, ...kana, ...hidden])) {
-      const list = byForm.get(form)
-      if (list) list.push(word)
-      else byForm.set(form, [word])
+    if (i < raw.length) {
+      await yieldUrgent()
     }
   }
+  return gen === dictionaryGeneration
 }
 
 // Loads are shared, so a second caller (React StrictMode runs effects twice in development) can't add every word twice.
@@ -86,17 +109,17 @@ export function loadCore(): Promise<Meta> {
 }
 
 async function loadCoreOnce(): Promise<Meta> {
+  const gen = dictionaryGeneration
   const [common, kanji, meta] = await Promise.all([
     getJSON<RawWord[]>('words-common.json'),
     getJSON<RawKanji[]>('kanji.json'),
     getJSON<Meta>('meta.json'),
   ])
-  addWords(common)
-  commonRaw = common
+  if (!(await addWordsChunked(common, gen))) return meta
+  coreWordCount = words.length
   for (const [char, meanings, onyomi, kunyomi, strokeCount, grade, jlpt] of kanji) {
     kanjiByChar.set(char, { char, meanings, onyomi, kunyomi, strokeCount, grade, jlpt })
   }
-  scheduleGlossWarmUp()
   return meta
 }
 
@@ -110,9 +133,9 @@ export function loadRest(): Promise<number> {
 }
 
 async function loadRestOnce(): Promise<number> {
+  const gen = dictionaryGeneration
   const rest = await getJSON<RawWord[]>('words-rest.json')
-  addWords(rest)
-  if (rest.length > 0) scheduleGlossWarmUp()
+  if (!(await addWordsChunked(rest, gen))) return 0
   return rest.length
 }
 
@@ -120,12 +143,11 @@ export const lookup = (form: string): Word[] => byForm.get(form) ?? []
 export const getKanji = (char: string): Kanji | undefined => kanjiByChar.get(char)
 export const wordCount = () => words.length
 
-/** Compact common-word tuples for the input method, derived from words-common.json on first use. */
+/** Compact common-word tuples for the input method, derived from the core words slice on first use. */
 export async function getImeCommonWords(): Promise<CommonWordTuple[]> {
   await loadCore()
   if (!imeCommonTuples) {
-    imeCommonTuples = commonWordTuples(commonRaw ?? [])
-    commonRaw = undefined
+    imeCommonTuples = commonWordTuplesFromWords(words.slice(0, coreWordCount))
   }
   return imeCommonTuples
 }
@@ -143,18 +165,17 @@ export function clearStrokeCache(): void {
 
 /** Clears all in-memory dictionary state. Exported for tests. */
 export function resetDictionary(): void {
+  dictionaryGeneration++
   words.length = 0
   byForm.clear()
   kanjiByChar.clear()
   glossIndex.clear()
-  commonRaw = undefined
+  coreWordCount = 0
   imeCommonTuples = undefined
   indexedWordCount = 0
   wordsByKanji.clear()
   kanjiIndexedWordCount = 0
-  glossIndexUrgent = false
   glossIndexPromise = undefined
-  wakeIdleWaiter?.()
   core = undefined
   restCount = undefined
   strokeBuckets.clear()
@@ -226,11 +247,8 @@ const normalizeGloss = (g: string) =>
 // Basic vocabulary first: an N5 word beats an N1 word with the same gloss.
 const JLPT_BONUS: Record<string, number> = { N5: 10, N4: 8, N3: 6, N2: 4, N1: 2 }
 
-type IdleDeadlineLike = { timeRemaining: () => number }
 type SchedulerLike = { yield?: () => Promise<void> }
 type GlobalScheduling = typeof globalThis & {
-  requestIdleCallback?: (cb: (deadline: IdleDeadlineLike) => void) => number
-  cancelIdleCallback?: (handle: number) => void
   scheduler?: SchedulerLike
 }
 
@@ -246,34 +264,6 @@ function yieldUrgent(): Promise<void> {
     return scheduler.yield()
   }
   return yieldMacrotask()
-}
-
-function waitForIdleSlice(): Promise<number> {
-  const scheduling = globalThis as GlobalScheduling
-  if (typeof scheduling.requestIdleCallback !== 'function') {
-    return yieldMacrotask().then(() => GLOSS_SLICE_BUDGET_MS)
-  }
-  return new Promise<number>((resolve) => {
-    let settled = false
-    const finish = (budgetMs: number) => {
-      if (settled) return
-      settled = true
-      wakeIdleWaiter = undefined
-      resolve(budgetMs)
-    }
-    const handle = scheduling.requestIdleCallback!((deadline) => {
-      const remaining = typeof deadline?.timeRemaining === 'function'
-        ? deadline.timeRemaining()
-        : GLOSS_SLICE_BUDGET_MS
-      finish(Math.min(GLOSS_SLICE_BUDGET_MS, Math.max(1, remaining)))
-    })
-    wakeIdleWaiter = () => {
-      if (typeof scheduling.cancelIdleCallback === 'function') {
-        scheduling.cancelIdleCallback(handle)
-      }
-      finish(GLOSS_SLICE_BUDGET_MS)
-    }
-  })
 }
 
 function indexWord(word: Word) {
@@ -309,28 +299,17 @@ function indexGlossSlice(budgetMs: number) {
   }
 }
 
-function ensureGlossIndex(mode: 'idle' | 'urgent'): Promise<void> {
+function ensureGlossIndex(): Promise<void> {
   if (indexedWordCount >= words.length) return Promise.resolve()
-  if (mode === 'urgent') {
-    glossIndexUrgent = true
-    wakeIdleWaiter?.()
-  }
   if (glossIndexPromise) return glossIndexPromise
 
+  const gen = dictionaryGeneration
   const pass = (async () => {
-    let budgetMs = GLOSS_SLICE_BUDGET_MS
-    if (!glossIndexUrgent) {
-      budgetMs = await waitForIdleSlice()
-    }
     while (indexedWordCount < words.length) {
-      indexGlossSlice(budgetMs)
+      if (gen !== dictionaryGeneration) return
+      indexGlossSlice(INDEX_SLICE_BUDGET_MS)
       if (indexedWordCount >= words.length) break
-      if (glossIndexUrgent) {
-        await yieldUrgent()
-        budgetMs = GLOSS_SLICE_BUDGET_MS
-      } else {
-        budgetMs = await waitForIdleSlice()
-      }
+      await yieldUrgent()
     }
   })()
   glossIndexPromise = pass
@@ -338,18 +317,10 @@ function ensureGlossIndex(mode: 'idle' | 'urgent'): Promise<void> {
   const settle = () => {
     if (glossIndexPromise !== pass) return
     glossIndexPromise = undefined
-    glossIndexUrgent = false
-    wakeIdleWaiter = undefined
   }
   pass.then(settle, settle)
 
   return pass
-}
-
-function scheduleGlossWarmUp() {
-  if (indexedWordCount < words.length) {
-    ensureGlossIndex('idle').catch(() => {})
-  }
 }
 
 function queryGlossIndex(q: string, trimmed: string, limit: number): Word[] {
@@ -391,7 +362,7 @@ export async function searchEnglishAsync(query: string, limit = 40): Promise<Wor
   const trimmed = q.trim()
   if (trimmed.length < 2) return []
   while (indexedWordCount < words.length) {
-    await ensureGlossIndex('urgent')
+    await ensureGlossIndex()
   }
   return queryGlossIndex(q, trimmed, limit)
 }

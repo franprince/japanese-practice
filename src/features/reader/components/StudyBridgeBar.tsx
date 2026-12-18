@@ -42,7 +42,7 @@ export function StudyBridgeBar({ fromModule }: { fromModule?: StudyBridgeSource 
         {wordsCount > 0 && (
           <Link
             href="/words?review=1"
-            className="inline-flex min-h-8 items-center rounded-lg border border-primary/35 bg-primary-soft px-3 py-1.5 text-xs font-semibold text-primary-soft-foreground transition hover:bg-primary-soft"
+            className="inline-flex min-h-8 items-center rounded-lg border border-primary bg-primary-soft px-3 py-1.5 text-xs font-semibold text-primary-soft-foreground transition hover:bg-primary-soft"
           >
             {t("reviewDeck.practiceWords", { count: wordsCount })}
           </Link>
@@ -52,7 +52,7 @@ export function StudyBridgeBar({ fromModule }: { fromModule?: StudyBridgeSource 
             href="/kanji?review=1"
             className={`inline-flex min-h-8 items-center rounded-lg border px-3 py-1.5 text-xs transition ${
               wordsCount === 0
-                ? "border-primary/35 bg-primary-soft font-semibold text-primary-soft-foreground hover:bg-primary-soft"
+                ? "border-primary bg-primary-soft font-semibold text-primary-soft-foreground hover:bg-primary-soft"
                 : "border-border bg-card font-medium text-foreground hover:bg-secondary"
             }`}
           >

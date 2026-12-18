@@ -53,13 +53,17 @@ function isOptionalString(value: unknown): value is string | undefined {
   return value === undefined || typeof value === "string"
 }
 
+function isOptionalLanguage(value: unknown): value is "en" | "es" | "ja" | undefined {
+  return value === undefined || value === "en" || value === "es" || value === "ja"
+}
+
 function isValidJapaneseWord(value: unknown): value is JapaneseWord {
   if (!value || typeof value !== "object") return false
   const w = value as Record<string, unknown>
   if (!isNonEmptyString(w.kana) || !isNonEmptyString(w.romaji)) return false
   if (w.type !== "hiragana" && w.type !== "katakana") return false
   if (!Array.isArray(w.groups) || !w.groups.every((g) => typeof g === "string")) return false
-  if (!isOptionalString(w.meaning) || !isOptionalString(w.kanji)) return false
+  if (!isOptionalString(w.meaning) || !isOptionalLanguage(w.meaningLang) || !isOptionalString(w.kanji)) return false
   if (w.length !== undefined && (typeof w.length !== "number" || !Number.isFinite(w.length))) return false
   return true
 }
@@ -109,7 +113,25 @@ export function parseReviewDeck<Kind extends ReviewDeckKind>(
       if (!isValidDeckItem(kind, candidate)) continue
       if (seen.has(candidate.key)) continue
       seen.add(candidate.key)
-      valid.push(candidate)
+      if (kind === "words") {
+        const wordItem = candidate as ReviewDeckItem<"words">
+        const word = wordItem.question.word
+        const normalizedItem =
+          wordItem.source === "saved" &&
+          word?.meaning &&
+          !word.meaningLang
+            ? {
+                ...wordItem,
+                question: {
+                  ...wordItem.question,
+                  word: { ...word, meaningLang: "en" as const },
+                },
+              }
+            : wordItem
+        valid.push(normalizedItem as ReviewDeckItem<Kind>)
+      } else {
+        valid.push(candidate)
+      }
       if (valid.length >= MAX_REVIEW_DECK_ITEMS) break
     }
     return valid
@@ -256,7 +278,7 @@ export function createWordReviewQuestion(input: {
       type,
       groups: [],
       ...(kanji ? { kanji } : {}),
-      ...(meaning ? { meaning } : {}),
+      ...(meaning ? { meaning, meaningLang: "en" as const } : {}),
     },
     options: null,
   }

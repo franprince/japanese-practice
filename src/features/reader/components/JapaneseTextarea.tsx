@@ -1,6 +1,7 @@
 'use client'
 // A textarea with a romaji input method, like the one in Google Translate: typed romaji becomes kana,
 // Space converts the kana to kanji, and ↓/↑ (or Space) step through the other spellings of a phrase.
+import { useAnnounce } from '@/components/ui/live-region'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type RefObject, type TextareaHTMLAttributes } from 'react'
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
@@ -59,6 +60,7 @@ export function JapaneseTextarea({
   className?: string
 } & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'>) {
   const { t } = useI18n()
+  const announce = useAnnounce()
   const pending = useRef<Pending | undefined>(undefined)
   const caret = useRef<number | undefined>(undefined)
   // The kana typed with the input method and not yet committed, then its conversion.
@@ -128,6 +130,7 @@ export function JapaneseTextarea({
     pending.current = undefined
     const id = ++request.current
     setConverting(true)
+    announce(t('reader.ime.converting'))
     convertKana(kana).then(
       (phrases) => {
         if (id !== request.current) return
@@ -352,7 +355,7 @@ export function JapaneseTextarea({
           onMouseDown={(e) => e.preventDefault()}
         >
           {!phrase ? (
-            <p role="status" className="px-2 py-1 text-sm text-muted-foreground">{t('reader.ime.converting')}</p>
+            <p className="px-2 py-1 text-sm text-muted-foreground">{t('reader.ime.converting')}</p>
           ) : (
             <>
               <div id="ime-candidates" role="listbox" aria-label={t('reader.ime.conversions')}>

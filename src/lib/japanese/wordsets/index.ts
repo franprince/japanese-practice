@@ -2,7 +2,6 @@
 export { WordsetAcquisition, wordsetAcquisition } from "./acquisition"
 export { ConsentRequired, WordsetError } from "./errors"
 export { normalizeLang, isMobileDevice, getWordsetCacheKey } from "./policy"
-export { fetchWordsetMetadata } from "./transport"
 export { loadWordSets, updateWordset, subscribeWordsetUpdates } from "./loader"
 export { createWordGroupMatcher, hasLazyDerivedBothForms } from "./compact"
 export type { WordGroupMatcher } from "./compact"
