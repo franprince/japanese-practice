@@ -2,8 +2,10 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import {
   detectLanguages,
   FALLBACK_LANGUAGES,
+  filterIndexedLanguages,
   filterLanguages,
   googleCode,
+  indexLanguages,
   nativeName,
   pickLanguage,
   readCachedLanguages,
@@ -67,6 +69,47 @@ describe('language names and codes', () => {
     expect(filterLanguages('port', FALLBACK_LANGUAGES).map((l) => l.code)).toEqual(['PT-BR', 'PT-PT'])
     expect(filterLanguages('', FALLBACK_LANGUAGES)).toEqual([])
     expect(filterLanguages('zzz', FALLBACK_LANGUAGES)).toEqual([])
+  })
+  it('caches nativeName lookups and fallback codes until resetLanguageCacheForTests()', () => {
+    resetLanguageCacheForTests()
+    const OriginalDisplayNames = Intl.DisplayNames
+    let allocations = 0
+    Reflect.set(
+      Intl,
+      'DisplayNames',
+      new Proxy(OriginalDisplayNames, {
+        construct(target, args, newTarget) {
+          allocations += 1
+          return Reflect.construct(target, args, newTarget)
+        },
+      }),
+    )
+    try {
+      expect(nativeName('ES')).toBe('Español')
+      expect(nativeName('ES')).toBe('Español')
+      expect(nativeName('ES')).toBe('Español')
+      expect(allocations).toBe(1)
+
+      // Invalid/unknown language codes fall back to the raw code and are also cached.
+      expect(nativeName('???')).toBe('???')
+      expect(nativeName('???')).toBe('???')
+      expect(allocations).toBe(2)
+
+      resetLanguageCacheForTests()
+      expect(nativeName('ES')).toBe('Español')
+      expect(allocations).toBe(3)
+    } finally {
+      Reflect.set(Intl, 'DisplayNames', OriginalDisplayNames)
+      resetLanguageCacheForTests()
+    }
+  })
+  it('matches filterLanguages results when using pre-indexed filterIndexedLanguages', () => {
+    const indexed = indexLanguages(FALLBACK_LANGUAGES)
+    const queries = ['', '   ', 'es', 'espanol', 'ger', 'deu', 'port', 'a', 'chinese', 'bokmal', 'zzz']
+    for (const q of queries) {
+      expect(filterIndexedLanguages(q, indexed)).toEqual(filterLanguages(q, FALLBACK_LANGUAGES))
+      expect(filterIndexedLanguages(q, indexed, 3)).toEqual(filterLanguages(q, FALLBACK_LANGUAGES, 3))
+    }
   })
 })
 

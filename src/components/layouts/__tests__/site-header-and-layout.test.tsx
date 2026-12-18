@@ -163,12 +163,13 @@ describe("ThemeSwitcher", () => {
     expect(trigger).toHaveAttribute("data-state", "closed")
     expect(trigger).toHaveAttribute("aria-expanded", "false")
     expect(trigger).toHaveAttribute("aria-haspopup", "dialog")
-    const panelId = trigger.getAttribute("aria-controls")
-    expect(panelId).toBeTruthy()
+    expect(trigger).not.toHaveAttribute("aria-controls")
 
     fireEvent.click(trigger)
     expect(trigger).toHaveAttribute("data-state", "open")
     expect(trigger).toHaveAttribute("aria-expanded", "true")
+    const panelId = trigger.getAttribute("aria-controls")
+    expect(panelId).toBeTruthy()
 
     const panel = document.getElementById(panelId!)
     expect(panel).not.toBeNull()
@@ -186,6 +187,7 @@ describe("ThemeSwitcher", () => {
     expect(document.getElementById(panelId!)).toBeNull()
     expect(trigger).toHaveAttribute("data-state", "closed")
     expect(trigger).toHaveAttribute("aria-expanded", "false")
+    expect(trigger).not.toHaveAttribute("aria-controls")
     expect(trigger).toHaveAttribute("aria-label", "Theme: Ocean")
     expect(document.documentElement.getAttribute("data-theme")).toBe("ocean")
     expect(localStorage.getItem("theme")).toBe("ocean")
@@ -196,9 +198,10 @@ describe("ThemeSwitcher", () => {
   it("closes on Escape and returns focus to the trigger button", async () => {
     const { unmount } = renderWithProviders(<ThemeSwitcher />, { lang: "en" })
     const trigger = await screen.findByRole("button", { name: "Theme: Notebook" })
-    const panelId = trigger.getAttribute("aria-controls")!
+    expect(trigger).not.toHaveAttribute("aria-controls")
 
     fireEvent.click(trigger)
+    const panelId = trigger.getAttribute("aria-controls")!
     const panel = document.getElementById(panelId)!
     const oceanButton = within(panel).getByRole("button", { name: /Ocean/i })
     oceanButton.focus()
@@ -207,6 +210,7 @@ describe("ThemeSwitcher", () => {
     fireEvent.keyDown(oceanButton, { key: "Escape" })
     expect(document.getElementById(panelId)).toBeNull()
     expect(trigger).toHaveAttribute("data-state", "closed")
+    expect(trigger).not.toHaveAttribute("aria-controls")
     expect(document.activeElement).toBe(trigger)
     unmount()
   })
@@ -220,14 +224,16 @@ describe("ThemeSwitcher", () => {
       { lang: "en" },
     )
     const trigger = await screen.findByRole("button", { name: "Theme: Notebook" })
-    const panelId = trigger.getAttribute("aria-controls")!
+    expect(trigger).not.toHaveAttribute("aria-controls")
 
     fireEvent.click(trigger)
+    const panelId = trigger.getAttribute("aria-controls")!
     expect(document.getElementById(panelId)).not.toBeNull()
 
     fireEvent.pointerDown(screen.getByRole("button", { name: "Outside" }))
     expect(document.getElementById(panelId)).toBeNull()
     expect(trigger).toHaveAttribute("data-state", "closed")
+    expect(trigger).not.toHaveAttribute("aria-controls")
     unmount()
   })
 
@@ -240,9 +246,10 @@ describe("ThemeSwitcher", () => {
       { lang: "en" },
     )
     const trigger = await screen.findByRole("button", { name: "Theme: Notebook" })
-    const panelId = trigger.getAttribute("aria-controls")!
+    expect(trigger).not.toHaveAttribute("aria-controls")
 
     fireEvent.click(trigger)
+    const panelId = trigger.getAttribute("aria-controls")!
     const panel = document.getElementById(panelId)!
     const option = within(panel).getByRole("button", { name: /Ocean/i })
     const outsideButton = screen.getByRole("button", { name: "Next control" })
@@ -250,6 +257,7 @@ describe("ThemeSwitcher", () => {
     fireEvent.blur(option, { relatedTarget: outsideButton })
     expect(document.getElementById(panelId)).toBeNull()
     expect(trigger).toHaveAttribute("data-state", "closed")
+    expect(trigger).not.toHaveAttribute("aria-controls")
     unmount()
   })
 
@@ -262,9 +270,9 @@ describe("ThemeSwitcher", () => {
       { lang: "en" },
     )
     const trigger = await screen.findByRole("button", { name: "Theme: Notebook" })
-    const panelId = trigger.getAttribute("aria-controls")!
 
     fireEvent.click(trigger)
+    const panelId = trigger.getAttribute("aria-controls")!
     const panel = document.getElementById(panelId)!
     const option = within(panel).getByRole("button", { name: /Ocean/i })
 

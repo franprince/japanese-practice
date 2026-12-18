@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { afterEach, describe, expect, it, mock } from "bun:test"
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { I18nProvider } from "@/lib/i18n"
@@ -267,6 +268,192 @@ describe("SpeakButton", () => {
         Object.defineProperty(globalThis, "SpeechSynthesisUtterance", originalUtteranceDescriptor)
       } else {
         delete (globalThis as unknown as Record<string, unknown>).SpeechSynthesisUtterance
+      }
+    }
+  })
+
+  it("shares one cached voice status and one voiceschanged listener across 50 SpeakButton instances", () => {
+    const originalSpeechDescriptor = Object.getOwnPropertyDescriptor(window, "speechSynthesis")
+    let voices: Array<{ lang: string; name: string }> = [
+      ...Array.from({ length: 79 }, (_, i) => ({ lang: "en-US", name: `English ${i}` })),
+      { lang: "ja-JP", name: "Japanese" },
+    ]
+    const listeners = new Set<() => void>()
+    const getVoices = mock(() => voices)
+    const addEventListener = mock((event: string, listener: () => void) => {
+      if (event === "voiceschanged") listeners.add(listener)
+    })
+    const removeEventListener = mock((event: string, listener: () => void) => {
+      if (event === "voiceschanged") listeners.delete(listener)
+    })
+
+    let synthReads = 0
+    const synthMock = {
+      cancel: mock(),
+      speak: mock(),
+      getVoices,
+      addEventListener,
+      removeEventListener,
+    }
+
+    Object.defineProperty(window, "speechSynthesis", {
+      configurable: true,
+      enumerable: true,
+      get() {
+        synthReads += 1
+        return synthMock
+      },
+    })
+
+    const emitVoicesChanged = () => {
+      act(() => {
+        for (const listener of listeners) listener()
+      })
+    }
+
+    const lines = Array.from({ length: 50 }, (_, i) => `歌詞の行 ${i + 1}`)
+
+    function LyricsHarness() {
+      const [selectedWord, setSelectedWord] = useState(0)
+      return (
+        <div>
+          <button type="button" onClick={() => setSelectedWord((w) => w + 1)}>
+            Select word {selectedWord}
+          </button>
+          {lines.map((line, i) => (
+            <SpeakButton key={i} text={line} label={`Listen line ${i + 1}`} />
+          ))}
+        </div>
+      )
+    }
+
+    try {
+      const { unmount } = render(
+        <I18nProvider initialLang="en">
+          <LyricsHarness />
+        </I18nProvider>,
+      )
+
+      // Mount of 50 SpeakButton instances invokes getVoices once and attaches 1 listener
+      expect(getVoices).toHaveBeenCalledTimes(1)
+      expect(addEventListener).toHaveBeenCalledTimes(1)
+      expect(listeners.size).toBe(1)
+
+      // Parent re-renders twice with unchanged SpeakButton props -> 0 getVoices calls, 0 SpeakButton re-renders
+      const synthReadsAfterMount = synthReads
+      const selectBtn = screen.getByRole("button", { name: "Select word 0" })
+      fireEvent.click(selectBtn)
+      fireEvent.click(selectBtn)
+      expect(screen.getByRole("button", { name: "Select word 2" })).toBeInTheDocument()
+      expect(getVoices).toHaveBeenCalledTimes(1)
+      expect(synthReads).toBe(synthReadsAfterMount)
+
+      // voiceschanged with unchanged status ("available" -> "available") invokes getVoices once and notifies 0 subscribers
+      voices = [
+        ...voices,
+        { lang: "fr-FR", name: "French" },
+      ]
+      emitVoicesChanged()
+      expect(getVoices).toHaveBeenCalledTimes(2)
+      expect(synthReads - synthReadsAfterMount).toBeLessThan(10)
+
+      // voiceschanged transitioning "available" -> "no_ja_voice" invokes getVoices once and updates all 50 buttons
+      voices = [{ lang: "en-US", name: "English" }]
+      emitVoicesChanged()
+      expect(getVoices).toHaveBeenCalledTimes(3)
+      const disabledButtons = screen.getAllByRole("button", { name: "No Japanese voice installed" })
+      expect(disabledButtons).toHaveLength(50)
+      for (const btn of disabledButtons) {
+        expect(btn).toBeDisabled()
+      }
+
+      // voiceschanged transitioning "no_ja_voice" -> "available" invokes getVoices once and re-enables all 50 buttons
+      voices = [{ lang: "en-US", name: "English" }, { lang: "ja-JP", name: "Japanese" }]
+      emitVoicesChanged()
+      expect(getVoices).toHaveBeenCalledTimes(4)
+      expect(screen.getByRole("button", { name: "Listen line 1" })).toBeEnabled()
+      expect(screen.getByRole("button", { name: "Listen line 50" })).toBeEnabled()
+
+      // Unmounting all SpeakButton instances removes the single listener and clears cache
+      unmount()
+      expect(removeEventListener).toHaveBeenCalledTimes(1)
+      expect(listeners.size).toBe(0)
+
+      // Remounting after full unmount re-queries getVoices because cache was cleared
+      const remount = render(
+        <I18nProvider initialLang="en">
+          <SpeakButton text="もう一度" showLabel />
+        </I18nProvider>,
+      )
+      expect(getVoices).toHaveBeenCalledTimes(5)
+      expect(addEventListener).toHaveBeenCalledTimes(2)
+      remount.unmount()
+      expect(removeEventListener).toHaveBeenCalledTimes(2)
+      expect(listeners.size).toBe(0)
+    } finally {
+      if (originalSpeechDescriptor) {
+        Object.defineProperty(window, "speechSynthesis", originalSpeechDescriptor)
+      } else {
+        delete (window as unknown as Record<string, unknown>).speechSynthesis
+      }
+    }
+  })
+
+  it("invalidates cached voice status when window.speechSynthesis is replaced with a new object", () => {
+    const originalSpeechDescriptor = Object.getOwnPropertyDescriptor(window, "speechSynthesis")
+    const getVoicesA = mock(() => [{ lang: "ja-JP", name: "Japanese" }])
+    const getVoicesB = mock(() => [{ lang: "en-US", name: "English" }])
+
+    Object.defineProperty(window, "speechSynthesis", {
+      configurable: true,
+      writable: true,
+      enumerable: true,
+      value: {
+        cancel: mock(),
+        speak: mock(),
+        getVoices: getVoicesA,
+        addEventListener: mock(),
+        removeEventListener: mock(),
+      },
+    })
+
+    try {
+      const { rerender } = render(
+        <I18nProvider initialLang="en">
+          <SpeakButton text="日本語" showLabel />
+        </I18nProvider>,
+      )
+
+      expect(screen.getByRole("button", { name: "Listen" })).toBeEnabled()
+      expect(getVoicesA).toHaveBeenCalledTimes(1)
+
+      // Replace window.speechSynthesis with a different object reference without unmounting
+      Object.defineProperty(window, "speechSynthesis", {
+        configurable: true,
+        writable: true,
+        enumerable: true,
+        value: {
+          cancel: mock(),
+          speak: mock(),
+          getVoices: getVoicesB,
+          addEventListener: mock(),
+          removeEventListener: mock(),
+        },
+      })
+
+      rerender(
+        <I18nProvider initialLang="en">
+          <SpeakButton text="にほんご" showLabel />
+        </I18nProvider>,
+      )
+
+      expect(getVoicesB).toHaveBeenCalledTimes(1)
+      expect(screen.getByRole("button", { name: "No Japanese voice installed" })).toBeDisabled()
+    } finally {
+      if (originalSpeechDescriptor) {
+        Object.defineProperty(window, "speechSynthesis", originalSpeechDescriptor)
+      } else {
+        delete (window as unknown as Record<string, unknown>).speechSynthesis
       }
     }
   })
