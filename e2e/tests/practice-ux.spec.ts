@@ -10,6 +10,8 @@ const n5Kanji = JSON.parse(
 
 const settings = (page: Page) => page.getByRole('dialog', { name: 'Practice Settings', exact: true })
 const question = (page: Page) => page.getByTestId('question-display')
+// Readings can contain one another (き in つき), so option matching must be exact, not substring.
+const exactText = (text: string) => new RegExp('^' + text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$')
 
 for (const game of ['words', 'numbers', 'dates', 'kanji'] as const) {
     test(`${game} reviews only unique missed questions and clears review on restart`, async ({ page }) => {
@@ -31,7 +33,7 @@ for (const game of ['words', 'numbers', 'dates', 'kanji'] as const) {
                 await page.getByRole('button', { name: 'Check', exact: true }).click()
             } else {
                 const expected = (n5Kanji.find(item => item.char === prompt) ?? kanji.find(item => item.char === prompt))!
-                await page.locator('#kanji-options button').filter({ hasNot: page.locator('[lang="ja"]', { hasText: expected.reading }) }).first().click()
+                await page.locator('#kanji-options button').filter({ hasNot: page.locator('[lang="ja"]', { hasText: exactText(expected.reading) }) }).first().click()
             }
             if (index < 4) {
                 await expect(page.getByText('Incorrect', { exact: true })).toBeVisible()
@@ -56,7 +58,7 @@ for (const game of ['words', 'numbers', 'dates', 'kanji'] as const) {
                 await page.getByRole('button', { name: 'Check', exact: true }).click()
             } else if (game === 'kanji') {
                 const answer = (n5Kanji.find(item => item.char === prompt) ?? kanji.find(item => item.char === prompt))!
-                await page.locator('#kanji-options button').filter({ has: page.locator('[lang="ja"]', { hasText: answer.reading }) }).first().click()
+                await page.locator('#kanji-options button').filter({ has: page.locator('[lang="ja"]', { hasText: exactText(answer.reading) }) }).first().click()
             } else await page.getByRole('button', { name: 'Skip', exact: true }).click()
             if (game !== 'dates' && index < missed.size - 1) {
                 await expect(page.getByText('Correct!', { exact: true })).toBeVisible()
