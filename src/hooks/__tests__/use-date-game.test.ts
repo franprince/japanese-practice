@@ -221,4 +221,67 @@ describe("useDateGame", () => {
             }
         })
     }
+
+    it.each([
+        {
+            label: "macron romaji (mokuyōbi)",
+            mode: "week_days" as DateMode,
+            question: { display: "Thursday", displayName: "Thursday", displayNumber: "5", answer: "もくようび", romaji: "mokuyoubi", kanji: "木曜日" },
+            input: "mokuyōbi",
+        },
+        {
+            label: "Hepburn apostrophe (kin'youbi)",
+            mode: "week_days" as DateMode,
+            question: { display: "Friday", displayName: "Friday", displayNumber: "6", answer: "きんようび", romaji: "kinyoubi", kanji: "金曜日" },
+            input: "kin'youbi",
+        },
+        {
+            label: "Kunrei-shiki romaji (sigatu)",
+            mode: "months" as DateMode,
+            question: { display: "April", displayName: "April", displayNumber: "4", answer: "しがつ", romaji: "shigatsu", kanji: "四月" },
+            input: "sigatu",
+        },
+        {
+            label: "katakana (モクヨウビ)",
+            mode: "week_days" as DateMode,
+            question: { display: "Thursday", displayName: "Thursday", displayNumber: "5", answer: "もくようび", romaji: "mokuyoubi", kanji: "木曜日" },
+            input: "モクヨウビ",
+        },
+        {
+            label: "full-width romaji (ｍｏｋｕｙｏｕｂｉ)",
+            mode: "week_days" as DateMode,
+            question: { display: "Thursday", displayName: "Thursday", displayNumber: "5", answer: "もくようび", romaji: "mokuyoubi", kanji: "木曜日" },
+            input: "ｍｏｋｕｙｏｕｂｉ",
+        },
+    ])("accepts normalized input variant: $label", ({ mode, question, input }) => {
+        const { result } = renderHook(() =>
+            useDateGame({ mode, sessionId: 1, onSessionEvent: mock(), t, reviewQuestions: [question] })
+        )
+        act(() => result.current.setUserInput(input))
+        act(() => result.current.handleSubmit())
+        expect(result.current.showResult).toBe(true)
+        expect(result.current.isCorrect).toBe(true)
+    })
+
+    it.each([
+        { day: 17, hiragana: "さんがつじゅうななにち", romaji: "sangatsu juunananichi", compactRomaji: "sangatsujuunananichi" },
+        { day: 19, hiragana: "さんがつじゅうくにち", romaji: "sangatsu juukunichi", compactRomaji: "sangatsujuukunichi" },
+        { day: 27, hiragana: "さんがつにじゅうななにち", romaji: "sangatsu nijuunananichi", compactRomaji: "sangatsunijuunananichi" },
+        { day: 29, hiragana: "さんがつにじゅうくにち", romaji: "sangatsu nijuukunichi", compactRomaji: "sangatsunijuukunichi" },
+    ])("accepts alternate hiragana and romaji readings for March $day in Full Dates mode", ({ day, hiragana, romaji, compactRomaji }) => {
+        const values = [2 / 12, (day - 1) / 31]
+        let idx = 0
+        const question = generateFullDateQuestion(t, () => values[idx++] ?? 0)
+        expect(question.displayNumber).toBe(`3/${day}`)
+
+        for (const input of [hiragana, romaji, compactRomaji]) {
+            const { result } = renderHook(() =>
+                useDateGame({ mode: "full", sessionId: 1, onSessionEvent: mock(), t, reviewQuestions: [question] })
+            )
+            act(() => result.current.setUserInput(input))
+            act(() => result.current.handleSubmit())
+            expect(result.current.showResult).toBe(true)
+            expect(result.current.isCorrect).toBe(true)
+        }
+    })
 })

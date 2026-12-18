@@ -112,6 +112,7 @@
   "writeWeekDay": "曜日の読み方を書いてください",
   "showName": "名前を表示",
   "showNumber": "数字を表示",
+  "fullDateFormat": "{month}{day}日",
   "day.sunday": "日曜日",
   "day.monday": "月曜日",
   "day.tuesday": "火曜日",

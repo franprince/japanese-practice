@@ -112,6 +112,7 @@
   "writeWeekDay": "Escribe la lectura del día",
   "showName": "Mostrar Nombre",
   "showNumber": "Mostrar Número",
+  "fullDateFormat": "{day} de {month}",
   "day.sunday": "Domingo",
   "day.monday": "Lunes",
   "day.tuesday": "Martes",
