@@ -53,7 +53,7 @@ export function LanguageSwitcher({ className }: LanguageSwitcherProps) {
       )}
       options={languages.map(({ code, label, nameKey }) => ({
         value: code,
-        ariaLabel: t(nameKey),
+        ariaLabel: `${label} (${t(nameKey)})`,
         content: <span>{label}</span>,
       }))}
       optionClassName={(_option, selected) =>
