@@ -206,6 +206,12 @@ describe("PracticePageShell", () => {
     expect(screen.getByTestId("disable-next").textContent).toBe("false")
     expect(progressBar().getAttribute("value")).toBe("6")
 
+    // Simulate the remounted card's internal counter restarting at 1
+    nextQuestionId = 0
+    act(() => screen.getByText("Answer two").click())
+    expect(progressBar().getAttribute("value")).toBe("8")
+    expect(stats()).toContain(`${en.score}40`)
+
     // Mid-session subject edit displays restartNotice and resets session on save
     act(() => screen.getByRole("button", { name: en["practice.settings"] }).click())
     act(() => screen.getByText("Select months (week_days)").click())
