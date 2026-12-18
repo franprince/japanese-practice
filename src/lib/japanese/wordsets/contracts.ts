@@ -15,8 +15,9 @@ export type WordsetEvent = { lang: DatasetLanguage } & (
   | { type: "update-available" | "updated" | "tier-upgraded" }
   | { type: "revalidation-failed" | "diagnostic"; error: WordsetError }
 )
+export type StoredWordsetFormat = "compact-bin-v1" | "compact-v1-bytes"
 export interface StoredWordsetEnvelope {
-  format: "compact-v1-bytes"
+  format: StoredWordsetFormat
   version: number
   assetChecksum?: string
   bytes: Uint8Array

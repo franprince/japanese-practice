@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { fixtureManifest } from "../../src/test/wordset-fixture"
-import { validateWordset } from "../../src/lib/japanese/wordsets/build"
+import { COMPACT_WORDSET_BINARY_FORMAT, decodeBinaryWordset, validateWordset } from "../../src/lib/japanese/wordsets/build"
 import type { WordSets } from '../../src/types/api'
 
 export const wordset: WordSets = {
@@ -65,7 +65,14 @@ export async function readWordset(page: Page, lang = 'en') {
             const read = tx.objectStore('wordSets').get(`prod-${language}`)
             tx.oncomplete = () => {
                 const value = read.result ?? null
-                if (value && typeof value === 'object' && value.format === 'compact-v1-bytes' && value.bytes instanceof Uint8Array) {
+                if (value && typeof value === 'object' && value.format === 'compact-bin-v1' && value.bytes instanceof Uint8Array) {
+                    resolve({
+                        format: value.format,
+                        version: value.version,
+                        assetChecksum: value.assetChecksum,
+                        bytes: Array.from(value.bytes),
+                    })
+                } else if (value && typeof value === 'object' && value.format === 'compact-v1-bytes' && value.bytes instanceof Uint8Array) {
                     resolve({
                         format: value.format,
                         version: value.version,
@@ -80,11 +87,21 @@ export async function readWordset(page: Page, lang = 'en') {
             tx.onerror = tx.onabort = () => { reject(tx.error); db.close() }
         }
     }), lang)
-    if (raw && typeof raw === 'object' && 'format' in raw && (raw as { format?: unknown }).format === 'compact-v1-bytes') {
-        const envelope = raw as unknown as { assetChecksum?: string; text: string }
-        const parsed: unknown = JSON.parse(envelope.text)
-        const decoded = validateWordset(parsed)
-        return envelope.assetChecksum !== undefined ? { ...decoded, assetChecksum: envelope.assetChecksum } : decoded
+    if (raw && typeof raw === 'object' && 'format' in raw) {
+        const format = (raw as { format?: unknown }).format
+        if (format === COMPACT_WORDSET_BINARY_FORMAT) {
+            const envelope = raw as unknown as { version: number; assetChecksum?: string; bytes: number[] }
+            return decodeBinaryWordset(new Uint8Array(envelope.bytes), {
+                version: envelope.version,
+                assetChecksum: envelope.assetChecksum,
+            })
+        }
+        if (format === 'compact-v1-bytes') {
+            const envelope = raw as unknown as { assetChecksum?: string; text: string }
+            const parsed: unknown = JSON.parse(envelope.text)
+            const decoded = validateWordset(parsed)
+            return envelope.assetChecksum !== undefined ? { ...decoded, assetChecksum: envelope.assetChecksum } : decoded
+        }
     }
     return raw
 }

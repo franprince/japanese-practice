@@ -89,7 +89,7 @@ describe("mobile acquisition UI", () => {
         expect(result.current.downloadError).toBeNull()
         expect(result.current.mobileConfirmOpen).toBe(false)
         expect(result.current.gameType).toBe("words")
-        expect(h.saved.get("en")).toMatchObject({ format: "compact-v1-bytes", version: data.version })
+        expect(h.saved.get("en")).toMatchObject({ format: "compact-bin-v1", version: data.version })
         expect(await h.service.readCache("en")).toMatchObject(data)
     })
     test("cancels a pending download and ignores a late response", async () => {

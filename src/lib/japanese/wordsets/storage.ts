@@ -1,12 +1,18 @@
 /** IndexedDB operations complete only when the whole transaction is durable. */
 import { openDb, runDbTransaction, STORE_WORDSETS } from "@/lib/core/db"
-import { encodeCompactWordset, isCompactWordset, type TransferWordSets } from "./compact"
+import {
+  COMPACT_WORDSET_BINARY_FORMAT,
+  decodeBinaryWordset,
+  encodeBinaryWordset,
+  type TransferWordSets,
+} from "./compact"
 import type { DatasetLanguage, StoredWordsetEnvelope, WordsetStorage, WordSets } from "./contracts"
 import { WordsetError } from "./errors"
 import { getWordsetCacheKey } from "./policy"
 import { validateWordset, validateWordsetForTransfer } from "./validation"
 
-export const STORED_WORDSET_FORMAT = "compact-v1-bytes" as const
+export const STORED_WORDSET_FORMAT = COMPACT_WORDSET_BINARY_FORMAT
+export const LEGACY_STORED_WORDSET_FORMAT = "compact-v1-bytes" as const
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
@@ -16,7 +22,8 @@ const isUint8Array = (value: unknown): value is Uint8Array =>
   (ArrayBuffer.isView(value) && Object.prototype.toString.call(value) === "[object Uint8Array]")
 
 export const isStoredWordsetEnvelope = (value: unknown): value is StoredWordsetEnvelope =>
-  isRecord(value) && value.format === STORED_WORDSET_FORMAT
+  isRecord(value) &&
+  (value.format === STORED_WORDSET_FORMAT || value.format === LEGACY_STORED_WORDSET_FORMAT)
 
 export const hasValidEnvelopeShape = (value: unknown): value is StoredWordsetEnvelope =>
   isStoredWordsetEnvelope(value) &&
@@ -27,8 +34,8 @@ export const hasValidEnvelopeShape = (value: unknown): value is StoredWordsetEnv
   isUint8Array(value.bytes) &&
   value.bytes.byteLength > 0
 
-export function createWordsetEnvelope(data: WordSets, bytes?: Uint8Array): StoredWordsetEnvelope {
-  const payloadBytes = bytes ?? new TextEncoder().encode(JSON.stringify(encodeCompactWordset(data)))
+export function createWordsetEnvelope(data: TransferWordSets, bytes?: Uint8Array): StoredWordsetEnvelope {
+  const payloadBytes = bytes ?? encodeBinaryWordset(data)
   const envelope: StoredWordsetEnvelope = {
     format: STORED_WORDSET_FORMAT,
     version: data.version,
@@ -40,13 +47,10 @@ export function createWordsetEnvelope(data: WordSets, bytes?: Uint8Array): Store
   return envelope
 }
 
-function decodeWordsetEnvelopeWith<T extends TransferWordSets>(
-  value: unknown,
+function decodeLegacyWordsetEnvelopeWith<T extends TransferWordSets>(
+  value: StoredWordsetEnvelope,
   validate: (parsed: unknown) => T,
 ): T {
-  if (!hasValidEnvelopeShape(value)) {
-    throw new WordsetError("validation")
-  }
   let parsed: unknown
   try {
     parsed = JSON.parse(new TextDecoder().decode(value.bytes))
@@ -67,11 +71,45 @@ function decodeWordsetEnvelopeWith<T extends TransferWordSets>(
 }
 
 export function decodeWordsetEnvelope(value: unknown): WordSets {
-  return decodeWordsetEnvelopeWith(value, validateWordset)
+  if (!hasValidEnvelopeShape(value)) {
+    throw new WordsetError("validation")
+  }
+  if (value.format === STORED_WORDSET_FORMAT) {
+    return decodeBinaryWordset(value.bytes, {
+      version: value.version,
+      assetChecksum: value.assetChecksum,
+    })
+  }
+  return decodeLegacyWordsetEnvelopeWith(value, validateWordset)
 }
 
 export function decodeWordsetEnvelopeForTransfer(value: unknown): TransferWordSets {
-  return decodeWordsetEnvelopeWith(value, validateWordsetForTransfer)
+  if (!hasValidEnvelopeShape(value)) {
+    throw new WordsetError("validation")
+  }
+  if (value.format === STORED_WORDSET_FORMAT) {
+    return decodeBinaryWordset(value.bytes, {
+      version: value.version,
+      assetChecksum: value.assetChecksum,
+    })
+  }
+  return decodeLegacyWordsetEnvelopeWith(value, validateWordsetForTransfer)
+}
+
+export function decodeWordsetEnvelopeToBinary(value: unknown): Uint8Array {
+  if (!hasValidEnvelopeShape(value)) {
+    throw new WordsetError("validation")
+  }
+  if (value.format === STORED_WORDSET_FORMAT) {
+    // Validate binary header/bounds before returning bytes.
+    decodeBinaryWordset(value.bytes, {
+      version: value.version,
+      assetChecksum: value.assetChecksum,
+    })
+    return value.bytes
+  }
+  const decoded = decodeLegacyWordsetEnvelopeWith(value, validateWordsetForTransfer)
+  return encodeBinaryWordset(decoded)
 }
 
 // A successful request only queues a result; durability requires transaction completion.
@@ -117,12 +155,27 @@ function decodeDownloadedBytesWith<T extends TransferWordSets>(
   if (data.version !== metadata.version) {
     throw new WordsetError("validation")
   }
-  const wordset = data
-  wordset.assetChecksum = metadata.checksum
-  const envelope = isCompactWordset(parsed)
-    ? createWordsetEnvelope(wordset as WordSets, bytes)
-    : createWordsetEnvelope(wordset as WordSets)
-  return { data: wordset, envelope }
+  data.assetChecksum = metadata.checksum
+  const envelope = createWordsetEnvelope(data)
+  return { data, envelope }
+}
+
+export function decodeDownloadedBytesToBinary(
+  bytes: Uint8Array,
+  metadata: { version: number; checksum: string },
+): StoredWordsetEnvelope {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(new TextDecoder().decode(bytes))
+  } catch (error) {
+    throw new WordsetError("parse", error)
+  }
+  const data = validateWordsetForTransfer(parsed)
+  if (data.version !== metadata.version) {
+    throw new WordsetError("validation")
+  }
+  data.assetChecksum = metadata.checksum
+  return createWordsetEnvelope(data)
 }
 
 export function decodeDownloadedBytesSync(
