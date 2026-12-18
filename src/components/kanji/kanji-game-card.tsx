@@ -56,9 +56,20 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
   const selectedMeaning = selectedOption ? resolveMeaning(selectedOption) : undefined
   const meaning = expectedMeaning.text
   const usedEnglishMeaning = lang === "es" && !currentKanji.meaning_es && !!currentKanji.meaning_en
+  const selectedUsedEnglishMeaning =
+    lang === "es" && Boolean(selectedOption && !selectedOption.meaning_es && selectedOption.meaning_en)
   const levelLabel = currentKanji.jlpt ? currentKanji.jlpt.toUpperCase().replace("JLPT-", "JLPT ") : null
   const promptLabel = t("practice.choosePrompt")
   const feedback = isRevealed ? (isCorrect ? "correct" : "incorrect") : null
+  const englishFallbackPill = (
+    <span
+      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/50 px-1.5 py-[1px] text-[10px] text-muted-foreground"
+      title={t("kanji.fallback.englishMeaning")}
+    >
+      <Info className="h-3 w-3" aria-hidden="true" />
+      <span>EN</span>
+    </span>
+  )
 
   return (
     <GameCardContainer feedback={feedback}>
@@ -89,41 +100,32 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
         <div className="mt-4">
           <ResultDisplay
             isCorrect={isCorrect}
-            expectedAnswer={meaning ?? t("meaning")}
-            expectedAnswerLang={expectedMeaning.lang}
-            userAnswer={selectedMeaning?.text ?? ""}
-            userAnswerLang={selectedMeaning?.lang}
-            romaji={currentKanji.reading ?? t("reading")}
-            romajiLang={currentKanji.reading ? "ja" : undefined}
+            expectedAnswer={currentKanji.reading ?? t("reading")}
+            expectedAnswerLang={currentKanji.reading ? "ja" : undefined}
+            expectedSubtext={meaning}
+            expectedSubtextLang={expectedMeaning.lang}
+            expectedSubtextBadge={usedEnglishMeaning ? englishFallbackPill : undefined}
+            userAnswer={selectedOption?.reading ?? ""}
+            userAnswerLang={selectedOption?.reading ? "ja" : undefined}
+            userSubtext={selectedMeaning?.text}
+            userSubtextLang={selectedMeaning?.lang}
+            userSubtextBadge={selectedUsedEnglishMeaning ? englishFallbackPill : undefined}
+            headerMeta={
+              levelLabel ? (
+                <span className="rounded-full border border-border/60 bg-card/80 px-2.5 py-0.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                  {levelLabel}
+                </span>
+              ) : undefined
+            }
             speechText={currentKanji.reading || currentKanji.char}
             t={t}
-            additionalInfo={
-              (usedEnglishMeaning || levelLabel) && (
-                <div className="flex items-center justify-between">
-                  {usedEnglishMeaning && (
-                    <span
-                      className="inline-flex items-center gap-1 text-[11px] text-muted-foreground border border-border/50 rounded-full px-2 py-[2px]"
-                      title={t("kanji.fallback.englishMeaning")}
-                    >
-                      <Info className="w-3 h-3" />
-                      <span>EN</span>
-                    </span>
-                  )}
-                  {levelLabel && (
-                    <span className="text-[10px] px-2 py-1 rounded-full border border-border/50 text-muted-foreground uppercase tracking-wide ml-auto">
-                      {levelLabel}
-                    </span>
-                  )}
-                </div>
-              )
-            }
             actions={
               <Link
                 href={`/analyzer?q=${encodeURIComponent(currentKanji.char)}&kanji=${encodeURIComponent(currentKanji.char)}&from=kanji`}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary bg-primary-soft px-3 text-xs font-semibold text-primary-soft-foreground transition hover:bg-primary-soft"
+                className="inline-flex h-8 min-w-0 items-center gap-1.5 rounded-lg border border-primary bg-primary-soft px-2.5 text-xs font-semibold text-primary-soft-foreground transition hover:bg-primary-soft sm:px-3"
               >
-                <BookOpen className="size-3.5" aria-hidden="true" />
-                <span>{t("studyBridge.inspectInAnalyzer")}</span>
+                <BookOpen className="size-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">{t("studyBridge.inspectInAnalyzer")}</span>
               </Link>
             }
           />
