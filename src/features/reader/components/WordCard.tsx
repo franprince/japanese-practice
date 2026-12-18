@@ -3,8 +3,8 @@ import { memo, useContext, useMemo, useState, type ReactNode } from 'react'
 import { LangText } from '@/components/ui/lang-text'
 import { useAnnounce } from '@/components/ui/live-region'
 import { useI18n as useCoreI18n } from '@/lib/i18n'
-import { useReviewDeck } from '@/hooks/use-review-deck'
-import { createWordReviewQuestion } from '@/lib/review-deck'
+import { useIsReviewItemSaved } from '@/hooks/use-review-deck'
+import { createWordReviewQuestion, toggleReviewItem, wordReviewKey } from '@/lib/review-deck'
 import type { WordQuestion } from '@/lib/japanese/words'
 import { useReaderI18n as useI18n } from '../i18n'
 import type { Segment } from '../lib/analyze'
@@ -140,9 +140,9 @@ export function KanjiChips({ text, extra = '', onKanji }: { text: string; extra?
 function SaveWordButton({ question }: { question: WordQuestion | null }) {
   const { t } = useCoreI18n()
   const announce = useAnnounce()
-  const wordsDeck = useReviewDeck('words')
+  const key = question ? wordReviewKey(question) : null
+  const saved = useIsReviewItemSaved('words', key)
   if (!question) return null
-  const saved = wordsDeck.has(question)
   return (
     <button
       type="button"
@@ -150,7 +150,7 @@ function SaveWordButton({ question }: { question: WordQuestion | null }) {
       aria-label={t('reviewDeck.saveToReview')}
       title={t('reviewDeck.saveToReview')}
       onClick={() => {
-        const result = wordsDeck.toggle(question, 'saved')
+        const result = toggleReviewItem('words', question, 'saved')
         announce(t(result.saved ? 'reviewDeck.savedToReview' : 'reviewDeck.removedFromReview'))
       }}
       className={

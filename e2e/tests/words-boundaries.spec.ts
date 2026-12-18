@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { test, expect } from '../fixtures'
-import { mockWordset, selectWords } from '../fixtures/practice'
+import { mockWordset } from '../fixtures/practice'
 
 for (const [device, viewport] of [
     ['desktop', { width: 1280, height: 1000 }],
@@ -10,13 +10,7 @@ for (const [device, viewport] of [
         await page.setViewportSize(viewport)
         await mockWordset(page)
         await page.goto('/words')
-        if (device === 'mobile') {
-            await selectWords(page)
-            const consent = page.getByTestId('mobile-wordset-modal')
-            await expect(consent).toBeVisible()
-            await consent.getByRole('button', { name: 'Download', exact: true }).click()
-            await expect(consent).toBeHidden()
-        }
+        await expect(page.getByTestId('mobile-wordset-modal')).toBeHidden()
         await expect(page.getByTestId('question-display')).toHaveText('あいう')
         const input = page.getByRole('textbox')
         await input.fill('partial')

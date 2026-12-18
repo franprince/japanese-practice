@@ -45,6 +45,7 @@ let imeCommonTuples: CommonWordTuple[] | undefined
 let indexedWordCount = 0
 const wordsByKanji = new Map<string, KanjiWordBucket>()
 let kanjiIndexedWordCount = 0
+let kanjiIndexPromise: Promise<void> | undefined
 const INDEX_SLICE_BUDGET_MS = 8
 let glossIndexPromise: Promise<void> | undefined
 let dictionaryGeneration = 0
@@ -175,6 +176,7 @@ export function resetDictionary(): void {
   indexedWordCount = 0
   wordsByKanji.clear()
   kanjiIndexedWordCount = 0
+  kanjiIndexPromise = undefined
   glossIndexPromise = undefined
   core = undefined
   restCount = undefined
@@ -393,43 +395,78 @@ function isSingleCodePoint(value: string): boolean {
   return value.length === 1
 }
 
-function syncKanjiIndex() {
-  while (kanjiIndexedWordCount < words.length) {
-    const word = words[kanjiIndexedWordCount++]!
-    if (word.kanji.length === 0) continue
-    const seen = new Set<string>()
-    for (const spelling of word.kanji) {
-      for (const ch of spelling) {
-        seen.add(ch)
-      }
-    }
-    if (seen.size === 0) continue
-    const entry: KanjiWordEntry = { word, rank: kanjiWordRank(word) }
-    for (const ch of seen) {
+function indexKanjiWord(word: Word) {
+  if (word.kanji.length === 0) return
+  let entry: KanjiWordEntry | undefined
+  for (const spelling of word.kanji) {
+    for (const ch of spelling) {
       const bucket = wordsByKanji.get(ch)
       if (bucket) {
+        const last = bucket.entries[bucket.entries.length - 1]
+        if (last && last.word === word) continue
+        entry ??= { word, rank: kanjiWordRank(word) }
         bucket.entries.push(entry)
         bucket.sorted = false
       } else {
+        entry ??= { word, rank: kanjiWordRank(word) }
         wordsByKanji.set(ch, { entries: [entry], sorted: true })
       }
     }
   }
 }
 
-/** Words written with a kanji, common and JLPT-listed first. */
-export function wordsWithKanji(char: string, limit = 12): Word[] {
-  if (limit <= 0) return []
-  if (isSingleCodePoint(char)) {
-    syncKanjiIndex()
-    const bucket = wordsByKanji.get(char)
-    if (!bucket) return []
-    if (!bucket.sorted) {
-      bucket.entries.sort((a, b) => a.rank - b.rank || a.word.id - b.word.id)
-      bucket.sorted = true
+function indexKanjiSlice(budgetMs: number) {
+  const start = nowMs()
+  let processed = 0
+  while (kanjiIndexedWordCount < words.length) {
+    indexKanjiWord(words[kanjiIndexedWordCount++]!)
+    processed++
+    if (budgetMs <= 0 || ((processed & 31) === 0 && nowMs() - start >= budgetMs)) {
+      break
     }
-    return bucket.entries.slice(0, limit).map((entry) => entry.word)
   }
+}
+
+function syncKanjiIndex() {
+  while (kanjiIndexedWordCount < words.length) {
+    indexKanjiWord(words[kanjiIndexedWordCount++]!)
+  }
+}
+
+function ensureKanjiIndex(): Promise<void> {
+  if (kanjiIndexedWordCount >= words.length) return Promise.resolve()
+  if (kanjiIndexPromise) return kanjiIndexPromise
+
+  const generation = dictionaryGeneration
+  const pass = (async () => {
+    while (generation === dictionaryGeneration && kanjiIndexedWordCount < words.length) {
+      indexKanjiSlice(INDEX_SLICE_BUDGET_MS)
+      if (generation !== dictionaryGeneration || kanjiIndexedWordCount >= words.length) break
+      await yieldUrgent()
+    }
+  })()
+  kanjiIndexPromise = pass
+  // A pass can finish synchronously, so clear the shared state only after it is stored.
+  const settle = () => {
+    if (kanjiIndexPromise !== pass) return
+    kanjiIndexPromise = undefined
+  }
+  pass.then(settle, settle)
+
+  return pass
+}
+
+function queryKanjiBucket(char: string, limit: number): Word[] {
+  const bucket = wordsByKanji.get(char)
+  if (!bucket) return []
+  if (!bucket.sorted) {
+    bucket.entries.sort((a, b) => a.rank - b.rank || a.word.id - b.word.id)
+    bucket.sorted = true
+  }
+  return bucket.entries.slice(0, limit).map((entry) => entry.word)
+}
+
+function scanWordsWithKanji(char: string, limit: number): Word[] {
   const found: KanjiWordEntry[] = []
   for (const w of words) {
     if (w.kanji.some((k) => k.includes(char))) {
@@ -440,4 +477,39 @@ export function wordsWithKanji(char: string, limit = 12): Word[] {
     .sort((a, b) => a.rank - b.rank || a.word.id - b.word.id)
     .slice(0, limit)
     .map((entry) => entry.word)
+}
+
+/**
+ * Words written with a kanji if the kanji index is already caught up, or `undefined` when
+ * indexing work is still pending (avoiding a synchronous stall during render).
+ */
+export function wordsWithKanjiIfReady(char: string, limit = 12): Word[] | undefined {
+  if (limit <= 0 || words.length === 0) return []
+  if (!isSingleCodePoint(char) || kanjiIndexedWordCount < words.length) return undefined
+  return queryKanjiBucket(char, limit)
+}
+
+/** Words written with a kanji, common and JLPT-listed first. */
+export function wordsWithKanji(char: string, limit = 12): Word[] {
+  if (limit <= 0) return []
+  if (isSingleCodePoint(char)) {
+    syncKanjiIndex()
+    return queryKanjiBucket(char, limit)
+  }
+  return scanWordsWithKanji(char, limit)
+}
+
+/** Words written with a kanji, building the kanji index in time-sliced chunks when needed. */
+export async function wordsWithKanjiAsync(char: string, limit = 12): Promise<Word[]> {
+  if (limit <= 0) return []
+  const generation = dictionaryGeneration
+  if (isSingleCodePoint(char)) {
+    while (kanjiIndexedWordCount < words.length) {
+      await ensureKanjiIndex()
+      if (generation !== dictionaryGeneration) return []
+    }
+    if (generation !== dictionaryGeneration) return []
+    return queryKanjiBucket(char, limit)
+  }
+  return scanWordsWithKanji(char, limit)
 }
