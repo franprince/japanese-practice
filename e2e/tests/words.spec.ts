@@ -1,5 +1,5 @@
 import { test, expect } from '../fixtures'
-import { mockWordset, selectWords, readWordset, finishSession } from '../fixtures/practice'
+import { mockWordset, readWordset, finishSession } from '../fixtures/practice'
 
 test('desktop loads the real wordset and exposes game controls', async ({ wordsPage, page }) => {
     await wordsPage.goto()
@@ -31,7 +31,7 @@ test('correct and incorrect answers lock the input and advance with cleared feed
     await expect(next).toBeVisible()
 })
 
-test('mobile downloads the real payload only after consent and saves it', async ({ page }) => {
+test('mobile auto-loads the starter wordset in Words mode without a modal and persists missed words', async ({ page }) => {
     test.setTimeout(60_000)
     await page.setViewportSize({ width: 390, height: 844 })
     let downloads = 0
@@ -43,14 +43,50 @@ test('mobile downloads the real payload only after consent and saves it', async 
         if (/\/wordsets\/(en|es)-[a-f0-9]{64}\.json$/.test(pathname)) fullDownloads++
     })
     await page.goto('/words')
+    await expect(page.locator('.config-tag')).toHaveText('Hiragana · Words')
+    await expect(page.getByTestId('mobile-wordset-modal')).toBeHidden()
     await expect(page.getByRole('textbox')).toBeEditable()
-    await selectWords(page)
+    await expect.poll(() => downloads, { timeout: 30_000 }).toBe(1)
+    expect(fullDownloads).toBe(0)
+    await expect(page.getByTestId('mobile-wordset-modal')).toBeHidden()
+    await expect.poll(
+        async () => ((await readWordset(page)) as { hiraganaWords?: unknown[] } | null)?.hiraganaWords?.length ?? 0,
+        { timeout: 30_000 },
+    ).toBeGreaterThan(100)
+    // Wait until a real vocabulary word is shown (not the SSR synthetic kana question), then miss it
+    await expect(page.getByTestId('question-display')).not.toBeEmpty()
+    const input = page.getByRole('textbox')
+    await input.fill('wronganswer')
+    await page.getByRole('button', { name: 'Check', exact: true }).click()
+    await expect(input).toHaveClass(/border-destructive/)
+    await expect(page.getByTestId('review-deck-banner')).toBeVisible()
+    await expect(page.getByTestId('review-deck-banner')).toContainText('1 saved or missed item ready to review')
+})
+
+test('mobile asks before downloading when Save-Data is enabled and shows accurate size copy', async ({ page }) => {
+    test.setTimeout(60_000)
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'connection', { value: { saveData: true }, configurable: true })
+    })
+    await page.setViewportSize({ width: 390, height: 844 })
+    let downloads = 0
+    let fullDownloads = 0
+    page.on('request', request => {
+        if (request.method() !== 'GET') return
+        const pathname = new URL(request.url()).pathname
+        if (/\/wordsets\/(en|es)-mobile-[a-f0-9]{64}\.json$/.test(pathname)) downloads++
+        if (/\/wordsets\/(en|es)-[a-f0-9]{64}\.json$/.test(pathname)) fullDownloads++
+    })
+    await page.goto('/words')
     const modal = page.getByTestId('mobile-wordset-modal')
     await expect(modal).toBeVisible()
+    await expect(modal).toContainText(/\d+\s*KB/)
+    await expect(modal).not.toContainText(/large/i)
     expect(downloads).toBe(0)
     expect(fullDownloads).toBe(0)
     await modal.getByRole('button', { name: 'Download', exact: true }).click()
     await expect(modal).toBeHidden({ timeout: 30_000 })
+    await expect(page.locator('.config-tag')).toHaveText('Hiragana · Words')
     await expect(page.getByRole('textbox')).toBeEditable()
     const saved = await readWordset(page) as { hiraganaWords: unknown[] }
     expect(saved.hiraganaWords.length).toBeGreaterThan(100)
