@@ -101,4 +101,41 @@ describe("PracticePageShell review deck", () => {
     fireEvent.click(screen.getByRole("button", { name: "Miss 月" }))
     expect(readReviewDeck("kanji").map(item => [item.key, item.source])).toEqual([["月", "missed"]])
   })
+
+  it("shows singular banner count in English and Spanish, offers Manage, and labels deck review in SessionProgress", async () => {
+    saveReviewItem("kanji", entry("日"), "saved", 1)
+    await act(async () => { renderKanjiShell() })
+
+    expect(screen.getByText("1 saved or missed item ready to review")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Manage" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Review saved & missed" })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole("button", { name: "Review saved & missed" }))
+    const progress = screen.getByTestId("session-progress")
+    expect(progress.textContent).toContain("Reviewing deck")
+    expect(progress.textContent).not.toContain("Reviewing missed items")
+
+    cleanup()
+    await act(async () => {
+      render(
+        <ThemeProvider>
+          <I18nProvider initialLang="es">
+            <PracticePageShell<"kanji", KanjiEntry>
+              kind="kanji"
+              kicker="漢字の練習"
+              titleKey="kanjiTitle"
+              subtitleKey="kanjiSubtitle"
+              reviewDeck="kanji"
+              formatConfiguration={settings => settings.difficulty}
+              renderSubjectSettings={() => null}
+              renderGameCard={() => <div />}
+            />
+          </I18nProvider>
+        </ThemeProvider>,
+      )
+    })
+
+    expect(screen.getByText("1 elemento guardado o fallado para repasar")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Gestionar" })).toBeTruthy()
+  })
 })

@@ -1,4 +1,4 @@
-import { useMistakeReview } from "./use-mistake-review"
+import { useMistakeReview, type ReviewSessionSource } from "./use-mistake-review"
 import { useCallback, useReducer, useState } from "react"
 import type { TranslationKey } from "@/lib/i18n"
 import { createSession, pacingChangeRestartsSession, sessionReducer, type PlayMode, type SessionOutcomeEvent } from "@/lib/core/game-session"
@@ -59,15 +59,15 @@ export function useSessionProgress<Question = never>({
     const remainingLabel = playMode === "session"
         ? translate("roundsLeft").replace("{count}", String(remainingQuestions))
         : null
-    const startReviewWith = useCallback((questions: readonly Question[]) => {
+    const startReviewWith = useCallback((questions: readonly Question[], source: ReviewSessionSource = "deck") => {
         if (!questions.length) return
-        setReview({ questions: [...questions], originalTarget: originalTarget ?? targetCount })
+        setReview({ questions: [...questions], originalTarget: originalTarget ?? targetCount, source })
         dispatch({ type: "session-restarted", playMode: "session", targetCount: questions.length })
     }, [setReview, originalTarget, targetCount])
     const startReview = () => {
         const questions = review.beginReview()
         if (!questions) return
-        startReviewWith(questions)
+        startReviewWith(questions, "mistakes")
     }
     const sessionSummaryProps = {
         missedCount: review.missedQuestions.length,
@@ -85,6 +85,7 @@ export function useSessionProgress<Question = never>({
         onQuestionMissed: playMode === "session" || onPersistMissed ? review.onQuestionMissed : undefined,
         onQuestionCorrect: review.review && onPersistMastered ? review.onQuestionCorrect : undefined,
         reviewing,
+        reviewSource: review.review?.source,
         settingsTargetCount: review.review?.originalTarget ?? targetCount,
         accuracy, submittedCount, answerAccuracy, remainingQuestions,
         remainingLabel, sessionSummaryProps,

@@ -11,9 +11,10 @@ import type { WordFilter } from "@/lib/japanese/words"
 import { useI18n } from "@/lib/i18n"
 import type { GameMode, WordsGameType } from "@/types/game"
 import Link from "next/link"
-import { BookOpen, Check, ExternalLink, X } from "lucide-react"
+import { Bookmark, BookOpen, Check, ExternalLink, X } from "lucide-react"
 import { useWordGame, type InitialWordQuestion } from "@/hooks/use-word-game"
 import { useGameFocusHandoff } from "@/hooks/use-game-focus-handoff"
+import { useReviewDeck } from "@/hooks/use-review-deck"
 import { GameCardContainer, QuestionDisplay, AnswerSection, ResultDisplay, ActionBar, OptionStateIndicator } from "@/components/game/primitives"
 import { LangText } from "@/components/ui/lang-text"
 import { useAnnounce } from "@/components/ui/live-region"
@@ -117,6 +118,7 @@ export function GameCard({
 
   
   const announce = useAnnounce()
+  const wordsDeck = useReviewDeck("words")
   useEffect(() => {
     if (isLoading) announce(t("loading"))
     else if (noWordsAvailable && !loadError) announce(t("noWordsTitle"))
@@ -278,6 +280,8 @@ export function GameCard({
             if (firstKanji) params.set("kanji", firstKanji)
             const analyzerHref = `/analyzer?${params.toString()}`
             const hasErrors = feedback === "incorrect" && Boolean(errorDetails && errorDetails.characters.length > 0)
+            const reviewQuestion: WordQuestion = { word: currentWord, options: null }
+            const inReviewDeck = wordsDeck.has(reviewQuestion)
             const hasDetails = hasErrors || Boolean(currentWord.meaning) || Boolean(currentWord.kanji)
 
             return (
@@ -347,6 +351,23 @@ export function GameCard({
                 }
                 actions={
                   <>
+                    <button
+                      type="button"
+                      aria-pressed={inReviewDeck}
+                      onClick={() => {
+                        const result = wordsDeck.toggle(reviewQuestion, "saved")
+                        announce(t(result.saved ? "reviewDeck.savedToReview" : "reviewDeck.removedFromReview"))
+                      }}
+                      className={cn(
+                        "inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition",
+                        inReviewDeck
+                          ? "border-primary/35 bg-primary-soft text-primary-soft-foreground hover:bg-primary-soft"
+                          : "border-border bg-card/80 text-foreground hover:bg-secondary",
+                      )}
+                    >
+                      <Bookmark className={cn("size-3.5", inReviewDeck && "fill-current")} aria-hidden="true" />
+                      <span>{t(inReviewDeck ? "reviewDeck.removeFromReview" : "reviewDeck.saveToReview")}</span>
+                    </button>
                     <Link
                       href={analyzerHref}
                       className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary bg-primary-soft px-3 text-xs font-semibold text-primary-soft-foreground transition hover:bg-primary-soft"
