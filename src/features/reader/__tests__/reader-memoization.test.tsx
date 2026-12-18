@@ -2,10 +2,20 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { IpadicFeatures } from 'kuromoji'
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
-import { I18nProvider } from '@/lib/i18n'
+import { SpeakButton } from '@/components/ui/speak-button'
+import { I18nProvider, useI18n, type Language as AppLanguage } from '@/lib/i18n'
 import { KanjiDetails } from '../components/KanjiSheet'
-import { LyricsView } from '../components/LyricsView'
-import { Reading } from '../components/SentenceView'
+import { LanguagePicker } from '../components/LanguagePicker'
+import { LyricsRow, LyricsView } from '../components/LyricsView'
+import {
+  DictionaryFootnote,
+  DisplayControls,
+  ProviderBadge,
+  Reading,
+  TranslationContent,
+  TranslationLinks,
+  type Translation,
+} from '../components/SentenceView'
 import * as analyzeLib from '../lib/analyze'
 import * as dictionary from '../lib/dictionary'
 import * as japaneseLib from '../lib/japanese'
@@ -160,17 +170,31 @@ function makeLyricsLines(count: number): analyzeLib.ReadingLine[] {
   return lines
 }
 
-function StatefulLyricsHarness({ lines }: { lines: analyzeLib.ReadingLine[] }) {
+function StatefulLyricsHarness({
+  lines,
+  translation,
+  detected,
+  target,
+}: {
+  lines: analyzeLib.ReadingLine[]
+  translation?: Translation
+  detected?: string
+  target?: string
+}) {
   const [selected, setSelected] = useState<number>()
   const [options, setOptions] = useState({ furigana: true, romaji: true })
   const text = useMemo(() => lines.map((line) => line.text).join('\n'), [lines])
-  const language = useMemo(() => ({ languages: [], choice: { mode: 'auto' as const }, onChoice: () => {} }), [])
+  const language = useMemo(
+    () => ({ languages: [], detected, target, choice: { mode: 'auto' as const }, onChoice: () => {} }),
+    [detected, target],
+  )
   const handleSelect = useCallback((idx: number) => setSelected((cur) => (cur === idx ? undefined : idx)), [])
   const handleKanji = useCallback(() => {}, [])
   return (
     <LyricsView
       text={text}
       lines={lines}
+      translation={translation}
       options={options}
       onOptions={setOptions}
       language={language}
@@ -400,6 +424,224 @@ describe('Reader memoization and prop stability', () => {
     })
     expect(readingSpy).toHaveBeenCalledTimes(1)
     expect(line1SecondWord).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('re-renders at most 2 LyricsRow/Reading rows and 0 shared child components or persistent SpeakButtons on word clicks in a 50-line song', async () => {
+    const lines = makeLyricsLines(50)
+    const translatedLines = lines.map((_, i) => `Translation line ${i + 1}`)
+    const translation: Translation = {
+      status: 'done',
+      value: translatedLines.join('\n'),
+      provider: 'DeepL',
+      lines: translatedLines,
+    }
+
+    const originalSpeechSynthesis = Object.getOwnPropertyDescriptor(window, 'speechSynthesis')
+    const getVoicesSpy = vi.fn(() => [{ lang: 'ja-JP', name: 'Kyoko' } as SpeechSynthesisVoice])
+    Object.defineProperty(window, 'speechSynthesis', {
+      value: {
+        getVoices: getVoicesSpy,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        cancel: () => {},
+        speak: () => {},
+      },
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    })
+
+    const lyricsRowSpy = vi.spyOn(LyricsRow as unknown as { type: (...args: unknown[]) => unknown }, 'type')
+    const readingSpy = vi.spyOn(Reading as unknown as { type: (...args: unknown[]) => unknown }, 'type')
+    const translationContentSpy = vi.spyOn(TranslationContent as unknown as { type: (...args: unknown[]) => unknown }, 'type')
+    const speakButtonSpy = vi.spyOn(SpeakButton as unknown as { type: (...args: unknown[]) => unknown }, 'type')
+    const languagePickerSpy = vi.spyOn(LanguagePicker as unknown as { type: (...args: unknown[]) => unknown }, 'type')
+    const displayControlsSpy = vi.spyOn(DisplayControls as unknown as { type: (...args: unknown[]) => unknown }, 'type')
+    const translationLinksSpy = vi.spyOn(TranslationLinks as unknown as { type: (...args: unknown[]) => unknown }, 'type')
+    const providerBadgeSpy = vi.spyOn(ProviderBadge as unknown as { type: (...args: unknown[]) => unknown }, 'type')
+    const dictionaryFootnoteSpy = vi.spyOn(DictionaryFootnote as unknown as { type: (...args: unknown[]) => unknown }, 'type')
+    const encodeSpy = vi.spyOn(globalThis, 'encodeURIComponent')
+
+    const clearAllSpies = () => {
+      lyricsRowSpy.mockClear()
+      readingSpy.mockClear()
+      translationContentSpy.mockClear()
+      speakButtonSpy.mockClear()
+      languagePickerSpy.mockClear()
+      displayControlsSpy.mockClear()
+      translationLinksSpy.mockClear()
+      providerBadgeSpy.mockClear()
+      dictionaryFootnoteSpy.mockClear()
+      encodeSpy.mockClear()
+      getVoicesSpy.mockClear()
+    }
+
+    try {
+      render(
+        <StatefulLyricsHarness lines={lines} translation={translation} detected="ES" target="ES" />,
+        { wrapper: I18nWrapper },
+      )
+
+      expect(lyricsRowSpy).toHaveBeenCalledTimes(50)
+      expect(readingSpy).toHaveBeenCalledTimes(50)
+      expect(translationContentSpy).toHaveBeenCalledTimes(50)
+      expect(speakButtonSpy).toHaveBeenCalledTimes(51)
+      expect(languagePickerSpy).toHaveBeenCalledTimes(1)
+      expect(displayControlsSpy).toHaveBeenCalledTimes(1)
+      expect(translationLinksSpy).toHaveBeenCalledTimes(1)
+      expect(providerBadgeSpy).toHaveBeenCalledTimes(1)
+      expect(dictionaryFootnoteSpy).toHaveBeenCalledTimes(1)
+      expect(encodeSpy).toHaveBeenCalledTimes(1)
+
+      clearAllSpies()
+
+      // Click a word on line 1 (index 0): only 1 LyricsRow, 1 Reading, and the newly mounted SegmentCard SpeakButton render
+      const line1Word = screen.getAllByRole('button', { pressed: false }).find((b) => b.textContent?.includes('本(ほん)0'))
+      expect(line1Word).toBeDefined()
+      await act(async () => {
+        fireEvent.click(line1Word!)
+      })
+
+      expect(lyricsRowSpy).toHaveBeenCalledTimes(1)
+      expect(readingSpy).toHaveBeenCalledTimes(1)
+      expect(translationContentSpy).toHaveBeenCalledTimes(0)
+      expect(speakButtonSpy).toHaveBeenCalledTimes(1)
+      // Only the newly mounted SegmentCard SpeakButton invokes useSyncExternalStore (0 calls from the 51 persistent buttons)
+      expect(getVoicesSpy.mock.calls.length).toBeLessThanOrEqual(3)
+      expect(languagePickerSpy).toHaveBeenCalledTimes(0)
+      expect(displayControlsSpy).toHaveBeenCalledTimes(0)
+      expect(translationLinksSpy).toHaveBeenCalledTimes(0)
+      expect(providerBadgeSpy).toHaveBeenCalledTimes(0)
+      expect(dictionaryFootnoteSpy).toHaveBeenCalledTimes(0)
+      expect(encodeSpy).toHaveBeenCalledTimes(0)
+
+      clearAllSpies()
+
+      // Switch selection to line 25 (index 24): at most 2 LyricsRow/Reading rows, 0 shared children, only 1 newly mounted SegmentCard SpeakButton
+      const line25Word = screen.getAllByRole('button', { pressed: false }).find((b) => b.textContent?.includes('本(ほん)24'))
+      expect(line25Word).toBeDefined()
+      await act(async () => {
+        fireEvent.click(line25Word!)
+      })
+
+      expect(lyricsRowSpy).toHaveBeenCalledTimes(2)
+      expect(readingSpy).toHaveBeenCalledTimes(2)
+      expect(translationContentSpy).toHaveBeenCalledTimes(0)
+      expect(speakButtonSpy).toHaveBeenCalledTimes(1)
+      expect(getVoicesSpy.mock.calls.length).toBeLessThanOrEqual(3)
+      expect(languagePickerSpy).toHaveBeenCalledTimes(0)
+      expect(displayControlsSpy).toHaveBeenCalledTimes(0)
+      expect(translationLinksSpy).toHaveBeenCalledTimes(0)
+      expect(providerBadgeSpy).toHaveBeenCalledTimes(0)
+      expect(dictionaryFootnoteSpy).toHaveBeenCalledTimes(0)
+      expect(encodeSpy).toHaveBeenCalledTimes(0)
+
+      clearAllSpies()
+
+      // Closing the word details card re-renders 1 LyricsRow, 1 Reading, 0 SpeakButtons, and 0 getVoices calls
+      const closeButton = screen.getByRole('button', { name: 'Close word details' })
+      await act(async () => {
+        fireEvent.click(closeButton)
+      })
+
+      expect(lyricsRowSpy).toHaveBeenCalledTimes(1)
+      expect(readingSpy).toHaveBeenCalledTimes(1)
+      expect(translationContentSpy).toHaveBeenCalledTimes(0)
+      expect(speakButtonSpy).toHaveBeenCalledTimes(0)
+      expect(getVoicesSpy).toHaveBeenCalledTimes(0)
+      expect(languagePickerSpy).toHaveBeenCalledTimes(0)
+      expect(displayControlsSpy).toHaveBeenCalledTimes(0)
+      expect(translationLinksSpy).toHaveBeenCalledTimes(0)
+      expect(providerBadgeSpy).toHaveBeenCalledTimes(0)
+      expect(dictionaryFootnoteSpy).toHaveBeenCalledTimes(0)
+      expect(encodeSpy).toHaveBeenCalledTimes(0)
+    } finally {
+      if (originalSpeechSynthesis) {
+        Object.defineProperty(window, 'speechSynthesis', originalSpeechSynthesis)
+      } else {
+        delete (window as unknown as { speechSynthesis?: unknown }).speechSynthesis
+      }
+    }
+  })
+
+  it('updates LyricsRow immediately when options, translation, language.target, lines, or locale change', async () => {
+    const initialLines = makeLyricsLines(2)
+    const updatedLines = makeLyricsLines(3)
+    const originalSpeechSynthesis = Object.getOwnPropertyDescriptor(window, 'speechSynthesis')
+    Object.defineProperty(window, 'speechSynthesis', {
+      value: {
+        getVoices: () => [{ lang: 'ja-JP', name: 'Kyoko' } as SpeechSynthesisVoice],
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        cancel: () => {},
+        speak: () => {},
+      },
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    })
+
+    function LocaleSwitchButton({ nextLang }: { nextLang: AppLanguage }) {
+      const { setLang } = useI18n()
+      return <button type="button" onClick={() => setLang(nextLang)}>Switch locale</button>
+    }
+
+    try {
+      const { rerender } = render(
+        <>
+          <LocaleSwitchButton nextLang="es" />
+          <StatefulLyricsHarness
+            lines={initialLines}
+            translation={{ status: 'done', value: 'First\nSecond', provider: 'DeepL', lines: ['First', 'Second'] }}
+            target="ES"
+            detected="ES"
+          />
+        </>,
+        { wrapper: I18nWrapper },
+      )
+
+      expect(screen.getByText('First')).toBeInTheDocument()
+      expect(screen.getAllByText('hon yomu')).toHaveLength(2)
+      expect(screen.getByRole('button', { name: 'Listen to line 1' })).toBeInTheDocument()
+
+      // Toggle romaji off via DisplayControls
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Romaji' }))
+      })
+      expect(screen.queryByText('hon yomu')).toBeNull()
+
+      // Update translation, target, and lines
+      await act(async () => {
+        rerender(
+          <>
+            <LocaleSwitchButton nextLang="es" />
+            <StatefulLyricsHarness
+              lines={updatedLines}
+              translation={{ status: 'done', value: 'Uno\nDos\nTres', provider: 'DeepL', lines: ['Uno', 'Dos', 'Tres'] }}
+              target="EN-US"
+              detected="EN-US"
+            />
+          </>,
+        )
+      })
+
+      expect(screen.getByText('Tres')).toBeInTheDocument()
+      expect(screen.getAllByRole('listitem')).toHaveLength(3)
+
+      // Switch locale to Spanish and verify row SpeakButton label updates
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Switch locale' }))
+      })
+      await waitFor(() => {
+        expect(screen.queryByRole('button', { name: 'Listen to line 1' })).toBeNull()
+      })
+    } finally {
+      if (originalSpeechSynthesis) {
+        Object.defineProperty(window, 'speechSynthesis', originalSpeechSynthesis)
+      } else {
+        delete (window as unknown as { speechSynthesis?: unknown }).speechSynthesis
+      }
+    }
   })
 
   it('defers TranscriptionRows until the details disclosure opens and memoizes it across word clicks', async () => {
