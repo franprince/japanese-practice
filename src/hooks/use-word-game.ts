@@ -199,7 +199,10 @@ export function useWordGame({
         const question = reviewQuestions?.length ? reviewQuestions[index % reviewQuestions.length]! : await loadWordQuestion({
             mode, gameType, filter: stableFilter, lang: effectiveDatasetLang,
         })
-        const { word, options: rawOptions } = question
+        const { word: rawWord, options: rawOptions } = question
+        const word = rawWord?.meaning && !rawWord.meaningLang && !reviewQuestions?.length
+            ? { ...rawWord, meaningLang: effectiveDatasetLang }
+            : rawWord
         const nextOptions = gameType === "guess" && word && rawOptions === null && reviewQuestions?.length
             ? buildReviewGuessOptions(word, reviewQuestions)
             : rawOptions
@@ -343,7 +346,8 @@ export function useWordGame({
     useEffect(() => {
         if (disableNext) return
         if (initialConfigKeyRef.current === configKey && requestIdRef.current === 1 && !reviewQuestions?.length) {
-            return
+            void generateWord(true)
+            return () => { requestIdRef.current += 1 }
         }
         if (!requestInFlightRef.current && loadedRef.current?.configKey === configKey) {
             return

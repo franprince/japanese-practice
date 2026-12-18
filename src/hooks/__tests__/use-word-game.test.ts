@@ -128,6 +128,29 @@ describe("Words session integration", () => {
         expect(result.current.session).toMatchObject({ answeredCount: 0, score: 0, sessionComplete: false })
     })
 
+    it("stamps loaded meanings with the dataset language so they stay tagged across locale switches and in the deck", async () => {
+        resolvers = []
+        const onQuestionMissed = mock()
+        const { result, rerender } = renderHook(
+            ({ lang }: { lang: "en" | "es" | "ja" }) => useWordGame({
+                mode: "hiragana", filter, gameType: "words",
+                disableNext: false, suppressFocus: true, lang,
+                sessionId: 1, onSessionEvent: () => {}, onQuestionMissed,
+            }),
+            { initialProps: { lang: "es" } },
+        )
+        await act(async () => { resolvers[0]!({ ...word("inu"), meaning: "perro" }) })
+        expect(result.current.currentWord?.meaningLang).toBe("es")
+
+        rerender({ lang: "en" })
+        expect(result.current.currentWord?.meaning).toBe("perro")
+        expect(result.current.currentWord?.meaningLang).toBe("es")
+
+        await act(async () => { result.current.skipWord() })
+        expect(onQuestionMissed).toHaveBeenCalledTimes(1)
+        expect(onQuestionMissed.mock.calls[0]![0].word).toMatchObject({ meaning: "perro", meaningLang: "es" })
+    })
+
     it("keeps submission accuracy separate from skips using session counts", async () => {
         const { result } = renderWordSession()
         await resolveWord()
@@ -775,5 +798,53 @@ describe("Words keyboard shortcuts", () => {
         } finally {
             dialog.remove()
         }
+    })
+})
+
+describe("server-rendered first kana question", () => {
+    const serverWord: JapaneseWord = { kana: "こりぴょ", romaji: "koripyo", type: "hiragana", groups: [] }
+    const initialQuestion = { mode: "hiragana" as const, gameType: "characters" as const, filter, question: { word: serverWord, options: null } }
+    const renderInitial = () => {
+        resolvers = []
+        return renderHook(() => useWordGame({
+            mode: "hiragana", filter, gameType: "characters", disableNext: false, suppressFocus: true, lang: "es",
+            sessionId: 1, onSessionEvent: () => {}, initialQuestion,
+        }))
+    }
+
+    it("keeps showing the server question until a fresh random one is ready", async () => {
+        const { result } = renderInitial()
+        expect(result.current.currentWord?.kana).toBe("こりぴょ")
+        expect(result.current.isLoading).toBe(false)
+        await waitFor(() => expect(resolvers.length).toBeGreaterThan(0))
+        expect(result.current.currentWord?.kana).toBe("こりぴょ")
+        act(() => resolvers.at(-1)!({ kana: "さく", romaji: "saku", type: "hiragana", groups: [] }))
+        await waitFor(() => expect(result.current.currentWord?.kana).toBe("さく"))
+    })
+
+    it("keeps typed input when the desktop upgrade to words lands after the reroll started", async () => {
+        resolvers = []
+        const { result, rerender } = renderHook(({ gameType }: { gameType: "characters" | "words" }) => useWordGame({
+            mode: "hiragana", filter, gameType, disableNext: false, suppressFocus: true, lang: "es",
+            sessionId: 1, onSessionEvent: () => {}, initialQuestion,
+        }), { initialProps: { gameType: "characters" } })
+        await waitFor(() => expect(resolvers.length).toBeGreaterThan(0))
+        act(() => result.current.setUserInput("wrong"))
+        rerender({ gameType: "words" })
+        await waitFor(() => expect(resolvers.length).toBeGreaterThan(1))
+        act(() => resolvers.forEach(resolve => resolve({ kana: "さく", romaji: "saku", type: "hiragana", groups: [] })))
+        await new Promise(resolve => setTimeout(resolve, 20))
+        expect(result.current.userInput).toBe("wrong")
+        expect(result.current.currentWord?.kana).toBe("こりぴょ")
+    })
+
+    it("leaves the server question in place once the learner has started answering", async () => {
+        const { result } = renderInitial()
+        await waitFor(() => expect(resolvers.length).toBeGreaterThan(0))
+        act(() => result.current.setUserInput("ko"))
+        act(() => resolvers.at(-1)!({ kana: "さく", romaji: "saku", type: "hiragana", groups: [] }))
+        await new Promise(resolve => setTimeout(resolve, 20))
+        expect(result.current.currentWord?.kana).toBe("こりぴょ")
+        expect(result.current.userInput).toBe("ko")
     })
 })

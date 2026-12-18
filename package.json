@@ -1,6 +1,6 @@
 {
   "name": "nihongo-renshuu",
-  "version": "3.26.0",
+  "version": "3.27.0",
   "private": true,
   "scripts": {
     "dev": "bun run wordset:publish && bun run reader:data && bun run fonts:publish && bun --bun next dev",
@@ -73,7 +73,6 @@
     "postcss": "^8.5",
     "semantic-release": "^25.0.2",
     "tailwindcss": "^4.1.9",
-    "turbo": "2.11.14",
     "tw-animate-css": "1.3.3",
     "typescript": "^5",
     "typescript-eslint": "^8.54.0"

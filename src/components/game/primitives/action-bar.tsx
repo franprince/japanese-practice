@@ -84,7 +84,7 @@ export function ActionBar({
                     variant="outline"
                     onClick={onSkip}
                     disabled={skipDisabled}
-                    className="ink-button min-h-11 flex-1 bg-transparent border-border/50 hover:bg-secondary/50"
+                    className="ink-button min-h-11 flex-1 bg-transparent hover:bg-secondary/50"
                 >
                     <SkipForward className="w-4 h-4 mr-2" />
                     {skipLabel || t("skip")}
