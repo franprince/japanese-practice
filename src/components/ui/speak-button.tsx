@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react"
+import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { Volume2 } from "lucide-react"
 import { useI18n, type TranslationKey } from "@/lib/i18n"
 import {
@@ -28,7 +28,7 @@ export interface SpeakButtonProps {
   className?: string
 }
 
-export function SpeakButton({ text, label, showLabel = false, className }: SpeakButtonProps) {
+export const SpeakButton = memo(function SpeakButton({ text, label, showLabel = false, className }: SpeakButtonProps) {
   const { t } = useI18n()
   const announce = useAnnounce()
   const [status, setStatus] = useState<"idle" | "speaking" | "error">("idle")
@@ -113,4 +113,4 @@ export function SpeakButton({ text, label, showLabel = false, className }: Speak
       )}
     </span>
   )
-}
+})
