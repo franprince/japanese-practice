@@ -1,24 +1,3 @@
-
-export const japaneseNumbers = {
-    
-    〇: { reading: "zero", value: 0 },
-    零: { reading: "rei", value: 0 },
-    一: { reading: "ichi", value: 1 },
-    二: { reading: "ni", value: 2 },
-    三: { reading: "san", value: 3 },
-    四: { reading: "yon", altReading: "shi", value: 4 },
-    五: { reading: "go", value: 5 },
-    六: { reading: "roku", value: 6 },
-    七: { reading: "nana", altReading: "shichi", value: 7 },
-    八: { reading: "hachi", value: 8 },
-    九: { reading: "kyuu", altReading: "ku", value: 9 },
-    十: { reading: "juu", value: 10 },
-    百: { reading: "hyaku", value: 100 },
-    千: { reading: "sen", value: 1000 },
-    万: { reading: "man", value: 10000 },
-} as const
-
-
 export const numberPadKeysKanji = [
     { char: "一", value: "一" },
     { char: "二", value: "二" },
@@ -139,6 +118,98 @@ export function japaneseToArabic(japanese: string): number {
     return total + section + current
 }
 
+
+export interface NumberReading {
+    hiragana: string
+    romaji: string
+}
+
+const onesReadings: readonly NumberReading[] = [
+    { hiragana: "", romaji: "" },
+    { hiragana: "いち", romaji: "ichi" },
+    { hiragana: "に", romaji: "ni" },
+    { hiragana: "さん", romaji: "san" },
+    { hiragana: "よん", romaji: "yon" },
+    { hiragana: "ご", romaji: "go" },
+    { hiragana: "ろく", romaji: "roku" },
+    { hiragana: "なな", romaji: "nana" },
+    { hiragana: "はち", romaji: "hachi" },
+    { hiragana: "きゅう", romaji: "kyuu" },
+]
+
+const tensReadings: readonly NumberReading[] = [
+    { hiragana: "", romaji: "" },
+    { hiragana: "じゅう", romaji: "juu" },
+    { hiragana: "にじゅう", romaji: "nijuu" },
+    { hiragana: "さんじゅう", romaji: "sanjuu" },
+    { hiragana: "よんじゅう", romaji: "yonjuu" },
+    { hiragana: "ごじゅう", romaji: "gojuu" },
+    { hiragana: "ろくじゅう", romaji: "rokujuu" },
+    { hiragana: "ななじゅう", romaji: "nanajuu" },
+    { hiragana: "はちじゅう", romaji: "hachijuu" },
+    { hiragana: "きゅうじゅう", romaji: "kyuujuu" },
+]
+
+const hundredsReadings: readonly NumberReading[] = [
+    { hiragana: "", romaji: "" },
+    { hiragana: "ひゃく", romaji: "hyaku" },
+    { hiragana: "にひゃく", romaji: "nihyaku" },
+    { hiragana: "さんびゃく", romaji: "sanbyaku" },
+    { hiragana: "よんひゃく", romaji: "yonhyaku" },
+    { hiragana: "ごひゃく", romaji: "gohyaku" },
+    { hiragana: "ろっぴゃく", romaji: "roppyaku" },
+    { hiragana: "ななひゃく", romaji: "nanahyaku" },
+    { hiragana: "はっぴゃく", romaji: "happyaku" },
+    { hiragana: "きゅうひゃく", romaji: "kyuuhyaku" },
+]
+
+const thousandsReadings: readonly NumberReading[] = [
+    { hiragana: "", romaji: "" },
+    { hiragana: "せん", romaji: "sen" },
+    { hiragana: "にせん", romaji: "nisen" },
+    { hiragana: "さんぜん", romaji: "sanzen" },
+    { hiragana: "よんせん", romaji: "yonsen" },
+    { hiragana: "ごせん", romaji: "gosen" },
+    { hiragana: "ろくせん", romaji: "rokusen" },
+    { hiragana: "ななせん", romaji: "nanasen" },
+    { hiragana: "はっせん", romaji: "hassen" },
+    { hiragana: "きゅうせん", romaji: "kyuusen" },
+]
+
+const tenThousandsReadings: readonly NumberReading[] = [
+    { hiragana: "", romaji: "" },
+    { hiragana: "いちまん", romaji: "ichiman" },
+    { hiragana: "にまん", romaji: "niman" },
+    { hiragana: "さんまん", romaji: "sanman" },
+    { hiragana: "よんまん", romaji: "yonman" },
+    { hiragana: "ごまん", romaji: "goman" },
+    { hiragana: "ろくまん", romaji: "rokuman" },
+    { hiragana: "ななまん", romaji: "nanaman" },
+    { hiragana: "はちまん", romaji: "hachiman" },
+    { hiragana: "きゅうまん", romaji: "kyuuman" },
+]
+
+export function getNumberReading(num: number): NumberReading {
+    if (!Number.isInteger(num) || num < 0 || num > 99999) {
+        return { hiragana: "", romaji: "" }
+    }
+    if (num === 0) {
+        return { hiragana: "ぜろ", romaji: "zero" }
+    }
+
+    const parts: NumberReading[] = [
+        tenThousandsReadings[Math.floor(num / 10000)]!,
+        thousandsReadings[Math.floor((num % 10000) / 1000)]!,
+        hundredsReadings[Math.floor((num % 1000) / 100)]!,
+        tensReadings[Math.floor((num % 100) / 10)]!,
+        onesReadings[num % 10]!,
+    ].filter((part) => part.hiragana.length > 0)
+
+    return {
+        hiragana: parts.map((part) => part.hiragana).join(" "),
+        romaji: parts.map((part) => part.romaji).join(" "),
+    }
+}
 
 export function generateRandomNumber(min: number, max: number, random: () => number = Math.random): number {
     return Math.floor(random() * (max - min + 1)) + min

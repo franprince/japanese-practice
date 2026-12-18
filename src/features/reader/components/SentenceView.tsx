@@ -1,5 +1,6 @@
 import { ExternalLink, Info, RotateCcw } from 'lucide-react'
 import { memo } from 'react'
+import { LangText } from '@/components/ui/lang-text'
 import { useReaderI18n as useI18n, type ReaderTranslationKey } from '../i18n'
 import type { Segment } from '../lib/analyze'
 import type { Provider } from '../lib/translate'
@@ -209,7 +210,10 @@ export function TranslationContent({
       )}
       {translation?.status === 'done' && (
         <p className="whitespace-pre-line break-words text-lg">
-          {translation.value}{attribution && <> <ProviderBadge provider={translation.provider} /></>}
+          <LangText lang={target ? toTag(target) : undefined} dir="auto">
+            {translation.value}
+          </LangText>
+          {attribution && <> <ProviderBadge provider={translation.provider} /></>}
         </p>
       )}
       {translation?.status === 'unavailable' && (
@@ -248,7 +252,7 @@ export function TranslationContent({
             <button
               type="button"
               onClick={onRetry}
-              className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border border-destructive/30 bg-card px-2.5 text-xs font-medium text-foreground transition hover:bg-secondary"
+              className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border border-destructive bg-card px-2.5 text-xs font-medium text-foreground transition hover:bg-secondary"
             >
               <RotateCcw className="size-3" aria-hidden="true" />
               {t("reader.spotify.retry")}

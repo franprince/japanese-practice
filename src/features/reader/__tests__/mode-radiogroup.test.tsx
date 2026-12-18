@@ -9,6 +9,8 @@ import * as languages from '../lib/languages'
 let restoreMocks: () => void
 
 beforeEach(() => {
+  const win = window as unknown as { happyDOM?: { setURL: (url: string) => void } }
+  win.happyDOM?.setURL('http://localhost:3000/analyzer')
   const replaceState = spyOn(window.history, 'replaceState').mockImplementation(() => {})
   const core = spyOn(dictionary, 'loadCore').mockResolvedValue({ words: 'test', kanji: 'test' } as never)
   const rest = spyOn(dictionary, 'loadRest').mockResolvedValue(0 as never)

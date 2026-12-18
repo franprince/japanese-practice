@@ -1,9 +1,13 @@
-import { describe, expect, it, mock } from "bun:test"
+import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
+import { openDb, resetDbConnection } from "@/lib/core/db"
 import {
+    clearKanjiMemoryCache,
     getRandomKanji,
     getRandomOptions,
+    loadKanjiByLevels,
     readKanjiCache,
     runKanjiTransaction,
+    seedKanjiMemoryCache,
     writeKanjiCache,
     type CachedKanjiData,
 } from "../data"
@@ -273,6 +277,255 @@ describe("Kanji IndexedDB cache transactions and connection closing", () => {
             expect(close).toHaveBeenCalledTimes(2)
         } finally {
             console.error = originalError
+        }
+    })
+})
+
+function installInstrumentedIndexedDb(options: { holdWrites?: boolean } = {}) {
+    const originalIndexedDb = globalThis.indexedDB
+    const storeMap = new Map<string, unknown>()
+    let openCalls = 0
+    let closeCalls = 0
+    const transactions: Array<{ mode: IDBTransactionMode; keys: string[] }> = []
+
+    const fakeIndexedDb = {
+        open: () => {
+            openCalls++
+            const db = {
+                objectStoreNames: { contains: () => true },
+                onversionchange: null,
+                onclose: null,
+                onerror: null,
+                close: () => {
+                    closeCalls++
+                },
+                transaction: (_storeName: string, mode: IDBTransactionMode) => {
+                    const record = { mode, keys: [] as string[] }
+                    transactions.push(record)
+                    const tx = {
+                        error: null,
+                        oncomplete: null as ((ev: Event) => void) | null,
+                        onerror: null as ((ev: Event) => void) | null,
+                        onabort: null as ((ev: Event) => void) | null,
+                        abort: () => {
+                            tx.onabort?.(new Event("abort"))
+                        },
+                        objectStore: () => ({
+                            get: (key: string) => {
+                                record.keys.push(key)
+                                const req = {
+                                    result: storeMap.get(key),
+                                    error: null,
+                                    onsuccess: null,
+                                    onerror: null,
+                                } as unknown as IDBRequest
+                                queueMicrotask(() => {
+                                    ;(req as unknown as { onsuccess: ((ev: Event) => void) | null }).onsuccess?.(
+                                        new Event("success"),
+                                    )
+                                })
+                                return req
+                            },
+                            put: (value: unknown, key: string) => {
+                                record.keys.push(key)
+                                storeMap.set(key, value)
+                                const req = {
+                                    result: key,
+                                    error: null,
+                                    onsuccess: null,
+                                    onerror: null,
+                                } as unknown as IDBRequest
+                                queueMicrotask(() => {
+                                    ;(req as unknown as { onsuccess: ((ev: Event) => void) | null }).onsuccess?.(
+                                        new Event("success"),
+                                    )
+                                })
+                                return req
+                            },
+                        }),
+                    } as unknown as IDBTransaction
+                    if (!(options.holdWrites && mode === "readwrite")) {
+                        queueMicrotask(() => {
+                            queueMicrotask(() => {
+                                tx.oncomplete?.(new Event("complete"))
+                            })
+                        })
+                    }
+                    return tx
+                },
+            } as unknown as IDBDatabase
+
+            const req = {
+                result: db,
+                error: null,
+                onblocked: null as ((ev: Event) => void) | null,
+                onupgradeneeded: null as ((ev: Event) => void) | null,
+                onsuccess: null as ((ev: Event) => void) | null,
+                onerror: null as ((ev: Event) => void) | null,
+            }
+            queueMicrotask(() => {
+                req.onsuccess?.(new Event("success"))
+            })
+            return req as unknown as IDBOpenDBRequest
+        },
+    }
+
+    resetDbConnection()
+    Object.defineProperty(globalThis, "indexedDB", {
+        value: fakeIndexedDb,
+        configurable: true,
+        writable: true,
+    })
+
+    return {
+        get openCalls() {
+            return openCalls
+        },
+        get closeCalls() {
+            return closeCalls
+        },
+        transactions,
+        storeMap,
+        restore: () => {
+            resetDbConnection()
+            Object.defineProperty(globalThis, "indexedDB", {
+                value: originalIndexedDb,
+                configurable: true,
+                writable: true,
+            })
+        },
+    }
+}
+
+describe("loadKanjiByLevels batching, connection reuse, and memory seeding", () => {
+    afterEach(() => {
+        clearKanjiMemoryCache()
+        resetDbConnection()
+    })
+
+    it("batches cold and warm Hard-mode loads into 1 open + 2 cold / 1 warm transactions and skips seeded n5", async () => {
+        const idb = installInstrumentedIndexedDb()
+        const fetchedUrls: string[] = []
+        const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
+            Object.assign(
+                async (input: RequestInfo | URL) => {
+                    const url = String(input)
+                    fetchedUrls.push(url)
+                    const level = url.replace("/kanji-", "").replace(".json", "")
+                    return new Response(JSON.stringify([entry(`${level}-字`)]))
+                },
+                { preconnect: globalThis.fetch.preconnect },
+            ),
+        )
+
+        try {
+            const n5Seed = [entry("五")]
+            seedKanjiMemoryCache("n5", n5Seed)
+
+            // Cold Hard-mode load: n5 is seeded, n4-n1 miss IDB and are fetched + written in one batch.
+            const cold = await loadKanjiByLevels(["n5", "n4", "n3", "n2", "n1"])
+            expect(cold).toEqual([entry("五"), entry("n4-字"), entry("n3-字"), entry("n2-字"), entry("n1-字")])
+            await new Promise(resolve => setTimeout(resolve, 0))
+            expect(idb.openCalls).toBe(1)
+            expect(idb.closeCalls).toBe(0)
+            expect(idb.transactions).toEqual([
+                { mode: "readonly", keys: ["kanji-level-n4", "kanji-level-n3", "kanji-level-n2", "kanji-level-n1"] },
+                { mode: "readwrite", keys: ["kanji-level-n4", "kanji-level-n3", "kanji-level-n2", "kanji-level-n1"] },
+            ])
+            expect(fetchedUrls.sort()).toEqual([
+                "/kanji-n1.json",
+                "/kanji-n2.json",
+                "/kanji-n3.json",
+                "/kanji-n4.json",
+            ])
+
+            // Warm Hard-mode load: clear memory cache, re-seed n5, reuse active connection with 0 opens and 1 readonly tx.
+            clearKanjiMemoryCache()
+            seedKanjiMemoryCache("n5", n5Seed)
+            await openDb()
+            const opensBeforeWarm = idb.openCalls
+            const txCountBeforeWarm = idb.transactions.length
+            const fetchCountBeforeWarm = fetchedUrls.length
+
+            const warm = await loadKanjiByLevels(["n5", "n4", "n3", "n2", "n1"])
+            expect(warm).toEqual([entry("五"), entry("n4-字"), entry("n3-字"), entry("n2-字"), entry("n1-字")])
+            expect(idb.openCalls - opensBeforeWarm).toBe(0)
+            expect(idb.closeCalls).toBe(0)
+            expect(fetchedUrls.length - fetchCountBeforeWarm).toBe(0)
+            expect(idb.transactions.slice(txCountBeforeWarm)).toEqual([
+                { mode: "readonly", keys: ["kanji-level-n4", "kanji-level-n3", "kanji-level-n2", "kanji-level-n1"] },
+            ])
+        } finally {
+            fetchSpy.mockRestore()
+            idb.restore()
+        }
+    })
+
+    it("resolves fetched levels without waiting for the cache write to commit", async () => {
+        const idb = installInstrumentedIndexedDb({ holdWrites: true })
+        const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
+            Object.assign(
+                async (input: RequestInfo | URL) => {
+                    const level = String(input).replace("/kanji-", "").replace(".json", "")
+                    return new Response(JSON.stringify([entry(`${level}-字`)]))
+                },
+                { preconnect: globalThis.fetch.preconnect },
+            ),
+        )
+
+        try {
+            const result = await Promise.race([
+                loadKanjiByLevels(["n4"]),
+                new Promise<"timeout">(resolve => setTimeout(() => resolve("timeout"), 200)),
+            ])
+            expect(result).toEqual([entry("n4-字")])
+            expect(idb.transactions.map(tx => tx.mode)).toEqual(["readonly", "readwrite"])
+        } finally {
+            fetchSpy.mockRestore()
+            idb.restore()
+        }
+    })
+
+    it("deduplicates concurrent overlapping loadKanjiByLevels requests per level", async () => {
+        const idb = installInstrumentedIndexedDb()
+        const fetchedUrls: string[] = []
+        const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
+            Object.assign(
+                async (input: RequestInfo | URL) => {
+                    const url = String(input)
+                    fetchedUrls.push(url)
+                    const level = url.replace("/kanji-", "").replace(".json", "")
+                    return new Response(JSON.stringify([entry(`${level}-字`)]))
+                },
+                { preconnect: globalThis.fetch.preconnect },
+            ),
+        )
+
+        try {
+            const [medium, hard] = await Promise.all([
+                loadKanjiByLevels(["n5", "n4", "n3"]),
+                loadKanjiByLevels(["n5", "n4", "n3", "n2", "n1"]),
+            ])
+
+            expect(medium).toEqual([entry("n5-字"), entry("n4-字"), entry("n3-字")])
+            expect(hard).toEqual([
+                entry("n5-字"),
+                entry("n4-字"),
+                entry("n3-字"),
+                entry("n2-字"),
+                entry("n1-字"),
+            ])
+            expect(fetchedUrls.sort()).toEqual([
+                "/kanji-n1.json",
+                "/kanji-n2.json",
+                "/kanji-n3.json",
+                "/kanji-n4.json",
+                "/kanji-n5.json",
+            ])
+            expect(idb.openCalls).toBe(1)
+        } finally {
+            fetchSpy.mockRestore()
+            idb.restore()
         }
     })
 })
