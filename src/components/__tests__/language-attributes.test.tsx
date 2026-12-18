@@ -512,9 +512,10 @@ describe("Reader WordCard and KanjiSheet English dictionary language attributes"
       }
     })
 
-    it(`tags KANJIDIC meanings and example glosses with lang='en' in KanjiSheet under ${locale} locale`, () => {
+    it(`tags KANJIDIC meanings and example glosses with lang='en' in KanjiSheet under ${locale} locale`, async () => {
       const getKanjiSpy = spyOn(readerDictionary, "getKanji").mockReturnValue(sampleKanji)
-      const wordsWithKanjiSpy = spyOn(readerDictionary, "wordsWithKanji").mockReturnValue([sampleWord])
+      const wordsWithKanjiIfReadySpy = spyOn(readerDictionary, "wordsWithKanjiIfReady").mockReturnValue(undefined)
+      const wordsWithKanjiAsyncSpy = spyOn(readerDictionary, "wordsWithKanjiAsync").mockResolvedValue([sampleWord])
       const getStrokesSpy = spyOn(readerDictionary, "getStrokes").mockResolvedValue(undefined)
       try {
         render(
@@ -524,12 +525,13 @@ describe("Reader WordCard and KanjiSheet English dictionary language attributes"
         )
 
         expect(screen.getByText("read, peruse")).toHaveAttribute("lang", "en")
-        expect(screen.getByText("to read, to recite")).toHaveAttribute("lang", "en")
+        expect(await screen.findByText("to read, to recite")).toHaveAttribute("lang", "en")
         expect(screen.getByText("よむ")).toHaveAttribute("lang", "ja")
         expect(screen.getByText("ドク")).toHaveAttribute("lang", "ja")
       } finally {
         getKanjiSpy.mockRestore()
-        wordsWithKanjiSpy.mockRestore()
+        wordsWithKanjiIfReadySpy.mockRestore()
+        wordsWithKanjiAsyncSpy.mockRestore()
         getStrokesSpy.mockRestore()
       }
     })
