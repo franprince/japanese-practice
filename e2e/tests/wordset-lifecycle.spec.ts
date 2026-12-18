@@ -7,10 +7,11 @@ import { wordset, readWordset, selectWords, mockWordset, mockWordsetManifest } f
 const cachedWordset = { ...wordset, assetChecksum: fixtureChecksum(wordset) }
 
 async function openConsent(page: Page) {
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'connection', { value: { saveData: true }, configurable: true })
+    })
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/words')
-    await expect(page.getByRole('textbox')).toBeEditable()
-    await selectWords(page)
     await expect(page.getByTestId('mobile-wordset-modal')).toBeVisible()
 }
 const confirmation = (page: Page, lang = 'en') =>
@@ -125,11 +126,33 @@ test('reload reuses durable data despite a failed background version check', asy
     failMetadata = true
     await page.reload()
     await expect.poll(() => metadataFailures).toBeGreaterThan(0)
-    await selectWords(page)
     await expect(page.getByTestId('question-display')).toHaveText('あいう')
     await expect(modal).toBeHidden()
     expect(await readWordset(page)).toEqual(cachedWordset)
     expect(downloads).toBe(1)
+})
+
+test('mobile switches UI language from EN to ES without modal or downgrade on standard connections', async ({ page }) => {
+    await mockWordsetManifest(page)
+    const downloads: string[] = []
+    await page.route('**/wordsets/*-*.json', async route => {
+        downloads.push(new URL(route.request().url()).pathname.split('/').at(-1)!.slice(0, 2))
+        await route.fulfill({ json: wordset })
+    })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/words')
+    await expect(page.locator('.config-tag')).toHaveText('Hiragana · Words')
+    await expect(page.getByTestId('question-display')).toHaveText('あいう')
+    await expect(page.getByTestId('mobile-wordset-modal')).toBeHidden()
+    expect(downloads).toEqual(['en'])
+    await page.getByRole('radio', { name: 'Spanish', exact: true }).click()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es')
+    await expect(page.getByTestId('mobile-wordset-modal')).toBeHidden()
+    await expect(page.locator('.config-tag')).toHaveText('Hiragana · Palabras')
+    await expect(page.getByTestId('question-display')).toHaveText('あいう')
+    expect(downloads).toEqual(['en', 'es'])
+    expect(await readWordset(page, 'en')).toEqual(cachedWordset)
+    expect(await readWordset(page, 'es')).toEqual(cachedWordset)
 })
 
 test('Japanese reuses English data; Spanish needs its own consent and durable entry', async ({ page }) => {

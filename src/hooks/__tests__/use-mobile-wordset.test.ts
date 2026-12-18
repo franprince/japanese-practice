@@ -19,7 +19,7 @@ afterEach(() => {
     window.matchMedia = originalMatchMedia
 })
 
-function harness() {
+function harness(saveData = false) {
     const saved = new Map<string, unknown>()
     const fetcher = mock<WordsetFetch>(async () => new Response(JSON.stringify(data)))
     const confirmation = mock((_lang: string, _value: boolean) => {})
@@ -29,56 +29,96 @@ function harness() {
             write: async (lang, value) => { saved.set(lang, value) },
             remove: async lang => { saved.delete(lang) },
         },
-        fetch: (input, init) => String(input).endsWith("manifest.json") ? Promise.resolve(new Response(JSON.stringify(fixtureManifest(data)))) : fetcher(input, init), mobile: () => true, confirmation,
+        fetch: (input, init) => String(input).endsWith("manifest.json") ? Promise.resolve(new Response(JSON.stringify(fixtureManifest(data)))) : fetcher(input, init),
+        mobile: () => true,
+        saveData: () => saveData,
+        confirmation,
     })
     return { service, fetcher, confirmation, saved }
 }
-async function openWords(result: { current: ReturnType<typeof useMobileWordset> }) {
-    await waitFor(() => expect(result.current.busy).toBe(false))
-    act(() => result.current.setGameType("words"))
+async function waitForConsentModal(result: { current: ReturnType<typeof useMobileWordset> }) {
     await waitFor(() => {
         expect(result.current.mobileConfirmOpen).toBe(true)
         expect(result.current.busy).toBe(false)
     })
 }
 
-describe("mobile acquisition UI", () => {
+describe("mobile standard auto-load", () => {
+    test("defaults mobile to words mode and auto-downloads starter wordset without modal", async () => {
+        const h = harness(false)
+        const { result } = renderHook(() => useMobileWordset("en", h.service))
+        expect(result.current.isMobile).toBe(true)
+        expect(result.current.gameType).toBe("words")
+        await waitFor(() => expect(h.saved.has("en")).toBe(true))
+        expect(result.current.gameType).toBe("words")
+        expect(result.current.mobileConfirmOpen).toBe(false)
+        expect(h.fetcher).toHaveBeenCalledTimes(1)
+        expect(h.confirmation).toHaveBeenCalledWith("en", true)
+    })
+
+    test("switching UI language from EN to ES auto-loads es starter without modal or downgrade", async () => {
+        const h = harness(false)
+        const { result, rerender } = renderHook(({ lang }: { lang: Language }) => useMobileWordset(lang, h.service), { initialProps: { lang: "en" as Language } })
+        await waitFor(() => expect(h.saved.has("en")).toBe(true))
+        expect(result.current.gameType).toBe("words")
+        rerender({ lang: "es" })
+        expect(result.current.gameType).toBe("words")
+        expect(result.current.mobileConfirmOpen).toBe(false)
+        await waitFor(() => expect(h.saved.has("es")).toBe(true))
+        expect(result.current.gameType).toBe("words")
+        expect(result.current.mobileConfirmOpen).toBe(false)
+        expect(h.fetcher).toHaveBeenCalledTimes(2)
+    })
+
+    test("offline download failure on standard connection keeps words mode without opening modal", async () => {
+        const h = harness(false)
+        h.fetcher.mockImplementation(async () => { throw new Error("offline") })
+        const { result } = renderHook(() => useMobileWordset("en", h.service))
+        await waitFor(() => expect(result.current.downloadError).toBe("words.downloadError.network"))
+        expect(result.current.gameType).toBe("words")
+        expect(result.current.mobileConfirmOpen).toBe(false)
+    })
+
+    test("guess mode remains available without downloading a wordset", async () => {
+        const h = harness(false)
+        const { result } = renderHook(() => useMobileWordset("en", h.service, "guess"))
+        await waitFor(() => expect(result.current.busy).toBe(false))
+        expect(result.current.gameType).toBe("guess")
+        expect(h.fetcher).not.toHaveBeenCalled()
+    })
+})
+
+describe("mobile Save-Data consent UI", () => {
     test("uses manifest byte metadata for consent size without downloading", async () => {
         const manifest = fixtureManifest(data)
         manifest.datasets.en.bytes = 12 * 1024 * 1024
         globalThis.fetch = mock(async () => new Response(JSON.stringify(manifest))) as unknown as typeof fetch
-        const h = harness()
+        const h = harness(true)
         const { result } = renderHook(() => useMobileWordset("en", h.service))
-        await openWords(result)
+        await waitForConsentModal(result)
         await waitFor(() => expect(result.current.wordsetSizeMB).toBe(12))
+        expect(result.current.wordsetSizeLabel).toBe("12 MB")
         expect(h.fetcher).not.toHaveBeenCalled()
     })
 
-    test("displays mobile tier byte size when manifest includes mobile metadata", async () => {
+    test("displays mobile tier byte size in KB when manifest includes mobile metadata", async () => {
         const manifest = fixtureManifest(data, { version: 1 })
         manifest.datasets.en.bytes = 18 * 1024 * 1024
-        manifest.datasets.en.mobile!.bytes = 200 * 1024
+        manifest.datasets.en.mobile!.bytes = 90 * 1024
         globalThis.fetch = mock(async () => new Response(JSON.stringify(manifest))) as unknown as typeof fetch
-        const h = harness()
+        const h = harness(true)
         const { result } = renderHook(() => useMobileWordset("en", h.service))
-        await openWords(result)
-        await waitFor(() => expect(result.current.wordsetSizeMB).toBe(0.2))
+        await waitForConsentModal(result)
+        await waitFor(() => expect(result.current.wordsetSizeLabel).toBe("90 KB"))
+        expect(result.current.wordsetSizeMB).toBe(0.1)
         expect(h.fetcher).not.toHaveBeenCalled()
     })
 
-    test("guess mode remains available without downloading a wordset", async () => {
-        const h = harness()
-        const { result } = renderHook(() => useMobileWordset("en", h.service))
-        await waitFor(() => expect(result.current.busy).toBe(false))
-        act(() => result.current.setGameType("guess"))
-        expect(result.current.gameType).toBe("guess")
-        expect(h.fetcher).not.toHaveBeenCalled()
-    })
     test("failure keeps characters and the modal; retry activates words only after saving", async () => {
-        const h = harness()
+        const h = harness(true)
         h.fetcher.mockImplementationOnce(async () => new Response(null, { status: 503 }))
         const { result } = renderHook(() => useMobileWordset("en", h.service))
-        await openWords(result)
+        await waitForConsentModal(result)
         expect(h.fetcher).not.toHaveBeenCalled()
         await act(async () => { await result.current.confirmWordMode() })
         expect(result.current.downloadError).toBe("words.downloadError.http")
@@ -93,11 +133,11 @@ describe("mobile acquisition UI", () => {
         expect(await h.service.readCache("en")).toMatchObject(data)
     })
     test("cancels a pending download and ignores a late response", async () => {
-        const h = harness()
+        const h = harness(true)
         let respond!: (response: Response) => void
         h.fetcher.mockImplementation(() => new Promise(resolve => { respond = resolve }))
         const { result } = renderHook(() => useMobileWordset("en", h.service))
-        await openWords(result)
+        await waitForConsentModal(result)
         let pending!: Promise<void>
         act(() => { pending = result.current.confirmWordMode() })
         await waitFor(() => expect(h.fetcher).toHaveBeenCalledTimes(1))
@@ -111,12 +151,12 @@ describe("mobile acquisition UI", () => {
         expect(h.saved.size).toBe(0)
     })
     test("language switching aborts obsolete work and clears errors and progress", async () => {
-        const h = harness()
+        const h = harness(true)
         h.fetcher.mockImplementationOnce((_input, options) => new Promise((_resolve, reject) => {
             options?.signal?.addEventListener("abort", () => reject(options.signal?.reason))
         }))
         const { result, rerender } = renderHook(({ lang }: { lang: Language }) => useMobileWordset(lang, h.service), { initialProps: { lang: "en" as Language } })
-        await openWords(result)
+        await waitForConsentModal(result)
         act(() => { void result.current.confirmWordMode() })
         await waitFor(() => expect(h.fetcher).toHaveBeenCalledTimes(1))
         rerender({ lang: "es" })
@@ -132,19 +172,19 @@ describe("mobile acquisition UI", () => {
         expect(result.current.gameType).toBe("words")
     })
     test("English and Japanese share cached availability without a second download", async () => {
-        const h = harness()
+        const h = harness(true)
         const { result, rerender } = renderHook(({ lang }: { lang: Language }) => useMobileWordset(lang, h.service), { initialProps: { lang: "en" as Language } })
-        await openWords(result)
+        await waitForConsentModal(result)
         await act(async () => { await result.current.confirmWordMode() })
         rerender({ lang: "ja" })
         expect(result.current.gameType).toBe("words")
         expect(h.fetcher).toHaveBeenCalledTimes(1)
     })
     test("cancel after failure closes the modal without enabling words", async () => {
-        const h = harness()
+        const h = harness(true)
         h.fetcher.mockImplementation(async () => { throw new Error("offline") })
         const { result } = renderHook(() => useMobileWordset("en", h.service))
-        await openWords(result)
+        await waitForConsentModal(result)
         await act(async () => { await result.current.confirmWordMode() })
         act(() => result.current.cancelConfirm())
         expect(result.current.mobileConfirmOpen).toBe(false)
@@ -152,12 +192,12 @@ describe("mobile acquisition UI", () => {
         expect(result.current.downloadError).toBeNull()
     })
     test("unmount aborts a pending download", async () => {
-        const h = harness()
+        const h = harness(true)
         h.fetcher.mockImplementation((_input, options) => new Promise((_resolve, reject) => {
             options?.signal?.addEventListener("abort", () => reject(options.signal?.reason))
         }))
         const { result, unmount } = renderHook(() => useMobileWordset("en", h.service))
-        await openWords(result)
+        await waitForConsentModal(result)
         act(() => { void result.current.confirmWordMode() })
         await waitFor(() => expect(h.fetcher).toHaveBeenCalledTimes(1))
         unmount()
@@ -166,14 +206,14 @@ describe("mobile acquisition UI", () => {
 })
 
 
-test("acquisition snapshots are stable while idle and Strict Mode never downloads without consent", async () => {
-    const h = harness()
+test("acquisition snapshots are stable while idle and Strict Mode never downloads without consent on Save-Data", async () => {
+    const h = harness(true)
     expect(h.service.state("en")).toBe(h.service.state("ja"))
     expect(h.service.state("es")).toBe(h.service.state("es"))
     const { result } = renderHook(() => useMobileWordset("en", h.service), { wrapper: StrictMode })
-    await waitFor(() => expect(result.current.busy).toBe(false))
+    await waitForConsentModal(result)
     expect(result.current.gameType).toBe("characters")
-    expect(result.current.mobileConfirmOpen).toBe(false)
+    expect(result.current.mobileConfirmOpen).toBe(true)
     expect(h.fetcher).not.toHaveBeenCalled()
 })
 
