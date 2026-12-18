@@ -204,6 +204,7 @@ describe('Reader memoization and prop stability', () => {
   it('skips wordsWithKanji, transcriptions while typing in sentence mode', async () => {
     stubReaderFetch()
     const wordsWithKanjiSpy = vi.spyOn(dictionary, 'wordsWithKanji')
+    const wordsWithKanjiAsyncSpy = vi.spyOn(dictionary, 'wordsWithKanjiAsync')
     const transcriptionsSpy = vi.spyOn(analyzeLib, 'transcriptions')
 
     window.history.replaceState(null, '', `/?q=${encodeURIComponent(SENTENCE_TEXT)}`)
@@ -214,6 +215,7 @@ describe('Reader memoization and prop stability', () => {
 
     // Reset counters after initial load and debounced analysis settle
     wordsWithKanjiSpy.mockClear()
+    wordsWithKanjiAsyncSpy.mockClear()
     transcriptionsSpy.mockClear()
 
     const textarea = screen.getByLabelText('Text to read') as HTMLTextAreaElement
@@ -227,12 +229,14 @@ describe('Reader memoization and prop stability', () => {
 
     expect(textarea.value).toBe(`${SENTENCE_TEXT}あいう`)
     expect(wordsWithKanjiSpy).toHaveBeenCalledTimes(0)
+    expect(wordsWithKanjiAsyncSpy).toHaveBeenCalledTimes(0)
     expect(transcriptionsSpy).toHaveBeenCalledTimes(0)
   })
 
   it('skips wordsWithKanji, transcriptions while typing in lyrics mode', async () => {
     stubReaderFetch()
     const wordsWithKanjiSpy = vi.spyOn(dictionary, 'wordsWithKanji')
+    const wordsWithKanjiAsyncSpy = vi.spyOn(dictionary, 'wordsWithKanjiAsync')
     const transcriptionsSpy = vi.spyOn(analyzeLib, 'transcriptions')
 
     window.history.replaceState(null, '', `/?q=${encodeURIComponent(LYRICS_TEXT)}`)
@@ -242,6 +246,7 @@ describe('Reader memoization and prop stability', () => {
     await screen.findByRole('complementary', { name: 'Kanji' })
 
     wordsWithKanjiSpy.mockClear()
+    wordsWithKanjiAsyncSpy.mockClear()
     transcriptionsSpy.mockClear()
 
     const textarea = screen.getByLabelText('Text to read') as HTMLTextAreaElement
@@ -252,12 +257,14 @@ describe('Reader memoization and prop stability', () => {
     })
 
     expect(wordsWithKanjiSpy).toHaveBeenCalledTimes(0)
+    expect(wordsWithKanjiAsyncSpy).toHaveBeenCalledTimes(0)
     expect(transcriptionsSpy).toHaveBeenCalledTimes(0)
   })
 
   it('does not invoke wordsWithKanji when selecting words while panelKanji is unchanged', async () => {
     stubReaderFetch()
     const wordsWithKanjiSpy = vi.spyOn(dictionary, 'wordsWithKanji')
+    const wordsWithKanjiAsyncSpy = vi.spyOn(dictionary, 'wordsWithKanjiAsync')
 
     window.history.replaceState(null, '', `/?q=${encodeURIComponent(SENTENCE_TEXT)}`)
     render(<ReaderApp title="Reader" />, { wrapper: I18nWrapper })
@@ -266,6 +273,7 @@ describe('Reader memoization and prop stability', () => {
     await screen.findByRole('complementary', { name: 'Kanji' })
 
     wordsWithKanjiSpy.mockClear()
+    wordsWithKanjiAsyncSpy.mockClear()
 
     // Click a word button in SentenceView (読む renders with furigana/romaji as 読(よ)むyomu)
     const wordButtons = screen.getAllByRole('button', { pressed: false }).filter((b) => b.textContent?.includes('yomu'))
@@ -276,11 +284,13 @@ describe('Reader memoization and prop stability', () => {
     })
 
     expect(wordsWithKanjiSpy).toHaveBeenCalledTimes(0)
+    expect(wordsWithKanjiAsyncSpy).toHaveBeenCalledTimes(0)
   })
 
   it('does not invoke wordsWithKanji when selecting words in lyrics mode while panelKanji is unchanged', async () => {
     stubReaderFetch()
     const wordsWithKanjiSpy = vi.spyOn(dictionary, 'wordsWithKanji')
+    const wordsWithKanjiAsyncSpy = vi.spyOn(dictionary, 'wordsWithKanjiAsync')
 
     window.history.replaceState(null, '', `/?q=${encodeURIComponent(LYRICS_TEXT)}`)
     render(<ReaderApp title="Reader" />, { wrapper: I18nWrapper })
@@ -289,6 +299,7 @@ describe('Reader memoization and prop stability', () => {
     await screen.findByRole('complementary', { name: 'Kanji' })
 
     wordsWithKanjiSpy.mockClear()
+    wordsWithKanjiAsyncSpy.mockClear()
 
     // Click a word button in LyricsView (猫 renders with furigana as 猫(ねこ))
     const catButton = screen.getAllByRole('button', { pressed: false }).find((b) => b.textContent?.includes('猫'))
@@ -299,6 +310,7 @@ describe('Reader memoization and prop stability', () => {
     })
 
     expect(wordsWithKanjiSpy).toHaveBeenCalledTimes(0)
+    expect(wordsWithKanjiAsyncSpy).toHaveBeenCalledTimes(0)
   })
 
   it('updates KanjiDetails example words when dictVersion increments after loadRest adds words', async () => {
@@ -307,6 +319,7 @@ describe('Reader memoization and prop stability', () => {
     await dictionary.loadCore()
 
     const wordsWithKanjiSpy = vi.spyOn(dictionary, 'wordsWithKanji')
+    const wordsWithKanjiAsyncSpy = vi.spyOn(dictionary, 'wordsWithKanjiAsync')
     const onKanji = vi.fn()
 
     let rerender!: ReturnType<typeof render>['rerender']
@@ -315,13 +328,14 @@ describe('Reader memoization and prop stability', () => {
       rerender = rendered.rerender
     })
 
-    expect(wordsWithKanjiSpy).toHaveBeenCalledTimes(1)
+    expect(wordsWithKanjiSpy).toHaveBeenCalledTimes(0)
+    expect(wordsWithKanjiAsyncSpy).toHaveBeenCalledTimes(1)
 
     // Re-rendering with unchanged props skips KanjiDetails completely
     await act(async () => {
       rerender(<KanjiDetails char="本" dictVersion={1} onKanji={onKanji} />)
     })
-    expect(wordsWithKanjiSpy).toHaveBeenCalledTimes(1)
+    expect(wordsWithKanjiAsyncSpy).toHaveBeenCalledTimes(1)
 
     // Simulate loadRest adding a new uncommon word containing 本, followed by dictVersion increment
     // A one-character headword ranks inside the 12-example limit even with the full common dictionary loaded.
@@ -335,13 +349,14 @@ describe('Reader memoization and prop stability', () => {
     await waitFor(() => {
       expect(screen.getByText(uniqueReading)).toBeInTheDocument()
     })
-    expect(wordsWithKanjiSpy).toHaveBeenCalledTimes(2)
+    expect(wordsWithKanjiSpy).toHaveBeenCalledTimes(0)
+    expect(wordsWithKanjiAsyncSpy).toHaveBeenCalledTimes(2)
 
     // Subsequent re-render with the same dictVersion remains memoized
     await act(async () => {
       rerender(<KanjiDetails char="本" dictVersion={2} onKanji={onKanji} />)
     })
-    expect(wordsWithKanjiSpy).toHaveBeenCalledTimes(2)
+    expect(wordsWithKanjiAsyncSpy).toHaveBeenCalledTimes(2)
   })
 
   it('re-renders only the affected Reading lines on word clicks in a 60-line song', async () => {

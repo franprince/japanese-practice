@@ -7,7 +7,7 @@ import { useI18n as useCoreI18n } from '@/lib/i18n'
 import { useReviewDeck } from '@/hooks/use-review-deck'
 import { createKanjiReviewEntry } from '@/lib/review-deck'
 import { useReaderI18n as useI18n } from '../i18n'
-import { getKanji, getStrokes, wordsWithKanji } from '../lib/dictionary'
+import { getKanji, getStrokes, wordsWithKanjiAsync, wordsWithKanjiIfReady, type Word } from '../lib/dictionary'
 import { hepburn, toRomaji } from '../lib/japanese'
 import { Badge, IconButton, SpeakButton } from './ui'
 
@@ -103,10 +103,27 @@ export const KanjiDetails = memo(function KanjiDetails({
     void dictVersion
     return getKanji(char)
   }, [char, dictVersion])
-  const examples = useMemo(() => {
+  const warmExamples = useMemo(() => {
     void dictVersion
-    return wordsWithKanji(char)
+    return wordsWithKanjiIfReady(char)
   }, [char, dictVersion])
+  const [asyncExamples, setAsyncExamples] = useState<{ char: string; words: Word[] } | null>(null)
+  useEffect(() => {
+    if (warmExamples !== undefined) return
+    let cancelled = false
+    wordsWithKanjiAsync(char).then(
+      (words) => {
+        if (!cancelled) setAsyncExamples({ char, words })
+      },
+      () => {
+        if (!cancelled) setAsyncExamples({ char, words: [] })
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [char, dictVersion, warmExamples])
+  const examples = warmExamples ?? (asyncExamples?.char === char ? asyncExamples.words : [])
   const reviewEntry = useMemo(
     () =>
       k
