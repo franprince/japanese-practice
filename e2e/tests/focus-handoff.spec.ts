@@ -70,6 +70,9 @@ test.describe('Keyboard focus handoff across practice routes', () => {
         await page.goto('/numbers')
         await expect(page.getByTestId('question-display')).toBeVisible()
         await fiveQuestionSession(page)
+        // The settings dialog restores focus to its trigger asynchronously after closing; wait for that
+        // handoff so it cannot steal focus from the keypad and turn the next Enter into a dialog reopen.
+        await expect(page.getByTestId('settings-trigger')).toBeFocused()
 
         // Round 1: answer via keypad + Check button -> focus moves to Next Number
         const firstKey = page.locator('#number-pad button').first()
