@@ -204,7 +204,7 @@ export function useWordGame({
         })
         const { word: rawWord, options: rawOptions } = question
         const word = rawWord?.meaning && !rawWord.meaningLang && !reviewQuestions?.length
-            ? { ...rawWord, meaningLang: effectiveDatasetLang }
+            ? { ...rawWord, romaji: rawWord.romaji, groups: rawWord.groups, meaningLang: effectiveDatasetLang }
             : rawWord
         const nextOptions = gameType === "guess" && word && rawOptions === null && reviewQuestions?.length
             ? buildReviewGuessOptions(word, reviewQuestions)

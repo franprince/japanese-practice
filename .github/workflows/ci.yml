@@ -3,6 +3,7 @@ name: CI
 on:
   pull_request:
     branches: [develop, main]
+    types: [opened, synchronize, reopened, labeled]
   push:
     branches:
       - main
@@ -16,8 +17,11 @@ concurrency:
 
 jobs:
   verify:
-    if: ${{ !startsWith(github.head_ref, 'stitch/') }}
-    name: "${{ startsWith(github.head_ref, 'stitch/') && 'Await integration' || 'Verify' }}"
+    if: >-
+      ${{ !startsWith(github.head_ref, 'stitch/') || (github.event.action == 'labeled'
+      && github.event.label.name == 'stitch-ci' && github.base_ref == 'develop'
+      && github.event.pull_request.head.repo.full_name == github.repository) }}
+    name: "${{ startsWith(github.head_ref, 'stitch/') && github.event.label.name != 'stitch-ci' && 'Await integration' || 'Verify' }}"
     runs-on: ubuntu-24.04 # Playwright 1.57 cannot install Chromium deps on 26.04
     steps:
       - name: Checkout

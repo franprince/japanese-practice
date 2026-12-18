@@ -2,8 +2,11 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import {
   detectLanguages,
   FALLBACK_LANGUAGES,
+  filterIndexedLanguages,
   filterLanguages,
   googleCode,
+  hasCachedLanguages,
+  indexLanguages,
   nativeName,
   pickLanguage,
   readCachedLanguages,
@@ -68,6 +71,47 @@ describe('language names and codes', () => {
     expect(filterLanguages('', FALLBACK_LANGUAGES)).toEqual([])
     expect(filterLanguages('zzz', FALLBACK_LANGUAGES)).toEqual([])
   })
+  it('caches nativeName lookups and fallback codes until resetLanguageCacheForTests()', () => {
+    resetLanguageCacheForTests()
+    const OriginalDisplayNames = Intl.DisplayNames
+    let allocations = 0
+    Reflect.set(
+      Intl,
+      'DisplayNames',
+      new Proxy(OriginalDisplayNames, {
+        construct(target, args, newTarget) {
+          allocations += 1
+          return Reflect.construct(target, args, newTarget)
+        },
+      }),
+    )
+    try {
+      expect(nativeName('ES')).toBe('Español')
+      expect(nativeName('ES')).toBe('Español')
+      expect(nativeName('ES')).toBe('Español')
+      expect(allocations).toBe(1)
+
+      // Invalid/unknown language codes fall back to the raw code and are also cached.
+      expect(nativeName('???')).toBe('???')
+      expect(nativeName('???')).toBe('???')
+      expect(allocations).toBe(2)
+
+      resetLanguageCacheForTests()
+      expect(nativeName('ES')).toBe('Español')
+      expect(allocations).toBe(3)
+    } finally {
+      Reflect.set(Intl, 'DisplayNames', OriginalDisplayNames)
+      resetLanguageCacheForTests()
+    }
+  })
+  it('matches filterLanguages results when using pre-indexed filterIndexedLanguages', () => {
+    const indexed = indexLanguages(FALLBACK_LANGUAGES)
+    const queries = ['', '   ', 'es', 'espanol', 'ger', 'deu', 'port', 'a', 'chinese', 'bokmal', 'zzz']
+    for (const q of queries) {
+      expect(filterIndexedLanguages(q, indexed)).toEqual(filterLanguages(q, FALLBACK_LANGUAGES))
+      expect(filterIndexedLanguages(q, indexed, 3)).toEqual(filterLanguages(q, FALLBACK_LANGUAGES, 3))
+    }
+  })
 })
 
 describe('detectLanguages', () => {
@@ -101,19 +145,42 @@ describe('detectLanguages', () => {
     expect(first.translationConfigured).toBe(true)
     expect(fetch).toHaveBeenCalledTimes(2)
 
-    // Repeat call within the same session triggers zero network requests.
+    // Repeat call within the same session triggers zero network requests and reuses the same object reference.
     const second = await detectLanguages()
-    expect(second).toEqual(first)
+    expect(second).toBe(first)
     expect(fetch).toHaveBeenCalledTimes(2)
 
-    // Synchronous snapshot is available from memory / sessionStorage.
-    expect(readCachedLanguages()).toEqual(first)
+    // Synchronous snapshot is available from memory / sessionStorage with the exact same reference.
+    expect(readCachedLanguages()).toBe(first)
 
     // Simulate a fresh page load (empty module memory, populated sessionStorage).
     const freshMod = await import(`../lib/languages.ts?reload=${Date.now()}`)
     const third = await freshMod.detectLanguages()
     expect(third).toEqual(first)
+    expect(freshMod.readCachedLanguages()).toBe(third)
     expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('reports whether cached languages and locale satisfy choice.mode via hasCachedLanguages', async () => {
+    expect(hasCachedLanguages({ skipLocale: false })).toBe(false)
+    expect(hasCachedLanguages({ skipLocale: true })).toBe(false)
+
+    vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+      if (input.includes('api/reader/locale')) return Response.json({ country: 'DE' })
+      return Response.json({ configured: true, languages: FALLBACK_LANGUAGES })
+    }))
+
+    // Fetch only languages (as in 'en' / 'custom' mode).
+    const withoutLocale = await detectLanguages({ skipLocale: true })
+    expect(hasCachedLanguages({ skipLocale: true })).toBe(true)
+    expect(hasCachedLanguages({ skipLocale: false })).toBe(false)
+
+    // Switching to 'auto' fetches locale and updates the cached DetectedLanguages reference.
+    const withLocale = await detectLanguages({ skipLocale: false })
+    expect(hasCachedLanguages({ skipLocale: false })).toBe(true)
+    expect(withLocale.detected).toBe('DE')
+    expect(withLocale).not.toBe(withoutLocale)
+    expect(await detectLanguages({ skipLocale: false })).toBe(withLocale)
   })
 
   it('skips /api/reader/locale when reader-translateTo in localStorage stores en or custom', async () => {

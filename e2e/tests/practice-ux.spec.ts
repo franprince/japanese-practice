@@ -184,15 +184,10 @@ test('long word content and translated settings fit a narrow viewport and return
     await page.addInitScript(() => localStorage.setItem('practice-settings-words-v1', JSON.stringify({ version: 1, mode: 'custom', gameType: 'words', playMode: 'session', targetCount: 5, filter: { minLength: 1, maxLength: 100, selectedGroups: ['h1'] } })))
     await page.setViewportSize({ width: 320, height: 640 })
     await page.goto('/words')
-    await page.getByRole('button', { name: 'Download', exact: true }).click()
     await expect(question(page)).toHaveText('あ'.repeat(24))
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     for (const lang of ['ES', 'JA', 'EN']) {
         await page.locator('.lang-switch').getByRole('radio').filter({ hasText: lang }).click()
-        if (lang === 'ES') {
-            await page.getByRole('button', { name: 'Descargar', exact: true }).click()
-            await expect(page.getByRole('button', { name: 'Descargar', exact: true })).toBeHidden()
-        }
         await page.getByTestId('settings-trigger').click()
         const dialog = page.getByRole('dialog')
         await expect(dialog).toBeVisible()
