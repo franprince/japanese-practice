@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useSyncExternalStore } from "react"
 import {
+  clearReviewDeck,
   parseReviewDeck,
   removeReviewItem,
   REVIEW_DECK_EVENT,
@@ -67,7 +68,15 @@ function subscribeDeck(kind: ReviewDeckKind, notify: () => void) {
   }
 }
 
+export interface ReviewDeckEntry<Question> {
+  key: string
+  source: ReviewItemSource
+  addedAt: number
+  question: Question
+}
+
 export interface ReviewDeck<Question> {
+  items: readonly ReviewDeckEntry<Question>[]
   questions: readonly Question[]
   count: number
   keyOf: (question: Question) => string
@@ -76,6 +85,7 @@ export interface ReviewDeck<Question> {
   remove: (keyOrQuestion: string | Question) => void
   removeMissed: (keyOrQuestion: string | Question) => void
   toggle: (question: Question, source?: ReviewItemSource) => { saved: boolean }
+  clear: () => void
 }
 
 /** The deck kind whose stored questions have exactly this type, if any. */
@@ -121,10 +131,14 @@ export function useReviewDeck(kind: ReviewDeckKind | undefined): ReviewDeck<Deck
       kind ? toggleReviewItem(kind, question, source) : { saved: false },
     [kind],
   )
+  const clear = useCallback(() => {
+    if (kind) clearReviewDeck(kind)
+  }, [kind])
 
   return useMemo(() => {
     const keys = new Set(items.map((item) => item.key))
     return {
+      items,
       questions: items.map((item) => item.question),
       count: items.length,
       keyOf,
@@ -136,8 +150,9 @@ export function useReviewDeck(kind: ReviewDeckKind | undefined): ReviewDeck<Deck
       remove,
       removeMissed,
       toggle,
+      clear,
     }
-  }, [items, keyOf, save, remove, removeMissed, toggle])
+  }, [items, keyOf, save, remove, removeMissed, toggle, clear])
 }
 
 export function useReviewDeckCounts() {

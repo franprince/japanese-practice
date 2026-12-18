@@ -1,0 +1,119 @@
+import { afterEach, describe, expect, it, mock } from "bun:test"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { I18nProvider, type Language } from "@/lib/i18n"
+import { LiveAnnouncerProvider } from "@/components/ui/live-region"
+import { readReviewDeck, saveReviewItem } from "@/lib/review-deck"
+import type { WordQuestion } from "@/lib/japanese/words"
+import type { KanjiEntry } from "@/types/japanese"
+import { ReviewDeckManagerDialog } from "../review-deck-manager-dialog"
+
+afterEach(() => {
+  cleanup()
+  localStorage.clear()
+})
+
+const word = (kana: string, romaji: string, meaning: string): WordQuestion => ({
+  word: { kana, romaji, type: "hiragana", groups: [], meaning },
+  options: null,
+})
+
+const kanji = (char: string, reading: string, meaning_en: string, meaning_es?: string): KanjiEntry => ({
+  char,
+  reading,
+  meaning_en,
+  meaning_es,
+  jlpt: "jlpt-n5",
+})
+
+function renderDialog({
+  lang = "en",
+  kind,
+  onStartReview = mock(),
+  onOpenChange = mock(),
+}: {
+  lang?: Language
+  kind?: "words" | "kanji"
+  onStartReview?: (kind: "words" | "kanji") => void
+  onOpenChange?: (open: boolean) => void
+} = {}) {
+  return render(
+    <I18nProvider initialLang={lang}>
+      <LiveAnnouncerProvider>
+        <ReviewDeckManagerDialog
+          open
+          onOpenChange={onOpenChange}
+          kind={kind}
+          onStartReview={onStartReview}
+        />
+      </LiveAnnouncerProvider>
+    </I18nProvider>,
+  )
+}
+
+describe("ReviewDeckManagerDialog", () => {
+  it("displays Saved and Missed badges, filters items, and removes single items with announcement", () => {
+    saveReviewItem("words", word("れんしゅう", "renshuu", "practice"), "saved", 1)
+    saveReviewItem("words", word("こきゃく", "kokyaku", "customer"), "saved", 2)
+    saveReviewItem("words", word("ぎゅう", "gyuu", "beef / cow"), "missed", 3)
+
+    renderDialog({ kind: "words" })
+
+    const dialog = screen.getByRole("dialog")
+    expect(within(dialog).getByText("Review Deck · Words")).toBeTruthy()
+    expect(within(dialog).getByText("3 items (2 saved · 1 missed)")).toBeTruthy()
+    expect(within(dialog).getAllByText("Saved")).toHaveLength(2)
+    expect(within(dialog).getAllByText("Missed")).toHaveLength(1)
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Missed (1)" }))
+    expect(within(dialog).getByText("ぎゅう")).toBeTruthy()
+    expect(within(dialog).queryByText("れんしゅう")).toBeNull()
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "All (3)" }))
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove ぎゅう from review deck" }))
+
+    expect(within(dialog).queryByText("ぎゅう")).toBeNull()
+    expect(readReviewDeck("words")).toHaveLength(2)
+    expect(screen.getByText("Removed from review")).toBeTruthy()
+  })
+
+  it("requires two-step inline confirmation before clearing the deck", () => {
+    saveReviewItem("words", word("れんしゅう", "renshuu", "practice"), "saved", 1)
+    saveReviewItem("words", word("ぎゅう", "gyuu", "beef / cow"), "missed", 2)
+
+    renderDialog({ kind: "words" })
+    const dialog = screen.getByRole("dialog")
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Clear deck" }))
+    expect(readReviewDeck("words")).toHaveLength(2)
+    expect(within(dialog).getByText("Clear all 2 items?")).toBeTruthy()
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }))
+    expect(readReviewDeck("words")).toHaveLength(2)
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Clear deck" }))
+    fireEvent.click(within(dialog).getByRole("button", { name: "Yes, clear deck" }))
+
+    expect(readReviewDeck("words")).toEqual([])
+    expect(screen.getByText("Review deck cleared")).toBeTruthy()
+  })
+
+  it("supports switching between words and kanji decks when opened without a fixed kind", () => {
+    saveReviewItem("words", word("れんしゅう", "renshuu", "practice"), "saved", 1)
+    saveReviewItem("kanji", kanji("水", "みず", "water", "agua"), "missed", 2)
+
+    const onStartReview = mock()
+    const onOpenChange = mock()
+    renderDialog({ onStartReview, onOpenChange })
+
+    const dialog = screen.getByRole("dialog")
+    expect(within(dialog).getByText("れんしゅう")).toBeTruthy()
+
+    fireEvent.click(within(dialog).getByRole("tab", { name: "Kanji (1)" }))
+    expect(within(dialog).getByText("水")).toBeTruthy()
+    expect(within(dialog).getByText("water")).toBeTruthy()
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Review now (1)" }))
+    expect(onStartReview).toHaveBeenCalledWith("kanji")
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+})

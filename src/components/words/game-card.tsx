@@ -12,6 +12,8 @@ import { useI18n } from "@/lib/i18n"
 import type { GameMode, WordsGameType } from "@/types/game"
 import Link from "next/link"
 import { BookOpen, Check, ExternalLink, X } from "lucide-react"
+import { useReviewDeck } from "@/hooks/use-review-deck"
+import { ReviewDeckToggleButton } from "@/components/game/review-deck-toggle-button"
 import { useWordGame, type InitialWordQuestion } from "@/hooks/use-word-game"
 import { useGameFocusHandoff } from "@/hooks/use-game-focus-handoff"
 import { GameCardContainer, QuestionDisplay, AnswerSection, ResultDisplay, ActionBar, OptionStateIndicator } from "@/components/game/primitives"
@@ -117,6 +119,7 @@ export function GameCard({
 
   
   const announce = useAnnounce()
+  const wordsDeck = useReviewDeck("words")
   useEffect(() => {
     if (isLoading) announce(t("loading"))
     else if (noWordsAvailable && !loadError) announce(t("noWordsTitle"))
@@ -278,6 +281,8 @@ export function GameCard({
             if (firstKanji) params.set("kanji", firstKanji)
             const analyzerHref = `/analyzer?${params.toString()}`
             const hasErrors = feedback === "incorrect" && Boolean(errorDetails && errorDetails.characters.length > 0)
+            const reviewQuestion: WordQuestion = { word: currentWord, options: null }
+            const inReviewDeck = wordsDeck.has(reviewQuestion)
             const hasDetails = hasErrors || Boolean(currentWord.meaning) || Boolean(currentWord.kanji)
 
             return (
@@ -347,6 +352,14 @@ export function GameCard({
                 }
                 actions={
                   <>
+                    <ReviewDeckToggleButton
+                      active={inReviewDeck}
+                      t={t}
+                      onToggle={() => {
+                        const result = wordsDeck.toggle(reviewQuestion, "saved")
+                        announce(t(result.saved ? "reviewDeck.savedToReview" : "reviewDeck.removedFromReview"))
+                      }}
+                    />
                     <Link
                       href={analyzerHref}
                       className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary bg-primary-soft px-3 text-xs font-semibold text-primary-soft-foreground transition hover:bg-primary-soft"

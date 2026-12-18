@@ -1,9 +1,10 @@
 "use client"
 
-import { useCallback, useEffect, useRef, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { GamePageLayout } from "@/components/layouts/game-page-layout"
 import { PracticeSettings } from "@/components/game/practice-settings"
 import { ReviewDeckBanner } from "@/components/game/review-deck-banner"
+import { ReviewDeckManagerDialog } from "@/components/game/review-deck-manager-dialog"
 import { SessionProgress } from "@/components/game/session-progress"
 import { SessionSummaryCard } from "@/components/game/session-summary-card"
 import { StatsDisplay } from "@/components/game/stats-display"
@@ -45,10 +46,11 @@ export function PracticePageShell<Kind extends PracticeKind, Question>({ kind, k
     ...(reviewDeck && { questionKey: keyOf, onPersistMissed, onPersistMastered: removeMissedFromDeck }),
   })
   const { startReviewWith } = session
+  const [managerOpen, setManagerOpen] = useState(false)
   const startDeckReview = useCallback(() => {
     if (!deckQuestions.length) return
     startReviewWith(deckQuestions)
-    announce(t("reviewDeck.reviewStarted", { count: deckQuestions.length }))
+    announce(t(deckQuestions.length === 1 ? "reviewDeck.reviewStartedOne" : "reviewDeck.reviewStarted", { count: deckQuestions.length }))
   }, [deckQuestions, startReviewWith, announce, t])
   const hydrated = useHydrated()
   const autoReviewedRef = useRef(false)
@@ -77,6 +79,7 @@ export function PracticePageShell<Kind extends PracticeKind, Question>({ kind, k
         inProgress={session.answeredCount > 0 && !session.sessionComplete}
         onStartReview={startDeckReview}
         onExitReview={restart}
+        onManage={() => setManagerOpen(true)}
       />
     )}
     settingsTrigger={<PracticeSettings
@@ -97,6 +100,14 @@ export function PracticePageShell<Kind extends PracticeKind, Question>({ kind, k
     stats={<StatsDisplay {...session} />}
   >
     {session.sessionComplete && <SessionSummaryCard {...session.sessionSummaryProps} onRestart={restart} onSwitchToInfinite={() => { saveSettings({ ...settings, playMode: "infinite" }); session.resetSession("infinite") }} />}
+    {reviewDeck && managerOpen && (
+      <ReviewDeckManagerDialog
+        open={managerOpen}
+        onOpenChange={setManagerOpen}
+        kind={reviewDeck}
+        onStartReview={startDeckReview}
+      />
+    )}
     {renderGameCard(cardSessionProps, settings)}
   </GamePageLayout>
 }

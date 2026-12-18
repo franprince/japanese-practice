@@ -1,6 +1,8 @@
 import { describe, expect, it, mock, spyOn } from "bun:test"
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { I18nProvider } from "@/lib/i18n"
+import { LiveAnnouncerProvider } from "@/components/ui/live-region"
+import { readReviewDeck, saveReviewItem } from "@/lib/review-deck"
 import * as kanjiLib from "@/lib/japanese/kanji"
 import type { KanjiEntry } from "@/lib/japanese/kanji"
 import { KanjiGameCard } from "./kanji-game-card"
@@ -442,6 +444,41 @@ describe("KanjiGameCard", () => {
       unmount()
       randomSpy.mockRestore()
       loadSpy.mockRestore()
+    }
+  })
+
+  it("shows an active Remove from review control after answering a saved kanji and removes it on click", async () => {
+    const loadSpy = spyOn(kanjiLib, "loadKanjiByLevels").mockResolvedValue(entries)
+    saveReviewItem("kanji", entries[0]!, "saved", 1)
+    try {
+      render(
+        <I18nProvider initialLang="en">
+          <LiveAnnouncerProvider>
+            <KanjiGameCard
+              difficulty="easy"
+              sessionId={1}
+              onSessionEvent={mock()}
+              reviewQuestions={[entries[0]!]}
+            />
+          </LiveAnnouncerProvider>
+        </I18nProvider>
+      )
+
+      await waitFor(() => expect(screen.getByTestId("question-display").textContent).toBe("日"))
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: /sun/i }))
+      })
+
+      const removeBtn = screen.getByRole("button", { name: "Remove from review" })
+      expect(removeBtn.getAttribute("aria-pressed")).toBe("true")
+
+      fireEvent.click(removeBtn)
+      expect(readReviewDeck("kanji")).toEqual([])
+      expect(screen.getByRole("button", { name: "Save to review" }).getAttribute("aria-pressed")).toBe("false")
+      expect(screen.getByText("Removed from review")).toBeTruthy()
+    } finally {
+      loadSpy.mockRestore()
+      localStorage.clear()
     }
   })
 })

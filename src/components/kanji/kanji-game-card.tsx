@@ -9,7 +9,10 @@ import type { GameSessionProps } from "@/lib/core/game-session"
 import { KanjiOptionCard } from "./kanji-option-card"
 import type { KanjiDifficulty } from "@/lib/japanese/kanji"
 import { Button } from "@/components/ui/button"
+import { useAnnounce } from "@/components/ui/live-region"
 import { BookOpen, Info } from "lucide-react"
+import { useReviewDeck } from "@/hooks/use-review-deck"
+import { ReviewDeckToggleButton } from "@/components/game/review-deck-toggle-button"
 import { useI18n, type Language } from "@/lib/i18n"
 import { useKanjiGame, type InitialKanjiQuestion } from "@/hooks/use-kanji-game"
 import { ActionBar, GameCardContainer, QuestionDisplay, ResultDisplay } from "@/components/game/primitives"
@@ -22,6 +25,8 @@ interface KanjiGameCardProps extends GameSessionProps, PracticeReviewProps<Kanji
 
 export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNext = false, reviewQuestions, onQuestionMissed, onQuestionCorrect, initialEasyQuestion }: KanjiGameCardProps) {
   const { t, lang } = useI18n()
+  const announce = useAnnounce()
+  const kanjiDeck = useReviewDeck("kanji")
   const firstOptionRef = useRef<HTMLButtonElement>(null)
   const {
     currentKanji, error, retry,
@@ -118,6 +123,15 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
               )
             }
             actions={
+              <>
+              <ReviewDeckToggleButton
+                active={kanjiDeck.has(currentKanji)}
+                t={t}
+                onToggle={() => {
+                  const result = kanjiDeck.toggle(currentKanji, "saved")
+                  announce(t(result.saved ? "reviewDeck.savedToReview" : "reviewDeck.removedFromReview"))
+                }}
+              />
               <Link
                 href={`/analyzer?q=${encodeURIComponent(currentKanji.char)}&kanji=${encodeURIComponent(currentKanji.char)}&from=kanji`}
                 className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary bg-primary-soft px-3 text-xs font-semibold text-primary-soft-foreground transition hover:bg-primary-soft"
@@ -125,6 +139,7 @@ export function KanjiGameCard({ difficulty, sessionId, onSessionEvent, disableNe
                 <BookOpen className="size-3.5" aria-hidden="true" />
                 <span>{t("studyBridge.inspectInAnalyzer")}</span>
               </Link>
+              </>
             }
           />
         </div>
