@@ -26,7 +26,6 @@ for (const [kana, romaji, kanji, answer, correct] of [
         await expect(page.getByTestId('question-display')).toHaveText(kana)
         await page.getByRole('textbox').fill(answer)
         await page.getByRole('button', { name: 'Check', exact: true }).click()
-        await expect(page.getByRole('status').filter({ hasText: 'Correct answer' })).toContainText(correct ? 'Correct!' : 'Incorrect')
         const summary = page.getByRole('region', { name: 'Session complete', exact: true })
         await expect(summary).toContainText(correct ? '100%' : '0%')
         if (!correct) await expect(summary.getByRole('button', { name: 'Practice missed items', exact: true })).toBeVisible()

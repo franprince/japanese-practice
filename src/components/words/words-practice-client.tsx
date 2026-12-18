@@ -103,6 +103,7 @@ export function WordsPracticeClient({ initialCharacterGroups, initialQuestion }:
   const [attempt, setAttempt] = useState(0)
   const [incorrectChars, setIncorrectChars] = useState<Map<string, { count: number; romaji: string }>>(new Map())
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [focusCardOnMount, setFocusCardOnMount] = useState(false)
   const [managerOpen, setManagerOpen] = useState(false)
 
   const startDeckReview = useCallback(() => {
@@ -147,6 +148,7 @@ export function WordsPracticeClient({ initialCharacterGroups, initialQuestion }:
     const subjectChanged = mode !== settings.mode || nextType !== gameType || JSON.stringify(nextFilter) !== JSON.stringify(filter)
     const pacingChanged = playMode !== currentPlayMode || targetCount !== session.settingsTargetCount
     if (!subjectChanged && !pacingChanged) return
+    setFocusCardOnMount(false)
     saveSettings({ version: 1, mode, gameType: nextType, playMode, targetCount, filter: nextFilter })
     if (nextType !== gameType) setGameType(nextType)
     if (subjectChanged) reset(playMode, targetCount)
@@ -186,8 +188,18 @@ export function WordsPracticeClient({ initialCharacterGroups, initialQuestion }:
         onStartReview={startDeckReview}
       />
     )}
-    {session.sessionComplete && <SessionSummaryCard {...session.sessionSummaryProps} onRestart={() => reset(settings.playMode, settings.targetCount)} onSwitchToInfinite={() => { saveSettings({ ...settings, playMode: "infinite" }); reset("infinite") }} incorrectChars={incorrectChars} incorrectCharsLabel={t("incorrectChars")} tableCharacterLabel={t("tableCharacter")} tableErrorsLabel={t("tableErrors")} />}
-    {groupError ? <div role="alert" className="space-y-3 rounded-xl border p-5"><p>{t("practice.loadingError")}</p><button className="min-h-11 underline" onClick={() => { setGroupError(false); setAttempt(value => value + 1) }}>{t("practice.retry")}</button></div>
+    {session.sessionComplete
+      ? <SessionSummaryCard
+          {...session.sessionSummaryProps}
+          onReview={session.sessionSummaryProps.onReview ? () => { setFocusCardOnMount(true); setIncorrectChars(new Map()); session.sessionSummaryProps.onReview?.() } : undefined}
+          onRestart={() => { setFocusCardOnMount(true); reset(settings.playMode, settings.targetCount) }}
+          onSwitchToInfinite={() => { setFocusCardOnMount(true); saveSettings({ ...settings, playMode: "infinite" }); reset("infinite") }}
+          incorrectChars={incorrectChars}
+          incorrectCharsLabel={t("incorrectChars")}
+          tableCharacterLabel={t("tableCharacter")}
+          tableErrorsLabel={t("tableErrors")}
+        />
+      : groupError ? <div role="alert" className="space-y-3 rounded-xl border p-5"><p>{t("practice.loadingError")}</p><button className="min-h-11 underline" onClick={() => { setGroupError(false); setAttempt(value => value + 1) }}>{t("practice.retry")}</button></div>
       : !groupsReady ? (
         <div className="w-full max-w-none mx-auto" role="status" aria-busy="true">
           <Card className="border-border/50 bg-card/80 backdrop-blur-sm">
@@ -197,7 +209,7 @@ export function WordsPracticeClient({ initialCharacterGroups, initialQuestion }:
           </Card>
         </div>
       )
-      : <GameCard sessionId={session.sessionId} mode={settings.mode} filter={practiceFilter} onSessionEvent={session.handleSessionEvent} onRequestOpenSettings={() => setSettingsOpen(true)} disableNext={session.sessionComplete} suppressFocus={settingsOpen || mobileConfirmOpen || managerOpen} gameType={gameType} initialQuestion={initialQuestion} onIncorrectCharsChange={setIncorrectChars} reviewQuestions={session.reviewQuestions} onQuestionMissed={session.onQuestionMissed} onQuestionCorrect={session.onQuestionCorrect} />}
+      : <GameCard sessionId={session.sessionId} mode={settings.mode} filter={practiceFilter} onSessionEvent={session.handleSessionEvent} onRequestOpenSettings={() => setSettingsOpen(true)} disableNext={session.sessionComplete} focusOnMount={focusCardOnMount} suppressFocus={settingsOpen || mobileConfirmOpen || managerOpen} gameType={gameType} initialQuestion={initialQuestion} initialIncorrectChars={incorrectChars} onIncorrectCharsChange={setIncorrectChars} reviewQuestions={session.reviewQuestions} onQuestionMissed={session.onQuestionMissed} onQuestionCorrect={session.onQuestionCorrect} />}
     {mobileConfirmOpen && (
       <MobileWordsetModal open={mobileConfirmOpen} title={t("words.downloadTitle")} message={t("words.downloadMessage", { size: wordsetSizeLabel })} progress={downloadProgress} busy={busy} error={downloadError ? t(downloadError) : null} statusMessage={t(persisting ? "words.downloadPersisting" : "words.downloading")} onCancel={() => { cancelConfirm(); saveSettings({ ...settings, gameType: "characters" }) }} onConfirm={confirmWordMode} confirmLabel={t(downloadError ? "words.downloadRetry" : "common.download")} cancelLabel={t("common.cancel")} confirmDisabled={busy} />
     )}
