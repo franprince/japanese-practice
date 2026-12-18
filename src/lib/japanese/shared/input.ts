@@ -2,9 +2,20 @@
 import type { JapaneseWord } from "@/types/japanese"
 
 
+const HEPBURN_APOSTROPHE_RE = /['’‘ʼ]/g
+
+export function katakanaToHiragana(text: string): string {
+    if (!text) return ""
+    return text.replace(/[\u30A1-\u30F6]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0x60))
+}
+
 function normalizeRomajiCore(text: string): string {
     if (!text) return ""
-    let norm = text.toLowerCase().trim()
+    let norm = text
+        .normalize("NFKC")
+        .toLowerCase()
+        .replace(HEPBURN_APOSTROPHE_RE, "")
+        .trim()
 
     const replacements: Record<string, string> = {
         
@@ -74,6 +85,27 @@ export function toMacronForm(text: string): string {
         .replace(/ee/g, "ē")
         .replace(/oo/g, "ō")
         .replace(/ou/g, "ō")
+}
+
+export function normalizeJapaneseInput(text: string): string {
+    if (!text) return ""
+    const folded = katakanaToHiragana(
+        text
+            .normalize("NFKC")
+            .toLowerCase()
+            .replace(HEPBURN_APOSTROPHE_RE, "")
+            .replace(/\s+/g, "")
+    )
+    return toMacronForm(normalizeRomajiCore(folded))
+}
+
+export function matchesJapaneseReading(input: string, expected: string): boolean {
+    if (!input || !expected) return false
+    const normInput = normalizeJapaneseInput(input)
+    const normExpected = normalizeJapaneseInput(expected)
+    if (normInput === normExpected) return true
+    if (!normExpected.includes("nn") && normInput.replace(/nn/g, "n") === normExpected) return true
+    return false
 }
 
 export function validateAnswer(input: string, word: JapaneseWord, context: "vocabulary" | "kana" = "vocabulary"): boolean {

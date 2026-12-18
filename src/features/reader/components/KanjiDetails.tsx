@@ -24,8 +24,13 @@ function StrokeOrder({ char }: { char: string }) {
     <div className="relative">
       <div className="genko-cell relative size-36 overflow-hidden bg-card">
         {paths ? (
-          <svg viewBox="0 0 109 109" className="absolute inset-0 size-full" aria-label={t('reader.kanji.strokeOrderOf', { char })}>
-            <g fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3.2">
+          <svg
+            role="img"
+            viewBox="0 0 109 109"
+            className="absolute inset-0 size-full"
+            aria-label={t('reader.kanji.strokeOrderOf', { char })}
+          >
+            <g aria-hidden="true" fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3.2">
               <g className="stroke-border">
                 {paths.map((d, i) => (
                   <path key={i} d={d} />
