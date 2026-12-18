@@ -90,7 +90,7 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
         />
 
         <div role="group" aria-label={t("practice.answerLabel")}
-          className="notebook-answer-line min-h-10 sm:min-h-11 flex items-center justify-center rounded-xl bg-secondary/30 border border-border/50 mb-3">
+          className="notebook-answer-line min-h-10 sm:min-h-11 flex items-center justify-center rounded-xl bg-secondary/30 border border-border mb-3">
           {userAnswer ? (
             <span
               lang={mode === "arabicToKanji" ? "ja" : undefined}
@@ -124,6 +124,7 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
                 </div>
               ) : undefined
             }
+            speechText={correctAnswerHiragana.replace(/ /g, "")}
             t={t}
           />
         )}

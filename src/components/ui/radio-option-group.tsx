@@ -101,7 +101,7 @@ export function RadioOptionGroup<T extends string>({
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
       aria-describedby={ariaDescribedBy}
-      className={className}
+      className={cn("border-border", className)}
     >
       {options.map((option, index) => {
         const isSelected = option.value === value

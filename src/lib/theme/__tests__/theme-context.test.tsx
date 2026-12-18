@@ -43,7 +43,7 @@ function renderAtPath(pathname: string) {
   )
 }
 
-function resetThemeDomState() {
+function resetThemeTestDom() {
   localStorage.clear()
   document.documentElement.setAttribute("data-theme", DEFAULT_THEME)
   window.history.replaceState(null, "", "/")
@@ -56,8 +56,8 @@ function resetThemeDomState() {
   }
 }
 
-beforeEach(resetThemeDomState)
-afterEach(resetThemeDomState)
+beforeEach(resetThemeTestDom)
+afterEach(resetThemeTestDom)
 
 describe("ThemeProvider async CJK font loading", () => {
   it("injects only the core CJK stylesheet on non-kanji routes for the default notebook theme", () => {

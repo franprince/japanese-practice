@@ -168,7 +168,7 @@ describe('translation unavailable and retryable error views', () => {
     expect(alert).toHaveTextContent('Translation timed out. Please try again.')
     expect(alert).toHaveClass('text-destructive', 'border-destructive/25', 'bg-destructive/5')
     const retryButton = screen.getByRole('button', { name: 'Retry' })
-    expect(retryButton).toHaveClass('border-destructive/30')
+    expect(retryButton).toHaveClass('border-destructive')
     await user.click(retryButton)
     expect(onRetry).toHaveBeenCalledTimes(1)
   })

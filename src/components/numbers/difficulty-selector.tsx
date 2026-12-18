@@ -18,7 +18,7 @@ export function DifficultySelector({ difficulty, onDifficultyChange }: Difficult
       value={difficulty}
       onValueChange={onDifficultyChange}
       ariaLabel={t("selectDifficulty")}
-      className="flex flex-wrap items-center gap-1 rounded-full border border-border/60 bg-card/70 p-1 flex-1 sm:flex-none w-full sm:w-auto"
+      className="flex flex-wrap items-center gap-1 rounded-full border border-border bg-card/70 p-1 flex-1 sm:flex-none w-full sm:w-auto"
       options={difficulties.map((d) => ({
         value: d,
         content: t(d),

@@ -111,10 +111,10 @@ export function LanguagePicker({
               setQuery('')
             }
           }}
-          className={`${CHIP} w-28 pl-7 placeholder:text-muted-foreground focus:w-44 focus:border-primary/40 focus:bg-secondary focus:text-foreground focus:outline-none ${
+          className={`${CHIP} w-28 pl-7 placeholder:text-muted-foreground focus:w-44 focus:border-primary focus:bg-secondary focus:text-foreground focus:outline-none ${
             choice.mode === 'custom' && !editing
               ? ON
-              : 'border border-border/70 bg-background/60 text-muted-foreground hover:border-border hover:text-foreground'
+              : 'border border-border bg-background/60 text-muted-foreground hover:border-border hover:text-foreground'
           }`}
         />
         {choice.mode === 'custom' && !editing && !isEnglish(choice.lang) && (

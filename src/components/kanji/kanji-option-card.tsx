@@ -84,7 +84,7 @@ export function KanjiOptionCard({
       className={cn(
         "choice-card flex min-h-11 w-full flex-col justify-start rounded-xl border-2 px-3 py-2 text-left transition-all duration-200 sm:px-3.5 sm:py-2.5",
         "disabled:cursor-not-allowed disabled:hover:scale-100",
-        !isRevealed && !isSelected && "border-border/50 bg-secondary/30 hover:border-primary/50 hover:bg-secondary/50",
+        !isRevealed && !isSelected && "border-border bg-secondary/30 hover:border-primary hover:bg-secondary/50",
         !isRevealed && isSelected && "border-primary bg-primary/10",
         isRevealed && isCorrect === true && "border-success bg-success/10",
         isRevealed && isCorrect === false && isSelected && "border-destructive bg-destructive/10",

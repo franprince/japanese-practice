@@ -50,7 +50,7 @@ export function ModeSection({ mode, gameType, onModeChange, onGameTypeChange }: 
         optionClassName={(_option, selected) =>
           cn(
             "group flex min-h-11 items-center justify-center gap-2 p-3 rounded-xl border transition-colors duration-300",
-            selected ? "bg-primary text-primary-foreground border-primary" : "bg-secondary border-border hover:border-primary/30 text-muted-foreground hover:text-foreground"
+            selected ? "bg-primary text-primary-foreground border-primary" : "bg-secondary border-border hover:border-primary text-muted-foreground hover:text-foreground"
           )
         }
       />
