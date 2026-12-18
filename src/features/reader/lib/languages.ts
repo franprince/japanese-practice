@@ -220,6 +220,14 @@ export interface DetectLanguagesOptions {
 
 let cachedLanguagesPayload: CachedLanguagesPayload | undefined
 let cachedLocalePayload: CachedLocalePayload | undefined
+let cachedDetectedLanguages:
+  | {
+      live: CachedLanguagesPayload | undefined
+      locale: CachedLocalePayload | undefined
+      browserKey: string
+      value: DetectedLanguages
+    }
+  | undefined
 let inFlightLanguages: Promise<CachedLanguagesPayload | undefined> | undefined
 let inFlightLocale: Promise<CachedLocalePayload | undefined> | undefined
 
@@ -288,12 +296,23 @@ function buildDetectedLanguages(
   live: CachedLanguagesPayload | undefined,
   locale: CachedLocalePayload | undefined,
 ): DetectedLanguages {
-  const languages = (live?.languages?.length ? live.languages : FALLBACK_LANGUAGES).filter((l) => base(l.code) !== 'JA')
   const browserLanguages =
     typeof navigator !== 'undefined' ? (navigator.languages ?? (navigator.language ? [navigator.language] : [])) : []
+  const browserKey = browserLanguages.join('\0')
+  if (
+    cachedDetectedLanguages &&
+    cachedDetectedLanguages.live === live &&
+    cachedDetectedLanguages.locale === locale &&
+    cachedDetectedLanguages.browserKey === browserKey
+  ) {
+    return cachedDetectedLanguages.value
+  }
+  const languages = (live?.languages?.length ? live.languages : FALLBACK_LANGUAGES).filter((l) => base(l.code) !== 'JA')
   const detected = pickLanguage(locale?.country ?? undefined, browserLanguages, new Set(languages.map((l) => l.code)))
   const translationConfigured = live?.configured ?? true
-  return { languages, detected, translationConfigured }
+  const value: DetectedLanguages = { languages, detected, translationConfigured }
+  cachedDetectedLanguages = { live, locale, browserKey, value }
+  return value
 }
 
 const getJSON = async <T,>(path: string): Promise<T | undefined> => {
@@ -355,11 +374,18 @@ export function readCachedLanguages(): DetectedLanguages | undefined {
   return buildDetectedLanguages(live, getCachedLocalePayload())
 }
 
+/** Returns true when cached languages (and locale, unless skipped) already satisfy detectLanguages(). */
+export function hasCachedLanguages(options?: DetectLanguagesOptions): boolean {
+  const skipLocale = options?.skipLocale ?? readLanguageChoice().mode !== 'auto'
+  return Boolean(getCachedLanguagesPayload() && (skipLocale || getCachedLocalePayload()))
+}
+
 /** Clears module-memory and sessionStorage language/locale caches. Intended for unit tests. */
 export function resetLanguageCacheForTests(): void {
   nativeNameCache.clear()
   cachedLanguagesPayload = undefined
   cachedLocalePayload = undefined
+  cachedDetectedLanguages = undefined
   inFlightLanguages = undefined
   inFlightLocale = undefined
   const storage = getSessionStorage()
