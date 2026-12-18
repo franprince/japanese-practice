@@ -77,8 +77,8 @@ export function WordsPracticeClient({ initialCharacterGroups, initialQuestion }:
   const announce = useAnnounce()
   const [settings, saveSettings, applyEphemeral] = usePracticePreferences("words")
   const {
-    gameType, isMobile, mobileConfirmOpen, downloadProgress, busy, downloadError,
-    persisting, wordsetSizeMB, setGameType, confirmWordMode, cancelConfirm,
+    gameType, mobileConfirmOpen, downloadProgress, busy, downloadError,
+    persisting, wordsetSizeLabel, setGameType, confirmWordMode, cancelConfirm,
   } = useMobileWordset(lang, undefined, settings.gameType)
   const wordsDeck = useReviewDeck("words")
   const { save: saveWord, removeMissed: removeMissedWord, questions: deckQuestions } = wordsDeck
@@ -171,7 +171,6 @@ export function WordsPracticeClient({ initialCharacterGroups, initialQuestion }:
       />
     }
     stats={<StatsDisplay {...session} />}
-    footer={isMobile && gameType === "characters" ? <p className="text-sm leading-relaxed text-muted-foreground">{t("practice.mobileWords")}</p> : undefined}
   >
     <Suspense fallback={null}>
       <WordsSearchParamsSync onBeginnerPreset={applyBeginnerPreset} onAutoReview={startDeckReview} />
@@ -200,7 +199,7 @@ export function WordsPracticeClient({ initialCharacterGroups, initialQuestion }:
       )
       : <GameCard sessionId={session.sessionId} mode={settings.mode} filter={practiceFilter} onSessionEvent={session.handleSessionEvent} onRequestOpenSettings={() => setSettingsOpen(true)} disableNext={session.sessionComplete} suppressFocus={settingsOpen || mobileConfirmOpen || managerOpen} gameType={gameType} initialQuestion={initialQuestion} onIncorrectCharsChange={setIncorrectChars} reviewQuestions={session.reviewQuestions} onQuestionMissed={session.onQuestionMissed} onQuestionCorrect={session.onQuestionCorrect} />}
     {mobileConfirmOpen && (
-      <MobileWordsetModal open={mobileConfirmOpen} title={t("words.downloadTitle")} message={`${t("words.downloadMessage")} (~${wordsetSizeMB}MB).`} progress={downloadProgress} busy={busy} error={downloadError ? t(downloadError) : null} statusMessage={t(persisting ? "words.downloadPersisting" : "words.downloading")} onCancel={() => { cancelConfirm(); saveSettings({ ...settings, gameType: "characters" }) }} onConfirm={confirmWordMode} confirmLabel={t(downloadError ? "words.downloadRetry" : "common.download")} cancelLabel={t("common.cancel")} confirmDisabled={busy} />
+      <MobileWordsetModal open={mobileConfirmOpen} title={t("words.downloadTitle")} message={t("words.downloadMessage", { size: wordsetSizeLabel })} progress={downloadProgress} busy={busy} error={downloadError ? t(downloadError) : null} statusMessage={t(persisting ? "words.downloadPersisting" : "words.downloading")} onCancel={() => { cancelConfirm(); saveSettings({ ...settings, gameType: "characters" }) }} onConfirm={confirmWordMode} confirmLabel={t(downloadError ? "words.downloadRetry" : "common.download")} cancelLabel={t("common.cancel")} confirmDisabled={busy} />
     )}
   </GamePageLayout>
 }
