@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, mock } from "bun:test"
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { I18nProvider, type Language } from "@/lib/i18n"
 import { LiveAnnouncerProvider } from "@/components/ui/live-region"
 import { readReviewDeck, saveReviewItem } from "@/lib/review-deck"
@@ -158,6 +158,94 @@ describe("ReviewDeckManagerDialog", () => {
     expect(within(dialog).queryByRole("radiogroup")).toBeNull()
     expect(within(dialog).getByRole("group", { name: "Filter by source" })).toBeTruthy()
     expect(within(dialog).getByRole("button", { name: "Close review deck" })).toBeTruthy()
+  })
+
+  it("moves focus to the next row, previous row, All filter, and Close button when removing items", async () => {
+    saveReviewItem("words", word("れんしゅう", "renshuu", "practice"), "saved", 1)
+    saveReviewItem("words", word("こきゃく", "kokyaku", "customer"), "saved", 2)
+    saveReviewItem("words", word("ぎゅう", "gyuu", "beef / cow"), "missed", 3)
+
+    renderDialog({ kind: "words" })
+    const dialog = screen.getByRole("dialog")
+
+    // Removing the middle row focuses the next row's remove button
+    const removeMiddle = within(dialog).getByRole("button", { name: "Remove こきゃく from review deck" })
+    removeMiddle.focus()
+    fireEvent.click(removeMiddle)
+
+    await waitFor(() => {
+      expect(document.activeElement === within(dialog).getByRole("button", { name: "Remove れんしゅう from review deck" })).toBe(true)
+    })
+
+    // Filter to Missed (1 item), remove it -> focus moves to All filter button because saved items remain
+    fireEvent.click(within(dialog).getByRole("button", { name: "Missed (1)" }))
+    const removeMissed = within(dialog).getByRole("button", { name: "Remove ぎゅう from review deck" })
+    removeMissed.focus()
+    fireEvent.click(removeMissed)
+
+    await waitFor(() => {
+      expect(document.activeElement === within(dialog).getByRole("button", { name: "All (1)" })).toBe(true)
+    })
+
+    // Switch back to All and remove the last remaining item -> focus moves to Close button
+    fireEvent.click(within(dialog).getByRole("button", { name: "All (1)" }))
+    const removeLast = within(dialog).getByRole("button", { name: "Remove れんしゅう from review deck" })
+    removeLast.focus()
+    fireEvent.click(removeLast)
+
+    await waitFor(() => {
+      expect(document.activeElement === within(dialog).getByRole("button", { name: "Close review deck" })).toBe(true)
+    })
+  })
+
+  it("moves focus to the previous kanji row remove button when deleting the last kanji row", async () => {
+    saveReviewItem("kanji", kanji("水", "みず", "water"), "saved", 1)
+    saveReviewItem("kanji", kanji("火", "ひ", "fire"), "saved", 2)
+
+    renderDialog({ kind: "kanji" })
+    const dialog = screen.getByRole("dialog")
+
+    // Newest item (火) renders first, oldest item (水) renders last
+    const removeLast = within(dialog).getByRole("button", { name: "Remove 水 from review deck" })
+    removeLast.focus()
+    fireEvent.click(removeLast)
+
+    await waitFor(() => {
+      expect(document.activeElement === within(dialog).getByRole("button", { name: "Remove 火 from review deck" })).toBe(true)
+    })
+  })
+
+  it("hands focus across Clear deck -> Cancel -> Clear deck -> Confirm clear -> Close", async () => {
+    saveReviewItem("words", word("れんしゅう", "renshuu", "practice"), "saved", 1)
+
+    renderDialog({ kind: "words" })
+    const dialog = screen.getByRole("dialog")
+
+    const clearBtn = within(dialog).getByRole("button", { name: "Clear deck" })
+    clearBtn.focus()
+    fireEvent.click(clearBtn)
+
+    await waitFor(() => {
+      expect(document.activeElement === within(dialog).getByRole("button", { name: "Cancel" })).toBe(true)
+    })
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }))
+
+    await waitFor(() => {
+      expect(document.activeElement === within(dialog).getByRole("button", { name: "Clear deck" })).toBe(true)
+    })
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Clear deck" }))
+    await waitFor(() => {
+      expect(document.activeElement === within(dialog).getByRole("button", { name: "Cancel" })).toBe(true)
+    })
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Yes, clear deck" }))
+
+    await waitFor(() => {
+      expect(document.activeElement === within(dialog).getByRole("button", { name: "Close review deck" })).toBe(true)
+    })
+    expect(screen.getByText("Review deck cleared")).toBeTruthy()
   })
 
   it("tags cross-language word meanings with LangText across es, ja, and en locales", () => {
