@@ -160,12 +160,12 @@ describe("active catalog retention and switcher loading state", () => {
         const group = screen.getByRole("radiogroup")
         expect(group).not.toHaveAttribute("aria-busy")
 
-        act(() => screen.getByRole("radio", { name: "Inglés" }).click())
+        act(() => screen.getByRole("radio", { name: "EN (Inglés)" }).click())
         expect(group).toHaveAttribute("aria-busy", "true")
         await act(async () => pending.get("en")!(en))
         expect(group).not.toHaveAttribute("aria-busy")
 
-        act(() => screen.getByRole("radio", { name: en["languages.ja"] }).click())
+        act(() => screen.getByRole("radio", { name: `JA (${en["languages.ja"]})` }).click())
         expect(group).toHaveAttribute("aria-busy", "true")
         expect(localStorage.getItem("kana-words-lang")).toBe("ja")
 

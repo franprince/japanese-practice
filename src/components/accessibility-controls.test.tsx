@@ -1,6 +1,6 @@
-import { describe, expect, it, mock } from "bun:test"
-import { fireEvent, render, screen } from "@testing-library/react"
-import { I18nProvider } from "@/lib/i18n"
+import { afterEach, describe, expect, it, mock } from "bun:test"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { I18nProvider, type Language } from "@/lib/i18n"
 import { ThemeProvider } from "@/lib/theme"
 import { DateGameCard } from "@/components/dates/date-game-card"
 import { DateModeSelector } from "@/components/dates/date-mode-selector"
@@ -9,11 +9,15 @@ import { DifficultySelector } from "@/components/numbers/difficulty-selector"
 import { LanguageSwitcher } from "@/components/language-switcher"
 import { ThemeSwitcher } from "@/components/theme-switcher"
 
-const wrap = (children: React.ReactNode, lang: "en" | "es" = "en") => (
+const wrap = (children: React.ReactNode, lang: Language = "en") => (
   <ThemeProvider>
     <I18nProvider initialLang={lang}>{children}</I18nProvider>
   </ThemeProvider>
 )
+
+afterEach(() => {
+  localStorage.clear()
+})
 
 describe("Accessible practice controls", () => {
   it("labels the DateGameCard toggle with the action it performs, without a conflicting pressed state", () => {
@@ -48,23 +52,56 @@ describe("Accessible practice controls", () => {
     expect(trigger).not.toHaveAttribute("aria-controls")
   })
 
-  it("exposes radiogroup semantics, group label, and full language names on LanguageSwitcher", () => {
-    render(wrap(<LanguageSwitcher />))
-    expect(screen.getByRole("radiogroup", { name: "Language" })).toBeTruthy()
+  it("exposes radiogroup semantics, group label, and code-prefixed full language names on LanguageSwitcher", async () => {
+    const cases: {
+      lang: Language
+      groupName: string
+      expected: { code: string; name: string; checked: boolean; tabIndex: string }[]
+    }[] = [
+      {
+        lang: "en",
+        groupName: "Language",
+        expected: [
+          { code: "EN", name: "EN (English)", checked: true, tabIndex: "0" },
+          { code: "JA", name: "JA (Japanese)", checked: false, tabIndex: "-1" },
+          { code: "ES", name: "ES (Spanish)", checked: false, tabIndex: "-1" },
+        ],
+      },
+      {
+        lang: "es",
+        groupName: "Idioma",
+        expected: [
+          { code: "EN", name: "EN (Inglés)", checked: false, tabIndex: "-1" },
+          { code: "JA", name: "JA (Japonés)", checked: false, tabIndex: "-1" },
+          { code: "ES", name: "ES (Español)", checked: true, tabIndex: "0" },
+        ],
+      },
+      {
+        lang: "ja",
+        groupName: "言語",
+        expected: [
+          { code: "EN", name: "EN (英語)", checked: false, tabIndex: "-1" },
+          { code: "JA", name: "JA (日本語)", checked: true, tabIndex: "0" },
+          { code: "ES", name: "ES (スペイン語)", checked: false, tabIndex: "-1" },
+        ],
+      },
+    ]
 
-    const en = screen.getByRole("radio", { name: "English" })
-    const ja = screen.getByRole("radio", { name: "Japanese" })
-    const es = screen.getByRole("radio", { name: "Spanish" })
+    for (const { lang, groupName, expected } of cases) {
+      render(wrap(<LanguageSwitcher />, lang))
+      expect(await screen.findByRole("radiogroup", { name: groupName })).toBeTruthy()
 
-    expect(en).toHaveAttribute("aria-checked", "true")
-    expect(en).toHaveAttribute("tabindex", "0")
-    expect(ja).toHaveAttribute("aria-checked", "false")
-    expect(ja).toHaveAttribute("tabindex", "-1")
-    expect(es).toHaveAttribute("aria-checked", "false")
-    expect(es).toHaveAttribute("tabindex", "-1")
-    expect(en.textContent).toBe("EN")
-    expect(ja.textContent).toBe("JA")
-    expect(es.textContent).toBe("ES")
+      for (const { code, name, checked, tabIndex } of expected) {
+        const radio = await screen.findByRole("radio", { name })
+        expect(radio).toHaveAttribute("aria-checked", String(checked))
+        expect(radio).toHaveAttribute("tabindex", tabIndex)
+        expect(radio.textContent).toBe(code)
+        expect(radio.getAttribute("aria-label")?.startsWith(code)).toBe(true)
+      }
+
+      cleanup()
+      localStorage.clear()
+    }
   })
 
   it("migrates DateModeSelector, KanjiDifficultySelector, and numbers DifficultySelector to radiogroup", () => {
