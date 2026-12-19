@@ -1,4 +1,3 @@
-import { isKana, isKatakana, toHiragana, toRomaji } from "wanakana"
 import type { JapaneseWord, KanjiEntry } from "@/types/japanese"
 import type { WordQuestion } from "@/lib/japanese/words"
 
@@ -17,7 +16,7 @@ export interface ReviewDeckItem<Kind extends ReviewDeckKind = ReviewDeckKind> {
   question: ReviewDeckQuestionByKind[Kind]
 }
 
-export interface ReviewDeckStore<Kind extends ReviewDeckKind = ReviewDeckKind> {
+interface ReviewDeckStore<Kind extends ReviewDeckKind = ReviewDeckKind> {
   version: 1
   items: ReviewDeckItem<Kind>[]
 }
@@ -33,7 +32,7 @@ export function wordReviewKey(question: WordQuestion): string {
   return `${word.type}:${word.kana}:${word.kanji ?? ""}`
 }
 
-export function kanjiReviewKey(entry: KanjiEntry): string {
+function kanjiReviewKey(entry: KanjiEntry): string {
   return entry.char.trim()
 }
 
@@ -68,7 +67,7 @@ function isValidJapaneseWord(value: unknown): value is JapaneseWord {
   return true
 }
 
-export function isValidWordQuestion(value: unknown): value is WordQuestion {
+function isValidWordQuestion(value: unknown): value is WordQuestion {
   if (!value || typeof value !== "object") return false
   const q = value as Record<string, unknown>
   if (!isValidJapaneseWord(q.word)) return false
@@ -78,7 +77,7 @@ export function isValidWordQuestion(value: unknown): value is WordQuestion {
   return true
 }
 
-export function isValidKanjiEntry(value: unknown): value is KanjiEntry {
+function isValidKanjiEntry(value: unknown): value is KanjiEntry {
   if (!value || typeof value !== "object") return false
   const k = value as Record<string, unknown>
   if (!isNonEmptyString(k.char)) return false
@@ -257,56 +256,6 @@ export function clearReviewDeck(kind: ReviewDeckKind): void {
 }
 
 const KANJI_RE = /[\u4e00-\u9faf\u3400-\u4dbf]/
-
-/** Build a playable WordQuestion from Text Analyzer word data. */
-export function createWordReviewQuestion(input: {
-  kana: string
-  kanji?: string
-  meaning?: string
-}): WordQuestion | null {
-  const kana = input.kana.trim()
-  if (!kana || !isKana(kana)) return null
-  const romaji = toRomaji(kana).trim().toLowerCase()
-  if (!romaji) return null
-  const type: "hiragana" | "katakana" = isKatakana(kana) ? "katakana" : "hiragana"
-  const kanji = input.kanji && KANJI_RE.test(input.kanji) ? input.kanji.trim() : undefined
-  const meaning = input.meaning?.trim() || undefined
-  return {
-    word: {
-      kana,
-      romaji,
-      type,
-      groups: [],
-      ...(kanji ? { kanji } : {}),
-      ...(meaning ? { meaning, meaningLang: "en" as const } : {}),
-    },
-    options: null,
-  }
-}
-
-/** Build a playable KanjiEntry from Text Analyzer kanji data. */
-export function createKanjiReviewEntry(input: {
-  char: string
-  meanings?: string[]
-  onyomi?: string[]
-  kunyomi?: string[]
-  jlpt?: string
-}): KanjiEntry | null {
-  const char = input.char.trim()
-  if (!char) return null
-  const cleanReading = (list?: string[]) =>
-    list?.map((r) => r.replace(/[.-]/g, "").trim()).find((r) => r.length > 0)
-  const onyomi = cleanReading(input.onyomi)
-  const reading = cleanReading(input.kunyomi) ?? (onyomi ? toHiragana(onyomi) : undefined)
-  const meaning_en = input.meanings?.slice(0, 3).join(", ").trim() || undefined
-  const jlpt = input.jlpt ? `jlpt-${input.jlpt.toLowerCase()}` : undefined
-  return {
-    char,
-    ...(meaning_en ? { meaning_en } : {}),
-    ...(reading ? { reading } : {}),
-    ...(jlpt ? { jlpt } : {}),
-  }
-}
 
 /** Find the first kanji character in a string, if any. */
 export function extractFirstKanji(text: string | undefined): string | undefined {

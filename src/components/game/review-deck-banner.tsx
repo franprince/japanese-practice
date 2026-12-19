@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useState } from "react"
+import { memo, useEffect, useId, useRef, useState } from "react"
 import { Bookmark, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useAnnounce } from "@/components/ui/live-region"
@@ -13,19 +13,34 @@ interface ReviewDeckBannerProps {
   inProgress: boolean
   onStartReview: () => void
   onExitReview: () => void
+  onManage?: () => void
+  onPreload?: () => void
 }
 
-export function ReviewDeckBanner({
+export const ReviewDeckBanner = memo(function ReviewDeckBanner({
   count,
   reviewing,
   inProgress,
   onStartReview,
   onExitReview,
+  onManage,
+  onPreload,
 }: ReviewDeckBannerProps) {
   const { t } = useI18n()
   const announce = useAnnounce()
   const confirmId = useId()
   const [confirmRequested, setConfirmRequested] = useState(false)
+  const startButtonRef = useRef<HTMLButtonElement | null>(null)
+  const focusFrameRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (focusFrameRef.current !== null) {
+        cancelAnimationFrame(focusFrameRef.current)
+      }
+    }
+  }, [])
+
   if (confirmRequested && !inProgress) setConfirmRequested(false)
   const confirming = confirmRequested && inProgress
 
@@ -41,6 +56,20 @@ export function ReviewDeckBanner({
     onStartReview()
   }
 
+  const cancelConfirm = () => {
+    setConfirmRequested(false)
+    if (focusFrameRef.current !== null) {
+      cancelAnimationFrame(focusFrameRef.current)
+    }
+    focusFrameRef.current = requestAnimationFrame(() => {
+      focusFrameRef.current = null
+      const button = startButtonRef.current
+      if (button && button.isConnected && !button.disabled) {
+        button.focus()
+      }
+    })
+  }
+
   return (
     <div
       data-testid="review-deck-banner"
@@ -54,7 +83,7 @@ export function ReviewDeckBanner({
         <span className="font-medium text-foreground">
           {reviewing
             ? t("reviewDeck.reviewingBanner")
-            : t("reviewDeck.bannerCount", { count })}
+            : t(count === 1 ? "reviewDeck.bannerCountOne" : "reviewDeck.bannerCount", { count })}
         </span>
       </div>
       {reviewing ? (
@@ -75,7 +104,22 @@ export function ReviewDeckBanner({
               {t("reviewDeck.confirmStart")}
             </span>
           )}
+          {onManage && !confirming && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="min-h-9 text-xs font-semibold"
+              onClick={onManage}
+              onPointerEnter={onPreload}
+              onPointerDown={onPreload}
+              onFocus={onPreload}
+            >
+              {t("reviewDeck.manage")}
+            </Button>
+          )}
           <Button
+            ref={startButtonRef}
             type="button"
             variant="outline"
             size="sm"
@@ -91,7 +135,7 @@ export function ReviewDeckBanner({
               variant="ghost"
               size="sm"
               className="min-h-9 text-xs"
-              onClick={() => setConfirmRequested(false)}
+              onClick={cancelConfirm}
             >
               {t("common.cancel")}
             </Button>
@@ -100,4 +144,4 @@ export function ReviewDeckBanner({
       )}
     </div>
   )
-}
+})

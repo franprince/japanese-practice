@@ -108,11 +108,12 @@ test.describe("self-hosted async CJK font loading", () => {
       })
       expect(padKeyGlyphFont).toContain("Shippori Mincho")
 
-      // Navigating to /kanji loads the extended CJK stylesheet with immutable cache headers.
+      // Navigating to /kanji loads the extended CJK stylesheet asynchronously with immutable cache headers.
       await page.goto("/kanji")
       await page.waitForLoadState("networkidle")
       expect(await page.locator(`#${NOTEBOOK_CJK_CORE_FONTS_LINK_ID}`).count()).toBe(1)
       expect(await page.locator(`#${NOTEBOOK_CJK_EXTENDED_FONTS_LINK_ID}`).count()).toBe(1)
+      await expect(page.locator(`#${NOTEBOOK_CJK_EXTENDED_FONTS_LINK_ID}`)).toHaveAttribute("media", "all")
       const extendedCssResponse = cjkResponses.find(r => r.path === NOTEBOOK_CJK_EXTENDED_FONTS_HREF)
       expect(extendedCssResponse).toBeDefined()
       expect(extendedCssResponse?.status).toBe(200)

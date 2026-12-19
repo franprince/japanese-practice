@@ -119,7 +119,7 @@ export function deriveWordGroups(kana: string): string[] {
   return out
 }
 
-export function deriveWordRomaji(text: string): string {
+function deriveWordRomaji(text: string): string {
   return convertKanaWithTables(text, romajiTables)
 }
 
@@ -669,9 +669,18 @@ const WORD_FLAG_RESERVED_MASK = 0xc0
 
 const BINARY_CHECKSUM_RE = /^[a-f0-9]{64}$/
 const utf8Encoder = new TextEncoder()
-const utf8Decoder = new TextDecoder()
+// The columns contain independent fields, so a leading U+FEFF is data.
+const utf8Decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
 
-const align4 = (offset: number): number => (offset + 3) & ~3
+function decodeUtf8(bytes: Uint8Array): string {
+  try {
+    return utf8Decoder.decode(bytes)
+  } catch (error) {
+    throw new WordsetError("validation", error)
+  }
+}
+
+const align4 = (offset: number): number => Math.ceil(offset / 4) * 4
 
 type PackedStringColumn = {
   bytes: Uint8Array
@@ -744,7 +753,7 @@ function decodeStringColumn(
     if (offsets[count]! < prev) {
       throw new WordsetError("validation")
     }
-    const parts = utf8Decoder.decode(bytes).split("\0")
+    const parts = decodeUtf8(bytes).split("\0")
     if (parts.length !== count) {
       throw new WordsetError("validation")
     }
@@ -757,7 +766,7 @@ function decodeStringColumn(
     if (next < prev || next > bytes.byteLength) {
       throw new WordsetError("validation")
     }
-    out[i] = utf8Decoder.decode(bytes.subarray(prev, next))
+    out[i] = decodeUtf8(bytes.subarray(prev, next))
     prev = next
   }
   return out
@@ -768,6 +777,70 @@ function readOwnDataProperty<T>(target: object, key: string): T | undefined {
   const desc = Object.getOwnPropertyDescriptor(target, key)
   if (!desc || desc.get !== undefined) return undefined
   return desc.value as T | undefined
+}
+
+function binaryLayout({
+    checksumByteLength, totalWords, kanaBytesLength, meaningBytesLength,
+    kanjiBytesLength, romajiOverrideCount, groupsOverrideCount, groupsOverrideTotalItems,
+    lengthOverrideCount, overrideStringBytesLength,
+}: {
+  checksumByteLength: number
+  totalWords: number
+  kanaBytesLength: number
+  meaningBytesLength: number
+  kanjiBytesLength: number
+  romajiOverrideCount: number
+  groupsOverrideCount: number
+  groupsOverrideTotalItems: number
+  lengthOverrideCount: number
+  overrideStringBytesLength: number
+}) {
+  let cursor = BINARY_HEADER_BYTES
+  const checksumOffset = cursor
+  cursor += checksumByteLength
+  const flagsOffset = cursor
+  cursor += totalWords
+  cursor = align4(cursor)
+
+  const offsetTableBytes = (totalWords + 1) * 4
+  const kanaOffsetsPos = cursor
+  cursor += offsetTableBytes
+  const meaningOffsetsPos = cursor
+  cursor += offsetTableBytes
+  const kanjiOffsetsPos = cursor
+  cursor += offsetTableBytes
+
+  const kanaBytesPos = cursor
+  cursor += kanaBytesLength
+  const meaningBytesPos = cursor
+  cursor += meaningBytesLength
+  const kanjiBytesPos = cursor
+  cursor += kanjiBytesLength
+  cursor = align4(cursor)
+
+  const romajiIndicesPos = cursor
+  cursor += romajiOverrideCount * 4
+  const romajiOffsetsPos = cursor
+  cursor += (romajiOverrideCount + 1) * 4
+  const groupsIndicesPos = cursor
+  cursor += groupsOverrideCount * 4
+  const groupsCountsPos = cursor
+  cursor += groupsOverrideCount * 4
+  const groupsOffsetsPos = cursor
+  cursor += (groupsOverrideTotalItems + 1) * 4
+  const lengthIndicesPos = cursor
+  cursor += lengthOverrideCount * 4
+  const lengthValuesPos = cursor
+  cursor += lengthOverrideCount * 4
+  const overrideBytesPos = cursor
+  cursor += overrideStringBytesLength
+  return {
+    checksumOffset, flagsOffset, kanaOffsetsPos, meaningOffsetsPos,
+    kanjiOffsetsPos, kanaBytesPos, meaningBytesPos, kanjiBytesPos,
+    romajiIndicesPos, romajiOffsetsPos, groupsIndicesPos, groupsCountsPos,
+    groupsOffsetsPos, lengthIndicesPos, lengthValuesPos, overrideBytesPos,
+    cursor,
+  }
 }
 
 export function encodeBinaryWordset(wordset: TransferWordSets): Uint8Array {
@@ -901,46 +974,17 @@ export function encodeBinaryWordset(wordset: TransferWordSets): Uint8Array {
 
   const checksumBytes = checksum !== undefined ? utf8Encoder.encode(checksum) : new Uint8Array(0)
 
-  // Calculate section layout with 4-byte alignment before Uint32Array sections.
-  let cursor = BINARY_HEADER_BYTES
-  const checksumOffset = cursor
-  cursor += checksumBytes.byteLength
-  const flagsOffset = cursor
-  cursor += totalWords
-  cursor = align4(cursor)
-
-  const offsetTableBytes = (totalWords + 1) * 4
-  const kanaOffsetsPos = cursor
-  cursor += offsetTableBytes
-  const meaningOffsetsPos = cursor
-  cursor += offsetTableBytes
-  const kanjiOffsetsPos = cursor
-  cursor += offsetTableBytes
-
-  const kanaBytesPos = cursor
-  cursor += kanaCol.bytes.byteLength
-  const meaningBytesPos = cursor
-  cursor += meaningCol.bytes.byteLength
-  const kanjiBytesPos = cursor
-  cursor += kanjiCol.bytes.byteLength
-  cursor = align4(cursor)
-
-  const romajiIndicesPos = cursor
-  cursor += romajiOverrideCount * 4
-  const romajiOffsetsPos = cursor
-  cursor += (romajiOverrideCount + 1) * 4
-  const groupsIndicesPos = cursor
-  cursor += groupsOverrideCount * 4
-  const groupsCountsPos = cursor
-  cursor += groupsOverrideCount * 4
-  const groupsOffsetsPos = cursor
-  cursor += (groupsOverrideTotalItems + 1) * 4
-  const lengthIndicesPos = cursor
-  cursor += lengthOverrideCount * 4
-  const lengthValuesPos = cursor
-  cursor += lengthOverrideCount * 4
-  const overrideBytesPos = cursor
-  cursor += overrideBytesTotal
+  const {
+    checksumOffset, flagsOffset, kanaOffsetsPos, meaningOffsetsPos,
+    kanjiOffsetsPos, kanaBytesPos, meaningBytesPos, kanjiBytesPos,
+    romajiIndicesPos, romajiOffsetsPos, groupsIndicesPos, groupsCountsPos,
+    groupsOffsetsPos, lengthIndicesPos, lengthValuesPos, overrideBytesPos,
+    cursor,
+  } = binaryLayout({
+    checksumByteLength: checksumBytes.byteLength, totalWords, kanaBytesLength: kanaCol.bytes.byteLength, meaningBytesLength: meaningCol.bytes.byteLength,
+    kanjiBytesLength: kanjiCol.bytes.byteLength, romajiOverrideCount, groupsOverrideCount, groupsOverrideTotalItems,
+    lengthOverrideCount, overrideStringBytesLength: overrideBytesTotal,
+  })
 
   const buffer = new ArrayBuffer(cursor)
   const out = new Uint8Array(buffer)
@@ -1093,45 +1137,17 @@ export function decodeBinaryWordset(
     throw new WordsetError("validation")
   }
 
-  let cursor = BINARY_HEADER_BYTES
-  const checksumOffset = cursor
-  cursor += checksumByteLength
-  const flagsOffset = cursor
-  cursor += totalWords
-  cursor = align4(cursor)
-
-  const offsetTableBytes = (totalWords + 1) * 4
-  const kanaOffsetsPos = cursor
-  cursor += offsetTableBytes
-  const meaningOffsetsPos = cursor
-  cursor += offsetTableBytes
-  const kanjiOffsetsPos = cursor
-  cursor += offsetTableBytes
-
-  const kanaBytesPos = cursor
-  cursor += kanaBytesLength
-  const meaningBytesPos = cursor
-  cursor += meaningBytesLength
-  const kanjiBytesPos = cursor
-  cursor += kanjiBytesLength
-  cursor = align4(cursor)
-
-  const romajiIndicesPos = cursor
-  cursor += romajiOverrideCount * 4
-  const romajiOffsetsPos = cursor
-  cursor += (romajiOverrideCount + 1) * 4
-  const groupsIndicesPos = cursor
-  cursor += groupsOverrideCount * 4
-  const groupsCountsPos = cursor
-  cursor += groupsOverrideCount * 4
-  const groupsOffsetsPos = cursor
-  cursor += (groupsOverrideTotalItems + 1) * 4
-  const lengthIndicesPos = cursor
-  cursor += lengthOverrideCount * 4
-  const lengthValuesPos = cursor
-  cursor += lengthOverrideCount * 4
-  const overrideBytesPos = cursor
-  cursor += overrideStringBytesLength
+  const {
+    checksumOffset, flagsOffset, kanaOffsetsPos, meaningOffsetsPos,
+    kanjiOffsetsPos, kanaBytesPos, meaningBytesPos, kanjiBytesPos,
+    romajiIndicesPos, romajiOffsetsPos, groupsIndicesPos, groupsCountsPos,
+    groupsOffsetsPos, lengthIndicesPos, lengthValuesPos, overrideBytesPos,
+    cursor,
+  } = binaryLayout({
+    checksumByteLength, totalWords, kanaBytesLength, meaningBytesLength,
+    kanjiBytesLength, romajiOverrideCount, groupsOverrideCount, groupsOverrideTotalItems,
+    lengthOverrideCount, overrideStringBytesLength,
+  })
 
   if (cursor !== bytes.byteLength) {
     throw new WordsetError("validation")
@@ -1139,7 +1155,7 @@ export function decodeBinaryWordset(
 
   let assetChecksum: string | undefined
   if (hasChecksum) {
-    assetChecksum = utf8Decoder.decode(bytes.subarray(checksumOffset, checksumOffset + checksumByteLength))
+    assetChecksum = decodeUtf8(bytes.subarray(checksumOffset, checksumOffset + checksumByteLength))
     if (!BINARY_CHECKSUM_RE.test(assetChecksum)) {
       throw new WordsetError("validation")
     }
@@ -1247,6 +1263,7 @@ export function decodeBinaryWordset(
         throw new WordsetError("validation")
       }
       const kana = kanaStrings[idx]!
+      if (!kana || /^\s+$/.test(kana)) throw new WordsetError("validation")
       const type: JapaneseWord["type"] = (flag & WORD_FLAG_TYPE_KATAKANA) !== 0 ? "katakana" : "hiragana"
       const hasRomaji = (flag & WORD_FLAG_HAS_ROMAJI_OVERRIDE) !== 0
       const hasGroups = (flag & WORD_FLAG_HAS_GROUPS_OVERRIDE) !== 0
@@ -1262,7 +1279,7 @@ export function decodeBinaryWordset(
           if (romajiCursor >= romajiOverrideCount || romajiWordIndices[romajiCursor] !== idx) {
             throw new WordsetError("validation")
           }
-          romajiValue = utf8Decoder.decode(
+          romajiValue = decodeUtf8(
             overrideStringBytes.subarray(romajiStringOffsets[romajiCursor]!, romajiStringOffsets[romajiCursor + 1]!),
           )
           romajiCursor += 1
@@ -1275,7 +1292,7 @@ export function decodeBinaryWordset(
           const groupCount = groupsItemCounts[groupsCursor]!
           groupsValue = new Array<string>(groupCount)
           for (let g = 0; g < groupCount; g += 1) {
-            groupsValue[g] = utf8Decoder.decode(
+            groupsValue[g] = decodeUtf8(
               overrideStringBytes.subarray(
                 groupsStringOffsets[groupsFlatCursor]!,
                 groupsStringOffsets[groupsFlatCursor + 1]!,
@@ -1284,6 +1301,12 @@ export function decodeBinaryWordset(
             groupsFlatCursor += 1
           }
           groupsCursor += 1
+        }
+
+        if (romajiValue !== undefined && !/\S/.test(romajiValue)) {
+          const validEmpty = romajiValue === "" && EMPTY_ROMAJI_KANA_RE.test(kana)
+            && (groupsValue ?? deriveWordGroups(kana)).length === 0
+          if (!validEmpty) throw new WordsetError("validation")
         }
 
         if (hasRomaji && hasGroups) {

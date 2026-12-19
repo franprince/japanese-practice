@@ -36,16 +36,44 @@ function readStoredTheme(): Theme | null {
   }
 }
 
-function ensureStylesheetLoaded(linkId: string, href: string) {
-  if (document.getElementById(linkId)) return
-  const existing = document.head.querySelector(`link[rel="stylesheet"][href="${href}"]`)
-  if (existing) return
+function ensureStylesheetLoaded(
+  linkId: string,
+  href: string,
+  options?: { nonBlocking?: boolean },
+) {
+  const nonBlocking = options?.nonBlocking ?? false
+  const existing =
+    document.getElementById(linkId) ??
+    document.head.querySelector(`link[rel="stylesheet"][href="${href}"]`)
+  if (existing) {
+    if (
+      nonBlocking &&
+      existing instanceof HTMLLinkElement &&
+      existing.media === "print" &&
+      existing.sheet
+    ) {
+      existing.onload = null
+      existing.media = "all"
+    }
+    return
+  }
 
   const link = document.createElement("link")
   link.id = linkId
   link.rel = "stylesheet"
+  if (nonBlocking) {
+    link.media = "print"
+    link.onload = () => {
+      link.onload = null
+      link.media = "all"
+    }
+  }
   link.href = href
   document.head.appendChild(link)
+  if (nonBlocking && link.sheet) {
+    link.onload = null
+    link.media = "all"
+  }
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
@@ -68,7 +96,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       ensureStylesheetLoaded(NOTEBOOK_CJK_CORE_FONTS_LINK_ID, NOTEBOOK_CJK_CORE_FONTS_HREF)
       const currentPath = pathname ?? (typeof window !== "undefined" ? window.location.pathname : null)
       if (needsExtendedCjkFonts(currentPath)) {
-        ensureStylesheetLoaded(NOTEBOOK_CJK_EXTENDED_FONTS_LINK_ID, NOTEBOOK_CJK_EXTENDED_FONTS_HREF)
+        ensureStylesheetLoaded(NOTEBOOK_CJK_EXTENDED_FONTS_LINK_ID, NOTEBOOK_CJK_EXTENDED_FONTS_HREF, {
+          nonBlocking: true,
+        })
       }
     }
   }, [theme, pathname])

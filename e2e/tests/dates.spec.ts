@@ -74,9 +74,12 @@ test.describe('Dates game', () => {
         const settings = page.getByRole('dialog', { name: 'Practice Settings', exact: true })
         await settings.getByRole('radio', { name: 'Full Dates', exact: true }).click()
         await settings.getByRole('button', { name: 'Save Settings', exact: true }).click()
-        await expect(page.getByTestId('question-display')).toHaveText(/^\d+\/\d+$/)
-        const [month, day] = (await page.getByTestId('question-display').textContent())!.trim().split('/').map(Number)
-        const romaji = `${months[month!]!.romaji} ${daysOfMonth[day!]!.romaji}`
+        const englishMonths = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+        await expect(page.getByTestId('question-display')).toHaveText(/^(January|February|March|April|May|June|July|August|September|October|November|December) \d+$/)
+        const [monthName, dayText] = (await page.getByTestId('question-display').textContent())!.trim().split(' ')
+        const month = englishMonths.indexOf(monthName!) + 1
+        const day = Number(dayText)
+        const romaji = `${months[month]!.romaji} ${daysOfMonth[day]!.romaji}`
         await page.getByRole('textbox').fill(romaji)
         await page.getByRole('button', { name: 'Check', exact: true }).click()
         await expect(page.getByText('Correct!', { exact: true })).toBeVisible()

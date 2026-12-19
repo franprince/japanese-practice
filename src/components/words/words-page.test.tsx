@@ -8,10 +8,16 @@ import { GameCard } from "./game-card"
 import { WordsPracticeClient } from "./words-practice-client"
 import { getWordsSubtitleKey } from "./words-subtitle"
 import { I18nProvider } from "@/lib/i18n"
+import { LiveAnnouncerProvider } from "@/components/ui/live-region"
 import en from "@/locales/en.json"
 import es from "@/locales/es.json"
 import ja from "@/locales/ja.json"
 import { ThemeProvider } from "@/lib/theme"
+import { SiteHeader } from "@/components/layouts/site-header"
+import { PracticeSettingsTrigger } from "@/components/game/practice-settings-trigger"
+import { ReviewDeckBanner } from "@/components/game/review-deck-banner"
+import { saveReviewItem } from "@/lib/review-deck"
+import { practiceKey } from "@/lib/practice-preferences"
 import * as shared from "@/lib/japanese/shared"
 import * as words from "@/lib/japanese/words"
 import type { CharacterGroup } from "@/types/japanese"
@@ -19,8 +25,8 @@ import { fixtureManifest } from "@/test/wordset-fixture"
 
 const groups: CharacterGroup[] = [{ id: "vowels", label: "Vowels", labelJp: "あ", type: "hiragana", characters: ["あ"] }]
 const router = { bfcacheId: "test", back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch() {} }
-const ui = <StrictMode><AppRouterContext value={router}><SearchParamsContext value={new URLSearchParams()}><ThemeProvider><I18nProvider initialLang="en"><WordsPage /></I18nProvider></ThemeProvider></SearchParamsContext></AppRouterContext></StrictMode>
-const clientOnlyUi = <StrictMode><AppRouterContext value={router}><SearchParamsContext value={new URLSearchParams()}><ThemeProvider><I18nProvider initialLang="en"><WordsPracticeClient /></I18nProvider></ThemeProvider></SearchParamsContext></AppRouterContext></StrictMode>
+const ui = <StrictMode><AppRouterContext value={router}><SearchParamsContext value={new URLSearchParams()}><ThemeProvider><I18nProvider initialLang="en"><LiveAnnouncerProvider><WordsPage /></LiveAnnouncerProvider></I18nProvider></ThemeProvider></SearchParamsContext></AppRouterContext></StrictMode>
+const clientOnlyUi = <StrictMode><AppRouterContext value={router}><SearchParamsContext value={new URLSearchParams()}><ThemeProvider><I18nProvider initialLang="en"><LiveAnnouncerProvider><WordsPracticeClient /></LiveAnnouncerProvider></I18nProvider></ThemeProvider></SearchParamsContext></AppRouterContext></StrictMode>
 
 describe("Words filter initialization", () => {
     it("mounts GameCard immediately with server-provided character groups without calling getCharacterGroups", () => {
@@ -82,16 +88,23 @@ describe("Words load error recovery", () => {
         const fetcher = spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(fixtureManifest({ version: 1 }))))
         let unmount: (() => void) | undefined
         try {
-            ;({ unmount } = render(ui))
-            const alert = await screen.findByRole("alert")
-            expect(alert.textContent).toContain("Could not load this practice. Try again.")
+            const rendered = render(ui)
+            unmount = rendered.unmount
+            const retryButton = await screen.findByRole("button", { name: "Try again" })
+            expect(screen.getByText("Could not load this practice. Try again.", { selector: "p" })).toBeTruthy()
             expect(screen.queryByText("No words available")).toBeNull()
+            expect(retryButton.closest('[role="alert"]')).toBeNull()
+            expect(retryButton.closest('[role="status"]')).toBeNull()
+            await waitFor(() => {
+                expect(
+                    Array.from(rendered.container.querySelectorAll('[data-live-announcer] [role="alert"]')).map((el) => el.textContent),
+                ).toContain("Could not load this practice. Try again.")
+            })
 
             shouldFail = false
-            const retryButton = screen.getByRole("button", { name: "Try again" })
             fireEvent.click(retryButton)
 
-            await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
+            await waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).toBeNull())
             expect((await screen.findByTestId("question-display")).textContent).toBe("あいう")
         } finally {
             unmount?.()
@@ -118,30 +131,84 @@ describe("Words load error recovery", () => {
             const rendered = render(
                 <ThemeProvider>
                     <I18nProvider initialLang="en">
-                        <GameCard
-                            mode="hiragana"
-                            filter={{ selectedGroups: ["vowels"], minLength: 1, maxLength: 6 }}
-                            gameType="guess"
-                            sessionId={0}
-                            onSessionEvent={() => {}}
-                            suppressFocus
-                        />
+                        <LiveAnnouncerProvider>
+                            <GameCard
+                                mode="hiragana"
+                                filter={{ selectedGroups: ["vowels"], minLength: 1, maxLength: 6 }}
+                                gameType="guess"
+                                sessionId={0}
+                                onSessionEvent={() => {}}
+                                suppressFocus
+                            />
+                        </LiveAnnouncerProvider>
                     </I18nProvider>
                 </ThemeProvider>,
             )
             unmount = rendered.unmount
-            const alert = await screen.findByRole("alert")
-            expect(alert.textContent).toContain("Could not load this practice. Try again.")
+            const retryButton = await screen.findByRole("button", { name: "Try again" })
+            expect(screen.getByText("Could not load this practice. Try again.", { selector: "p" })).toBeTruthy()
+            expect(retryButton.closest('[role="alert"]')).toBeNull()
             expect(rendered.container.querySelector(".animate-spin")).toBeNull()
+            await waitFor(() => {
+                expect(
+                    Array.from(rendered.container.querySelectorAll('[data-live-announcer] [role="alert"]')).map((el) => el.textContent),
+                ).toContain("Could not load this practice. Try again.")
+            })
 
-            fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+            fireEvent.click(retryButton)
 
-            await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
+            await waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).toBeNull())
             expect(await screen.findByText("い")).toBeTruthy()
             expect(screen.getAllByTestId("guess-option")).toHaveLength(3)
         } finally {
             unmount?.()
             getChar.mockRestore(); consoleError.mockRestore()
+        }
+    })
+
+    it("announces WordsPracticeClient group loading politely and group errors assertively without wrapping Retry in role=alert", async () => {
+        let rejectGroups: ((err: Error) => void) | undefined
+        let calls = 0
+        const load = spyOn(shared, "getCharacterGroups").mockImplementation(() => {
+            calls += 1
+            if (calls <= 2) {
+                return new Promise((_, reject) => {
+                    rejectGroups = reject
+                })
+            }
+            return Promise.resolve(groups)
+        })
+        const getWord = spyOn(words, "getRandomWord").mockResolvedValue({ kana: "あいう", romaji: "aiu", type: "hiragana", groups: [] })
+        const fetcher = spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(fixtureManifest({ version: 1 }))))
+        let unmount: (() => void) | undefined
+        try {
+            const rendered = render(clientOnlyUi)
+            unmount = rendered.unmount
+            const inlineLive = () =>
+                Array.from(rendered.container.querySelectorAll('[role="status"], [role="alert"]')).filter(
+                    (el) => !el.closest("[data-live-announcer]"),
+                )
+            expect(inlineLive()).toHaveLength(0)
+            expect(
+                Array.from(rendered.container.querySelectorAll('[data-live-announcer] [role="status"]')).map((el) => el.textContent),
+            ).toContain("Loading...")
+
+            await act(async () => {
+                rejectGroups?.(new Error("groups failed"))
+            })
+
+            const retryButton = await screen.findByRole("button", { name: "Try again" })
+            expect(retryButton.closest('[role="alert"]')).toBeNull()
+            expect(inlineLive()).toHaveLength(0)
+            expect(
+                Array.from(rendered.container.querySelectorAll('[data-live-announcer] [role="alert"]')).map((el) => el.textContent),
+            ).toContain("Could not load this practice. Try again.")
+
+            fireEvent.click(retryButton)
+            expect((await screen.findByTestId("question-display")).textContent).toBe("あいう")
+        } finally {
+            unmount?.()
+            load.mockRestore(); getWord.mockRestore(); fetcher.mockRestore()
         }
     })
 
@@ -315,4 +382,75 @@ describe("Words mode-aware subtitle", () => {
             }
         })
     }
+})
+
+describe("Words chrome memoization", () => {
+    it("avoids steady-state chrome re-renders on answers and skips", async () => {
+        localStorage.clear()
+        localStorage.setItem(practiceKey("words"), JSON.stringify({
+            version: 1,
+            mode: "hiragana",
+            gameType: "characters",
+            playMode: "session",
+            targetCount: 10,
+            filter: null,
+        }))
+        const sampleWord = { kana: "あ", romaji: "a", type: "hiragana" as const, groups: [] }
+        saveReviewItem("words", { word: sampleWord, options: null }, "missed")
+        const load = spyOn(shared, "getCharacterGroups").mockResolvedValue(groups)
+        const getChar = spyOn(words, "getRandomCharacter").mockResolvedValue(sampleWord)
+        const fetcher = spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(fixtureManifest({ version: 1 }))))
+        const siteHeaderSpy = spyOn(SiteHeader as unknown as { type: (...args: any[]) => any }, "type")
+        const bannerSpy = spyOn(ReviewDeckBanner as unknown as { type: (...args: any[]) => any }, "type")
+        const triggerSpy = spyOn(PracticeSettingsTrigger as unknown as { type: (...args: any[]) => any }, "type")
+        let unmount: (() => void) | undefined
+        try {
+            ;({ unmount } = render(
+                <AppRouterContext.Provider value={router}>
+                    <SearchParamsContext.Provider value={new URLSearchParams()}>
+                        <ThemeProvider>
+                            <I18nProvider initialLang="en">
+                                <WordsPracticeClient initialCharacterGroups={groups} />
+                            </I18nProvider>
+                        </ThemeProvider>
+                    </SearchParamsContext.Provider>
+                </AppRouterContext.Provider>,
+            ))
+            expect((await screen.findByTestId("question-display")).textContent).toBe("あ")
+
+            // Turn 1 transitions inProgress from false -> true
+            const input = screen.getByRole("textbox")
+            fireEvent.change(input, { target: { value: "a" } })
+            fireEvent.keyDown(input, { key: "Enter" })
+            await waitFor(() => expect(screen.getByRole("progressbar").getAttribute("value")).toBe("1"))
+            fireEvent.click(screen.getByRole("button", { name: en.nextWord }))
+            await waitFor(() => expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe(""))
+
+            siteHeaderSpy.mockClear()
+            bannerSpy.mockClear()
+            triggerSpy.mockClear()
+
+            // Turn 2: steady-state correct answer
+            fireEvent.change(screen.getByRole("textbox"), { target: { value: "a" } })
+            fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" })
+            await waitFor(() => expect(screen.getByRole("progressbar").getAttribute("value")).toBe("2"))
+            fireEvent.click(screen.getByRole("button", { name: en.nextWord }))
+            await waitFor(() => expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe(""))
+
+            // Turn 3: steady-state skip
+            fireEvent.click(screen.getByRole("button", { name: en.skip }))
+            await waitFor(() => expect(screen.getByRole("progressbar").getAttribute("value")).toBe("3"))
+
+            expect(siteHeaderSpy).toHaveBeenCalledTimes(0)
+            expect(bannerSpy).toHaveBeenCalledTimes(0)
+            expect(triggerSpy).toHaveBeenCalledTimes(0)
+        } finally {
+            unmount?.()
+            siteHeaderSpy.mockRestore()
+            bannerSpy.mockRestore()
+            triggerSpy.mockRestore()
+            load.mockRestore(); getChar.mockRestore(); fetcher.mockRestore()
+            localStorage.clear()
+        }
+    })
 })

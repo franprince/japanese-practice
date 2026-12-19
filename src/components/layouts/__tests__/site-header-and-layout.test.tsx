@@ -5,7 +5,7 @@ import { SiteHeader } from "@/components/layouts/site-header"
 import { GamePageLayout } from "@/components/layouts/game-page-layout"
 import { ThemeSwitcher } from "@/components/theme-switcher"
 import { I18nProvider, type Language } from "@/lib/i18n"
-import { ThemeProvider } from "@/lib/theme"
+import { DARK_THEMES, LIGHT_THEMES, THEME_SWATCHES, ThemeProvider } from "@/lib/theme"
 
 afterEach(() => {
   localStorage.clear()
@@ -163,12 +163,13 @@ describe("ThemeSwitcher", () => {
     expect(trigger).toHaveAttribute("data-state", "closed")
     expect(trigger).toHaveAttribute("aria-expanded", "false")
     expect(trigger).toHaveAttribute("aria-haspopup", "dialog")
-    const panelId = trigger.getAttribute("aria-controls")
-    expect(panelId).toBeTruthy()
+    expect(trigger).not.toHaveAttribute("aria-controls")
 
     fireEvent.click(trigger)
     expect(trigger).toHaveAttribute("data-state", "open")
     expect(trigger).toHaveAttribute("aria-expanded", "true")
+    const panelId = trigger.getAttribute("aria-controls")
+    expect(panelId).toBeTruthy()
 
     const panel = document.getElementById(panelId!)
     expect(panel).not.toBeNull()
@@ -186,6 +187,7 @@ describe("ThemeSwitcher", () => {
     expect(document.getElementById(panelId!)).toBeNull()
     expect(trigger).toHaveAttribute("data-state", "closed")
     expect(trigger).toHaveAttribute("aria-expanded", "false")
+    expect(trigger).not.toHaveAttribute("aria-controls")
     expect(trigger).toHaveAttribute("aria-label", "Theme: Ocean")
     expect(document.documentElement.getAttribute("data-theme")).toBe("ocean")
     expect(localStorage.getItem("theme")).toBe("ocean")
@@ -196,9 +198,10 @@ describe("ThemeSwitcher", () => {
   it("closes on Escape and returns focus to the trigger button", async () => {
     const { unmount } = renderWithProviders(<ThemeSwitcher />, { lang: "en" })
     const trigger = await screen.findByRole("button", { name: "Theme: Notebook" })
-    const panelId = trigger.getAttribute("aria-controls")!
+    expect(trigger).not.toHaveAttribute("aria-controls")
 
     fireEvent.click(trigger)
+    const panelId = trigger.getAttribute("aria-controls")!
     const panel = document.getElementById(panelId)!
     const oceanButton = within(panel).getByRole("button", { name: /Ocean/i })
     oceanButton.focus()
@@ -207,6 +210,7 @@ describe("ThemeSwitcher", () => {
     fireEvent.keyDown(oceanButton, { key: "Escape" })
     expect(document.getElementById(panelId)).toBeNull()
     expect(trigger).toHaveAttribute("data-state", "closed")
+    expect(trigger).not.toHaveAttribute("aria-controls")
     expect(document.activeElement).toBe(trigger)
     unmount()
   })
@@ -220,14 +224,16 @@ describe("ThemeSwitcher", () => {
       { lang: "en" },
     )
     const trigger = await screen.findByRole("button", { name: "Theme: Notebook" })
-    const panelId = trigger.getAttribute("aria-controls")!
+    expect(trigger).not.toHaveAttribute("aria-controls")
 
     fireEvent.click(trigger)
+    const panelId = trigger.getAttribute("aria-controls")!
     expect(document.getElementById(panelId)).not.toBeNull()
 
     fireEvent.pointerDown(screen.getByRole("button", { name: "Outside" }))
     expect(document.getElementById(panelId)).toBeNull()
     expect(trigger).toHaveAttribute("data-state", "closed")
+    expect(trigger).not.toHaveAttribute("aria-controls")
     unmount()
   })
 
@@ -240,9 +246,10 @@ describe("ThemeSwitcher", () => {
       { lang: "en" },
     )
     const trigger = await screen.findByRole("button", { name: "Theme: Notebook" })
-    const panelId = trigger.getAttribute("aria-controls")!
+    expect(trigger).not.toHaveAttribute("aria-controls")
 
     fireEvent.click(trigger)
+    const panelId = trigger.getAttribute("aria-controls")!
     const panel = document.getElementById(panelId)!
     const option = within(panel).getByRole("button", { name: /Ocean/i })
     const outsideButton = screen.getByRole("button", { name: "Next control" })
@@ -250,6 +257,7 @@ describe("ThemeSwitcher", () => {
     fireEvent.blur(option, { relatedTarget: outsideButton })
     expect(document.getElementById(panelId)).toBeNull()
     expect(trigger).toHaveAttribute("data-state", "closed")
+    expect(trigger).not.toHaveAttribute("aria-controls")
     unmount()
   })
 
@@ -262,15 +270,64 @@ describe("ThemeSwitcher", () => {
       { lang: "en" },
     )
     const trigger = await screen.findByRole("button", { name: "Theme: Notebook" })
-    const panelId = trigger.getAttribute("aria-controls")!
 
     fireEvent.click(trigger)
+    const panelId = trigger.getAttribute("aria-controls")!
     const panel = document.getElementById(panelId)!
     const option = within(panel).getByRole("button", { name: /Ocean/i })
 
     fireEvent.keyDown(option, { key: "a" })
     fireEvent.keyDown(option, { key: "ArrowDown" })
     expect(parentKeyDown).not.toHaveBeenCalled()
+    unmount()
+  })
+
+  it("renders all light and dark themes in two-column grids with decorative 3-dot swatches matching THEME_SWATCHES", async () => {
+    const { unmount } = renderWithProviders(<ThemeSwitcher />, { lang: "en" })
+    const trigger = await screen.findByRole("button", { name: "Theme: Notebook" })
+
+    fireEvent.click(trigger)
+    const panelId = trigger.getAttribute("aria-controls")!
+    const panel = document.getElementById(panelId)!
+
+    expect(panel.className).toContain("w-[344px]")
+    expect(panel.className).toContain("sm:w-[376px]")
+    expect(panel.className).toContain("max-h-[75dvh]")
+    expect(panel.className).toContain("overflow-y-auto")
+
+    const grids = panel.querySelectorAll(".grid.grid-cols-2")
+    expect(grids).toHaveLength(2)
+    expect(within(grids[0] as HTMLElement).getAllByRole("button")).toHaveLength(LIGHT_THEMES.length)
+    expect(within(grids[1] as HTMLElement).getAllByRole("button")).toHaveLength(DARK_THEMES.length)
+
+    const allThemes = [...LIGHT_THEMES, ...DARK_THEMES]
+    const options = within(panel).getAllByRole("button")
+    expect(options).toHaveLength(allThemes.length)
+
+    const hexToRgb = (hex: string) => {
+      const clean = hex.replace("#", "")
+      return `rgb(${parseInt(clean.slice(0, 2), 16)}, ${parseInt(clean.slice(2, 4), 16)}, ${parseInt(clean.slice(4, 6), 16)})`
+    }
+
+    for (const [index, optionTheme] of allThemes.entries()) {
+      const optionButton = options[index]!
+      expect(optionButton.className).toContain("min-h-11")
+
+      const swatchCluster = optionButton.querySelector(`[data-theme-swatches="${optionTheme}"]`)
+      expect(swatchCluster).not.toBeNull()
+      expect(swatchCluster?.getAttribute("aria-hidden")).toBe("true")
+
+      const dots = swatchCluster!.querySelectorAll("span")
+      expect(dots).toHaveLength(3)
+      const expected = THEME_SWATCHES[optionTheme]
+      const expectedColors = [expected.background, expected.card, expected.primary]
+      dots.forEach((dot, dotIndex) => {
+        const bg = (dot as HTMLElement).style.backgroundColor.toLowerCase()
+        const hex = expectedColors[dotIndex]!.toLowerCase()
+        expect(bg === hex || bg === hexToRgb(hex)).toBe(true)
+      })
+    }
+
     unmount()
   })
 })

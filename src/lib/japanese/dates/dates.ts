@@ -1,5 +1,12 @@
 
-const irregularDays: Record<number, { reading: string, romaji: string }> = {
+export interface DayData {
+  reading: string
+  romaji: string
+  altReadings?: string[]
+  altRomaji?: string[]
+}
+
+const irregularDays: Record<number, DayData> = {
   1: { reading: "ついたち", romaji: "tsuitachi" },
   2: { reading: "ふつか", romaji: "futsuka" },
   3: { reading: "みっか", romaji: "mikka" },
@@ -15,7 +22,23 @@ const irregularDays: Record<number, { reading: string, romaji: string }> = {
   24: { reading: "にじゅうよっか", romaji: "nijuuyokka" },
 }
 
-function getDayData(day: number) {
+const alternateDayReadings: Record<number, { altReadings: string[]; altRomaji: string[] }> = {
+  17: { altReadings: ["じゅうななにち"], altRomaji: ["juunananichi"] },
+  19: { altReadings: ["じゅうくにち"], altRomaji: ["juukunichi"] },
+  27: { altReadings: ["にじゅうななにち"], altRomaji: ["nijuunananichi"] },
+  29: { altReadings: ["にじゅうくにち"], altRomaji: ["nijuukunichi"] },
+}
+
+const KANJI_DIGITS = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九"] as const
+
+function dayToKanji(day: number): string {
+  if (day < 10) return KANJI_DIGITS[day]!
+  const tens = Math.floor(day / 10)
+  const ones = day % 10
+  return `${tens === 1 ? "" : KANJI_DIGITS[tens]!}十${KANJI_DIGITS[ones]!}`
+}
+
+function getDayData(day: number): DayData {
   if (irregularDays[day]) return irregularDays[day]
 
   const numReadings = ["", "いち", "に", "さん", "よん", "ご", "ろく", "しち", "はち", "きゅう", "じゅう"]
@@ -42,10 +65,15 @@ function getDayData(day: number) {
     romaji = romajiNums[day] || ""
   }
 
-  return { reading: reading + "にち", romaji: romaji + "nichi" }
+  const alternates = alternateDayReadings[day]
+  return {
+    reading: reading + "にち",
+    romaji: romaji + "nichi",
+    ...(alternates ? { altReadings: [...alternates.altReadings], altRomaji: [...alternates.altRomaji] } : {}),
+  }
 }
 
-export const daysOfMonth: Record<number, { reading: string; romaji: string }> = new Proxy({}, {
+export const daysOfMonth: Record<number, DayData> = new Proxy({}, {
   get: (_, prop) => {
     const day = typeof prop === 'string' ? parseInt(prop, 10) : Number(prop)
     if (isNaN(day) || day < 1 || day > 31) return undefined
@@ -101,9 +129,30 @@ export interface DateQuestion {
   displayNumber: string
   answer: string
   romaji: string
+  altAnswers?: string[]
+  altRomaji?: string[]
   kanji?: string
 }
 
+const MONTH_KEYS: readonly TranslationKey[] = [
+  "month.january", "month.february", "month.march", "month.april",
+  "month.may", "month.june", "month.july", "month.august",
+  "month.september", "month.october", "month.november", "month.december",
+]
+
+const ENGLISH_MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+] as const
+
+function getLocalizedMonthName(month: number, t?: (key: TranslationKey) => string): string {
+  const monthIndex = month - 1
+  if (t) {
+    const key = MONTH_KEYS[monthIndex]
+    if (key) return t(key)
+  }
+  return ENGLISH_MONTH_NAMES[monthIndex] ?? `${month}`
+}
 
 export function generateMonthQuestion(t?: (key: TranslationKey) => string, random: () => number = Math.random): DateQuestion {
   const month = Math.floor(random() * 12) + 1
@@ -112,26 +161,7 @@ export function generateMonthQuestion(t?: (key: TranslationKey) => string, rando
     throw new Error(`Invalid month generated: ${month}`)
   }
 
-  let display = `${month}`
-  if (t) {
-    const monthKeys: TranslationKey[] = [
-      "month.january", "month.february", "month.march", "month.april",
-      "month.may", "month.june", "month.july", "month.august",
-      "month.september", "month.october", "month.november", "month.december"
-    ]
-    const monthIndex = month - 1
-    if (monthKeys[monthIndex]) {
-      display = t(monthKeys[monthIndex])
-    }
-  } else {
-
-    const monthNames = ["January", "February", "March", "April", "May", "June",
-      "July", "August", "September", "October", "November", "December"]
-    const monthIndex = month - 1
-    if (monthNames[monthIndex]) {
-      display = monthNames[monthIndex]
-    }
-  }
+  const display = getLocalizedMonthName(month, t)
 
   return {
     display,
@@ -149,7 +179,22 @@ export function generateMonthQuestion(t?: (key: TranslationKey) => string, rando
 // well-defined.
 const daysInMonth = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 
-export function generateFullDateQuestion(random: () => number = Math.random): DateQuestion {
+export function generateFullDateQuestion(t?: (key: TranslationKey) => string, random?: () => number): DateQuestion
+export function generateFullDateQuestion(random: () => number): DateQuestion
+export function generateFullDateQuestion(
+  tOrRandom?: ((key: TranslationKey) => string) | (() => number),
+  randomArg: () => number = Math.random
+): DateQuestion {
+  let t: ((key: TranslationKey) => string) | undefined
+  let random: () => number = randomArg
+  if (typeof tOrRandom === "function") {
+    if (tOrRandom.length === 0 && randomArg === Math.random) {
+      random = tOrRandom as () => number
+    } else {
+      t = tOrRandom as (key: TranslationKey) => string
+    }
+  }
+
   const month = Math.floor(random() * 12) + 1
   const day = Math.floor(random() * daysInMonth[month - 1]!) + 1
   const monthData = months[month]
@@ -158,13 +203,27 @@ export function generateFullDateQuestion(random: () => number = Math.random): Da
     throw new Error(`Invalid date generated: ${month}/${day}`)
   }
 
+  const monthName = getLocalizedMonthName(month, t)
+  const formatPattern = t ? t("fullDateFormat") : "{month} {day}"
+  const display = formatPattern.includes("{month}") && formatPattern.includes("{day}")
+    ? formatPattern
+        .replace("{month}", formatPattern.startsWith("{month}") ? monthName : monthName.toLowerCase())
+        .replace("{day}", String(day))
+    : `${monthName} ${day}`
+
   return {
-    display: `${month}/${day}`,
-    displayName: `${month}/${day}`,
+    display,
+    displayName: display,
     displayNumber: `${month}/${day}`,
     answer: `${monthData.reading}${dayData.reading}`,
     romaji: `${monthData.romaji} ${dayData.romaji}`,
-    kanji: `${monthData.kanji}${day}日`,
+    ...(dayData.altReadings?.length ? {
+      altAnswers: dayData.altReadings.map(reading => `${monthData.reading}${reading}`),
+    } : {}),
+    ...(dayData.altRomaji?.length ? {
+      altRomaji: dayData.altRomaji.map(romaji => `${monthData.romaji} ${romaji}`),
+    } : {}),
+    kanji: `${monthData.kanji}${dayToKanji(day)}日`,
   }
 }
 
@@ -197,7 +256,7 @@ export function generateDateQuestion(mode: DateMode, t?: (key: TranslationKey) =
     case "months":
       return generateMonthQuestion(t, random)
     case "full":
-      return generateFullDateQuestion(random)
+      return generateFullDateQuestion(t, random)
     case "week_days":
       return generateWeekDaysQuestion(t, random)
   }

@@ -78,4 +78,56 @@ describe("useSessionProgress pacing updates", () => {
         expect(result.current.sessionId).toBeGreaterThan(sessionId)
         expect(result.current).toMatchObject({ playMode: "session", targetCount: 3, answeredCount: 0, score: 0, sessionComplete: false, remainingQuestions: 3 })
     })
+
+    it("accepts fresh question IDs starting at 1 after resuming a completed session via updatePacing", () => {
+        const { result } = renderSession(2)
+        const { sessionId } = result.current
+
+        // Complete a 2-question session with 1-based question IDs
+        act(() => result.current.handleSessionEvent({ type: "answer-submitted", sessionId, questionId: 1, correct: true }))
+        act(() => result.current.handleSessionEvent({ type: "answer-submitted", sessionId, questionId: 2, correct: true }))
+        expect(result.current).toMatchObject({ sessionId, answeredCount: 2, score: 2, sessionComplete: true })
+
+        // Extend targetCount to 4: card remounts and emits questionId starting at 1 again
+        act(() => result.current.updatePacing("session", 4))
+        expect(result.current).toMatchObject({ sessionId, answeredCount: 2, targetCount: 4, sessionComplete: false })
+
+        act(() => result.current.handleSessionEvent({ type: "answer-submitted", sessionId, questionId: 1, correct: true }))
+        expect(result.current).toMatchObject({ sessionId, answeredCount: 3, score: 3, sessionComplete: false })
+
+        // Duplicate and negative IDs from the remounted card are still rejected
+        act(() => result.current.handleSessionEvent({ type: "answer-submitted", sessionId, questionId: 1, correct: true }))
+        act(() => result.current.handleSessionEvent({ type: "answer-submitted", sessionId, questionId: -1, correct: true }))
+        expect(result.current).toMatchObject({ sessionId, answeredCount: 3, score: 3, sessionComplete: false })
+
+        // Second resumed question completes the extended session
+        act(() => result.current.handleSessionEvent({ type: "question-skipped", sessionId, questionId: 2 }))
+        expect(result.current).toMatchObject({ sessionId, answeredCount: 4, skippedCount: 1, score: 3, sessionComplete: true })
+
+        // Extending again into infinite mode continues accepting 1-based IDs
+        act(() => result.current.updatePacing("infinite", 4))
+        expect(result.current).toMatchObject({ sessionId, answeredCount: 4, playMode: "infinite", sessionComplete: false })
+        act(() => result.current.handleSessionEvent({ type: "answer-submitted", sessionId, questionId: 1, correct: true }))
+        expect(result.current).toMatchObject({ sessionId, answeredCount: 5, score: 4 })
+    })
+
+    it("keeps updatePacing referentially stable across turns while reading the latest session state", () => {
+        const { result } = renderSession(2)
+        const initialUpdatePacing = result.current.updatePacing
+        const { sessionId } = result.current
+
+        answer(result, true)
+        expect(result.current.updatePacing).toBe(initialUpdatePacing)
+
+        answer(result, true)
+        expect(result.current.sessionComplete).toBe(true)
+        expect(result.current.updatePacing).toBe(initialUpdatePacing)
+
+        // Calling the original stable reference still reads latest sessionComplete & lastQuestionId
+        act(() => initialUpdatePacing("session", 4))
+        expect(result.current).toMatchObject({ sessionId, answeredCount: 2, targetCount: 4, sessionComplete: false })
+
+        act(() => result.current.handleSessionEvent({ type: "answer-submitted", sessionId, questionId: 1, correct: true }))
+        expect(result.current).toMatchObject({ sessionId, answeredCount: 3, score: 3 })
+    })
 })

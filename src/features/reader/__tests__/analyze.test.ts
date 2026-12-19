@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { analyze, readingLines, transcriptions } from '../lib/analyze'
 import { addWords, resetDictionary, type RawWord } from '../lib/dictionary'
-import { japaneseGlyphs } from '../lib/japanese'
+import { japaneseGlyphs } from '../lib/glyph-normalize'
 
 let tokenizer: Tokenizer<IpadicFeatures>
 const run = (text: string) => analyze(tokenizer.tokenize(text))

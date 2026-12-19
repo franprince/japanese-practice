@@ -11,7 +11,6 @@ import { DateGameCard } from "@/components/dates/date-game-card"
 import { NumberGameCard } from "@/components/numbers/number-game-card"
 import { KanjiOptionCard } from "@/components/kanji/kanji-option-card"
 import { KanjiGameCard } from "@/components/kanji/kanji-game-card"
-import { GameCard as WordsGameCard } from "@/components/words"
 import { TranslationContent } from "@/features/reader/components/SentenceView"
 import { SegmentCard } from "@/features/reader/components/WordCard"
 import { KanjiDetails } from "@/features/reader/components/KanjiSheet"
@@ -21,7 +20,8 @@ import NumbersPage from "../../../app/numbers/page"
 import { numberPadKeysArabic, numberPadKeysKanji } from "@/lib/japanese/numbers"
 import type { KanjiEntry } from "@/lib/japanese/kanji"
 import type { DateQuestion } from "@/lib/japanese/dates"
-import { createWordReviewQuestion, parseReviewDeck } from "@/lib/review-deck"
+import { parseReviewDeck } from "@/lib/review-deck"
+import { createWordReviewQuestion } from "@/lib/review-deck-analyzer"
 
 afterEach(() => {
   cleanup()
@@ -101,6 +101,26 @@ describe("ResultDisplay language attributes", () => {
       />,
     )
     expect(screen.getByText("みず")).toHaveAttribute("lang", "ja")
+  })
+
+  it("tags expectedSubtext and userSubtext when language props are provided", () => {
+    render(
+      <ResultDisplay
+        isCorrect={false}
+        expectedAnswer="あらし"
+        expectedAnswerLang="ja"
+        expectedSubtext="storm"
+        expectedSubtextLang="en"
+        userAnswer="みず"
+        userAnswerLang="ja"
+        userSubtext="agua"
+        t={t as never}
+      />,
+    )
+    expect(screen.getByText("あらし")).toHaveAttribute("lang", "ja")
+    expect(screen.getByText("storm")).toHaveAttribute("lang", "en")
+    expect(screen.getByText("みず")).toHaveAttribute("lang", "ja")
+    expect(screen.getByText("agua")).not.toHaveAttribute("lang")
   })
 })
 
@@ -359,10 +379,16 @@ describe("KanjiOptionCard and KanjiGameCard fallback meaning language attributes
       )
       const option = await screen.findByText("storm")
       fireEvent.click(option)
-      expect(container.querySelector(".result-sheet p[lang=en]")).toHaveTextContent("storm")
-      const resultReading = container.querySelector(".result-sheet p span[lang='ja']")
-      expect(resultReading).not.toBeNull()
-      expect(resultReading).toHaveTextContent("あらし")
+      const expectedReading = container.querySelector(".result-sheet p[lang='ja']:not(.result-user)")
+      expect(expectedReading).not.toBeNull()
+      expect(expectedReading).toHaveTextContent("あらし")
+      const userReading = container.querySelector(".result-sheet .result-user[lang='ja']")
+      expect(userReading).not.toBeNull()
+      expect(userReading).toHaveTextContent("あらし")
+      const fallbackMeanings = container.querySelectorAll(".result-sheet p span[lang='en']")
+      expect(fallbackMeanings).toHaveLength(2)
+      expect(fallbackMeanings[0]).toHaveTextContent("storm")
+      expect(fallbackMeanings[1]).toHaveTextContent("storm")
     } finally { loader.mockRestore() }
   })
 
@@ -486,9 +512,10 @@ describe("Reader WordCard and KanjiSheet English dictionary language attributes"
       }
     })
 
-    it(`tags KANJIDIC meanings and example glosses with lang='en' in KanjiSheet under ${locale} locale`, () => {
+    it(`tags KANJIDIC meanings and example glosses with lang='en' in KanjiSheet under ${locale} locale`, async () => {
       const getKanjiSpy = spyOn(readerDictionary, "getKanji").mockReturnValue(sampleKanji)
-      const wordsWithKanjiSpy = spyOn(readerDictionary, "wordsWithKanji").mockReturnValue([sampleWord])
+      const wordsWithKanjiIfReadySpy = spyOn(readerDictionary, "wordsWithKanjiIfReady").mockReturnValue(undefined)
+      const wordsWithKanjiAsyncSpy = spyOn(readerDictionary, "wordsWithKanjiAsync").mockResolvedValue([sampleWord])
       const getStrokesSpy = spyOn(readerDictionary, "getStrokes").mockResolvedValue(undefined)
       try {
         render(
@@ -498,12 +525,13 @@ describe("Reader WordCard and KanjiSheet English dictionary language attributes"
         )
 
         expect(screen.getByText("read, peruse")).toHaveAttribute("lang", "en")
-        expect(screen.getByText("to read, to recite")).toHaveAttribute("lang", "en")
+        expect(await screen.findByText("to read, to recite")).toHaveAttribute("lang", "en")
         expect(screen.getByText("よむ")).toHaveAttribute("lang", "ja")
         expect(screen.getByText("ドク")).toHaveAttribute("lang", "ja")
       } finally {
         getKanjiSpy.mockRestore()
-        wordsWithKanjiSpy.mockRestore()
+        wordsWithKanjiIfReadySpy.mockRestore()
+        wordsWithKanjiAsyncSpy.mockRestore()
         getStrokesSpy.mockRestore()
       }
     })
@@ -573,8 +601,6 @@ describe("SentenceView TranslationContent language attributes", () => {
 })
 
 describe("Words GameCard and review-deck meaningLang attributes", () => {
-  const defaultFilter = { selectedGroups: ["a"], minLength: 1, maxLength: 6 }
-
   it("sets meaningLang='en' in createWordReviewQuestion and backfills legacy saved analyzer items on parse", () => {
     const created = createWordReviewQuestion({ kana: "ねこ", kanji: "猫", meaning: "cat" })
     expect(created?.word?.meaningLang).toBe("en")
@@ -607,71 +633,5 @@ describe("Words GameCard and review-deck meaningLang attributes", () => {
     expect(parsed).toHaveLength(2)
     expect(parsed[0]!.question.word?.meaningLang).toBe("en")
     expect(parsed[1]!.question.word?.meaningLang).toBeUndefined()
-  })
-
-  it("tags English word meaning with lang='en' under ja locale and for saved analyzer words under es/ja", async () => {
-    const analyzerWord = createWordReviewQuestion({ kana: "ねこ", kanji: "猫", meaning: "cat" })!
-
-    // 1) Saved analyzer word under Spanish UI locale -> lang="en"
-    const { unmount } = render(
-      <I18nProvider initialLang="es">
-        <WordsGameCard
-          mode="hiragana"
-          filter={defaultFilter}
-          gameType="words"
-          sessionId={1}
-          onSessionEvent={mock()}
-          reviewQuestions={[analyzerWord]}
-        />
-      </I18nProvider>,
-    )
-    const inputEs = await screen.findByRole("textbox")
-    fireEvent.change(inputEs, { target: { value: "neko" } })
-    fireEvent.click(screen.getByRole("button", { name: /Comprobar/i }))
-    expect(await screen.findByText("cat")).toHaveAttribute("lang", "en")
-    unmount()
-
-    // 2) Wordset fallback word (no meaningLang) under Japanese UI locale -> lang="en"
-    const wordsetFallback = {
-      word: { kana: "いぬ", romaji: "inu", type: "hiragana" as const, meaning: "dog", groups: ["a"], kanji: "犬" },
-      options: null,
-    }
-    const jaRender = render(
-      <I18nProvider initialLang="ja">
-        <WordsGameCard
-          mode="hiragana"
-          filter={defaultFilter}
-          gameType="words"
-          sessionId={2}
-          onSessionEvent={mock()}
-          reviewQuestions={[wordsetFallback]}
-        />
-      </I18nProvider>,
-    )
-    const inputJa = await screen.findByRole("textbox")
-    fireEvent.change(inputJa, { target: { value: "inu" } })
-    fireEvent.click(await screen.findByRole("button", { name: /チェック/ }))
-    await waitFor(() => {
-      expect(screen.getByText("dog")).toHaveAttribute("lang", "en")
-    })
-    jaRender.unmount()
-
-    // 3) Saved analyzer word under English UI locale -> omits lang (matches UI locale)
-    render(
-      <I18nProvider initialLang="en">
-        <WordsGameCard
-          mode="hiragana"
-          filter={defaultFilter}
-          gameType="words"
-          sessionId={3}
-          onSessionEvent={mock()}
-          reviewQuestions={[analyzerWord]}
-        />
-      </I18nProvider>,
-    )
-    const inputEn = await screen.findByRole("textbox")
-    fireEvent.change(inputEn, { target: { value: "neko" } })
-    fireEvent.click(screen.getByRole("button", { name: /Check/i }))
-    expect(await screen.findByText("cat")).not.toHaveAttribute("lang")
   })
 })

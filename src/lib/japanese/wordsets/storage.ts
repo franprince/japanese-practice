@@ -164,18 +164,7 @@ export function decodeDownloadedBytesToBinary(
   bytes: Uint8Array,
   metadata: { version: number; checksum: string },
 ): StoredWordsetEnvelope {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(new TextDecoder().decode(bytes))
-  } catch (error) {
-    throw new WordsetError("parse", error)
-  }
-  const data = validateWordsetForTransfer(parsed)
-  if (data.version !== metadata.version) {
-    throw new WordsetError("validation")
-  }
-  data.assetChecksum = metadata.checksum
-  return createWordsetEnvelope(data)
+  return decodeDownloadedBytesWith(bytes, metadata, validateWordsetForTransfer).envelope
 }
 
 export function decodeDownloadedBytesSync(

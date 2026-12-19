@@ -94,8 +94,13 @@ describe("ThemeProvider async CJK font loading", () => {
       </PathnameContext>,
     )
     expect(getCoreFontLinks()).toHaveLength(1)
+    expect((getCoreFontLinks()[0] as HTMLLinkElement | undefined)?.media).not.toBe("print")
     expect(getExtendedFontLinks()).toHaveLength(1)
-    expect(getExtendedFontLinks()[0]?.id).toBe(NOTEBOOK_CJK_EXTENDED_FONTS_LINK_ID)
+    const extLink = getExtendedFontLinks()[0] as HTMLLinkElement
+    expect(extLink.id).toBe(NOTEBOOK_CJK_EXTENDED_FONTS_LINK_ID)
+    expect(extLink.media).toBe("print")
+    extLink.dispatchEvent(new Event("load"))
+    expect(extLink.media).toBe("all")
 
     rerender(
       <PathnameContext value="/kanji">
@@ -171,5 +176,23 @@ describe("ThemeProvider async CJK font loading", () => {
     })
     expect(getCoreFontLinks()).toHaveLength(1)
     expect(getExtendedFontLinks()).toHaveLength(1)
+  })
+
+  it("deduplicates a pre-existing bootstrap extended link and activates it if already loaded", () => {
+    const preExisting = document.createElement("link")
+    preExisting.id = NOTEBOOK_CJK_EXTENDED_FONTS_LINK_ID
+    preExisting.rel = "stylesheet"
+    preExisting.media = "print"
+    preExisting.href = NOTEBOOK_CJK_EXTENDED_FONTS_HREF
+    Object.defineProperty(preExisting, "sheet", {
+      configurable: true,
+      get: () => ({}),
+    })
+    document.head.appendChild(preExisting)
+
+    renderAtPath("/kanji")
+
+    expect(getExtendedFontLinks()).toHaveLength(1)
+    expect(preExisting.media).toBe("all")
   })
 })

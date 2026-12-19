@@ -70,9 +70,9 @@ test.describe('Numbers game', () => {
         expect(value).toBeGreaterThanOrEqual(1)
         expect(value).toBeLessThanOrEqual(10)
         const digits = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九']
-        // The old parser discarded preceding digits and treated a zero
-        // coefficient as one, making these malformed answers look correct.
-        const answer = value === 10 ? ['〇', '十'] : ['九', digits[value]!]
+        // The old parser discarded preceding digits and accepted redundant 一 before 十,
+        // making these malformed answers look correct.
+        const answer = value === 10 ? ['一', '十'] : ['九', digits[value]!]
         for (const symbol of answer) {
             await page.locator('#number-pad').getByRole('button', { name: symbol, exact: true }).click()
         }
@@ -88,7 +88,13 @@ test.describe('Numbers game', () => {
         await shuffleCheckbox.uncheck()
         await expect(shuffleCheckbox).not.toBeChecked()
         await expect(page.getByTestId('question-display')).toHaveText(questionBefore!)
-        await expect(page.locator('#number-pad').getByRole('button').first()).toHaveText('一')
+        await expect(page.locator('#number-pad').getByRole('button')).toHaveText(['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'])
+
+        // Reload and verify shuffle preference persists without resetting to checked
+        await page.reload()
+        await expect(page.locator('#number-pad')).toBeVisible()
+        await expect(shuffleCheckbox).not.toBeChecked()
+        await expect(page.locator('#number-pad').getByRole('button')).toHaveText(['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'])
 
         // Switch to kanjiToArabic mode
         await page.getByTestId('settings-trigger').click()
@@ -98,8 +104,8 @@ test.describe('Numbers game', () => {
         await expect(page.getByText('Write in Arabic', { exact: true })).toBeVisible()
         await expect(shuffleCheckbox).toHaveCount(0)
 
-        // Enter digits via physical keyboard and submit with Enter
-        await page.locator('main').click({ position: { x: 2, y: 2 } })
+        // Enter digits via physical keyboard while focused inside the practice card and submit with Enter
+        await page.locator('[data-game-card]').click({ position: { x: 10, y: 10 } })
         await page.keyboard.press('4')
         await page.keyboard.press('2')
         await expect(page.getByRole('group', { name: 'Your answer' })).toHaveText('42')

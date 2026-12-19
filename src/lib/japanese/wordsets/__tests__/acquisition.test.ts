@@ -30,7 +30,7 @@ const deferred = <T,>() => {
   const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej })
   return { promise, resolve, reject }
 }
-function harness(mobile = true, cached?: unknown) {
+function harness(mobile = true, cached?: unknown, saveData = false) {
   const entries = new Map<string, unknown>(cached ? [["en", cached]] : [])
   const storage: WordsetStorage = {
     read: mock(async lang => entries.get(lang)),
@@ -40,7 +40,7 @@ function harness(mobile = true, cached?: unknown) {
   const fetcher = mock<WordsetFetch>(async () => response())
   const metadata = mock(async () => response(fixtureManifest(dataset())))
   const confirmation = mock((_lang: string, _value: boolean) => {})
-  const service = new WordsetAcquisition({ storage, fetch: (input, init) => String(input).endsWith("manifest.json") ? metadata() : fetcher(input, init), mobile: () => mobile, confirmation })
+  const service = new WordsetAcquisition({ storage, fetch: (input, init) => String(input).endsWith("manifest.json") ? metadata() : fetcher(input, init), mobile: () => mobile, saveData: () => saveData, confirmation })
   const states: AcquisitionState[] = []
   const events: WordsetEvent[] = []
   service.subscribe(state => states.push(state))
@@ -155,7 +155,7 @@ describe("durable cache transactions", () => {
 
 describe("acquisition lifecycle", () => {
   test("explicit availability checks detect cache eviction despite a memory entry", async () => {
-    const h = harness()
+    const h = harness(true, undefined, true)
     await h.service.acquire("en", { consent: true })
     h.entries.clear()
     await expect(h.service.acquire("en", { verifyCache: true })).rejects.toBeInstanceOf(ConsentRequired)
@@ -177,13 +177,18 @@ describe("acquisition lifecycle", () => {
     await expect(h.service.update("en")).rejects.toMatchObject({ kind: "storage" })
     expect(h.events.some(event => event.type === "updated")).toBe(false)
   })
-  test("mobile cache misses require consent regardless of confirmation metadata", async () => {
-    const h = harness()
-    await expect(h.service.acquire("ja")).rejects.toBeInstanceOf(ConsentRequired)
-    expect(h.service.state("en").status).toBe("awaiting-consent")
-    expect(h.fetcher).not.toHaveBeenCalled()
-    expect(h.confirmation).toHaveBeenCalledWith("en", false)
+  test("mobile cache misses require consent when Save-Data is active or full tier is requested", async () => {
+    const saveDataHarness = harness(true, undefined, true)
+    await expect(saveDataHarness.service.acquire("ja")).rejects.toBeInstanceOf(ConsentRequired)
+    expect(saveDataHarness.service.state("en").status).toBe("awaiting-consent")
+    expect(saveDataHarness.fetcher).not.toHaveBeenCalled()
+    expect(saveDataHarness.confirmation).toHaveBeenCalledWith("en", false)
     expect(normalizeLang("JA")).toBe("en")
+
+    const fullTierHarness = harness(true, undefined, false)
+    await expect(fullTierHarness.service.acquire("ja", { tier: "full" })).rejects.toBeInstanceOf(ConsentRequired)
+    expect(fullTierHarness.service.state("en").status).toBe("awaiting-consent")
+    expect(fullTierHarness.fetcher).not.toHaveBeenCalled()
   })
   test("confirms only after validation, transaction completion and read-back", async () => {
     const h = harness()
@@ -229,6 +234,7 @@ describe("acquisition lifecycle", () => {
   test.each([
     ["non-object record", () => "corrupt"],
     ["mismatched format", (data: StoredWordsetEnvelope) => ({ ...data, format: "legacy" })],
+    ["legacy format on binary bytes", (data: StoredWordsetEnvelope) => ({ ...data, format: LEGACY_STORED_WORDSET_FORMAT })],
     ["mismatched version", (data: StoredWordsetEnvelope) => ({ ...data, version: data.version + 1 })],
     ["mismatched byte length", (data: StoredWordsetEnvelope) => ({ ...data, bytes: data.bytes.slice(0, data.bytes.byteLength - 1) })],
     ["same-size corrupt bytes", (data: StoredWordsetEnvelope) => ({ ...data, bytes: new Uint8Array(data.bytes.length) })],
@@ -312,7 +318,7 @@ describe("acquisition lifecycle", () => {
     }
   })
   test("corrupt cache is evicted and removal errors are observable", async () => {
-    const h = harness(true, { invalid: true })
+    const h = harness(true, { invalid: true }, true)
     h.storage.remove = mock(async () => { throw new Error("blocked") })
     await expect(h.service.acquire("en")).rejects.toBeInstanceOf(ConsentRequired)
     expect(h.storage.remove).toHaveBeenCalledWith("en")
@@ -638,6 +644,39 @@ describe("compact binary envelope storage and verification", () => {
     expect(Object.getOwnPropertyDescriptor(cached!, "bothForms")?.get).toBeUndefined()
   })
 
+  test("readCache evicts a romaji offset that empties an ordinary syllable", async () => {
+    const entry = createWordsetEnvelope({
+      version: 1,
+      hiraganaWords: [{ kana: "あ", type: "hiragana", romaji: "a" }, { kana: "す", type: "hiragana", romaji: "su" }],
+      katakanaWords: [],
+    })
+    // No group or length overrides. The three-byte payload follows the
+    // terminal group offset and the final two romaji offsets.
+    const view = new DataView(entry.bytes.buffer)
+    const offset = entry.bytes.length - 3 - 12
+    expect(view.getUint32(offset, true)).toBe(1)
+    view.setUint32(offset, 0, true)
+    const h = harness(false, entry)
+    expect(await h.service.readCache("en")).toBeNull()
+    expect(h.entries.has("en")).toBe(false)
+  })
+
+  test("readCache evicts a group offset inside a multibyte character", async () => {
+    const entry = createWordsetEnvelope({
+      version: 1,
+      hiraganaWords: [{ kana: "かき", type: "hiragana", groups: ["か", "き"] }],
+      katakanaWords: [],
+    })
+    // The final two group offsets directly precede the six UTF-8 bytes.
+    const view = new DataView(entry.bytes.buffer)
+    const offset = entry.bytes.length - 6 - 8
+    expect(view.getUint32(offset, true)).toBe(3)
+    view.setUint32(offset, 1, true)
+    const h = harness(false, entry)
+    expect(await h.service.readCache("en")).toBeNull()
+    expect(h.entries.has("en")).toBe(false)
+  })
+
   test("warm-cache readCache decodes binary envelopes without JSON.parse or kana.trim, supports legacy compact-v1-bytes, and evicts corrupted binary buffers", async () => {
     const sample = {
       version: 7,
@@ -650,11 +689,12 @@ describe("compact binary envelope storage and verification", () => {
     const compactJsonBytes = new TextEncoder().encode(JSON.stringify(compactPayload))
 
     // 1. Binary envelope warm read skips JSON.parse and per-word kana.trim()
-    const downloaded = await downloadWordsetWithEnvelope(async input =>
-      String(input).endsWith("manifest.json") ? response(fixtureManifest(compactPayload)) : response(compactPayload),
-      "en",
-    )
-    if (typeof downloaded === "string") throw new Error("unexpected string result")
+    const fetcher = mock<WordsetFetch>()
+      .mockResolvedValueOnce(response(fixtureManifest(compactPayload)))
+      .mockResolvedValueOnce(response(compactPayload))
+    const result = await downloadWordsetWithEnvelope(fetcher, "en")
+    expect(result).toHaveProperty("envelope")
+    const downloaded = result as Exclude<typeof result, string>
     expect(downloaded.envelope.format).toBe(STORED_WORDSET_FORMAT)
 
     const hBin = harness(false, downloaded.envelope)
@@ -663,7 +703,7 @@ describe("compact binary envelope storage and verification", () => {
     const originalTrim = String.prototype.trim
     let kanaTrims = 0
     const trimSpy = spyOn(String.prototype, "trim").mockImplementation(function (this: string) {
-      if (this === "みず" || this === "ミズ") kanaTrims += 1
+      kanaTrims += Number(this === "みず" || this === "ミズ")
       return originalTrim.call(this)
     })
     JSON.parse = parseSpy as typeof JSON.parse
@@ -1196,10 +1236,7 @@ describe("desktop starter-tier bootstrap and background full upgrade", () => {
       },
     })
 
-    await expect(service.acquire("en")).rejects.toBeInstanceOf(ConsentRequired)
-    expect(requests).toEqual([])
-
-    const acquired = await service.acquire("en", { consent: true })
+    const acquired = await service.acquire("en")
     await new Promise(resolve => setTimeout(resolve, 10))
 
     expect(acquired).toEqual({ ...starter, assetChecksum: manifest.datasets.en.mobile!.checksum })
@@ -1207,6 +1244,33 @@ describe("desktop starter-tier bootstrap and background full upgrade", () => {
     expect(requests).not.toContain(manifest.datasets.en.url)
     expect(confirmation).toHaveBeenCalledWith("en", true)
     expect(service.state("en")).toEqual({ lang: "en", status: "ready", persistence: "durable" })
+
+    // Verify Save-Data blocks cold mobile download until consent is granted
+    entries.clear()
+    requests.length = 0
+    const meteredService = new WordsetAcquisition({
+      storage: {
+        read: async lang => entries.get(lang),
+        write: async (lang, data) => { entries.set(lang, data) },
+        remove: async lang => { entries.delete(lang) },
+      },
+      mobile: () => true,
+      saveData: () => true,
+      confirmation,
+      fetch: async input => {
+        const url = String(input)
+        requests.push(url)
+        if (url.endsWith("manifest.json")) return response(manifest)
+        if (url === manifest.datasets.en.mobile!.url) return response(starter)
+        throw new Error(`Mobile requested unexpected URL: ${url}`)
+      },
+    })
+
+    await expect(meteredService.acquire("en")).rejects.toBeInstanceOf(ConsentRequired)
+    expect(requests).toEqual([])
+    const consented = await meteredService.acquire("en", { consent: true })
+    expect(consented).toEqual({ ...starter, assetChecksum: manifest.datasets.en.mobile!.checksum })
+    expect(requests).toEqual(["/wordsets/manifest.json", manifest.datasets.en.mobile!.url])
   })
 
   test("mobile persistValidated reuses the shared kana-words IndexedDB connection across write and verify", async () => {

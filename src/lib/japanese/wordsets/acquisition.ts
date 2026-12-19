@@ -2,7 +2,7 @@
 import type { AcquisitionState, DatasetLanguage, StoredWordsetEnvelope, WordsetEvent, WordsetFetch, WordsetManifest, WordsetMetadata, WordsetStorage, WordsetTier, WordSets } from "./contracts"
 import { ConsentRequired, wordsetFailure as failure, WordsetError } from "./errors"
 import { resolveWordsetTierMetadata } from "./manifest"
-import { normalizeLang, isMobileDevice, recordConfirmation } from "./policy"
+import { normalizeLang, isMobileDevice, isSaveDataEnabled, recordConfirmation } from "./policy"
 import { createWordsetEnvelope, hasValidEnvelopeShape, indexedDbStorage, isStoredWordsetEnvelope } from "./storage"
 import { downloadWordsetWithEnvelope, fetchWordsetManifest } from "./transport"
 import { validateWordset } from "./validation"
@@ -13,7 +13,7 @@ const downloadingPercent = (received: number, total: number | null) =>
   total && total > 0 ? Math.max(0, Math.min(99, Math.floor((received / total) * 100))) : 0
 const DEFAULT_MANIFEST_CACHE_TTL_MS = 30_000
 
-type Options = { consent?: boolean; signal?: AbortSignal; verifyCache?: boolean }
+type Options = { consent?: boolean; signal?: AbortSignal; verifyCache?: boolean; tier?: WordsetTier }
 type Operation = { controller: AbortController; promise: Promise<WordSets>; users: number }
 type ManifestOperation = { controller: AbortController; promise: Promise<WordsetManifest>; users: number }
 const FULL_TIER_RETRY_DELAYS_MS = [5_000, 30_000, 120_000]
@@ -35,12 +35,16 @@ export class WordsetAcquisition {
     storage: WordsetStorage; fetch: WordsetFetch; mobile: () => boolean
     confirmation: (lang: string, confirmed: boolean) => void
     decoder?: WordsetDecoder
+    saveData?: () => boolean
     now?: () => number
     manifestCacheTtlMs?: number
     fullTierRetryDelays?: readonly number[]
   }) {}
   private get decoder(): WordsetDecoder {
     return this.deps.decoder ?? defaultWordsetDecoder
+  }
+  private isSaveData(): boolean {
+    return (this.deps.saveData ?? isSaveDataEnabled)()
   }
   private now(): number {
     return this.deps.now ? this.deps.now() : Date.now()
@@ -177,6 +181,7 @@ export class WordsetAcquisition {
     checkAbort(signal)
     if (
       !hasValidEnvelopeShape(saved) ||
+      saved.format !== envelope.format ||
       saved.version !== envelope.version ||
       saved.assetChecksum !== envelope.assetChecksum ||
       saved.bytes.byteLength !== envelope.bytes.byteLength ||
@@ -216,7 +221,7 @@ export class WordsetAcquisition {
       const controller = new AbortController()
       operation = { controller, users: 0, promise: Promise.resolve(null as unknown as WordSets) }
       const current = operation
-      operation.promise = Promise.resolve().then(() => this.run(lang, !!options.consent, controller.signal)).finally(() => {
+      operation.promise = Promise.resolve().then(() => this.run(lang, !!options.consent, controller.signal, options.tier)).finally(() => {
         if (this.operations.get(lang) === current) this.operations.delete(lang)
       })
       this.operations.set(lang, operation)
@@ -244,7 +249,7 @@ export class WordsetAcquisition {
       shared.promise.then(data => finish(undefined, data), error => finish(error))
     })
   }
-  private async run(lang: DatasetLanguage, consent: boolean, signal: AbortSignal): Promise<WordSets> {
+  private async run(lang: DatasetLanguage, consent: boolean, signal: AbortSignal, requestedTier?: WordsetTier): Promise<WordSets> {
     const publish = (state: AcquisitionState) => { checkAbort(signal); this.publish(state) }
     try {
       publish({ lang, status: "checking-cache" })
@@ -263,7 +268,9 @@ export class WordsetAcquisition {
         void this.revalidate(lang, cached)
         return cached
       }
-      if (this.deps.mobile() && !consent) {
+      const mobileTier: WordsetTier = requestedTier ?? "mobile"
+      const requiresConsent = this.deps.mobile() && (mobileTier === "full" || this.isSaveData())
+      if (requiresConsent && !consent) {
         publish({ lang, status: "awaiting-consent" })
         throw new ConsentRequired("Wordset fetch blocked until user confirms")
       }
@@ -298,10 +305,10 @@ export class WordsetAcquisition {
         publish({ lang, status: "ready", persistence: "durable" })
         return data
       }
-      const metadata = await this.getMetadata(lang, "mobile", signal)
+      const metadata = await this.getMetadata(lang, mobileTier, signal)
       checkAbort(signal)
       const downloaded = await downloadWordsetWithEnvelope(this.deps.fetch, lang, {
-        signal, tier: "mobile", metadata, decoder: this.decoder, progress,
+        signal, tier: mobileTier, metadata, decoder: this.decoder, progress,
       })
       if (typeof downloaded === "string") throw new WordsetError("http")
       const { data, envelope } = downloaded

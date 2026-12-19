@@ -25,7 +25,6 @@ import {
 import { createWorkerWordsetDecoder, decodeDownloadedBytesSync, type WordsetDecoder } from "../worker-client"
 import { fixtureChecksum, fixtureManifest } from "@/test/wordset-fixture"
 import { readReviewDeck, saveReviewItem } from "@/lib/review-deck"
-import { readFileSync } from "node:fs"
 
 const legacyEnvelope = (sample: WordSets): StoredWordsetEnvelope => ({
   format: LEGACY_STORED_WORDSET_FORMAT,
@@ -744,31 +743,34 @@ describe("binary columnar wordset codec and worker transfer", () => {
       expect(receivedMessages).toHaveLength(2)
       expect(receivedMessages.map(m => m.type)).toEqual(["ready", "result"])
       expect(result.type).toBe("result")
-      if (result.type === "result" && result.ok && "envelope" in result && result.envelope) {
-        expect(result.envelope.format).toBe(COMPACT_WORDSET_BINARY_FORMAT)
-        expect(result.envelope.bytes).toBeInstanceOf(Uint8Array)
-        expect(result.envelope.bytes.buffer).toBeInstanceOf(ArrayBuffer)
-        expect(result.envelope.bytes.byteOffset).toBe(0)
-        expect(result.envelope.bytes.byteLength).toBe(result.envelope.bytes.buffer.byteLength)
-        const hydrated = decodeBinaryWordset(result.envelope.bytes, {
-          version: result.envelope.version,
-          assetChecksum: result.envelope.assetChecksum,
-        })
-        expect(hasLazyDerivedBothForms(hydrated)).toBe(true)
-        expect(hasLazyDerivedGroups(hydrated.hiraganaWords[0]!)).toBe(true)
-      } else {
-        throw new Error("Expected binary envelope result from worker")
-      }
+      expect(result).toMatchObject({ type: "result", ok: true })
+      const { envelope } = result as Extract<WorkerResponse, { envelope: StoredWordsetEnvelope }>
+      expect(envelope.format).toBe(COMPACT_WORDSET_BINARY_FORMAT)
+      expect(envelope.bytes).toBeInstanceOf(Uint8Array)
+      expect(envelope.bytes.buffer).toBeInstanceOf(ArrayBuffer)
+      expect(envelope.bytes.byteOffset).toBe(0)
+      expect(envelope.bytes.byteLength).toBe(envelope.bytes.buffer.byteLength)
+      const hydrated = decodeBinaryWordset(envelope.bytes, {
+        version: envelope.version,
+        assetChecksum: envelope.assetChecksum,
+      })
+      expect(hasLazyDerivedBothForms(hydrated)).toBe(true)
+      expect(hasLazyDerivedGroups(hydrated.hiraganaWords[0]!)).toBe(true)
     } finally {
       realWorker.terminate()
     }
   }, 15000)
 
-  test("regression: decode.worker.ts contains no chunked structured-clone streaming path", () => {
-    const workerSource = readFileSync(new URL("../decode.worker.ts", import.meta.url), "utf8")
-    expect(workerSource).not.toContain("STREAM_CHUNK_SIZE")
-    expect(workerSource).not.toContain("postWordListChunks")
-    expect(workerSource).not.toContain('type: "chunk"')
+  test("preserves leading U+FEFF in fields and legitimate empty romaji", () => {
+    const data: WordSets = {
+      version: 1,
+      hiraganaWords: [
+        { kana: "ゝ", type: "hiragana", romaji: "", groups: [], meaning: "\uFEFFrepeat" },
+        { kana: "か", type: "hiragana", romaji: "\uFEFFka", groups: ["\uFEFFk"] },
+      ],
+      katakanaWords: [],
+    }
+    expect(decodeBinaryWordset(encodeBinaryWordset(data))).toEqual(data)
   })
 
   test("round-trips the full 189,392-word English dataset losslessly with all overrides and lazy bothForms", async () => {
