@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "bun:test"
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { I18nProvider } from "@/lib/i18n"
 import { ThemeProvider } from "@/lib/theme"
 import { practiceKey } from "@/lib/practice-preferences"
@@ -94,6 +94,24 @@ describe("PracticePageShell review deck", () => {
     fireEvent.click(start)
 
     expect(screen.getByTestId("review-size").textContent).toBe("1")
+  })
+
+  it("restores focus to Start review button when cancelling inline confirmation", async () => {
+    saveReviewItem("kanji", entry("日"), "saved", 1)
+    await act(async () => { renderKanjiShell() })
+
+    fireEvent.click(screen.getByRole("button", { name: "Answer once" }))
+    const start = screen.getByRole("button", { name: "Review saved & missed" })
+    start.focus()
+    fireEvent.click(start)
+
+    const cancel = screen.getByRole("button", { name: "Cancel" })
+    cancel.focus()
+    fireEvent.click(cancel)
+
+    await waitFor(() => {
+      expect(document.activeElement === screen.getByRole("button", { name: "Review saved & missed" })).toBe(true)
+    })
   })
 
   it("persists misses into the kanji deck", async () => {

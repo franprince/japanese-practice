@@ -257,3 +257,233 @@ test.describe('Keyboard focus handoff across practice routes', () => {
         await expect(summaryHeading).toBeFocused()
     })
 })
+
+const seededWordsDeck = {
+    version: 1,
+    items: [
+        {
+            key: 'hiragana:ぎゅう:',
+            source: 'missed',
+            addedAt: 3,
+            question: {
+                word: { kana: 'ぎゅう', romaji: 'gyuu', type: 'hiragana', groups: ['h1'], meaning: 'beef / cow' },
+                options: null,
+            },
+        },
+        {
+            key: 'hiragana:こきゃく:',
+            source: 'saved',
+            addedAt: 2,
+            question: {
+                word: { kana: 'こきゃく', romaji: 'kokyaku', type: 'hiragana', groups: ['h1'], meaning: 'customer' },
+                options: null,
+            },
+        },
+        {
+            key: 'hiragana:れんしゅう:',
+            source: 'saved',
+            addedAt: 1,
+            question: {
+                word: { kana: 'れんしゅう', romaji: 'renshuu', type: 'hiragana', groups: ['h1'], meaning: 'practice' },
+                options: null,
+            },
+        },
+    ],
+}
+
+const seededKanjiDeck = {
+    version: 1,
+    items: [
+        {
+            key: '山',
+            source: 'saved',
+            addedAt: 2,
+            question: { char: '山', reading: 'やま', meaning_en: 'mountain', jlpt: 'jlpt-n5' },
+        },
+        {
+            key: '川',
+            source: 'missed',
+            addedAt: 1,
+            question: { char: '川', reading: 'かわ', meaning_en: 'river', jlpt: 'jlpt-n5' },
+        },
+    ],
+}
+
+test.describe('Review deck keyboard focus handoffs', () => {
+    test('/ keeps focus predictable across row removal, filter empty, clear confirmation, and closing an emptied dialog', async ({ page }) => {
+        await page.addInitScript(({ wordsDeck, kanjiDeck }) => {
+            localStorage.setItem('review-deck-words-v1', JSON.stringify(wordsDeck))
+            localStorage.setItem('review-deck-kanji-v1', JSON.stringify(kanjiDeck))
+        }, { wordsDeck: seededWordsDeck, kanjiDeck: seededKanjiDeck })
+
+        await page.goto('/')
+        const homeCard = page.getByTestId('home-review-deck-card')
+        await expect(homeCard).toBeVisible()
+
+        const manageBtn = homeCard.getByRole('button', { name: 'Manage', exact: true })
+        await manageBtn.focus()
+        await page.keyboard.press('Enter')
+
+        const dialog = page.getByTestId('review-deck-manager-dialog')
+        await expect(dialog).toBeVisible()
+
+        // Remove middle word row -> focus moves to next row's remove button
+        const removeMiddle = dialog.getByRole('button', { name: 'Remove こきゃく from review deck', exact: true })
+        await removeMiddle.focus()
+        await page.keyboard.press('Enter')
+        await expect(dialog.getByRole('button', { name: 'Remove れんしゅう from review deck', exact: true })).toBeFocused()
+
+        // Filter to Missed (1), remove the only missed item -> focus moves to All filter button
+        const missedFilter = dialog.getByRole('button', { name: 'Missed (1)', exact: true })
+        await missedFilter.focus()
+        await page.keyboard.press('Enter')
+        const removeMissed = dialog.getByRole('button', { name: 'Remove ぎゅう from review deck', exact: true })
+        await removeMissed.focus()
+        await page.keyboard.press('Enter')
+        const allFilter = dialog.getByRole('button', { name: 'All (1)', exact: true })
+        await expect(allFilter).toBeFocused()
+
+        // Switch back to All, open Clear deck -> focus moves to Cancel; Cancel -> focus returns to Clear deck
+        await page.keyboard.press('Enter')
+        const clearDeckBtn = dialog.getByRole('button', { name: 'Clear deck', exact: true })
+        await clearDeckBtn.focus()
+        await page.keyboard.press('Enter')
+        const cancelClearBtn = dialog.getByRole('button', { name: 'Cancel', exact: true })
+        await expect(cancelClearBtn).toBeFocused()
+        await page.keyboard.press('Enter')
+        await expect(clearDeckBtn).toBeFocused()
+
+        // Confirm clear -> focus moves to Close button
+        await page.keyboard.press('Enter')
+        await expect(cancelClearBtn).toBeFocused()
+        await page.keyboard.press('Shift+Tab')
+        const confirmClearBtn = dialog.getByRole('button', { name: 'Yes, clear deck', exact: true })
+        await expect(confirmClearBtn).toBeFocused()
+        await page.keyboard.press('Enter')
+        const closeBtn = dialog.getByRole('button', { name: 'Close settings', exact: true })
+        await expect(closeBtn).toBeFocused()
+
+        // Switch to Kanji tab, remove last row -> focus moves to previous row's remove button
+        const kanjiTab = dialog.getByRole('tab', { name: 'Kanji (2)', exact: true })
+        await kanjiTab.focus()
+        await page.keyboard.press('Enter')
+        const removeLastKanji = dialog.getByRole('button', { name: 'Remove 川 from review deck', exact: true })
+        await removeLastKanji.focus()
+        await page.keyboard.press('Enter')
+        const removeRemainingKanji = dialog.getByRole('button', { name: 'Remove 山 from review deck', exact: true })
+        await expect(removeRemainingKanji).toBeFocused()
+
+        // Remove final item across both decks -> focus moves to Close button
+        await page.keyboard.press('Enter')
+        await expect(closeBtn).toBeFocused()
+
+        // Close emptied dialog with Escape -> HomeReviewDeckCard is unmounted, focus falls back to #main-content
+        await page.keyboard.press('Escape')
+        await expect(dialog).toBeHidden()
+        await expect(homeCard).toBeHidden()
+        await expect(page.locator('#main-content')).toBeFocused()
+    })
+
+    test('/words restores focus on ReviewDeckBanner cancel and falls back to #main-content on emptied dialog close', async ({ page, wordsPage }) => {
+        await page.route('**/wordsets/manifest.json', route => route.fulfill({ json: fixtureManifest(richWordset) }))
+        await page.route('**/wordsets/*-*.json', route => route.fulfill({ json: richWordset }))
+        await page.addInitScript((wordsDeck) => {
+            localStorage.setItem('review-deck-words-v1', JSON.stringify(wordsDeck))
+        }, { version: 1, items: [seededWordsDeck.items[2]] })
+
+        await wordsPage.goto()
+        const input = page.locator('#word-answer')
+        await expect(input).toBeVisible()
+
+        // Answer once so session is in progress and ReviewDeckBanner requires confirmation
+        await input.fill('zzzzz')
+        await input.press('Enter')
+
+        const banner = page.getByTestId('review-deck-banner')
+        await expect(banner).toBeVisible()
+        const startReviewBtn = banner.getByRole('button', { name: 'Review saved & missed', exact: true })
+        await startReviewBtn.focus()
+        await page.keyboard.press('Enter')
+
+        await page.keyboard.press('Tab')
+        const cancelBtn = banner.getByRole('button', { name: 'Cancel', exact: true })
+        await expect(cancelBtn).toBeFocused()
+        await page.keyboard.press('Enter')
+        await expect(startReviewBtn).toBeFocused()
+
+        // Open Manage, clear deck, and close via Close button -> banner unmounts, focus falls back to #main-content
+        const manageBtn = banner.getByRole('button', { name: 'Manage', exact: true })
+        await manageBtn.focus()
+        await page.keyboard.press('Enter')
+
+        const dialog = page.getByTestId('review-deck-manager-dialog')
+        await expect(dialog).toBeVisible()
+        const clearDeckBtn = dialog.getByRole('button', { name: 'Clear deck', exact: true })
+        await clearDeckBtn.focus()
+        await page.keyboard.press('Enter')
+        await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused()
+        await page.keyboard.press('Shift+Tab')
+        await page.keyboard.press('Enter')
+
+        const closeBtn = dialog.getByRole('button', { name: 'Close settings', exact: true })
+        await expect(closeBtn).toBeFocused()
+        await page.keyboard.press('Enter')
+        await expect(dialog).toBeHidden()
+        await expect(banner).toBeHidden()
+        await expect(page.locator('#main-content')).toBeFocused()
+    })
+
+    test('/kanji restores focus on ReviewDeckBanner cancel and falls back to #main-content on emptied dialog Escape', async ({ page }) => {
+        await page.route('**/data/kanji/n5.json', route => route.fulfill({ json: kanji }))
+        await page.addInitScript((kanjiDeck) => {
+            localStorage.setItem('review-deck-kanji-v1', JSON.stringify(kanjiDeck))
+        }, seededKanjiDeck)
+
+        await page.goto('/kanji')
+        const firstOption = page.locator('#kanji-options button').first()
+        await expect(firstOption).toBeVisible()
+        await expect(page.locator('#main-content[data-hydrated]')).toBeAttached()
+
+        // Answer once so session is in progress
+        await firstOption.focus()
+        await page.keyboard.press('Enter')
+
+        const banner = page.getByTestId('review-deck-banner')
+        await expect(banner).toBeVisible()
+        const startReviewBtn = banner.getByRole('button', { name: 'Review saved & missed', exact: true })
+        await startReviewBtn.focus()
+        await page.keyboard.press('Enter')
+
+        await page.keyboard.press('Tab')
+        const cancelBtn = banner.getByRole('button', { name: 'Cancel', exact: true })
+        await expect(cancelBtn).toBeFocused()
+        await page.keyboard.press('Enter')
+        await expect(startReviewBtn).toBeFocused()
+
+        // Open Manage, remove last kanji row -> focus moves to previous row's remove button
+        const manageBtn = banner.getByRole('button', { name: 'Manage', exact: true })
+        await manageBtn.focus()
+        await page.keyboard.press('Enter')
+
+        const dialog = page.getByTestId('review-deck-manager-dialog')
+        await expect(dialog).toBeVisible()
+        const removeLast = dialog.getByRole('button', { name: 'Remove 川 from review deck', exact: true })
+        await removeLast.focus()
+        await page.keyboard.press('Enter')
+        await expect(dialog.getByRole('button', { name: 'Remove 山 from review deck', exact: true })).toBeFocused()
+
+        // Clear remaining deck (1 or 2 items depending on whether round 1 was missed) -> focus moves to Close button
+        const clearDeckBtn = dialog.getByRole('button', { name: 'Clear deck', exact: true })
+        await clearDeckBtn.focus()
+        await page.keyboard.press('Enter')
+        await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused()
+        await page.keyboard.press('Shift+Tab')
+        await page.keyboard.press('Enter')
+        await expect(dialog.getByRole('button', { name: 'Close settings', exact: true })).toBeFocused()
+
+        await page.keyboard.press('Escape')
+        await expect(dialog).toBeHidden()
+        await expect(banner).toBeHidden()
+        await expect(page.locator('#main-content')).toBeFocused()
+    })
+})

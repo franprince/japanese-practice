@@ -26,12 +26,33 @@ function DialogOverlay({
   )
 }
 
+export type DialogFocusTarget = React.RefObject<HTMLElement | null> | (() => HTMLElement | null)
+
+function isElementDisabled(element: HTMLElement): boolean {
+  return (
+    ("disabled" in element && Boolean((element as HTMLButtonElement | HTMLInputElement).disabled)) ||
+    element.getAttribute("aria-disabled") === "true"
+  )
+}
+
+function canFocusElement(element: HTMLElement | null): element is HTMLElement {
+  return Boolean(element && element.isConnected && !isElementDisabled(element))
+}
+
+function resolveFocusTarget(target?: DialogFocusTarget): HTMLElement | null {
+  if (!target) return null
+  return typeof target === "function" ? target() : target.current
+}
+
 function DialogContent({
   className,
   onOpenAutoFocus,
   onCloseAutoFocus,
+  fallbackFocusTarget,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content>) {
+}: React.ComponentProps<typeof DialogPrimitive.Content> & {
+  fallbackFocusTarget?: DialogFocusTarget
+}) {
   const returnFocusRef = React.useRef<HTMLElement | null>(null)
 
   return (
@@ -39,16 +60,37 @@ function DialogContent({
       data-slot="dialog-content"
       aria-modal={props["aria-modal"] ?? true}
       onOpenAutoFocus={(event) => {
-        if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
+        if (
+          typeof document !== "undefined" &&
+          document.activeElement instanceof HTMLElement &&
+          document.activeElement !== document.body &&
+          document.activeElement !== document.documentElement
+        ) {
           returnFocusRef.current = document.activeElement
         }
         onOpenAutoFocus?.(event)
       }}
       onCloseAutoFocus={(event) => {
         onCloseAutoFocus?.(event)
-        if (!event.defaultPrevented && returnFocusRef.current?.isConnected) {
+        if (event.defaultPrevented) return
+
+        if (canFocusElement(returnFocusRef.current)) {
           event.preventDefault()
           returnFocusRef.current.focus()
+          return
+        }
+
+        const configuredFallback = resolveFocusTarget(fallbackFocusTarget)
+        if (canFocusElement(configuredFallback)) {
+          event.preventDefault()
+          configuredFallback.focus()
+          return
+        }
+
+        const mainFallback = typeof document !== "undefined" ? document.getElementById("main-content") : null
+        if (canFocusElement(mainFallback)) {
+          event.preventDefault()
+          mainFallback.focus()
         }
       }}
       className={cn(

@@ -1,6 +1,6 @@
 "use client"
 
-import { memo, useId, useState } from "react"
+import { memo, useEffect, useId, useRef, useState } from "react"
 import { Bookmark, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useAnnounce } from "@/components/ui/live-region"
@@ -28,6 +28,17 @@ export const ReviewDeckBanner = memo(function ReviewDeckBanner({
   const announce = useAnnounce()
   const confirmId = useId()
   const [confirmRequested, setConfirmRequested] = useState(false)
+  const startButtonRef = useRef<HTMLButtonElement | null>(null)
+  const focusFrameRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (focusFrameRef.current !== null) {
+        cancelAnimationFrame(focusFrameRef.current)
+      }
+    }
+  }, [])
+
   if (confirmRequested && !inProgress) setConfirmRequested(false)
   const confirming = confirmRequested && inProgress
 
@@ -41,6 +52,20 @@ export const ReviewDeckBanner = memo(function ReviewDeckBanner({
     }
     setConfirmRequested(false)
     onStartReview()
+  }
+
+  const cancelConfirm = () => {
+    setConfirmRequested(false)
+    if (focusFrameRef.current !== null) {
+      cancelAnimationFrame(focusFrameRef.current)
+    }
+    focusFrameRef.current = requestAnimationFrame(() => {
+      focusFrameRef.current = null
+      const button = startButtonRef.current
+      if (button && button.isConnected && !button.disabled) {
+        button.focus()
+      }
+    })
   }
 
   return (
@@ -89,6 +114,7 @@ export const ReviewDeckBanner = memo(function ReviewDeckBanner({
             </Button>
           )}
           <Button
+            ref={startButtonRef}
             type="button"
             variant="outline"
             size="sm"
@@ -104,7 +130,7 @@ export const ReviewDeckBanner = memo(function ReviewDeckBanner({
               variant="ghost"
               size="sm"
               className="min-h-9 text-xs"
-              onClick={() => setConfirmRequested(false)}
+              onClick={cancelConfirm}
             >
               {t("common.cancel")}
             </Button>
