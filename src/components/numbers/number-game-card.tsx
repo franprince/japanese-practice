@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { NumberPad } from "@/components/numbers/number-pad"
 import { ArrowRight, SkipForward } from "lucide-react"
 import {
+  getKanjiNumberPadKeys,
   numberPadKeysArabic,
   type Difficulty,
 } from "@/lib/japanese/numbers"
@@ -155,7 +156,7 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
               disabled={showResult || disableNext}
               shuffleNumbers={shuffleNumbers}
               onShuffleChange={mode === "arabicToKanji" ? setShuffleNumbers : undefined}
-              keys={mode === "arabicToKanji" ? undefined : numberPadKeysArabic}
+              keys={mode === "arabicToKanji" ? getKanjiNumberPadKeys(difficulty) : numberPadKeysArabic}
               keyLang={mode === "arabicToKanji" ? "ja" : undefined}
               disableShuffle={mode === "kanjiToArabic"}
             />
