@@ -103,7 +103,7 @@ describe("NumberGameCard difficulty-scoped keypad", () => {
     ["medium", 10, ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"]],
     ["hard", 11, ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "百"]],
     ["expert", 13, ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "百", "千", "万"]],
-  ] as const)("renders %i kanji keys on %s difficulty in arabicToKanji mode and omits 〇", (difficulty, count, expected) => {
+  ] as const)("renders %s difficulty with %i kanji keys in arabicToKanji mode and omits 〇", (difficulty, count, expected) => {
     localStorage.setItem(NUMBERS_SHUFFLE_STORAGE_KEY, "false")
     const { container } = render(
       <I18nProvider initialLang="en">
