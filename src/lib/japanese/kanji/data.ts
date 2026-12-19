@@ -4,7 +4,7 @@ import type { KanjiEntry } from "@/types/japanese"
 
 export type { KanjiEntry, KanjiDifficulty } from "@/types/japanese"
 
-const CACHE_PREFIX = "kanji-level-"
+const CACHE_PREFIX = "kanji-level-v2-"
 const CACHE_EXPIRY_DAYS = 7
 const CACHE_EXPIRY_MS = CACHE_EXPIRY_DAYS * 24 * 60 * 60 * 1000
 
@@ -146,7 +146,9 @@ async function fetchWithRetry(url: string, maxRetries = 3): Promise<Response> {
 
   for (let attempt = 0; attempt < maxRetries; attempt++) {
     try {
-      const response = await fetch(url)
+      // On an IndexedDB miss, refresh the HTTP cache too. Its lifetime
+      // can span a dataset revision even when the IndexedDB key changes.
+      const response = await fetch(url, { cache: "reload" })
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`)
       }

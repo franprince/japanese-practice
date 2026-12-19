@@ -148,7 +148,7 @@ describe("Kanji IndexedDB cache transactions and connection closing", () => {
 
         harness.fireTransaction("complete")
         expect(await pending).toEqual(expected)
-        expect(harness.storeGet).toHaveBeenCalledWith("kanji-level-n5")
+        expect(harness.storeGet).toHaveBeenCalledWith("kanji-level-v2-n5")
         expect(harness.close).toHaveBeenCalledTimes(1)
     })
 
@@ -179,7 +179,7 @@ describe("Kanji IndexedDB cache transactions and connection closing", () => {
     })
 
     it("waits for tx.oncomplete rather than req.onsuccess on writeKanjiCache and closes the database", async () => {
-        const harness = createKanjiIdbHarness<IDBValidKey>("kanji-level-n5")
+        const harness = createKanjiIdbHarness<IDBValidKey>("kanji-level-v2-n5")
         const entries = [entry("火"), entry("木")]
 
         let settled = false
@@ -198,7 +198,7 @@ describe("Kanji IndexedDB cache transactions and connection closing", () => {
         expect(settled).toBe(true)
         expect(harness.storePut).toHaveBeenCalledWith(
             { data: entries, timestamp: 50_000 },
-            "kanji-level-n5",
+            "kanji-level-v2-n5",
         )
         expect(harness.close).toHaveBeenCalledTimes(1)
     })
@@ -429,8 +429,8 @@ describe("loadKanjiByLevels batching, connection reuse, and memory seeding", () 
             expect(idb.openCalls).toBe(1)
             expect(idb.closeCalls).toBe(0)
             expect(idb.transactions).toEqual([
-                { mode: "readonly", keys: ["kanji-level-n4", "kanji-level-n3", "kanji-level-n2", "kanji-level-n1"] },
-                { mode: "readwrite", keys: ["kanji-level-n4", "kanji-level-n3", "kanji-level-n2", "kanji-level-n1"] },
+                { mode: "readonly", keys: ["kanji-level-v2-n4", "kanji-level-v2-n3", "kanji-level-v2-n2", "kanji-level-v2-n1"] },
+                { mode: "readwrite", keys: ["kanji-level-v2-n4", "kanji-level-v2-n3", "kanji-level-v2-n2", "kanji-level-v2-n1"] },
             ])
             expect(fetchedUrls.sort()).toEqual([
                 "/kanji-n1.json",
@@ -453,7 +453,7 @@ describe("loadKanjiByLevels batching, connection reuse, and memory seeding", () 
             expect(idb.closeCalls).toBe(0)
             expect(fetchedUrls.length - fetchCountBeforeWarm).toBe(0)
             expect(idb.transactions.slice(txCountBeforeWarm)).toEqual([
-                { mode: "readonly", keys: ["kanji-level-n4", "kanji-level-n3", "kanji-level-n2", "kanji-level-n1"] },
+                { mode: "readonly", keys: ["kanji-level-v2-n4", "kanji-level-v2-n3", "kanji-level-v2-n2", "kanji-level-v2-n1"] },
             ])
         } finally {
             fetchSpy.mockRestore()

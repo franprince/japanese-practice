@@ -152,7 +152,7 @@ test.describe('Kanji IndexedDB cache lifecycle', () => {
             open.onsuccess = () => {
                 const db = open.result
                 const tx = db.transaction('kanjiData', 'readonly')
-                const read = tx.objectStore('kanjiData').get('kanji-level-n4')
+                const read = tx.objectStore('kanjiData').get('kanji-level-v2-n4')
                 tx.oncomplete = () => {
                     const entries = (read.result as { data?: unknown[] } | undefined)?.data ?? []
                     db.close()

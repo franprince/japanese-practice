@@ -225,7 +225,7 @@ describe("game hooks with reducer-backed sessions", () => {
                 return { session, game }
             })
             await waitFor(() => expect(result.current.game.currentKanji).not.toBeNull())
-            expect(fetchSpy).toHaveBeenCalledWith("/kanji-n5.json")
+            expect(fetchSpy).toHaveBeenCalledWith("/kanji-n5.json", { cache: "reload" })
             expect(result.current.game.options).toHaveLength(3)
             expect(result.current.game.options.every(option => Boolean(option.reading))).toBe(true)
             const correct = result.current.game.currentKanji!

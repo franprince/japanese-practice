@@ -77,7 +77,7 @@ function isValidWordQuestion(value: unknown): value is WordQuestion {
   return true
 }
 
-function isValidKanjiEntry(value: unknown): value is KanjiEntry {
+export function isValidKanjiEntry(value: unknown): value is KanjiEntry {
   if (!value || typeof value !== "object") return false
   const k = value as Record<string, unknown>
   if (!isNonEmptyString(k.char)) return false
