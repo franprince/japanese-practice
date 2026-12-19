@@ -1,5 +1,5 @@
 "use client"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useI18n } from "@/lib/i18n"
 import type { GameMode, WordsGameType } from "@/types/game"
 import type { WordFilter, CharacterGroup } from "@/lib/japanese/words"
@@ -27,17 +27,32 @@ function WordsSettingsDraft({ onOpenChange, mode, gameType, playMode, targetCoun
   const [localPlayMode, setLocalPlayMode] = useState(playMode)
   const [localTargetCount, setLocalTargetCount] = useState(targetCount)
   const [localFilter, setLocalFilter] = useState(filter)
+  const prevModeRef = useRef(localMode)
+
+  useEffect(() => {
+    const prevMode = prevModeRef.current
+    prevModeRef.current = localMode
+    if (localMode === "custom" && prevMode !== "custom") {
+      ref.current?.scrollIntoView?.({ behavior: "smooth", block: "start" })
+    }
+  }, [localMode])
+
   const subjectChanged = localMode !== mode || localGameType !== gameType || JSON.stringify(localFilter) !== JSON.stringify(filter)
   const pacingChanged = localPlayMode !== playMode || localTargetCount !== targetCount
   const restarts = subjectChanged || (pacingChanged && pacingChangeRestartsSession({ reviewing, playMode }, localPlayMode))
   return <PracticeSettingsDialog open onOpenChange={onOpenChange} showRestartNotice={hasActiveSession && restarts} invalid={localMode === "custom" && !localFilter.selectedGroups.length} onApply={() => {
     onApply(localMode, localGameType, localPlayMode, localTargetCount, localFilter); onOpenChange(false)
   }}>
-    <ModeSection mode={localMode} gameType={localGameType} onModeChange={setLocalMode} onGameTypeChange={setLocalGameType} />
-    {localGameType === "words" && <p className="text-sm text-muted-foreground">{t("practice.downloadHint")}</p>}
+    <ModeSection
+      mode={localMode}
+      gameType={localGameType}
+      onModeChange={setLocalMode}
+      onGameTypeChange={setLocalGameType}
+      afterSubject={localMode === "custom" ? <section className="space-y-3"><h3 className="font-semibold">{t("practice.advanced")}</h3>
+        <FilterSection mode={localMode} gameType={localGameType} filter={localFilter} characterGroups={characterGroups} onFilterChange={setLocalFilter} sectionRef={ref} />
+      </section> : null}
+    />
+    {localGameType === "words" && <p className="text-xs text-muted-foreground sm:text-sm">{t("practice.downloadHint")}</p>}
     <SessionSection playMode={localPlayMode} targetCount={localTargetCount} onPlayModeChange={setLocalPlayMode} onTargetCountChange={setLocalTargetCount} />
-    {localMode === "custom" && <section className="space-y-3"><h3 className="font-semibold">{t("practice.advanced")}</h3>
-      <FilterSection mode={localMode} gameType={localGameType} filter={localFilter} characterGroups={characterGroups} onFilterChange={setLocalFilter} sectionRef={ref} />
-    </section>}
   </PracticeSettingsDialog>
 }

@@ -45,7 +45,7 @@ export function PracticePageShell<Kind extends PracticeKind, Question>({ kind, k
     defaultPlayMode: settings.playMode,
     ...(reviewDeck && { questionKey: keyOf, onPersistMissed, onPersistMastered: removeMissedFromDeck }),
   })
-  const { startReviewWith } = session
+  const { startReviewWith, resetSession, updatePacing } = session
   const [managerOpen, setManagerOpen] = useState(false)
   const startDeckReview = useCallback(() => {
     if (!deckQuestions.length) return
@@ -65,10 +65,26 @@ export function PracticePageShell<Kind extends PracticeKind, Question>({ kind, k
     window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname)
   }, [hydrated, reviewDeck, startDeckReview])
   const [focusCardOnMount, setFocusCardOnMount] = useState(false)
-  const restart = () => {
+  const restart = useCallback(() => {
     setFocusCardOnMount(false)
-    session.resetSession(settings.playMode, settings.targetCount)
-  }
+    resetSession(settings.playMode, settings.targetCount)
+  }, [resetSession, settings.playMode, settings.targetCount])
+  const openManager = useCallback(() => setManagerOpen(true), [])
+  const handleApplySettings = useCallback((next: PracticeSettingsByKind[Kind]) => {
+    setFocusCardOnMount(false)
+    saveSettings(next)
+    if (hasSubjectSettingsChanged(settings, next)) resetSession(next.playMode, next.targetCount)
+    else updatePacing(next.playMode, next.targetCount)
+  }, [saveSettings, settings, resetSession, updatePacing])
+  const renderSettingsContent = useCallback(
+    (draft: PracticeSettingsByKind[Kind], update: (next: Partial<PracticeSettingsByKind[Kind]>) => void) => (
+      <div className="space-y-3">
+        <h3 className="text-sm font-medium">{t("practice.subject")}</h3>
+        {renderSubjectSettings(draft, update, t)}
+      </div>
+    ),
+    [renderSubjectSettings, t],
+  )
   const cardSessionProps: PracticeCardSessionProps<Question> = { sessionId: session.sessionId, onSessionEvent: session.handleSessionEvent, reviewQuestions: session.reviewQuestions, onQuestionMissed: session.onQuestionMissed, onQuestionCorrect: session.onQuestionCorrect, disableNext: session.sessionComplete, focusOnMount: focusCardOnMount }
   return <GamePageLayout
     kicker={kicker}
@@ -83,24 +99,16 @@ export function PracticePageShell<Kind extends PracticeKind, Question>({ kind, k
         inProgress={session.answeredCount > 0 && !session.sessionComplete}
         onStartReview={startDeckReview}
         onExitReview={restart}
-        onManage={() => setManagerOpen(true)}
+        onManage={openManager}
       />
     )}
     settingsTrigger={<PracticeSettings
       settings={settings}
       hasActiveSession={session.answeredCount > 0 && !session.sessionComplete}
       reviewing={session.reviewing}
-      onApply={next => {
-        setFocusCardOnMount(false)
-        saveSettings(next)
-        if (hasSubjectSettingsChanged(settings, next)) session.resetSession(next.playMode, next.targetCount)
-        else session.updatePacing(next.playMode, next.targetCount)
-      }}
+      onApply={handleApplySettings}
     >
-      {(draft, update) => <div className="space-y-3">
-        <h3 className="text-sm font-medium">{t("practice.subject")}</h3>
-        {renderSubjectSettings(draft, update, t)}
-      </div>}
+      {renderSettingsContent}
     </PracticeSettings>}
     stats={<StatsDisplay {...session} />}
   >

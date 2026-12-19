@@ -1,14 +1,16 @@
 "use client"
 import { useEffect, useId, useRef, useState } from "react"
 import { ChevronDown, Palette } from "lucide-react"
-import { useTheme, type Theme } from "@/lib/theme"
+import { DARK_THEMES, LIGHT_THEMES, THEME_SWATCHES, useTheme, type Theme } from "@/lib/theme"
 import { useI18n } from "@/lib/i18n"
 import { Button } from "@/components/ui/button"
 
-// Notebook is the default theme. The old dark default is now "midnight"; a stored "default" no longer validates, so those users fall back to Notebook.
-const themes: Theme[] = ["notebook", "daylight", "lavender", "mint", "notebook-dark", "notebook-indigo", "midnight", "sakura", "ocean", "forest", "sunset"]
-const firstDarkIndex = themes.indexOf("notebook-dark")
 const VIEWPORT_MARGIN = 16
+
+const THEME_GROUPS: ReadonlyArray<{ titleKey: "themes.light.title" | "themes.dark.title"; options: readonly Theme[] }> = [
+  { titleKey: "themes.light.title", options: LIGHT_THEMES },
+  { titleKey: "themes.dark.title", options: DARK_THEMES },
+]
 
 export function ThemeSwitcher() {
   const { theme, setTheme } = useTheme()
@@ -101,7 +103,7 @@ export function ThemeSwitcher() {
           id={panelId}
           role="dialog"
           aria-label={prefix}
-          className="absolute right-0 top-full z-[110] mt-1.5 max-h-[70dvh] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border bg-popover p-2 text-popover-foreground shadow-lg"
+          className="absolute right-0 top-full z-[110] mt-1.5 max-h-[75dvh] w-[344px] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border bg-popover p-3 text-popover-foreground shadow-lg sm:w-[376px]"
           onKeyDown={event => {
             event.stopPropagation()
             if (event.key === "Escape") {
@@ -111,26 +113,52 @@ export function ThemeSwitcher() {
             }
           }}
         >
-          {themes.map((option, index) => (
-            <div key={option}>
-              {(index === 0 || index === firstDarkIndex) && (
-                <p className="px-3 py-2 text-sm font-semibold text-muted-foreground">
-                  {t(index === 0 ? "themes.light.title" : "themes.dark.title")}
-                </p>
-              )}
-              <button
-                type="button"
-                aria-pressed={theme === option}
-                onClick={() => {
-                  setTheme(option)
-                  setOpen(false)
-                  triggerRef.current?.focus()
-                }}
-                className="min-h-11 w-full rounded-lg px-3 py-2 text-left hover:bg-secondary aria-pressed:bg-secondary"
-              >
-                <span className="block text-sm font-medium">{t(`themes.${option}.label`)}</span>
-                <span className="block text-xs text-muted-foreground">{t(`themes.${option}.description`)}</span>
-              </button>
+          {THEME_GROUPS.map((group, groupIndex) => (
+            <div key={group.titleKey} className={groupIndex > 0 ? "mt-3" : undefined}>
+              <p className="px-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                {t(group.titleKey)}
+              </p>
+              <div className="grid grid-cols-2 gap-1.5">
+                {group.options.map(option => {
+                  const swatch = THEME_SWATCHES[option]
+                  return (
+                    <button
+                      key={option}
+                      type="button"
+                      aria-pressed={theme === option}
+                      onClick={() => {
+                        setTheme(option)
+                        setOpen(false)
+                        triggerRef.current?.focus()
+                      }}
+                      className="flex min-h-11 w-full flex-col justify-center rounded-lg border border-transparent px-2.5 py-1.5 text-left transition-colors hover:bg-secondary aria-pressed:border-primary aria-pressed:bg-secondary"
+                    >
+                      <span className="flex w-full items-center justify-between gap-1.5">
+                        <span className="min-w-0 truncate text-xs font-semibold leading-tight">
+                          {t(`themes.${option}.label`)}
+                        </span>
+                        <span aria-hidden="true" data-theme-swatches={option} className="flex shrink-0 items-center gap-1">
+                          <span
+                            className="size-2.5 rounded-full border border-foreground/25"
+                            style={{ backgroundColor: swatch.background }}
+                          />
+                          <span
+                            className="size-2.5 rounded-full border border-foreground/25"
+                            style={{ backgroundColor: swatch.card }}
+                          />
+                          <span
+                            className="size-2.5 rounded-full border border-foreground/25"
+                            style={{ backgroundColor: swatch.primary }}
+                          />
+                        </span>
+                      </span>
+                      <span className="mt-0.5 block w-full truncate text-[11px] text-muted-foreground">
+                        {t(`themes.${option}.description`)}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
             </div>
           ))}
         </div>
