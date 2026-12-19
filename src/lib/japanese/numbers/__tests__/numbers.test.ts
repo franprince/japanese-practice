@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test"
-import { arabicToJapanese, difficultyRanges, getNumberReading, japaneseToArabic } from "../numbers"
+import { arabicToJapanese, difficultyRanges, getKanjiNumberPadKeys, getNumberReading, japaneseToArabic } from "../numbers"
 
 describe("japaneseToArabic", () => {
     it("round-trips every generated practice numeral", () => {
@@ -8,21 +8,44 @@ describe("japaneseToArabic", () => {
         }
     })
 
+    it("preserves standalone zero conversion", () => {
+        expect(arabicToJapanese(0)).toBe("〇")
+        expect(japaneseToArabic("〇")).toBe(0)
+        expect(japaneseToArabic("零")).toBe(0)
+    })
+
     it.each([
-        ["〇", 0], ["零", 0], ["十", 10], ["一十", 10],
-        ["百", 100], ["一百", 100], ["千", 1000], ["一千", 1000],
-        ["万", 10000], ["一万", 10000], ["二万三千四百五十六", 23456],
-        ["一万一千一百一十一", 11111], ["一万三", 10003], ["十万", 100000],
+        ["〇", 0], ["零", 0], ["十", 10],
+        ["百", 100], ["千", 1000],
+        ["一万", 10000], ["二万", 20000], ["九万", 90000],
+        ["二万三千四百五十六", 23456],
+        ["一万千百十一", 11111], ["一万三", 10003], ["十万", 100000],
     ])("accepts valid unit notation %s", (input, expected) => {
         expect(japaneseToArabic(input)).toBe(expected)
     })
 
     it.each([
         "", "一二", "九一", "十十", "百百", "十百", "百千", "千十百",
-        "二千一千", "万万", "一万一万", "〇十", "零百", "一〇", "零一",
+        "二千一千", "万", "万万", "一万一万", "一十", "一百", "一千",
+        "一十一", "一万一千一百一十一", "一十万",
+        "〇十", "零百", "一〇", "零一",
         "一万〇一", "一百二三", "abc", "一a", "一 二", "-一",
-    ])("rejects malformed or unknown notation %s", input => {
+    ])("rejects malformed or ungrammatical notation %s", input => {
         expect(japaneseToArabic(input)).toBe(-1)
+    })
+})
+
+describe("getKanjiNumberPadKeys", () => {
+    it.each([
+        ["easy", ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"]],
+        ["medium", ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"]],
+        ["hard", ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "百"]],
+        ["expert", ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "百", "千", "万"]],
+    ] as const)("returns only valid kanji keys for %s and omits 〇", (difficulty, expectedChars) => {
+        const keys = getKanjiNumberPadKeys(difficulty)
+        const chars = keys.map(key => key.char)
+        expect(chars).toEqual([...expectedChars])
+        expect(chars).not.toContain("〇")
     })
 })
 
