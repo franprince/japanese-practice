@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { Trash2, X } from "lucide-react"
 import {
   Dialog,
@@ -64,6 +64,38 @@ export function ReviewDeckManagerDialog({
   const [filter, setFilter] = useState<SourceFilter>("all")
   const [confirmingClear, setConfirmingClear] = useState(false)
 
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null)
+  const allFilterButtonRef = useRef<HTMLButtonElement | null>(null)
+  const clearDeckButtonRef = useRef<HTMLButtonElement | null>(null)
+  const cancelClearButtonRef = useRef<HTMLButtonElement | null>(null)
+  const removeButtonRefs = useRef(new Map<string, HTMLButtonElement>())
+  const focusFrameRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (focusFrameRef.current !== null) {
+        cancelAnimationFrame(focusFrameRef.current)
+      }
+    }
+  }, [])
+
+  const scheduleFocus = (getTarget: () => HTMLElement | null | undefined) => {
+    if (focusFrameRef.current !== null) {
+      cancelAnimationFrame(focusFrameRef.current)
+    }
+    focusFrameRef.current = requestAnimationFrame(() => {
+      focusFrameRef.current = null
+      const target = getTarget()
+      if (
+        target &&
+        target.isConnected &&
+        !("disabled" in target && Boolean((target as HTMLButtonElement).disabled))
+      ) {
+        target.focus()
+      }
+    })
+  }
+
   const defaultKind: ReviewDeckKind = kind ?? (wordsDeck.count > 0 ? "words" : kanjiDeck.count > 0 ? "kanji" : "words")
   const activeKind: ReviewDeckKind = kind ?? selectedKind ?? defaultKind
 
@@ -78,6 +110,10 @@ export function ReviewDeckManagerDialog({
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
+      if (focusFrameRef.current !== null) {
+        cancelAnimationFrame(focusFrameRef.current)
+        focusFrameRef.current = null
+      }
       setConfirmingClear(false)
       setFilter("all")
       setSelectedKind(null)
@@ -97,10 +133,26 @@ export function ReviewDeckManagerDialog({
   }
 
   const handleRemove = (key: string) => {
+    const removedIndex = filteredItems.findIndex((item) => item.key === key)
+    const remainingFiltered = filteredItems.filter((item) => item.key !== key)
+    const nextTotalCount = activeItems.filter((item) => item.key !== key).length
+    const nextKey =
+      remainingFiltered.length > 0
+        ? remainingFiltered[Math.min(Math.max(0, removedIndex), remainingFiltered.length - 1)]?.key
+        : undefined
+
     if (activeKind === "words") wordsDeck.remove(key)
     else kanjiDeck.remove(key)
     setConfirmingClear(false)
     announce(t("reviewDeck.removedFromReview"))
+
+    scheduleFocus(() => {
+      if (nextKey) {
+        const nextRowButton = removeButtonRefs.current.get(nextKey)
+        if (nextRowButton) return nextRowButton
+      }
+      return nextTotalCount > 0 ? allFilterButtonRef.current : closeButtonRef.current
+    })
   }
 
   const clearConfirmPrompt = t(
@@ -112,6 +164,12 @@ export function ReviewDeckManagerDialog({
     if (totalCount === 0) return
     setConfirmingClear(true)
     announce(clearConfirmPrompt)
+    scheduleFocus(() => cancelClearButtonRef.current)
+  }
+
+  const handleCancelClear = () => {
+    setConfirmingClear(false)
+    scheduleFocus(() => clearDeckButtonRef.current)
   }
 
   const handleConfirmClear = () => {
@@ -120,6 +178,7 @@ export function ReviewDeckManagerDialog({
     setConfirmingClear(false)
     setFilter("all")
     announce(t("reviewDeck.deckCleared"))
+    scheduleFocus(() => closeButtonRef.current)
   }
 
   const title = activeKind === "words"
@@ -150,6 +209,7 @@ export function ReviewDeckManagerDialog({
               </DialogDescription>
             </div>
             <Button
+              ref={closeButtonRef}
               type="button"
               variant="ghost"
               size="icon"
@@ -196,6 +256,7 @@ export function ReviewDeckManagerDialog({
               return (
                 <button
                   key={tab.id}
+                  ref={tab.id === "all" ? allFilterButtonRef : undefined}
                   type="button"
                   aria-pressed={active}
                   onClick={() => handleSelectFilter(tab.id)}
@@ -250,6 +311,10 @@ export function ReviewDeckManagerDialog({
                           <div className="flex shrink-0 items-center gap-2.5">
                             <SourceBadge source={item.source} />
                             <Button
+                              ref={(node) => {
+                                if (node) removeButtonRefs.current.set(item.key, node)
+                                else removeButtonRefs.current.delete(item.key)
+                              }}
                               type="button"
                               variant="ghost"
                               size="icon"
@@ -288,6 +353,10 @@ export function ReviewDeckManagerDialog({
                           <div className="flex shrink-0 items-center gap-2.5">
                             <SourceBadge source={item.source} />
                             <Button
+                              ref={(node) => {
+                                if (node) removeButtonRefs.current.set(item.key, node)
+                                else removeButtonRefs.current.delete(item.key)
+                              }}
                               type="button"
                               variant="ghost"
                               size="icon"
@@ -323,17 +392,19 @@ export function ReviewDeckManagerDialog({
                     {t("reviewDeck.clearDeckConfirmAction")}
                   </Button>
                   <Button
+                    ref={cancelClearButtonRef}
                     type="button"
                     variant="ghost"
                     size="sm"
                     className="min-h-9 text-xs"
-                    onClick={() => setConfirmingClear(false)}
+                    onClick={handleCancelClear}
                   >
                     {t("common.cancel")}
                   </Button>
                 </>
               ) : (
                 <Button
+                  ref={clearDeckButtonRef}
                   type="button"
                   variant="outline"
                   size="sm"
