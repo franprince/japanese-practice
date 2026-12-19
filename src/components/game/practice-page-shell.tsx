@@ -1,10 +1,10 @@
 "use client"
 
+import dynamic from "next/dynamic"
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { GamePageLayout } from "@/components/layouts/game-page-layout"
 import { PracticeSettings } from "@/components/game/practice-settings"
 import { ReviewDeckBanner } from "@/components/game/review-deck-banner"
-import { ReviewDeckManagerDialog } from "@/components/game/review-deck-manager-dialog"
 import { SessionProgress } from "@/components/game/session-progress"
 import { SessionSummaryCard } from "@/components/game/session-summary-card"
 import { StatsDisplay } from "@/components/game/stats-display"
@@ -17,6 +17,12 @@ import type { PracticeReviewProps } from "@/hooks/use-mistake-review"
 import type { GameSessionProps } from "@/lib/core/game-session"
 import { useI18n, type TranslationKey } from "@/lib/i18n"
 import { hasSubjectSettingsChanged, type PracticeKind, type PracticeSettingsByKind } from "@/lib/practice-preferences"
+
+const ReviewDeckManagerDialog = dynamic(
+  () => import("./review-deck-manager-dialog").then((m) => m.ReviewDeckManagerDialog),
+  { ssr: false },
+)
+const preloadReviewDeckManagerDialog = () => { import("./review-deck-manager-dialog").catch(() => {}) }
 
 type PracticeCardSessionProps<Question> = GameSessionProps & PracticeReviewProps<Question> & { disableNext: boolean; focusOnMount?: boolean }
 
@@ -100,6 +106,7 @@ export function PracticePageShell<Kind extends PracticeKind, Question>({ kind, k
         onStartReview={startDeckReview}
         onExitReview={restart}
         onManage={openManager}
+        onPreload={preloadReviewDeckManagerDialog}
       />
     )}
     settingsTrigger={<PracticeSettings

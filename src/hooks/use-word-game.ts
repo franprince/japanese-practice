@@ -60,6 +60,7 @@ export interface UseWordGameProps extends GameSessionProps, PracticeReviewProps<
 export interface UseWordGameReturn {
     
     currentWord: JapaneseWord | null
+    isVocabularyWord: boolean
     userInput: string
     setUserInput: (value: string) => void
     feedback: "correct" | "incorrect" | null
@@ -128,6 +129,9 @@ export function useWordGame({
 
     const [currentWord, setCurrentWord] = useState<JapaneseWord | null>(() =>
         matchesInitial ? initialQuestion!.question.word : null,
+    )
+    const [isVocabularyWord, setIsVocabularyWord] = useState<boolean>(() =>
+        Boolean(matchesInitial && initialQuestion!.gameType === "words"),
     )
     const [userInput, setUserInputState] = useState("")
     const userInputRef = useRef("")
@@ -219,7 +223,8 @@ export function useWordGame({
         requestInFlightRef.current = true
         validationRequestRef.current = null
         const index = reviewCursor.current.sessionId === sessionId ? reviewCursor.current.index : 0
-        const question = reviewQuestions?.length ? reviewQuestions[index % reviewQuestions.length]! : await loadWordQuestion({
+        const isFromReview = Boolean(reviewQuestions?.length)
+        const question = isFromReview ? reviewQuestions![index % reviewQuestions!.length]! : await loadWordQuestion({
             mode, gameType, filter: stableFilter, lang: effectiveDatasetLang,
         })
         const { word: rawWord, options: rawOptions } = question
@@ -265,17 +270,20 @@ export function useWordGame({
             setLoadError(true)
             setNoWordsAvailable(false)
             setCurrentWord(null)
+            setIsVocabularyWord(false)
             setDisplayRomaji("")
             setOptions(null)
         } else if (word) {
             setLoadError(false)
             setCurrentWord(word)
+            setIsVocabularyWord(isFromReview || gameType === "words")
             setDisplayRomaji(word.romaji)
             setNoWordsAvailable(false)
             setOptions(nextOptions)
         } else {
             setLoadError(false)
             setCurrentWord(null)
+            setIsVocabularyWord(false)
             setDisplayRomaji("")
             setNoWordsAvailable(true)
             setOptions(null)
@@ -402,6 +410,7 @@ export function useWordGame({
     return {
         
         currentWord,
+        isVocabularyWord,
         userInput: loaded?.sessionId === sessionId ? userInput : "",
         setUserInput,
         feedback,

@@ -12,12 +12,17 @@ afterEach(() => {
   localStorage.clear()
 })
 
-const word = (kana: string, romaji: string, meaning: string): WordQuestion => ({
-  word: { kana, romaji, type: "hiragana", groups: [], meaning },
+const word = (
+  kana: string,
+  romaji: string,
+  meaning: string,
+  meaningLang?: "en" | "es",
+): WordQuestion => ({
+  word: { kana, romaji, type: "hiragana", groups: [], meaning, ...(meaningLang ? { meaningLang } : {}) },
   options: null,
 })
 
-const kanji = (char: string, reading: string, meaning_en: string, meaning_es?: string): KanjiEntry => ({
+const kanji = (char: string, reading: string, meaning_en?: string, meaning_es?: string): KanjiEntry => ({
   char,
   reading,
   meaning_en,
@@ -153,5 +158,80 @@ describe("ReviewDeckManagerDialog", () => {
     expect(within(dialog).queryByRole("radiogroup")).toBeNull()
     expect(within(dialog).getByRole("group", { name: "Filter by source" })).toBeTruthy()
     expect(within(dialog).getByRole("button", { name: "Close review deck" })).toBeTruthy()
+  })
+
+  it("tags cross-language word meanings with LangText across es, ja, and en locales", () => {
+    saveReviewItem("words", word("れんしゅう", "renshuu", "practice", "en"), "saved", 1)
+    saveReviewItem("words", word("みず", "mizu", "agua", "es"), "saved", 2)
+    saveReviewItem("words", word("ぎゅう", "gyuu", "beef / cow"), "missed", 3)
+
+    const cases: Array<{
+      uiLang: Language
+      expected: Record<string, string | null>
+    }> = [
+      {
+        uiLang: "es",
+        expected: { practice: "en", agua: null, "beef / cow": null },
+      },
+      {
+        uiLang: "ja",
+        expected: { practice: "en", agua: "es", "beef / cow": "en" },
+      },
+      {
+        uiLang: "en",
+        expected: { practice: null, agua: "es", "beef / cow": null },
+      },
+    ]
+
+    for (const { uiLang, expected } of cases) {
+      const { unmount } = renderDialog({ kind: "words", lang: uiLang })
+      const dialog = screen.getByRole("dialog")
+
+      for (const [text, expectedLang] of Object.entries(expected)) {
+        expect(within(dialog).getByText(text).getAttribute("lang")).toBe(expectedLang)
+      }
+
+      unmount()
+    }
+  })
+
+  it("tags cross-language kanji meanings and fallback glosses with LangText across es, ja, and en locales", () => {
+    saveReviewItem("kanji", kanji("水", "みず", "water", "agua"), "missed", 1)
+    saveReviewItem("kanji", kanji("火", "ひ", "fire"), "saved", 2)
+    saveReviewItem("kanji", kanji("木", "き", undefined, "árbol"), "missed", 3)
+    saveReviewItem("kanji", kanji("空", "そら"), "saved", 4)
+
+    const cases: Array<{
+      uiLang: Language
+      expected: Record<string, string | null>
+    }> = [
+      {
+        uiLang: "es",
+        expected: { agua: null, fire: "en", árbol: null },
+      },
+      {
+        uiLang: "ja",
+        expected: { water: "en", fire: "en", árbol: "es" },
+      },
+      {
+        uiLang: "en",
+        expected: { water: null, fire: null, árbol: "es" },
+      },
+    ]
+
+    for (const { uiLang, expected } of cases) {
+      const { unmount } = renderDialog({ kind: "kanji", lang: uiLang })
+      const dialog = screen.getByRole("dialog")
+
+      for (const [text, expectedLang] of Object.entries(expected)) {
+        expect(within(dialog).getByText(text).getAttribute("lang")).toBe(expectedLang)
+      }
+
+      const emptyKanjiItem = within(dialog).getByText("空").closest("li")
+      expect(emptyKanjiItem).toBeTruthy()
+      expect(emptyKanjiItem?.querySelector("p")).toBeNull()
+
+      unmount()
+    }
   })
 })
