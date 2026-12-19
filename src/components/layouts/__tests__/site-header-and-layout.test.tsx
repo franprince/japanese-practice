@@ -5,7 +5,7 @@ import { SiteHeader } from "@/components/layouts/site-header"
 import { GamePageLayout } from "@/components/layouts/game-page-layout"
 import { ThemeSwitcher } from "@/components/theme-switcher"
 import { I18nProvider, type Language } from "@/lib/i18n"
-import { ThemeProvider } from "@/lib/theme"
+import { DARK_THEMES, LIGHT_THEMES, THEME_SWATCHES, ThemeProvider } from "@/lib/theme"
 
 afterEach(() => {
   localStorage.clear()
@@ -279,6 +279,55 @@ describe("ThemeSwitcher", () => {
     fireEvent.keyDown(option, { key: "a" })
     fireEvent.keyDown(option, { key: "ArrowDown" })
     expect(parentKeyDown).not.toHaveBeenCalled()
+    unmount()
+  })
+
+  it("renders all light and dark themes in two-column grids with decorative 3-dot swatches matching THEME_SWATCHES", async () => {
+    const { unmount } = renderWithProviders(<ThemeSwitcher />, { lang: "en" })
+    const trigger = await screen.findByRole("button", { name: "Theme: Notebook" })
+
+    fireEvent.click(trigger)
+    const panelId = trigger.getAttribute("aria-controls")!
+    const panel = document.getElementById(panelId)!
+
+    expect(panel.className).toContain("w-[344px]")
+    expect(panel.className).toContain("sm:w-[376px]")
+    expect(panel.className).toContain("max-h-[75dvh]")
+    expect(panel.className).toContain("overflow-y-auto")
+
+    const grids = panel.querySelectorAll(".grid.grid-cols-2")
+    expect(grids).toHaveLength(2)
+    expect(within(grids[0] as HTMLElement).getAllByRole("button")).toHaveLength(LIGHT_THEMES.length)
+    expect(within(grids[1] as HTMLElement).getAllByRole("button")).toHaveLength(DARK_THEMES.length)
+
+    const allThemes = [...LIGHT_THEMES, ...DARK_THEMES]
+    const options = within(panel).getAllByRole("button")
+    expect(options).toHaveLength(allThemes.length)
+
+    const hexToRgb = (hex: string) => {
+      const clean = hex.replace("#", "")
+      return `rgb(${parseInt(clean.slice(0, 2), 16)}, ${parseInt(clean.slice(2, 4), 16)}, ${parseInt(clean.slice(4, 6), 16)})`
+    }
+
+    for (const [index, optionTheme] of allThemes.entries()) {
+      const optionButton = options[index]!
+      expect(optionButton.className).toContain("min-h-11")
+
+      const swatchCluster = optionButton.querySelector(`[data-theme-swatches="${optionTheme}"]`)
+      expect(swatchCluster).not.toBeNull()
+      expect(swatchCluster?.getAttribute("aria-hidden")).toBe("true")
+
+      const dots = swatchCluster!.querySelectorAll("span")
+      expect(dots).toHaveLength(3)
+      const expected = THEME_SWATCHES[optionTheme]
+      const expectedColors = [expected.background, expected.card, expected.primary]
+      dots.forEach((dot, dotIndex) => {
+        const bg = (dot as HTMLElement).style.backgroundColor.toLowerCase()
+        const hex = expectedColors[dotIndex]!.toLowerCase()
+        expect(bg === hex || bg === hexToRgb(hex)).toBe(true)
+      })
+    }
+
     unmount()
   })
 })

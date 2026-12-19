@@ -5,7 +5,7 @@ import { LangText } from '@/components/ui/lang-text'
 import { useAnnounce } from '@/components/ui/live-region'
 import { useI18n as useCoreI18n } from '@/lib/i18n'
 import { useReviewDeck } from '@/hooks/use-review-deck'
-import { createKanjiReviewEntry } from '@/lib/review-deck'
+import { createKanjiReviewEntry } from '@/lib/review-deck-analyzer'
 import { useReaderI18n as useI18n } from '../i18n'
 import { getKanji, getStrokes, wordsWithKanjiAsync, wordsWithKanjiIfReady, type Word } from '../lib/dictionary'
 import { hepburn, toRomaji } from '../lib/japanese'
@@ -183,7 +183,7 @@ export const KanjiDetails = memo(function KanjiDetails({
             }
           >
             <Bookmark aria-hidden="true" className={saved ? 'size-3.5 shrink-0 fill-current' : 'size-3.5 shrink-0'} />
-            <span>{tCore(saved ? 'reviewDeck.savedToReview' : 'reviewDeck.saveToReview')}</span>
+            <span>{tCore(saved ? 'reviewDeck.removeFromReview' : 'reviewDeck.saveToReview')}</span>
           </button>
         </div>
       )}

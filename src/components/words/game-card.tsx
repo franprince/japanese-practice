@@ -78,6 +78,7 @@ export function GameCard({
 
   const {
     currentWord,
+    isVocabularyWord,
     userInput,
     setUserInput,
     feedback,
@@ -301,8 +302,8 @@ export function GameCard({
             const hasErrors = feedback === "incorrect" && Boolean(errorDetails && errorDetails.characters.length > 0)
             const hasDetails = hasErrors || Boolean(currentWord.meaning) || Boolean(currentWord.kanji)
             const reviewQuestion: WordQuestion = { word: currentWord, options: null }
-            const inReviewDeck = wordsDeck.has(reviewQuestion)
-            const resultActions = (
+            const inReviewDeck = isVocabularyWord && wordsDeck.has(reviewQuestion)
+            const resultActions = isVocabularyWord ? (
               <>
                 <button
                   type="button"
@@ -341,7 +342,7 @@ export function GameCard({
                   </a>
                 )}
               </>
-            )
+            ) : undefined
 
             return (
               <ResultDisplay

@@ -1,5 +1,5 @@
 "use client"
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { ArrowLeft } from "lucide-react"
@@ -18,7 +18,7 @@ const MODULE_LINKS: { href: string; labelKey: TranslationKey }[] = [
 const SCROLL_EPSILON = 1
 
 /** Full-width top bar shared by the home page and every practice page. */
-export function SiteHeader({ start, showModules = false, label, className }: { start?: ReactNode; showModules?: boolean; label?: string; className?: string }) {
+export const SiteHeader = memo(function SiteHeader({ start, showModules = false, label, className }: { start?: ReactNode; showModules?: boolean; label?: string; className?: string }) {
   const pathname = usePathname()
   const { lang, t } = useI18n()
   const navRef = useRef<HTMLElement | null>(null)
@@ -154,4 +154,4 @@ export function SiteHeader({ start, showModules = false, label, className }: { s
       </div>
     </div>
   </header>
-}
+})

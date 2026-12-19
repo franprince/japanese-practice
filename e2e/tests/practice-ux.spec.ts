@@ -27,7 +27,8 @@ for (const game of ['words', 'numbers', 'dates', 'kanji'] as const) {
                 await page.getByRole('textbox').fill('zzzz')
                 await page.getByRole('button', { name: 'Check', exact: true }).click()
             } else if (game === 'numbers') {
-                await page.locator('#number-pad').getByRole('button', { name: '万', exact: true }).click()
+                const wrong = prompt === '1' ? '二' : '一'
+                await page.locator('#number-pad').getByRole('button', { name: wrong, exact: true }).click()
                 await page.getByRole('button', { name: 'Check', exact: true }).click()
             } else {
                 const expected = (n5Kanji.find(item => item.char === prompt) ?? kanji.find(item => item.char === prompt))!

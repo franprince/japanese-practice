@@ -13,6 +13,11 @@ import en from "@/locales/en.json"
 import es from "@/locales/es.json"
 import ja from "@/locales/ja.json"
 import { ThemeProvider } from "@/lib/theme"
+import { SiteHeader } from "@/components/layouts/site-header"
+import { PracticeSettingsTrigger } from "@/components/game/practice-settings-trigger"
+import { ReviewDeckBanner } from "@/components/game/review-deck-banner"
+import { saveReviewItem } from "@/lib/review-deck"
+import { practiceKey } from "@/lib/practice-preferences"
 import * as shared from "@/lib/japanese/shared"
 import * as words from "@/lib/japanese/words"
 import type { CharacterGroup } from "@/types/japanese"
@@ -377,4 +382,75 @@ describe("Words mode-aware subtitle", () => {
             }
         })
     }
+})
+
+describe("Words chrome memoization", () => {
+    it("avoids steady-state chrome re-renders on answers and skips", async () => {
+        localStorage.clear()
+        localStorage.setItem(practiceKey("words"), JSON.stringify({
+            version: 1,
+            mode: "hiragana",
+            gameType: "characters",
+            playMode: "session",
+            targetCount: 10,
+            filter: null,
+        }))
+        const sampleWord = { kana: "あ", romaji: "a", type: "hiragana" as const, groups: [] }
+        saveReviewItem("words", { word: sampleWord, options: null }, "missed")
+        const load = spyOn(shared, "getCharacterGroups").mockResolvedValue(groups)
+        const getChar = spyOn(words, "getRandomCharacter").mockResolvedValue(sampleWord)
+        const fetcher = spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(fixtureManifest({ version: 1 }))))
+        const siteHeaderSpy = spyOn(SiteHeader as unknown as { type: (...args: any[]) => any }, "type")
+        const bannerSpy = spyOn(ReviewDeckBanner as unknown as { type: (...args: any[]) => any }, "type")
+        const triggerSpy = spyOn(PracticeSettingsTrigger as unknown as { type: (...args: any[]) => any }, "type")
+        let unmount: (() => void) | undefined
+        try {
+            ;({ unmount } = render(
+                <AppRouterContext.Provider value={router}>
+                    <SearchParamsContext.Provider value={new URLSearchParams()}>
+                        <ThemeProvider>
+                            <I18nProvider initialLang="en">
+                                <WordsPracticeClient initialCharacterGroups={groups} />
+                            </I18nProvider>
+                        </ThemeProvider>
+                    </SearchParamsContext.Provider>
+                </AppRouterContext.Provider>,
+            ))
+            expect((await screen.findByTestId("question-display")).textContent).toBe("あ")
+
+            // Turn 1 transitions inProgress from false -> true
+            const input = screen.getByRole("textbox")
+            fireEvent.change(input, { target: { value: "a" } })
+            fireEvent.keyDown(input, { key: "Enter" })
+            await waitFor(() => expect(screen.getByRole("progressbar").getAttribute("value")).toBe("1"))
+            fireEvent.click(screen.getByRole("button", { name: en.nextWord }))
+            await waitFor(() => expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe(""))
+
+            siteHeaderSpy.mockClear()
+            bannerSpy.mockClear()
+            triggerSpy.mockClear()
+
+            // Turn 2: steady-state correct answer
+            fireEvent.change(screen.getByRole("textbox"), { target: { value: "a" } })
+            fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" })
+            await waitFor(() => expect(screen.getByRole("progressbar").getAttribute("value")).toBe("2"))
+            fireEvent.click(screen.getByRole("button", { name: en.nextWord }))
+            await waitFor(() => expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe(""))
+
+            // Turn 3: steady-state skip
+            fireEvent.click(screen.getByRole("button", { name: en.skip }))
+            await waitFor(() => expect(screen.getByRole("progressbar").getAttribute("value")).toBe("3"))
+
+            expect(siteHeaderSpy).toHaveBeenCalledTimes(0)
+            expect(bannerSpy).toHaveBeenCalledTimes(0)
+            expect(triggerSpy).toHaveBeenCalledTimes(0)
+        } finally {
+            unmount?.()
+            siteHeaderSpy.mockRestore()
+            bannerSpy.mockRestore()
+            triggerSpy.mockRestore()
+            load.mockRestore(); getChar.mockRestore(); fetcher.mockRestore()
+            localStorage.clear()
+        }
+    })
 })

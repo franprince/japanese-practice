@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { NumberPad } from "@/components/numbers/number-pad"
 import { ArrowRight, SkipForward } from "lucide-react"
 import {
+  getKanjiNumberPadKeys,
   numberPadKeysArabic,
   type Difficulty,
 } from "@/lib/japanese/numbers"
@@ -25,7 +26,7 @@ interface NumberGameCardProps extends GameSessionProps, PracticeReviewProps<numb
 }
 
 export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, disableNext = false, focusOnMount = false, reviewQuestions, onQuestionMissed }: NumberGameCardProps) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const announce = useAnnounce()
   const nextButtonRef = useRef<HTMLButtonElement>(null)
   const firstPadKeyRef = useRef<HTMLButtonElement>(null)
@@ -46,7 +47,7 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
     handleSubmit,
     handleNext,
     handleSkip,
-  } = useNumberGame({ difficulty, mode, sessionId, onSessionEvent, disableNext, reviewQuestions, onQuestionMissed })
+  } = useNumberGame({ difficulty, mode, lang, sessionId, onSessionEvent, disableNext, reviewQuestions, onQuestionMissed })
 
   const previousStateRef = useRef({
     initialized: false,
@@ -155,7 +156,7 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
               disabled={showResult || disableNext}
               shuffleNumbers={shuffleNumbers}
               onShuffleChange={mode === "arabicToKanji" ? setShuffleNumbers : undefined}
-              keys={mode === "arabicToKanji" ? undefined : numberPadKeysArabic}
+              keys={mode === "arabicToKanji" ? getKanjiNumberPadKeys(difficulty) : numberPadKeysArabic}
               keyLang={mode === "arabicToKanji" ? "ja" : undefined}
               disableShuffle={mode === "kanjiToArabic"}
             />
