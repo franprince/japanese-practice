@@ -296,4 +296,22 @@ describe('Reader transient status and error announcements', () => {
       expect(assertiveSlots()).toContain('Could not analyze this text. Please try again.')
     })
   })
+
+  it('renders and announces localized Spanish analysis failure without mounting an inline role="alert"', async () => {
+    searchEnglishSpy.mockImplementationOnce(async () => {
+      throw new Error('boom')
+    })
+
+    renderReader('es')
+    const textarea = screen.getByLabelText('Texto para leer')
+    fireEvent.change(textarea, { target: { value: 'hello world' } })
+
+    await waitFor(() => {
+      const cardText = visibleText('No se pudo analizar el texto. Vuelve a intentarlo.')
+      expect(cardText).toBeDefined()
+      expect(cardText?.closest('[role="alert"]')).toBeNull()
+      expect(pageAlerts()).toEqual([])
+      expect(assertiveSlots()).toContain('No se pudo analizar el texto. Vuelve a intentarlo.')
+    })
+  })
 })
