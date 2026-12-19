@@ -498,4 +498,134 @@ describe('searchEnglishAsync and incremental gloss indexing', () => {
       g.scheduler = prevScheduler
     }
   }, 15_000)
+
+  it('indexes pre-normalized glosses with identical parity, zero regex replacements, and zero Set allocations', async () => {
+    const dict = await loadFreshDictionary('async-prenormalized-parity')
+    try {
+      const glossCommon = JSON.parse(readFileSync('public/reader/data/gloss-common.json', 'utf8')) as string[][][]
+      expect(glossCommon.length).toBe(commonRaw.length)
+
+      // Verify addWordEntry allocates zero Sets across all 23,111 entries and deduplicates forms.
+      const OriginalSet = globalThis.Set
+      let setAllocations = 0
+      class CountingSet<T> extends OriginalSet<T> {
+        constructor(values?: readonly T[] | Iterable<T> | null) {
+          super(values)
+          setAllocations++
+        }
+      }
+
+      globalThis.Set = CountingSet as unknown as SetConstructor
+      try {
+        dict.addWords(commonRaw, glossCommon)
+        expect(setAllocations).toBe(0)
+      } finally {
+        globalThis.Set = OriginalSet
+      }
+
+      // Verify indexWord performs zero regex replacements and zero Set allocations on pre-normalized glosses.
+      const replaceSpy = spyOn(String.prototype, 'replace')
+      globalThis.Set = CountingSet as unknown as SetConstructor
+      try {
+        // Pre-normalize query outside the spy check via a simple single-token query, then count calls during indexing.
+        replaceSpy.mockClear()
+        setAllocations = 0
+        const results = await dict.searchEnglishAsync('remember')
+        // Only the query itself calls normalizeGloss (3 regex replacements); indexing 71,827 glosses calls 0.
+        expect(replaceSpy.mock.calls.length).toBe(3)
+        expect(setAllocations).toBe(0)
+        expect(results.map((w) => [w.kanji, w.kana])).toEqual(
+          referenceSearchEnglish(commonWords, 'remember').map((w) => [w.kanji, w.kana]),
+        )
+      } finally {
+        globalThis.Set = OriginalSet
+        replaceSpy.mockRestore()
+      }
+
+      const queries = [
+        'to remember',
+        'water',
+        'to eat',
+        'cat',
+        'new year',
+        'school',
+        'beautiful',
+        'run',
+        'day by day',
+        'computer',
+        'constructor',
+        'toString',
+        'not-a-real-gloss-xyz',
+      ]
+      for (const q of queries) {
+        const actual = await dict.searchEnglishAsync(q)
+        const expected = referenceSearchEnglish(commonWords, q)
+        expect(actual.map((w) => [w.kanji, w.kana])).toEqual(expected.map((w) => [w.kanji, w.kana]))
+        expect(actual.map((w) => w.id)).toEqual(dict.searchEnglish(q).map((w) => w.id))
+      }
+    } finally {
+      dict.resetDictionary()
+    }
+  })
+
+  it('fetches gloss-common.json and gloss-rest.json lazily only when English search runs', async () => {
+    const dict = await loadFreshDictionary('async-lazy-gloss-files')
+    const prevFetch = globalThis.fetch
+    const fetchedUrls: string[] = []
+
+    const coreSample: RawWord[] = [
+      makeWord('記憶', 'きおく', [['(formal) Memory', 'to recall (something)']], { common: true, jlpt: 'N3' }),
+    ]
+    const coreGloss = [[['memory', 'recall']]]
+    const restSample: RawWord[] = [
+      makeWord('回想', 'かいそう', [['to recall', 'reminiscence']], { common: false, jlpt: 'N1' }),
+    ]
+    const restGloss = [[['recall', 'reminiscence']]]
+
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      fetchedUrls.push(url)
+      if (url.endsWith('words-common.json')) return Response.json(coreSample)
+      if (url.endsWith('gloss-common.json')) return Response.json(coreGloss)
+      if (url.endsWith('words-rest.json')) return Response.json(restSample)
+      if (url.endsWith('gloss-rest.json')) return Response.json(restGloss)
+      if (url.endsWith('kanji.json')) return Response.json([])
+      if (url.endsWith('meta.json')) return Response.json({ words: 'test', kanji: 'test', restCount: 1 })
+      return new Response('not found', { status: 404 })
+    }) as typeof fetch
+
+    try {
+      await dict.loadCore()
+      expect(fetchedUrls.some((u) => u.endsWith('gloss-common.json'))).toBe(false)
+
+      const first = await dict.searchEnglishAsync('recall')
+      expect(fetchedUrls.filter((u) => u.endsWith('gloss-common.json'))).toHaveLength(1)
+      expect(first.map((w) => w.kanji[0])).toEqual(['記憶'])
+
+      await dict.loadRest()
+      expect(fetchedUrls.some((u) => u.endsWith('gloss-rest.json'))).toBe(false)
+
+      const second = await dict.searchEnglishAsync('recall')
+      expect(fetchedUrls.filter((u) => u.endsWith('gloss-rest.json'))).toHaveLength(1)
+      expect(second.map((w) => w.kanji[0])).toEqual(['記憶', '回想'])
+    } finally {
+      globalThis.fetch = prevFetch
+    }
+  })
+
+  it('deduplicates duplicate forms across kanji, kana, and hidden in addWordEntry without Set allocations', async () => {
+    const dict = await loadFreshDictionary('add-word-dedup')
+    const dupWord: RawWord = [
+      ['同じ', '同じ'],
+      ['おなじ', '同じ'],
+      [[['noun'], ['same'], []]],
+      1,
+      'N5',
+      ['同じ', 'おなじ', '別表記'],
+    ]
+    dict.addWords([dupWord])
+    expect(dict.lookup('同じ')).toHaveLength(1)
+    expect(dict.lookup('おなじ')).toHaveLength(1)
+    expect(dict.lookup('別表記')).toHaveLength(1)
+  })
 })

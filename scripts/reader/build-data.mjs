@@ -3,6 +3,7 @@
 //  public/reader/data/words-*.json    JMdict entries [kanji[], kana[], senses, flags, jlpt, searchOnly[]?]
 //                              where senses = [[pos labels], [glosses], [notes]]
 //                              and flags bit 1 = common word
+//  public/reader/data/gloss-*.json    pre-normalized trimmed English glosses parallel to words-*.json
 //  public/reader/data/kanji.json      KANJIDIC2 joyo kanji [char, meanings, onyomi, kunyomi, strokes, grade, jlpt]
 //  public/reader/data/strokes/*.json  KanjiVG stroke paths sharded by codePointAt(0) % 64 { char: [path, ...] }
 //
@@ -155,6 +156,27 @@ export function decompressJMdict(path, maxOutputLength = MAX_DECOMPRESSED_BYTES)
   return gunzipSync(readFileSync(path), { maxOutputLength }).toString('utf8')
 }
 
+/**
+ * Normalizes an English gloss string using the exact rules of `normalizeGloss` in
+ * `src/features/reader/lib/dictionary.ts`, returning the trimmed result (without outer spaces).
+ */
+export function normalizeGlossTrimmed(g) {
+  return g
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/^\s*to\s+/, '')
+    .replace(/[^\p{L}\p{N}'-]+/gu, ' ')
+    .trim()
+}
+
+/**
+ * Builds deterministic pre-normalized gloss arrays parallel to raw word tuples:
+ * each word maps to `senses[si][gi]` containing trimmed normalized gloss strings.
+ */
+export function buildPreNormalizedGlosses(rawWords) {
+  return rawWords.map((word) => word[2].map((sense) => sense[1].map(normalizeGlossTrimmed)))
+}
+
 async function main() {
   const require = createRequire(import.meta.url)
   // Ported from Nihongo Rubi; output goes under public/reader so it doesn't mix with the practice data.
@@ -270,6 +292,8 @@ async function main() {
   const rest = words.filter((w) => !(w[3] & COMMON))
   writeFileSync(join(out, 'words-common.json'), JSON.stringify(common))
   writeFileSync(join(out, 'words-rest.json'), JSON.stringify(rest))
+  writeFileSync(join(out, 'gloss-common.json'), JSON.stringify(buildPreNormalizedGlosses(common)))
+  writeFileSync(join(out, 'gloss-rest.json'), JSON.stringify(buildPreNormalizedGlosses(rest)))
 
   const { kanji } = bundled.datasets
   writeFileSync(
