@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, mock } from "bun:test"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { I18nProvider } from "@/lib/i18n"
+import { NUMBERS_SHUFFLE_STORAGE_KEY } from "@/hooks/use-number-game"
 import { NumberGameCard } from "./number-game-card"
 
 afterEach(() => {
@@ -96,12 +97,56 @@ describe("NumberGameCard speech playback", () => {
   })
 })
 
+describe("NumberGameCard difficulty-scoped keypad", () => {
+  it.each([
+    ["easy", 10, ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"]],
+    ["medium", 10, ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"]],
+    ["hard", 11, ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "百"]],
+    ["expert", 13, ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "百", "千", "万"]],
+  ] as const)("renders %s difficulty with %i kanji keys in arabicToKanji mode and omits 〇", (difficulty, count, expected) => {
+    localStorage.setItem(NUMBERS_SHUFFLE_STORAGE_KEY, "false")
+    const { container } = render(
+      <I18nProvider initialLang="en">
+        <NumberGameCard
+          difficulty={difficulty}
+          mode="arabicToKanji"
+          sessionId={1}
+          onSessionEvent={mock()}
+          reviewQuestions={[6]}
+        />
+      </I18nProvider>,
+    )
+
+    const keys = Array.from(container.querySelectorAll("#number-pad button")).map(button => button.textContent)
+    expect(keys).toHaveLength(count)
+    expect(keys).toEqual([...expected])
+    expect(keys).not.toContain("〇")
+  })
+
+  it("keeps all 10 Arabic digit keys in kanjiToArabic mode", () => {
+    const { container } = render(
+      <I18nProvider initialLang="en">
+        <NumberGameCard
+          difficulty="easy"
+          mode="kanjiToArabic"
+          sessionId={1}
+          onSessionEvent={mock()}
+          reviewQuestions={[6]}
+        />
+      </I18nProvider>,
+    )
+
+    const keys = Array.from(container.querySelectorAll("#number-pad button")).map(button => button.textContent)
+    expect(keys).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"])
+  })
+})
+
 describe("NumberGameCard locale formatting", () => {
   it.each([
     ["es" as const, "es-ES", "Comprobar"],
     ["en" as const, "en-US", "Check"],
     ["ja" as const, "ja-JP", "チェック"],
-  ])("formats 5-digit prompts and answers using %s (%s)", (lang, locale, checkLabel) => {
+  ])("formats 5-digit prompts and answers using %s (%s)", async (lang, locale, checkLabel) => {
     const value = 38600
     const expected = value.toLocaleString(locale)
 
@@ -136,7 +181,7 @@ describe("NumberGameCard locale formatting", () => {
     for (const digit of String(value)) {
       fireEvent.click(screen.getByRole("button", { name: digit }))
     }
-    fireEvent.click(screen.getByRole("button", { name: checkLabel }))
+    fireEvent.click(await screen.findByRole("button", { name: checkLabel }))
 
     const resultSheet = container.querySelector(".result-sheet")
     expect(resultSheet).not.toBeNull()

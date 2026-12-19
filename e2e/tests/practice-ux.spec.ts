@@ -27,7 +27,9 @@ for (const game of ['words', 'numbers', 'dates', 'kanji'] as const) {
                 await page.getByRole('textbox').fill('zzzz')
                 await page.getByRole('button', { name: 'Check', exact: true }).click()
             } else if (game === 'numbers') {
-                await page.locator('#number-pad').getByRole('button', { name: '万', exact: true }).click()
+                // 十十 is ungrammatical, so it is always incorrect and uses keys present at every difficulty.
+                await page.locator('#number-pad').getByRole('button', { name: '十', exact: true }).click()
+                await page.locator('#number-pad').getByRole('button', { name: '十', exact: true }).click()
                 await page.getByRole('button', { name: 'Check', exact: true }).click()
             } else {
                 const expected = (n5Kanji.find(item => item.char === prompt) ?? kanji.find(item => item.char === prompt))!
