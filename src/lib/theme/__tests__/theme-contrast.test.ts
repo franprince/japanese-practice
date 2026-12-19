@@ -282,6 +282,40 @@ describe("theme contrast tokens in app/globals.css", () => {
           `${theme}: .ime-candidate-number selected (inherited --card on --foreground)`,
         ).toBeGreaterThanOrEqual(4.5)
       })
+
+      it("meets WCAG 2.1 SC 1.4.3 (>= 4.5:1) for outline and ghost button hover pairs over --card and --background", () => {
+        const fgRgb = resolveColorRgb(requireToken(tokens, "--foreground", theme), tokens)
+        const cardRgb = resolveColorRgb(requireToken(tokens, "--card", theme), tokens)
+        const bgRgb = resolveColorRgb(requireToken(tokens, "--background", theme), tokens)
+        const secondaryRgb = resolveColorRgb(requireToken(tokens, "--secondary", theme), tokens)
+        const mutedRgb = resolveColorRgb(requireToken(tokens, "--muted", theme), tokens)
+
+        const hoverSurfaces: Array<[string, Rgb]> = [
+          ["hover:bg-secondary/60 over --card", blendRgb(secondaryRgb, cardRgb, 0.6)],
+          ["hover:bg-secondary/60 over --background", blendRgb(secondaryRgb, bgRgb, 0.6)],
+          ["hover:bg-secondary/50 over --card", blendRgb(secondaryRgb, cardRgb, 0.5)],
+          ["hover:bg-muted", mutedRgb],
+        ]
+
+        for (const [label, surfaceRgb] of hoverSurfaces) {
+          expect(
+            contrastRatioRgb(fgRgb, surfaceRgb),
+            `${theme}: --foreground on ${label}`,
+          ).toBeGreaterThanOrEqual(4.5)
+        }
+      })
+
+      it("meets >= 3.0:1 contrast for disabled primary button tokens while remaining distinct from enabled primary", () => {
+        const primary = requireToken(tokens, "--primary", theme)
+        const disabledBg = requireToken(tokens, "--primary-disabled", theme)
+        const disabledFg = requireToken(tokens, "--primary-disabled-foreground", theme)
+
+        expect(disabledBg, `${theme}: --primary-disabled should differ from --primary`).not.toBe(primary)
+        expect(
+          contrastRatio(disabledFg, disabledBg),
+          `${theme}: --primary-disabled-foreground (${disabledFg}) vs --primary-disabled (${disabledBg})`,
+        ).toBeGreaterThanOrEqual(3.0)
+      })
     })
   }
 })
@@ -302,6 +336,24 @@ describe("Button destructive variant and focus ring classes", () => {
     const classes = buttonVariants({ variant: "outline" })
     expect(classes).toContain("border-border")
     expect(classes).not.toMatch(/border-(?:border|input|primary|destructive|ring)\/\d+/)
+  })
+
+  it("uses neutral readable hover classes on outline and ghost variants and dedicated disabled tokens on default", () => {
+    for (const variant of ["outline", "ghost"] as const) {
+      const classes = buttonVariants({ variant })
+      expect(classes).toContain("hover:bg-secondary/60")
+      expect(classes).toContain("hover:text-foreground")
+      expect(classes).not.toContain("hover:text-accent-foreground")
+    }
+
+    const defaultClasses = buttonVariants({ variant: "default" })
+    expect(defaultClasses).toContain("disabled:bg-primary-disabled")
+    expect(defaultClasses).toContain("disabled:text-primary-disabled-foreground")
+    expect(defaultClasses).toContain("disabled:opacity-100")
+
+    expect(globalsCss).toContain("--color-primary-disabled: var(--primary-disabled);")
+    expect(globalsCss).toContain("--color-primary-disabled-foreground: var(--primary-disabled-foreground);")
+    expect(globalsCss).not.toMatch(/\.ink-button:disabled\s*\{[^}]*opacity\s*:/)
   })
 
   it("omits unreachable dark: utility classes across all Button variants, Input, and app/globals.css", () => {
