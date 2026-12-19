@@ -1,5 +1,5 @@
 import { useMistakeReview, type ReviewSessionSource } from "./use-mistake-review"
-import { useCallback, useReducer, useRef, useState } from "react"
+import { useCallback, useEffect, useReducer, useRef, useState } from "react"
 import type { TranslationKey } from "@/lib/i18n"
 import { createSession, pacingChangeRestartsSession, sessionReducer, type PlayMode, type SessionOutcomeEvent } from "@/lib/core/game-session"
 
@@ -45,25 +45,30 @@ export function useSessionProgress<Question = never>({
     const { clearReview, setReview } = review
     const reviewing = !!review.review
     const originalTarget = review.review?.originalTarget
+    const latestSessionRef = useRef({ state, reviewing })
+    useEffect(() => {
+        latestSessionRef.current = { state, reviewing }
+    }, [state, reviewing])
     const resetSession = useCallback((playMode?: PlayMode, targetCount?: number) => {
         questionIdOffsetRef.current = 0
         clearReview()
         dispatch({ type: "session-restarted", playMode, targetCount: targetCount ?? originalTarget })
     }, [clearReview, originalTarget])
     const updatePacing = useCallback((nextPlayMode?: PlayMode, nextTargetCount?: number) => {
-        if (pacingChangeRestartsSession({ reviewing, playMode }, nextPlayMode)) {
+        const { state: currentState, reviewing: isReviewing } = latestSessionRef.current
+        if (pacingChangeRestartsSession({ reviewing: isReviewing, playMode: currentState.playMode }, nextPlayMode)) {
             resetSession(nextPlayMode, nextTargetCount)
             return
         }
-        const resolvedPlayMode = nextPlayMode ?? playMode
-        const resolvedTargetCount = nextTargetCount ?? targetCount
+        const resolvedPlayMode = nextPlayMode ?? currentState.playMode
+        const resolvedTargetCount = nextTargetCount ?? currentState.targetCount
         const validTargetCount = Number.isSafeInteger(resolvedTargetCount) && resolvedTargetCount > 0
-        const willBeComplete = resolvedPlayMode === "session" && answeredCount >= resolvedTargetCount
-        if (state.sessionComplete && validTargetCount && !willBeComplete) {
-            questionIdOffsetRef.current = Math.max(0, state.lastQuestionId + 1)
+        const willBeComplete = resolvedPlayMode === "session" && currentState.answeredCount >= resolvedTargetCount
+        if (currentState.sessionComplete && validTargetCount && !willBeComplete) {
+            questionIdOffsetRef.current = Math.max(0, currentState.lastQuestionId + 1)
         }
         dispatch({ type: "pacing-updated", playMode: nextPlayMode, targetCount: nextTargetCount })
-    }, [reviewing, playMode, targetCount, answeredCount, state.sessionComplete, state.lastQuestionId, resetSession])
+    }, [resetSession])
     const setPlayMode = useCallback((playMode: PlayMode) => updatePacing(playMode), [updatePacing])
     const setTargetCount = useCallback((targetCount: number) => updatePacing(undefined, targetCount), [updatePacing])
     const accuracy = answeredCount > 0 ? Math.round((correctCount / answeredCount) * 100) : 0

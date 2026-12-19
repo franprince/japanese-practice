@@ -41,6 +41,26 @@ export const VALID_THEMES = [
   ...DARK_THEMES,
 ] as const satisfies readonly Theme[]
 
+export interface ThemeSwatch {
+  background: string
+  card: string
+  primary: string
+}
+
+export const THEME_SWATCHES: Record<Theme, ThemeSwatch> = {
+  notebook: { background: "#f5f1e6", card: "#fffdf8", primary: "#b5371f" },
+  daylight: { background: "#f5f7f7", card: "#ffffff", primary: "#086a63" },
+  lavender: { background: "#f5f2fa", card: "#ffffff", primary: "#684298" },
+  mint: { background: "#eff7ef", card: "#ffffff", primary: "#31693b" },
+  "notebook-dark": { background: "#161412", card: "#211e1b", primary: "#e06a50" },
+  "notebook-indigo": { background: "#0f1320", card: "#181e2c", primary: "#f0785c" },
+  midnight: { background: "#10191e", card: "#19252c", primary: "#5cddd0" },
+  sakura: { background: "#211922", card: "#302431", primary: "#f3b2d4" },
+  ocean: { background: "#101d2b", card: "#1a2c3e", primary: "#9dceff" },
+  forest: { background: "#152019", card: "#213126", primary: "#b3d9a3" },
+  sunset: { background: "#261c18", card: "#362a24", primary: "#ffc095" },
+}
+
 const DARK_THEME_SET: ReadonlySet<Theme> = new Set<Theme>(DARK_THEMES)
 const VALID_THEME_SET: ReadonlySet<string> = new Set<string>(VALID_THEMES)
 

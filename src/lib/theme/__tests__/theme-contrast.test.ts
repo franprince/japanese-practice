@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative, resolve } from "node:path"
 import { buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { THEME_SWATCHES, VALID_THEMES } from "@/lib/theme"
 import type { Theme } from "@/types/ui"
 
 const ALL_THEMES: Theme[] = [
@@ -282,7 +283,6 @@ describe("theme contrast tokens in app/globals.css", () => {
           `${theme}: .ime-candidate-number selected (inherited --card on --foreground)`,
         ).toBeGreaterThanOrEqual(4.5)
       })
-
       it("meets WCAG 2.1 SC 1.4.3 (>= 4.5:1) for outline and ghost button hover pairs over --card and --background", () => {
         const fgRgb = resolveColorRgb(requireToken(tokens, "--foreground", theme), tokens)
         const cardRgb = resolveColorRgb(requireToken(tokens, "--card", theme), tokens)
@@ -316,8 +316,20 @@ describe("theme contrast tokens in app/globals.css", () => {
           `${theme}: --primary-disabled-foreground (${disabledFg}) vs --primary-disabled (${disabledBg})`,
         ).toBeGreaterThanOrEqual(3.0)
       })
+
+      it("matches THEME_SWATCHES metadata for --background, --card, and --primary", () => {
+        expect(THEME_SWATCHES[theme]).toEqual({
+          background: requireToken(tokens, "--background", theme),
+          card: requireToken(tokens, "--card", theme),
+          primary: requireToken(tokens, "--primary", theme),
+        })
+      })
     })
   }
+
+  it("keeps THEME_SWATCHES keys aligned with VALID_THEMES", () => {
+    expect(Object.keys(THEME_SWATCHES).sort()).toEqual([...VALID_THEMES].sort())
+  })
 })
 
 describe("Button destructive variant and focus ring classes", () => {
