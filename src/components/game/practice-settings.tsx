@@ -1,6 +1,6 @@
 "use client"
 import dynamic from "next/dynamic"
-import { useState, type ReactNode } from "react"
+import { memo, useCallback, useState, type ReactNode } from "react"
 import { PracticeSettingsTrigger } from "./practice-settings-trigger"
 import { SessionSection } from "@/components/game/session-settings-section"
 import { hasSubjectSettingsChanged, type CommonPracticeSettings } from "@/lib/practice-preferences"
@@ -12,7 +12,7 @@ const PracticeSettingsDialog = dynamic(
 )
 const preloadPracticeSettingsDialog = () => { import("./practice-settings-dialog").catch(() => {}) }
 
-export function PracticeSettings<Settings extends CommonPracticeSettings>({ settings, onApply, hasActiveSession = false, reviewing = false, children }: {
+function PracticeSettingsInner<Settings extends CommonPracticeSettings>({ settings, onApply, hasActiveSession = false, reviewing = false, children }: {
   settings: Settings
   onApply: (settings: Settings) => void
   hasActiveSession?: boolean
@@ -20,10 +20,14 @@ export function PracticeSettings<Settings extends CommonPracticeSettings>({ sett
   children: (draft: Settings, update: (next: Partial<Settings>) => void) => ReactNode
 }) {
   const [open, setOpen] = useState(false)
-  return <><PracticeSettingsTrigger onClick={() => setOpen(true)} onPreload={preloadPracticeSettingsDialog} />
-    {open && <SettingsDraft settings={settings} onApply={onApply} hasActiveSession={hasActiveSession} reviewing={reviewing} onClose={() => setOpen(false)}>{children}</SettingsDraft>}
+  const openDialog = useCallback(() => setOpen(true), [])
+  const closeDialog = useCallback(() => setOpen(false), [])
+  return <><PracticeSettingsTrigger onClick={openDialog} onPreload={preloadPracticeSettingsDialog} />
+    {open && <SettingsDraft settings={settings} onApply={onApply} hasActiveSession={hasActiveSession} reviewing={reviewing} onClose={closeDialog}>{children}</SettingsDraft>}
   </>
 }
+
+export const PracticeSettings = memo(PracticeSettingsInner) as typeof PracticeSettingsInner
 function SettingsDraft<Settings extends CommonPracticeSettings>({ settings, onApply, hasActiveSession, reviewing, onClose, children }: {
   settings: Settings
   onApply: (settings: Settings) => void
