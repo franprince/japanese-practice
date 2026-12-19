@@ -45,6 +45,8 @@ function savePicks(c: Conversion) {
 /** Finishes the romaji still waiting for a letter: a final n becomes ん. */
 const finish = (kana: string) => toKana(kana)
 
+export type TextChangeSource = 'discrete' | 'typing'
+
 export function JapaneseTextarea({
   value,
   onValueChange,
@@ -54,7 +56,7 @@ export function JapaneseTextarea({
   ...props
 }: {
   value: string
-  onValueChange: (value: string) => void
+  onValueChange: (value: string, source?: TextChangeSource) => void
   ime: boolean
   textareaRef: RefObject<HTMLTextAreaElement | null>
   className?: string
@@ -63,6 +65,7 @@ export function JapaneseTextarea({
   const announce = useAnnounce()
   const pending = useRef<Pending | undefined>(undefined)
   const caret = useRef<number | undefined>(undefined)
+  const pasted = useRef(false)
   // The kana typed with the input method and not yet committed, then its conversion.
   const [composition, setComposition] = useState<Range>()
   const [conversion, setConversion] = useState<Conversion>()
@@ -181,6 +184,7 @@ export function JapaneseTextarea({
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    pasted.current = false
     props.onKeyDown?.(e)
     if (!ime || e.nativeEvent.isComposing || e.ctrlKey || e.metaKey || e.altKey) return
     if (conversion) {
@@ -227,6 +231,11 @@ export function JapaneseTextarea({
   const onChange = (e: ChangeEvent<HTMLTextAreaElement>) => {
     const el = e.target
     const native = e.nativeEvent as InputEvent
+    const isPaste =
+      native.inputType === 'insertFromPaste' ||
+      native.inputType === 'insertFromPasteAsQuotation' ||
+      pasted.current
+    pasted.current = false
     if (conversion) {
       savePicks(conversion)
       setConversion(undefined)
@@ -252,7 +261,7 @@ export function JapaneseTextarea({
     } else {
       setComposition(undefined)
     }
-    onValueChange(el.value)
+    onValueChange(el.value, isPaste ? 'discrete' : 'typing')
   }
 
   // The candidate list (or, while typing, a hint that kana can become kanji) sits under the marked
@@ -313,6 +322,10 @@ export function JapaneseTextarea({
         ref={textareaRef}
         value={value}
         onChange={onChange}
+        onPaste={(e) => {
+          props.onPaste?.(e)
+          if (!e.defaultPrevented) pasted.current = true
+        }}
         onKeyDown={onKeyDown}
         onScroll={syncScroll}
         onMouseDown={(e) => {
