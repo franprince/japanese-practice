@@ -7,7 +7,7 @@ import GlobalError from "../../app/global-error"
 import NotFoundPage from "../../app/not-found"
 import { ErrorBoundary } from "./error-boundary"
 import { DefaultErrorStateCard } from "./error-state-card"
-import en from "@/locales/en.json"
+import es from "@/locales/es.json"
 
 afterEach(() => {
   cleanup()
@@ -22,14 +22,14 @@ function ThrowingChild({ shouldThrow }: { shouldThrow: boolean }) {
 }
 
 describe("DefaultErrorStateCard without an I18nProvider", () => {
-  it("falls back to the English catalog copy", () => {
+  it("falls back to the Spanish catalog copy", () => {
     render(<DefaultErrorStateCard onRetry={() => {}} />)
 
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(en["error.title"])
-    expect(screen.getByText(en["error.kicker"])).toBeInTheDocument()
-    expect(screen.getByText(en["error.description"])).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: en["error.retry"] })).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: en["error.backHome"] })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(es["error.title"])
+    expect(screen.getByText(es["error.kicker"])).toBeInTheDocument()
+    expect(screen.getByText(es["error.description"])).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: es["error.retry"] })).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: es["error.backHome"] })).toBeInTheDocument()
   })
 })
 
@@ -68,13 +68,13 @@ describe("ErrorBoundary", () => {
       const alert = screen.getByRole("alert")
       expect(alert).toBeInTheDocument()
       expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-        "Something interrupted your practice.",
+        es["error.title"],
       )
       expect(consoleErrorSpy).toHaveBeenCalled()
       expect(onError).toHaveBeenCalledTimes(1)
 
       shouldThrow = false
-      const retryButton = screen.getByRole("button", { name: "Try again" })
+      const retryButton = screen.getByRole("button", { name: es["error.retry"] })
       fireEvent.click(retryButton)
 
       expect(onReset).toHaveBeenCalledTimes(1)
