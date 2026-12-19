@@ -183,7 +183,7 @@ export const KanjiDetails = memo(function KanjiDetails({
             }
           >
             <Bookmark aria-hidden="true" className={saved ? 'size-3.5 shrink-0 fill-current' : 'size-3.5 shrink-0'} />
-            <span>{tCore(saved ? 'reviewDeck.savedToReview' : 'reviewDeck.saveToReview')}</span>
+            <span>{tCore(saved ? 'reviewDeck.removeFromReview' : 'reviewDeck.saveToReview')}</span>
           </button>
         </div>
       )}
