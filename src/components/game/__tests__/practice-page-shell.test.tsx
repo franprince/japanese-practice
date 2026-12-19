@@ -1,10 +1,16 @@
-import { afterEach, describe, expect, it } from "bun:test"
+import { afterEach, describe, expect, it, spyOn } from "bun:test"
 import { act, cleanup, render, screen } from "@testing-library/react"
 import { I18nProvider } from "@/lib/i18n"
 import { ThemeProvider } from "@/lib/theme"
 import { practiceKey } from "@/lib/practice-preferences"
+import { saveReviewItem } from "@/lib/review-deck"
+import type { KanjiEntry } from "@/types/japanese"
+import { SiteHeader } from "@/components/layouts/site-header"
 import en from "@/locales/en.json"
 import { PracticePageShell } from "../practice-page-shell"
+import { PracticeSettings } from "../practice-settings"
+import { PracticeSettingsTrigger } from "../practice-settings-trigger"
+import { ReviewDeckBanner } from "../review-deck-banner"
 
 afterEach(() => {
   cleanup()
@@ -278,5 +284,109 @@ describe("PracticePageShell", () => {
     expect(screen.queryByText(en["practice.reviewing"])).toBeNull()
     expect(screen.getByRole("progressbar").getAttribute("value")).toBe("0")
     expect(screen.getByRole("progressbar").getAttribute("max")).toBe("20")
+  })
+
+  it("avoids steady-state chrome re-renders on answers and skips while updating on session transitions", () => {
+    localStorage.setItem(practiceKey("kanji"), JSON.stringify({
+      version: 1,
+      playMode: "session",
+      targetCount: 5,
+      difficulty: "easy",
+    }))
+    const sampleKanji: KanjiEntry = {
+      char: "日",
+      meaning_en: "day",
+      meaning_es: "día",
+      reading: "ひ",
+      jlpt: "N5",
+    }
+    saveReviewItem("kanji", sampleKanji, "missed")
+
+    const siteHeaderSpy = spyOn(SiteHeader as unknown as { type: (...args: any[]) => any }, "type")
+    const bannerSpy = spyOn(ReviewDeckBanner as unknown as { type: (...args: any[]) => any }, "type")
+    const settingsSpy = spyOn(PracticeSettings as unknown as { type: (...args: any[]) => any }, "type")
+    const triggerSpy = spyOn(PracticeSettingsTrigger as unknown as { type: (...args: any[]) => any }, "type")
+    let nextQuestionId = 0
+
+    try {
+      render(
+        <ThemeProvider>
+          <I18nProvider initialLang="en">
+            <PracticePageShell<"kanji", KanjiEntry>
+              kind="kanji"
+              kicker="漢字の練習"
+              titleKey="kanjiTitle"
+              subtitleKey="kanjiSubtitle"
+              reviewDeck="kanji"
+              formatConfiguration={(settings) => settings.difficulty}
+              renderSubjectSettings={() => null}
+              renderGameCard={(sessionProps) => (
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => sessionProps.onSessionEvent({
+                      type: "answer-submitted",
+                      sessionId: sessionProps.sessionId,
+                      questionId: ++nextQuestionId,
+                      correct: true,
+                    })}
+                  >
+                    Answer
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => sessionProps.onSessionEvent({
+                      type: "question-skipped",
+                      sessionId: sessionProps.sessionId,
+                      questionId: ++nextQuestionId,
+                    })}
+                  >
+                    Skip
+                  </button>
+                </div>
+              )}
+            />
+          </I18nProvider>
+        </ThemeProvider>,
+      )
+
+      const resetCounts = () => {
+        siteHeaderSpy.mockClear()
+        bannerSpy.mockClear()
+        settingsSpy.mockClear()
+        triggerSpy.mockClear()
+      }
+
+      // First answer transitions inProgress / hasActiveSession from false -> true
+      resetCounts()
+      act(() => screen.getByText("Answer").click())
+      expect(siteHeaderSpy).toHaveBeenCalledTimes(0)
+      expect(bannerSpy).toHaveBeenCalledTimes(1)
+      expect(settingsSpy).toHaveBeenCalledTimes(1)
+      expect(triggerSpy).toHaveBeenCalledTimes(0)
+
+      // Steady-state turns (answers and skips) should trigger zero chrome re-renders
+      resetCounts()
+      act(() => screen.getByText("Answer").click())
+      act(() => screen.getByText("Skip").click())
+      act(() => screen.getByText("Answer").click())
+      expect(siteHeaderSpy).toHaveBeenCalledTimes(0)
+      expect(bannerSpy).toHaveBeenCalledTimes(0)
+      expect(settingsSpy).toHaveBeenCalledTimes(0)
+      expect(triggerSpy).toHaveBeenCalledTimes(0)
+
+      // Final answer completes session, flipping inProgress / hasActiveSession back to false
+      resetCounts()
+      act(() => screen.getByText("Answer").click())
+      expect(siteHeaderSpy).toHaveBeenCalledTimes(0)
+      expect(bannerSpy).toHaveBeenCalledTimes(1)
+      expect(settingsSpy).toHaveBeenCalledTimes(1)
+      expect(triggerSpy).toHaveBeenCalledTimes(0)
+    } finally {
+      siteHeaderSpy.mockRestore()
+      bannerSpy.mockRestore()
+      settingsSpy.mockRestore()
+      triggerSpy.mockRestore()
+    }
   })
 })

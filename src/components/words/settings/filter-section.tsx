@@ -43,7 +43,7 @@ export function FilterSection({ mode, gameType, filter, characterGroups, onFilte
     <section
       ref={sectionRef}
       className={cn(
-        "space-y-4 transition-all scroll-mt-6",
+        "space-y-4 transition-all scroll-mt-14",
         mode !== "custom" && "hidden"
       )}
     >
@@ -56,6 +56,15 @@ export function FilterSection({ mode, gameType, filter, characterGroups, onFilte
           <Button variant="ghost" size="sm" onClick={deselectAll} className="text-sm min-h-11 px-3 bg-secondary hover:bg-muted">{t("deselectAll")}</Button>
         </div>
       </div>
+
+      <LiveRegion role="alert" className="!mt-0">
+        {mode === "custom" && filter.selectedGroups.length === 0 && (
+          <div className="mt-3 flex items-center gap-2 p-3 rounded-2xl bg-destructive-soft border border-destructive/20 text-destructive-soft-foreground text-sm font-medium animate-in slide-in-from-top-2">
+            <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            {t("selectGroupsHint")}
+          </div>
+        )}
+      </LiveRegion>
 
       {(gameType === "words" || gameType === "characters") && (
         <div className="space-y-6 pt-2 pb-2">
@@ -149,15 +158,6 @@ export function FilterSection({ mode, gameType, filter, characterGroups, onFilte
           </div>
         ))}
       </div>
-
-      <LiveRegion role="alert" className="!mt-0">
-        {mode === "custom" && filter.selectedGroups.length === 0 && (
-          <div className="mt-4 flex items-center gap-2 p-3 rounded-2xl bg-destructive-soft border border-destructive/20 text-destructive-soft-foreground text-sm font-medium animate-in slide-in-from-top-2">
-            <AlertCircle className="w-3 h-3" aria-hidden="true" />
-            {t("selectGroupsHint")}
-          </div>
-        )}
-      </LiveRegion>
     </section>
   )
 }
