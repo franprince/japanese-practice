@@ -4,12 +4,15 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
+import type { RawWord } from '../lib/dictionary'
 import {
+  buildPreNormalizedGlosses,
   DEFAULT_JMDICT_SHA256,
   DEFAULT_JMDICT_URL,
   decompressJMdict,
   downloadJMdict,
   normalizeExpectedSha256,
+  normalizeGlossTrimmed,
   readBoundedResponseBody,
   validateJMdictUrl,
   verifySha256,
@@ -203,5 +206,41 @@ describe('JMdict download security checks', () => {
     const xml = '<JMdict></JMdict>'
     writeFileSync(validPath, gzipSync(xml))
     expect(decompressJMdict(validPath, 64 * 1024)).toBe(xml)
+  })
+})
+
+describe('pre-normalized gloss builder', () => {
+  const referenceNormalizeGlossTrimmed = (g: string) =>
+    g.toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/^\s*to\s+/, '').replace(/[^\p{L}\p{N}'-]+/gu, ' ').trim()
+
+  it('normalizes English gloss strings identically to dictionary normalizeGloss rules', () => {
+    const samples = [
+      'to remember',
+      '  TO   eat (food)  ',
+      '(archaic) to run-fast, quickly!',
+      "one's café (note)",
+      '(only parenthetical)',
+      '   ',
+      'New Year / spring-time',
+    ]
+    for (const s of samples) {
+      expect(normalizeGlossTrimmed(s)).toBe(referenceNormalizeGlossTrimmed(s))
+    }
+  })
+
+  it('produces deterministic pre-normalized gloss arrays parallel to raw word tuples', () => {
+    const rawWords: RawWord[] = [
+      [['記憶'], ['きおく'], [[['noun'], ['(formal) Memory', 'to recall (something)'], []]], 1, 'N3'],
+      [['食べる'], ['たべる'], [[['verb'], ['to eat', '(colloquial)'], []], [['verb'], ['to live on'], []]], 1, 'N5'],
+    ]
+
+    const first = buildPreNormalizedGlosses(rawWords)
+    const second = buildPreNormalizedGlosses(rawWords)
+
+    expect(first).toEqual([
+      [['memory', 'recall']],
+      [['eat', ''], ['live on']],
+    ])
+    expect(JSON.stringify(first)).toBe(JSON.stringify(second))
   })
 })

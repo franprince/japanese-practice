@@ -22,6 +22,8 @@ const DICT_FILES = [
 const DATA_FILES = [
   'words-common.json',
   'words-rest.json',
+  'gloss-common.json',
+  'gloss-rest.json',
   'kanji.json',
   'strokes.json',
   'meta.json',
