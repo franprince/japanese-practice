@@ -61,7 +61,7 @@ describe("HomeReviewDeckCard", () => {
     expect(kanjiLink.getAttribute("href")).toBe("/kanji?review=1")
 
     fireEvent.click(within(card).getByRole("button", { name: "Manage" }))
-    const dialog = screen.getByRole("dialog")
+    const dialog = await screen.findByRole("dialog")
     expect(within(dialog).getByText("Review Deck · Words")).toBeTruthy()
   })
 

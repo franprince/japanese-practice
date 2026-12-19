@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test"
 import {
   clearReviewDeck,
-  createKanjiReviewEntry,
-  createWordReviewQuestion,
   extractFirstKanji,
   hasReviewItem,
   MAX_REVIEW_DECK_ITEMS,
@@ -13,6 +11,7 @@ import {
   saveReviewItem,
   toggleReviewItem,
 } from "../review-deck"
+import { createKanjiReviewEntry, createWordReviewQuestion } from "../review-deck-analyzer"
 import type { WordQuestion } from "@/lib/japanese/words"
 import type { KanjiEntry } from "@/types/japanese"
 
