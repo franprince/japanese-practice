@@ -5,6 +5,7 @@ import { NumberGameCard } from "./number-game-card"
 
 afterEach(() => {
   cleanup()
+  localStorage.clear()
 })
 
 describe("NumberGameCard speech playback", () => {
@@ -92,5 +93,53 @@ describe("NumberGameCard speech playback", () => {
         delete (globalThis as unknown as Record<string, unknown>).SpeechSynthesisUtterance
       }
     }
+  })
+})
+
+describe("NumberGameCard locale formatting", () => {
+  it.each([
+    ["es" as const, "es-ES", "Comprobar"],
+    ["en" as const, "en-US", "Check"],
+    ["ja" as const, "ja-JP", "チェック"],
+  ])("formats 5-digit prompts and answers using %s (%s)", (lang, locale, checkLabel) => {
+    const value = 38600
+    const expected = value.toLocaleString(locale)
+
+    render(
+      <I18nProvider initialLang={lang}>
+        <NumberGameCard
+          difficulty="expert"
+          mode="arabicToKanji"
+          sessionId={1}
+          onSessionEvent={mock()}
+          reviewQuestions={[value]}
+        />
+      </I18nProvider>,
+    )
+
+    expect(screen.getByText(expected)).toBeInTheDocument()
+
+    cleanup()
+
+    const { container } = render(
+      <I18nProvider initialLang={lang}>
+        <NumberGameCard
+          difficulty="expert"
+          mode="kanjiToArabic"
+          sessionId={1}
+          onSessionEvent={mock()}
+          reviewQuestions={[value]}
+        />
+      </I18nProvider>,
+    )
+
+    for (const digit of String(value)) {
+      fireEvent.click(screen.getByRole("button", { name: digit }))
+    }
+    fireEvent.click(screen.getByRole("button", { name: checkLabel }))
+
+    const resultSheet = container.querySelector(".result-sheet")
+    expect(resultSheet).not.toBeNull()
+    expect(resultSheet!.textContent).toContain(expected)
   })
 })

@@ -169,7 +169,7 @@ export default function ReaderApp({ title }: { title: string }) {
   const [bootAttempt, setBootAttempt] = useState(0)
   const [dictVersion, setDictVersion] = useState(0)
   const [rawResult, setResult] = useState<Result>()
-  const [analysisError, setAnalysisError] = useState<string>()
+  const [analysisError, setAnalysisError] = useState<ReaderTranslationKey>()
   const [analysisRetry, setAnalysisRetry] = useState(0)
   const [rawBusy, setBusy] = useState(false)
   const [kanji, setKanji] = useState<string>()
@@ -501,7 +501,7 @@ export default function ReaderApp({ title }: { title: string }) {
       } catch {
         if (!cancelled && id === run.current) {
           setResult(undefined)
-          setAnalysisError('Could not analyze this text. Please try again.')
+          setAnalysisError('reader.analysisFailed')
         }
       } finally {
         if (!cancelled && id === run.current) setBusy(false)
@@ -659,10 +659,10 @@ export default function ReaderApp({ title }: { title: string }) {
     }
     prevLoadError.current = loadError
   }, [announce, loadError, t])
-  const prevAnalysisError = useRef<string | undefined>(undefined)
+  const prevAnalysisError = useRef<ReaderTranslationKey | undefined>(undefined)
   useEffect(() => {
     if (visibleAnalysisError && visibleAnalysisError !== prevAnalysisError.current) {
-      announce(t('reader.analysisFailed'), 'assertive')
+      announce(t(visibleAnalysisError), 'assertive')
     }
     prevAnalysisError.current = visibleAnalysisError
   }, [announce, visibleAnalysisError, t])
@@ -947,7 +947,7 @@ export default function ReaderApp({ title }: { title: string }) {
           {visibleAnalysisError && (
             <Card className="border-destructive/40 bg-destructive-soft p-4 text-sm text-destructive-soft-foreground">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <span>{t("reader.analysisFailed")}</span>
+                <span>{t(visibleAnalysisError)}</span>
                 <button
                   type="button"
                   onClick={() => {

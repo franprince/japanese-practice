@@ -14,13 +14,21 @@ import { createRandomSeed, createSeededRandom } from "@/lib/core/random"
 import { useBaseGame } from "./use-base-game"
 import { useHydrated } from "./use-hydrated"
 import type { GameSessionProps } from "@/lib/core/game-session"
+import { DEFAULT_LANG, type Language } from "@/lib/i18n/translations"
 import { useKeyboardNavigation } from "./use-keyboard-navigation"
 
 const INITIAL_NUMBER_SEED = 0x1a2b3c4d
 
+const NUMBER_LOCALE: Record<Language, string> = {
+    es: "es-ES",
+    en: "en-US",
+    ja: "ja-JP",
+}
+
 export interface UseNumberGameProps extends GameSessionProps, PracticeReviewProps<number> {
     difficulty: Difficulty
     mode: "arabicToKanji" | "kanjiToArabic"
+    lang?: Language
     disableNext?: boolean
 }
 
@@ -51,6 +59,7 @@ export interface UseNumberGameReturn {
 export function useNumberGame({
     difficulty,
     mode,
+    lang = DEFAULT_LANG,
     sessionId,
     onSessionEvent,
     disableNext = false,
@@ -134,7 +143,7 @@ export function useNumberGame({
     const shuffleNumbers = mode === "arabicToKanji" ? shufflePreference : false
 
     const correctAnswerKanji = arabicToJapanese(currentNumber)
-    const formattedNumber = currentNumber.toLocaleString("en-US")
+    const formattedNumber = currentNumber.toLocaleString(NUMBER_LOCALE[lang])
     const questionText = mode === "arabicToKanji" ? formattedNumber : correctAnswerKanji
     const correctAnswerDisplay = mode === "arabicToKanji" ? correctAnswerKanji : formattedNumber
 
