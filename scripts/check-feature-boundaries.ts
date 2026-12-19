@@ -6,7 +6,7 @@ const featureRoots = ["src/components/words", "src/lib/japanese/words", "src/lib
 const sharedRoot = "src/lib/japanese/shared"
 const datasetRoot = featureRoots[2]
 const domainRoot = featureRoots[1]
-const barrelEntryPoints = new Set([...featureRoots.map(root => `${root}/index.ts`), `${datasetRoot}/build.ts`])
+const barrelEntryPoints = new Set([`${domainRoot}/index.ts`, `${datasetRoot}/index.ts`, `${datasetRoot}/build.ts`])
 const entryPoints = new Set([
     ...barrelEntryPoints,
     "src/components/words/words-practice-client.tsx",

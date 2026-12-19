@@ -2,13 +2,11 @@ import type { Theme } from "@/types/ui"
 import {
   NOTEBOOK_CJK_CORE_FONTS_HREF,
   NOTEBOOK_CJK_EXTENDED_FONTS_HREF,
-  NOTEBOOK_CJK_FONTS_VERSION,
 } from "./cjk-fonts.generated"
 
 export {
   NOTEBOOK_CJK_CORE_FONTS_HREF,
   NOTEBOOK_CJK_EXTENDED_FONTS_HREF,
-  NOTEBOOK_CJK_FONTS_VERSION,
 }
 
 export const THEME_STORAGE_KEY = "theme"

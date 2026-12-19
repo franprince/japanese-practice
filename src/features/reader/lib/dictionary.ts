@@ -505,15 +505,6 @@ function queryGlossIndex(q: string, trimmed: string, limit: number): Word[] {
     .map(([w]) => w)
 }
 
-/** English → Japanese search over the glosses (synchronous). */
-export function searchEnglish(query: string, limit = 40): Word[] {
-  const q = normalizeGloss(query)
-  const trimmed = q.trim()
-  if (trimmed.length < 2) return []
-  glossIndexer.sync()
-  return queryGlossIndex(q, trimmed, limit)
-}
-
 /** English → Japanese search over the glosses, indexing incrementally with time-sliced yielding. */
 export async function searchEnglishAsync(query: string, limit = 40): Promise<Word[]> {
   const q = normalizeGloss(query)

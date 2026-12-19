@@ -118,7 +118,7 @@ export function deriveWordGroups(kana: string): string[] {
   return out
 }
 
-export function deriveWordRomaji(text: string): string {
+function deriveWordRomaji(text: string): string {
   return convertKanaWithTables(text, romajiTables)
 }
 

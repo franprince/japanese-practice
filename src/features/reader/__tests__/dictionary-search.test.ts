@@ -5,7 +5,7 @@ import type { RawWord, Word } from '../lib/dictionary'
 
 // Give this suite its own dictionary so other reader fixtures cannot change rankings.
 const modulePath = '../lib/dictionary.ts?search-parity'
-const { addWords, searchEnglish }: typeof import('../lib/dictionary') = await import(modulePath)
+const { addWords, searchEnglishAsync }: typeof import('../lib/dictionary') = await import(modulePath)
 
 const normalizeGloss = (g: string) =>
   ` ${g.toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/^\s*to\s+/, '').replace(/[^\p{L}\p{N}'-]+/gu, ' ').trim()} `
@@ -44,19 +44,19 @@ const makeWord = (
   { common = false, jlpt = '' } = {},
 ): RawWord => [[kanji], [kana], senses.map((glosses) => [['noun'], glosses, []]), common ? 1 : 0, jlpt]
 
-describe('searchEnglish', () => {
-  it('ranks exact, prefix, and substring matches according to original scoring rules', () => {
+describe('searchEnglishAsync', () => {
+  it('ranks exact, prefix, and substring matches according to original scoring rules', async () => {
     addWords([
       makeWord('部分一致', 'ぶぶんいっち', [['large zqexactalpha widget']]),
       makeWord('前方一致', 'ぜんぽういっち', [['zqexactalpha widget']]),
       makeWord('完全一致', 'かんぜんいっち', [['zqexactalpha']]),
     ])
 
-    const results = searchEnglish('zqexactalpha')
+    const results = await searchEnglishAsync('zqexactalpha')
     expect(results.map((w) => w.kanji[0])).toEqual(['完全一致', '前方一致', '部分一致'])
   })
 
-  it('matches multi-word queries only when tokens appear consecutively in order', () => {
+  it('matches multi-word queries only when tokens appear consecutively in order', async () => {
     addWords([
       makeWord('順不同', 'じゅんふどう', [['zqbeta zqalpha']]),
       makeWord('離散', 'りさん', [['zqalpha middle zqbeta']]),
@@ -65,32 +65,32 @@ describe('searchEnglish', () => {
       makeWord('連続完全', 'れんぞくかんぜん', [['zqalpha zqbeta']]),
     ])
 
-    const results = searchEnglish('zqalpha zqbeta')
+    const results = await searchEnglishAsync('zqalpha zqbeta')
     expect(results.map((w) => w.kanji[0])).toEqual(['連続完全', '連続前方', '連続部分'])
   })
 
-  it('strips parentheticals and leading "to " on both glosses and queries', () => {
+  it('strips parentheticals and leading "to " on both glosses and queries', async () => {
     addWords([
       makeWord('括弧付き', 'かっこつき', [['(archaic) zqparenverb (colloquial)']]),
       makeWord('動詞', 'どうし', [['to zqparenverb']]),
       makeWord('前置詞付き', 'ぜんちしつき', [['to zqleadverb quickly']]),
     ])
 
-    expect(searchEnglish('zqparenverb').map((w) => w.kanji[0])).toEqual(['括弧付き', '動詞'])
-    expect(searchEnglish('to zqparenverb').map((w) => w.kanji[0])).toEqual(['括弧付き', '動詞'])
-    expect(searchEnglish('(note) zqleadverb').map((w) => w.kanji[0])).toEqual(['前置詞付き'])
-    expect(searchEnglish('to zqleadverb').map((w) => w.kanji[0])).toEqual(['前置詞付き'])
+    expect((await searchEnglishAsync('zqparenverb')).map((w) => w.kanji[0])).toEqual(['括弧付き', '動詞'])
+    expect((await searchEnglishAsync('to zqparenverb')).map((w) => w.kanji[0])).toEqual(['括弧付き', '動詞'])
+    expect((await searchEnglishAsync('(note) zqleadverb')).map((w) => w.kanji[0])).toEqual(['前置詞付き'])
+    expect((await searchEnglishAsync('to zqleadverb')).map((w) => w.kanji[0])).toEqual(['前置詞付き'])
   })
 
-  it('returns empty results for queries shorter than 2 normalized characters', () => {
+  it('returns empty results for queries shorter than 2 normalized characters', async () => {
     addWords([makeWord('一文字', 'いちもじ', [['a']])])
-    expect(searchEnglish('')).toEqual([])
-    expect(searchEnglish('a')).toEqual([])
-    expect(searchEnglish('to a')).toEqual([])
-    expect(searchEnglish('(ignored) x')).toEqual([])
+    expect(await searchEnglishAsync('')).toEqual([])
+    expect(await searchEnglishAsync('a')).toEqual([])
+    expect(await searchEnglishAsync('to a')).toEqual([])
+    expect(await searchEnglishAsync('(ignored) x')).toEqual([])
   })
 
-  it('deduplicates repeated tokens within a single gloss and keeps best score across senses', () => {
+  it('deduplicates repeated tokens within a single gloss and keeps best score across senses', async () => {
     addWords([
       makeWord('重複語', 'ちょうふくご', [
         ['zqrepeat and zqrepeat again'],
@@ -98,12 +98,12 @@ describe('searchEnglish', () => {
       ]),
     ])
 
-    const results = searchEnglish('zqrepeat')
+    const results = await searchEnglishAsync('zqrepeat')
     expect(results.map((w) => w.kanji[0])).toEqual(['重複語'])
-    expect(searchEnglish('zqrepeat and zqrepeat').map((w) => w.kanji[0])).toEqual(['重複語'])
+    expect((await searchEnglishAsync('zqrepeat and zqrepeat')).map((w) => w.kanji[0])).toEqual(['重複語'])
   })
 
-  it('excludes words whose only matching senses have non-positive scores', () => {
+  it('excludes words whose only matching senses have non-positive scores', async () => {
     addWords([
       makeWord('非正スコア境界', 'ひせいすこあきょうかい', [
         ['unrelated zero'],
@@ -134,11 +134,11 @@ describe('searchEnglish', () => {
       ]),
     ])
 
-    const results = searchEnglish('zqnonpositive')
+    const results = await searchEnglishAsync('zqnonpositive')
     expect(results.map((w) => w.kanji[0])).toEqual(['正スコア'])
   })
 
-  it('applies common, JLPT, gloss-index, and sense-index scoring consistently', () => {
+  it('applies common, JLPT, gloss-index, and sense-index scoring consistently', async () => {
     addWords([
       makeWord('一般語', 'いっぱんご', [['zqranktest']], { common: false, jlpt: '' }),
       makeWord('頻出語', 'ひんしゅつご', [['zqranktest']], { common: true, jlpt: '' }),
@@ -146,7 +146,7 @@ describe('searchEnglish', () => {
       makeWord('頻出N1', 'ひんしゅつえぬいち', [['zqranktest']], { common: true, jlpt: 'N1' }),
     ])
 
-    expect(searchEnglish('zqranktest').map((w) => w.kanji[0])).toEqual([
+    expect((await searchEnglishAsync('zqranktest')).map((w) => w.kanji[0])).toEqual([
       '頻出N5',
       '頻出N1',
       '頻出語',
@@ -154,16 +154,16 @@ describe('searchEnglish', () => {
     ])
   })
 
-  it('incrementally indexes words added after previous searchEnglish calls', () => {
+  it('incrementally indexes words added after previous searchEnglishAsync calls', async () => {
     addWords([makeWord('先行語', 'せんこうご', [['zqincremental item']])])
-    expect(searchEnglish('zqincremental').map((w) => w.kanji[0])).toEqual(['先行語'])
+    expect((await searchEnglishAsync('zqincremental')).map((w) => w.kanji[0])).toEqual(['先行語'])
 
     // Simulate loadRest appending additional words after the index was already built.
     addWords([makeWord('後続語', 'こうぞくご', [['zqincremental']])])
-    expect(searchEnglish('zqincremental').map((w) => w.kanji[0])).toEqual(['後続語', '先行語'])
+    expect((await searchEnglishAsync('zqincremental')).map((w) => w.kanji[0])).toEqual(['後続語', '先行語'])
   })
 
-  it('matches the original full-scan results identically across words-common.json', () => {
+  it('matches the original full-scan results identically across words-common.json', async () => {
     const raw = JSON.parse(readFileSync('public/reader/data/words-common.json', 'utf8')) as RawWord[]
     addWords(raw)
 
@@ -193,7 +193,7 @@ describe('searchEnglish', () => {
     ]
 
     for (const q of queries) {
-      const actual = searchEnglish(q)
+      const actual = await searchEnglishAsync(q)
       const expected = referenceSearchEnglish(commonWords, q)
       expect(actual.map((w) => [w.kanji, w.kana])).toEqual(expected.map((w) => [w.kanji, w.kana]))
     }
@@ -220,7 +220,7 @@ describe('searchEnglishAsync and incremental gloss indexing', () => {
     jlpt,
   }))
 
-  it('matches referenceSearchEnglish and searchEnglish identically across words-common.json', async () => {
+  it('matches referenceSearchEnglish identically across words-common.json', async () => {
     const dict = await loadFreshDictionary('async-parity')
     dict.addWords(commonRaw)
 
@@ -246,11 +246,10 @@ describe('searchEnglishAsync and incremental gloss indexing', () => {
       const actual = await dict.searchEnglishAsync(q)
       const expected = referenceSearchEnglish(commonWords, q)
       expect(actual.map((w) => [w.kanji, w.kana])).toEqual(expected.map((w) => [w.kanji, w.kana]))
-      expect(actual.map((w) => w.id)).toEqual(dict.searchEnglish(q).map((w) => w.id))
     }
   })
 
-  it('handles concurrent calls, mid-pass loadRest appends, and interleaved sync calls without duplicate postings', async () => {
+  it('handles concurrent calls and mid-pass loadRest appends without duplicate postings', async () => {
     const dict = await loadFreshDictionary('async-concurrency')
     dict.addWords(commonRaw)
     dict.addWords([makeWord('先行語', 'せんこうご', [['zqconcurrent item']])])
@@ -258,7 +257,6 @@ describe('searchEnglishAsync and incremental gloss indexing', () => {
     const g = globalThis as GlobalScheduling
     const prevScheduler = g.scheduler
     let appendedMidPass = false
-    let syncInterleaved = false
     let yieldCalls = 0
 
     g.scheduler = {
@@ -268,10 +266,6 @@ describe('searchEnglishAsync and incremental gloss indexing', () => {
           appendedMidPass = true
           // Simulate loadRest appending words while an earlier async indexing pass is yielded.
           dict.addWords([makeWord('後続語', 'こうぞくご', [['zqconcurrent']])])
-        } else if (!syncInterleaved) {
-          syncInterleaved = true
-          // Interleave a synchronous searchEnglish call mid-pass.
-          dict.searchEnglish('zqconcurrent')
         }
         await new Promise<void>((resolve) => setTimeout(resolve, 0))
       },
@@ -286,7 +280,6 @@ describe('searchEnglishAsync and incremental gloss indexing', () => {
 
       expect(yieldCalls).toBeGreaterThan(0)
       expect(appendedMidPass).toBe(true)
-      expect(syncInterleaved).toBe(true)
       expect(first.map((w) => w.kanji[0])).toEqual(['後続語', '先行語'])
       expect(third.map((w) => w.kanji[0])).toEqual(['後続語', '先行語'])
       expect(new Set(first.map((w) => w.id)).size).toBe(first.length)
@@ -562,7 +555,6 @@ describe('searchEnglishAsync and incremental gloss indexing', () => {
         const actual = await dict.searchEnglishAsync(q)
         const expected = referenceSearchEnglish(commonWords, q)
         expect(actual.map((w) => [w.kanji, w.kana])).toEqual(expected.map((w) => [w.kanji, w.kana]))
-        expect(actual.map((w) => w.id)).toEqual(dict.searchEnglish(q).map((w) => w.id))
       }
     } finally {
       dict.resetDictionary()
