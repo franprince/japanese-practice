@@ -126,10 +126,23 @@ export function GameCard({
   
   const announce = useAnnounce()
   const wordsDeck = useReviewDeck("words")
+  const lastStatusRef = useRef<"loading" | "loadError" | "noWords" | "optionsError" | "ready" | null>(null)
+  const status: "loading" | "loadError" | "noWords" | "optionsError" | "ready" = isLoading
+    ? "loading"
+    : loadError
+      ? "loadError"
+      : noWordsAvailable
+        ? "noWords"
+        : currentWord && gameType === "guess" && !options
+          ? "optionsError"
+          : "ready"
   useEffect(() => {
-    if (isLoading) announce(t("loading"))
-    else if (noWordsAvailable && !loadError) announce(t("noWordsTitle"))
-  }, [announce, isLoading, loadError, noWordsAvailable, t])
+    if (lastStatusRef.current === status) return
+    lastStatusRef.current = status
+    if (status === "loading") announce(t("loading"), "polite")
+    else if (status === "loadError" || status === "optionsError") announce(t("practice.loadingError"), "assertive")
+    else if (status === "noWords") announce(t("noWordsTitle"), "polite")
+  }, [announce, status, t])
 
   if (isLoading) {
     return (
@@ -146,7 +159,7 @@ export function GameCard({
   if (loadError) {
     return (
       <div className="w-full max-w-none mx-auto">
-        <Card role="alert" className="border-border/50 bg-card/80 backdrop-blur-sm">
+        <Card className="border-border/50 bg-card/80 backdrop-blur-sm">
           <CardContent className="py-12 text-center space-y-4">
             <p className="text-muted-foreground">{t("practice.loadingError")}</p>
             <Button onClick={() => void loadNewWord()} className="min-h-11">
@@ -244,7 +257,7 @@ export function GameCard({
                   )
                 })
               ) : (
-                <div role="alert" className="col-span-full space-y-3 rounded-xl border bg-card p-5 text-center">
+                <div className="col-span-full space-y-3 rounded-xl border bg-card p-5 text-center">
                   <p className="text-muted-foreground">{t("practice.loadingError")}</p>
                   <Button onClick={() => void loadNewWord()} className="min-h-11">
                     {t("practice.retry")}

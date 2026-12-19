@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { LiveAnnouncerProvider } from '@/components/ui/live-region'
 import { I18nProvider } from '@/lib/i18n'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test'
@@ -561,7 +562,9 @@ describe('ReaderApp lazy dictionary & Kuromoji bootstrap and restCount gating', 
 
     const { container } = render(
       <I18nProvider initialLang="en">
-        <ReaderApp title="Text Analyzer" />
+        <LiveAnnouncerProvider>
+          <ReaderApp title="Text Analyzer" />
+        </LiveAnnouncerProvider>
       </I18nProvider>,
     )
 
@@ -574,7 +577,10 @@ describe('ReaderApp lazy dictionary & Kuromoji bootstrap and restCount gating', 
     })
 
     await waitFor(() => {
-      expect(container.querySelector('[role="status"][aria-live="polite"]')?.textContent).toBe('Working')
+      const polite = Array.from(container.querySelectorAll('[data-live-announcer] [role="status"]')).map(
+        (el) => el.textContent,
+      )
+      expect(polite).toContain('Loading Spotify track…')
     })
     expect(container.querySelector('section[aria-busy="true"]') === null).toBe(true)
     expect(warmUpSpy).not.toHaveBeenCalled()

@@ -421,7 +421,11 @@ describe('ReaderApp translation decoupling and discrete-action timer bypass', ()
 
     render(<ReaderApp title="Text Analyzer" />, { wrapper: Wrapper })
 
-    expect(await screen.findByText('Automatic translation is unavailable here.')).toBeInTheDocument()
+    await waitFor(() => {
+      const messages = screen.getAllByText('Automatic translation is unavailable here.')
+      expect(messages.some((message) => message.closest('[aria-live="polite"]'))).toBe(true)
+      expect(messages.some((message) => !message.closest('[aria-live]'))).toBe(true)
+    })
     expect(translateSpy).not.toHaveBeenCalled()
   })
 

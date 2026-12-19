@@ -683,7 +683,7 @@ export default function ReaderApp({ title }: { title: string }) {
   const showInputSpinner = loading || busy || spotifyView?.status === 'loading'
   const liveStatus = loading
     ? t('reader.loadingDictionary')
-    : busy || spotifyView?.status === 'loading'
+    : busy
       ? t('reader.working')
       : null
   // Unsuppressed input with no result or error yet is waiting on the dictionary, the tokenizer, the debounce or the analysis itself.
@@ -1248,6 +1248,60 @@ export function SpotifySource({
   onDismiss?: () => void
 }) {
   const { t } = useReaderI18n()
+  const announce = useAnnounce()
+  const lastStateKeyRef = useRef<string | null>(null)
+  const lastLyricsKeyRef = useRef<string | null>(null)
+  const lyrics = state.status === 'done' && state.link.kind === 'track' ? (state.lyrics ?? { status: 'idle' as const }) : undefined
+  const stateStatus = state.status
+  const stateErrorCode = state.status === 'error' ? state.code : undefined
+  const lyricsStatus = lyrics?.status
+  const lyricsErrorCode = lyrics?.status === 'error' ? lyrics.code : undefined
+
+  useEffect(() => {
+    if (stateStatus === 'loading') {
+      if (lastStateKeyRef.current !== 'loading') {
+        lastStateKeyRef.current = 'loading'
+        announce(t('reader.spotify.loadingTrack'), 'polite')
+      }
+      return
+    }
+    if (stateStatus === 'error' && stateErrorCode) {
+      const key = `error:${stateErrorCode}`
+      if (lastStateKeyRef.current !== key) {
+        lastStateKeyRef.current = key
+        announce(`Spotify: ${t(SPOTIFY_ERROR_KEYS[stateErrorCode])}`, 'assertive')
+      }
+      return
+    }
+    lastStateKeyRef.current = null
+  }, [announce, stateErrorCode, stateStatus, t])
+
+  useEffect(() => {
+    if (lyricsStatus === 'loading') {
+      if (lastLyricsKeyRef.current !== 'loading') {
+        lastLyricsKeyRef.current = 'loading'
+        announce(t('reader.spotify.loadingLyrics'), 'polite')
+      }
+      return
+    }
+    if (lyricsStatus === 'missing') {
+      if (lastLyricsKeyRef.current !== 'missing') {
+        lastLyricsKeyRef.current = 'missing'
+        announce(t('reader.spotify.noLyrics'), 'polite')
+      }
+      return
+    }
+    if (lyricsStatus === 'error' && lyricsErrorCode) {
+      const key = `error:${lyricsErrorCode}`
+      if (lastLyricsKeyRef.current !== key) {
+        lastLyricsKeyRef.current = key
+        announce(t(SPOTIFY_ERROR_KEYS[lyricsErrorCode]), 'assertive')
+      }
+      return
+    }
+    lastLyricsKeyRef.current = null
+  }, [announce, lyricsErrorCode, lyricsStatus, t])
+
   if (state.status === 'loading') {
     return (
       <div className="ink-card flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
@@ -1258,7 +1312,7 @@ export function SpotifySource({
           >
             <Music className="size-4" />
           </span>
-          <div role="status" aria-live="polite" className="flex min-w-0 items-center gap-2 text-muted-foreground">
+          <div className="flex min-w-0 items-center gap-2 text-muted-foreground">
             <LoaderCircle aria-hidden="true" className="size-4 shrink-0 animate-spin" />
             <span className="truncate">{t('reader.spotify.loadingTrack')}</span>
           </div>
@@ -1278,7 +1332,6 @@ export function SpotifySource({
     )
   }
 
-  const lyrics = state.status === 'done' && state.link.kind === 'track' ? (state.lyrics ?? { status: 'idle' as const }) : undefined
   const label = state.status === 'error'
     ? `Spotify: ${t(SPOTIFY_ERROR_KEYS[state.code])}`
     : state.artist
@@ -1291,7 +1344,6 @@ export function SpotifySource({
 
   return (
     <div
-      role={state.status === 'error' ? 'alert' : undefined}
       className="ink-card flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm"
     >
       <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -1336,14 +1388,16 @@ export function SpotifySource({
             {t("reader.spotify.retry")}
           </button>
         )}
-        {lyrics && <>
-          <LiveRegion as="span" className={lyrics.status === 'missing' ? 'text-muted-foreground' : 'sr-only'}>
-            {lyrics.status === 'missing' ? t("reader.spotify.noLyrics") : null}
-          </LiveRegion>
-          <LiveRegion as="span" role="alert" className={lyrics.status === 'error' ? 'min-w-0 truncate text-destructive' : 'sr-only'}>
-            {lyrics.status === 'error' ? t(SPOTIFY_ERROR_KEYS[lyrics.code]) : null}
-          </LiveRegion>
-        </>}
+        {lyrics?.status === 'missing' && (
+          <span className="text-muted-foreground">
+            {t("reader.spotify.noLyrics")}
+          </span>
+        )}
+        {lyrics?.status === 'error' && (
+          <span className="min-w-0 truncate text-destructive">
+            {t(SPOTIFY_ERROR_KEYS[lyrics.code])}
+          </span>
+        )}
         {lyrics && lyrics.status !== 'done' && lyrics.status !== 'missing' && onRequestLyrics && (
           <button
             type="button"

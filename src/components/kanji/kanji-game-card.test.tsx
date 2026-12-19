@@ -200,6 +200,64 @@ describe("KanjiGameCard", () => {
     }
   })
 
+  it("announces loading politely and fetch errors assertively via LiveAnnouncerProvider without wrapping Retry in role=alert", async () => {
+    const consoleError = spyOn(console, "error").mockImplementation(() => {})
+    let attempt = 0
+    let rejectFirst: ((err: Error) => void) | undefined
+    const loadSpy = spyOn(kanjiLib, "loadKanjiByLevels").mockImplementation(() => {
+      attempt += 1
+      if (attempt === 1) {
+        return new Promise((_, reject) => {
+          rejectFirst = reject
+        })
+      }
+      return Promise.resolve(entries)
+    })
+    try {
+      const { container } = render(
+        <I18nProvider initialLang="en">
+          <LiveAnnouncerProvider>
+            <KanjiGameCard
+              difficulty="easy"
+              sessionId={1}
+              onSessionEvent={mock()}
+            />
+          </LiveAnnouncerProvider>
+        </I18nProvider>,
+      )
+
+      const inlineLive = () =>
+        Array.from(container.querySelectorAll('[role="status"], [role="alert"]')).filter(
+          (el) => !el.closest("[data-live-announcer]"),
+        )
+      const polite = () =>
+        Array.from(container.querySelectorAll('[data-live-announcer] [role="status"]')).map((el) => el.textContent)
+      const assertive = () =>
+        Array.from(container.querySelectorAll('[data-live-announcer] [role="alert"]')).map((el) => el.textContent)
+
+      expect(inlineLive()).toHaveLength(0)
+      expect(polite()).toContain("Loading...")
+
+      await act(async () => {
+        rejectFirst?.(new Error("kanji fetch failed"))
+      })
+
+      const retryButton = await screen.findByRole("button", { name: "Try again" })
+      expect(retryButton.closest('[role="alert"]')).toBeNull()
+      expect(retryButton.closest('[role="status"]')).toBeNull()
+      expect(inlineLive()).toHaveLength(0)
+      expect(assertive()).toContain("Could not load this practice. Try again.")
+
+      await act(async () => {
+        fireEvent.click(retryButton)
+      })
+      await waitFor(() => expect(screen.getByTestId("question-display")).toBeTruthy())
+    } finally {
+      loadSpy.mockRestore()
+      consoleError.mockRestore()
+    }
+  })
+
   it("shows kana readings as primary answers, meanings as subtext, and JLPT badge in the status header on Hard mode", async () => {
     const hardEntries: KanjiEntry[] = [
       { char: "月", reading: "つき", meaning_en: "moon", meaning_es: "luna", jlpt: "jlpt-n5" },
@@ -408,14 +466,18 @@ describe("KanjiGameCard", () => {
     }
     const { container, unmount } = render(
       <I18nProvider initialLang="en">
-        <KanjiGameCard
-          difficulty="easy"
-          sessionId={1}
-          onSessionEvent={onSessionEvent}
-          initialEasyQuestion={initialEasyQuestion}
-        />
+        <LiveAnnouncerProvider>
+          <KanjiGameCard
+            difficulty="easy"
+            sessionId={1}
+            onSessionEvent={onSessionEvent}
+            initialEasyQuestion={initialEasyQuestion}
+          />
+        </LiveAnnouncerProvider>
       </I18nProvider>
     )
+    const assertive = () =>
+      Array.from(container.querySelectorAll('[data-live-announcer] [role="alert"]')).map((el) => el.textContent)
     try {
       expect(screen.getByTestId("question-display").textContent).toBe("日")
 
@@ -425,7 +487,7 @@ describe("KanjiGameCard", () => {
       })
 
       // Question 1 must still be visible and answerable without crashing
-      expect(screen.queryByRole("alert")).toBeNull()
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull()
       expect(screen.getByTestId("question-display").textContent).toBe("日")
 
       const correctOption = screen.getByRole("button", { name: /sun/i })
@@ -434,19 +496,20 @@ describe("KanjiGameCard", () => {
       })
       expect(container.querySelector(".ink-card")?.getAttribute("data-feedback")).toBe("correct")
 
-      // Advancing now surfaces the standard retryable error alert
+      // Advancing now surfaces the standard retryable error and announces assertively
       await act(async () => {
         fireEvent.click(screen.getByRole("button", { name: "Next Kanji" }))
       })
-      expect(screen.getByRole("alert")).toBeTruthy()
+      expect(assertive()).toContain("Could not load this practice. Try again.")
       const retryButton = screen.getByRole("button", { name: "Try again" })
+      expect(retryButton.closest('[role="alert"]')).toBeNull()
 
       // Clicking Retry recovers cleanly
       await act(async () => {
         fireEvent.click(retryButton)
       })
       await waitFor(() => expect(screen.getByTestId("question-display")).toBeTruthy())
-      expect(screen.queryByRole("alert")).toBeNull()
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull()
       expect(loadSpy).toHaveBeenCalledTimes(2)
     } finally {
       unmount()
@@ -467,16 +530,20 @@ describe("KanjiGameCard", () => {
       options: [entries[0]!, entries[1]!, entries[3]!],
       candidates: [],
     }
-    const { unmount } = render(
+    const { container, unmount } = render(
       <I18nProvider initialLang="en">
-        <KanjiGameCard
-          difficulty="easy"
-          sessionId={1}
-          onSessionEvent={onSessionEvent}
-          initialEasyQuestion={initialEasyQuestion}
-        />
+        <LiveAnnouncerProvider>
+          <KanjiGameCard
+            difficulty="easy"
+            sessionId={1}
+            onSessionEvent={onSessionEvent}
+            initialEasyQuestion={initialEasyQuestion}
+          />
+        </LiveAnnouncerProvider>
       </I18nProvider>
     )
+    const assertive = () =>
+      Array.from(container.querySelectorAll('[data-live-announcer] [role="alert"]')).map((el) => el.textContent)
     try {
       await act(async () => {
         fireEvent.click(screen.getByRole("button", { name: /sun/i }))
@@ -484,12 +551,12 @@ describe("KanjiGameCard", () => {
       await act(async () => {
         fireEvent.click(screen.getByRole("button", { name: "Next Kanji" }))
       })
-      expect(screen.queryByRole("alert")).toBeNull()
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull()
 
       await act(async () => {
         rejectPool(new Error("Network error"))
       })
-      expect(screen.getByRole("alert")).toBeTruthy()
+      expect(assertive()).toContain("Could not load this practice. Try again.")
       expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy()
     } finally {
       unmount()
@@ -525,6 +592,7 @@ describe("KanjiGameCard", () => {
       loadSpy.mockRestore()
     }
   })
+
   it("redraws Question 1 from the server candidates at hydration and keeps it when the N5 pool arrives", async () => {
     let resolvePool!: (value: KanjiEntry[]) => void
     const loadSpy = spyOn(kanjiLib, "loadKanjiByLevels").mockImplementation(
