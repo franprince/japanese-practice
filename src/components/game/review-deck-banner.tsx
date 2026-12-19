@@ -14,6 +14,7 @@ interface ReviewDeckBannerProps {
   onStartReview: () => void
   onExitReview: () => void
   onManage?: () => void
+  onPreload?: () => void
 }
 
 export function ReviewDeckBanner({
@@ -23,6 +24,7 @@ export function ReviewDeckBanner({
   onStartReview,
   onExitReview,
   onManage,
+  onPreload,
 }: ReviewDeckBannerProps) {
   const { t } = useI18n()
   const announce = useAnnounce()
@@ -84,6 +86,9 @@ export function ReviewDeckBanner({
               size="sm"
               className="min-h-9 text-xs font-semibold"
               onClick={onManage}
+              onPointerEnter={onPreload}
+              onPointerDown={onPreload}
+              onFocus={onPreload}
             >
               {t("reviewDeck.manage")}
             </Button>

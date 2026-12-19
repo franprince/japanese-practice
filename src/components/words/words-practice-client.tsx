@@ -9,7 +9,6 @@ import { Card, CardContent } from "@/components/ui/card"
 import { StatsDisplay } from "@/components/game/stats-display"
 import { SessionSummaryCard } from "@/components/game/session-summary-card"
 import { ReviewDeckBanner } from "@/components/game/review-deck-banner"
-import { ReviewDeckManagerDialog } from "@/components/game/review-deck-manager-dialog"
 import { GamePageLayout } from "@/components/layouts/game-page-layout"
 import { PracticeSettingsTrigger } from "@/components/game/practice-settings-trigger"
 import { SessionProgress } from "@/components/game/session-progress"
@@ -35,6 +34,11 @@ const MobileWordsetModal = dynamic(
   () => import("./mobile-wordset-modal").then((m) => m.MobileWordsetModal),
   { ssr: false },
 )
+const ReviewDeckManagerDialog = dynamic(
+  () => import("@/components/game/review-deck-manager-dialog").then((m) => m.ReviewDeckManagerDialog),
+  { ssr: false },
+)
+const preloadReviewDeckManagerDialog = () => { import("@/components/game/review-deck-manager-dialog").catch(() => {}) }
 
 function WordsSearchParamsSync({
   onBeginnerPreset,
@@ -170,6 +174,7 @@ export function WordsPracticeClient({ initialCharacterGroups, initialQuestion }:
         onStartReview={startDeckReview}
         onExitReview={() => reset(settings.playMode, settings.targetCount)}
         onManage={() => setManagerOpen(true)}
+        onPreload={preloadReviewDeckManagerDialog}
       />
     }
     stats={<StatsDisplay {...session} />}
