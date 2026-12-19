@@ -271,6 +271,31 @@ describe("Accessible live announcements across components", () => {
     expect(announced).toContain("Session complete. 5 Target · 100% Accuracy")
   })
 
+  it("announces ResultDisplay expectedAnswer with expectedSubtext cleanly and preserves lang tags", () => {
+    const { container } = render(
+      <I18nProvider initialLang="en">
+        <LiveAnnouncerProvider>
+          <ResultDisplay
+            isCorrect={false}
+            expectedAnswer="はじめて"
+            expectedAnswerLang="ja"
+            expectedSubtext="for the first time"
+            expectedSubtextLang="en"
+            userAnswer="はし"
+            userAnswerLang="ja"
+            userSubtext="bridge"
+            t={(key) => (key === "incorrect" ? "Incorrect" : key === "correctAnswer" ? "Correct answer" : key)}
+          />
+        </LiveAnnouncerProvider>
+      </I18nProvider>,
+    )
+
+    const slot = politeSlots(container)[0]!
+    expect(slot.textContent).toBe("Incorrect Correct answer: はじめて (for the first time)")
+    expect(slot.querySelector('span[lang="ja"]')).toHaveTextContent("はじめて")
+    expect(slot.querySelector('span[lang="en"]')).toHaveTextContent("for the first time")
+  })
+
   it("preserves expectedAnswerLang and romajiLang tags inside ResultDisplay live-region announcements", () => {
     const { container } = render(
       <I18nProvider initialLang="es">

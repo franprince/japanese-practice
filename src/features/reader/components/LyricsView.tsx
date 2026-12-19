@@ -20,6 +20,102 @@ import {
 import { SegmentCard } from './WordCard'
 import { Card, CopyButton, IconButton, Skeleton, SpeakButton } from './ui'
 
+type LyricsRowData = {
+  start: number
+  source: ReadingLine[]
+  rowReadings: ReturnType<typeof transcriptions>[]
+  skeletonWidths: string[]
+  rowTranslation?: Translation
+  speakText: string
+  speakLabel: string
+  wordIndices: Set<number>
+}
+
+export const LyricsRow = memo(function LyricsRow({
+  row,
+  readingOptions,
+  showRomaji,
+  pending,
+  showTranslationColumn,
+  translationLang,
+  selectedWordIndex,
+  onSelect,
+  onKanji,
+}: {
+  row: LyricsRowData
+  readingOptions: DisplayOptions
+  showRomaji: boolean
+  pending: boolean
+  showTranslationColumn: boolean
+  translationLang?: string
+  selectedWordIndex?: number
+  onSelect: (index: number) => void
+  onKanji: (char: string) => void
+}) {
+  const { t } = useI18n()
+  return (
+    <div
+      role="listitem"
+      className="border-b border-border px-4 py-4 last:border-b-0 sm:px-5"
+    >
+      <div className="flex items-start gap-2">
+        <div className={`grid min-w-0 flex-1 gap-3 ${showTranslationColumn ? 'md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] md:gap-8' : ''}`}>
+          <div className="min-w-0 space-y-3">
+            {row.source.map((line, offset) => {
+              const i = row.start + offset
+              if (!line.text.trim()) return <div key={i} aria-hidden="true" className="h-6" />
+              const word = selectedWordIndex !== undefined
+                ? line.segments.find((s) => s.type === 'word' && s.index === selectedWordIndex)
+                : undefined
+              return (
+                <div key={i}>
+                  <Reading
+                    segments={line.segments}
+                    options={readingOptions}
+                    selected={word ? selectedWordIndex : undefined}
+                    onSelect={onSelect}
+                    className="text-xl sm:text-2xl"
+                  />
+                  {showRomaji && (
+                    <p className="break-words text-sm leading-relaxed text-muted-foreground">
+                      {row.rowReadings[offset]!.romaji}
+                    </p>
+                  )}
+                  {word && (
+                    <div id={`word-${word.index}`} className="mt-3 max-w-xl scroll-mt-4">
+                      <div className="mb-1 flex justify-end">
+                        <IconButton label={t('reader.lyrics.closeWordDetails')} onClick={() => onSelect(word.index)}>
+                          <X className="size-4" />
+                        </IconButton>
+                      </div>
+                      <SegmentCard key={word.index} segment={word} onKanji={onKanji} />
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+          {pending && (
+            <div className="min-w-0 self-start pt-2">
+              <Skeleton widths={row.skeletonWidths} className="py-1" />
+            </div>
+          )}
+          {row.rowTranslation && (
+            <div className="min-w-0 self-start pt-1 sm:pt-1.5" lang={translationLang} dir="auto">
+              <TranslationContent translation={row.rowTranslation} attribution={false} />
+            </div>
+          )}
+        </div>
+        {/* At the row's edge, so it doesn't sit between the lyrics and their translation. */}
+        <SpeakButton
+          text={row.speakText}
+          label={row.speakLabel}
+        />
+      </div>
+    </div>
+  )
+})
+
 export const LyricsView = memo(function LyricsView({ text, lines, translation, options, onOptions, language, selected, onSelect, onKanji, onShowKanji, onRetryTranslation }: {
   text: string
   lines: ReadingLine[]
@@ -78,7 +174,37 @@ export const LyricsView = memo(function LyricsView({ text, lines, translation, o
     [translation, lines],
   )
 
+  const rows = useMemo<LyricsRowData[]>(() => {
+    const result: LyricsRowData[] = []
+    for (const group of groups) {
+      const source = lines.slice(group.start, group.end + 1)
+      if (source.every((line) => !line.text.trim())) continue
+      const wordIndices = new Set<number>()
+      for (const line of source) {
+        if (!line.text.trim()) continue
+        for (const segment of line.segments) {
+          if (segment.type === 'word') wordIndices.add(segment.index)
+        }
+      }
+      result.push({
+        start: group.start,
+        source,
+        rowReadings: readings.slice(group.start, group.end + 1),
+        skeletonWidths: source.map((_, i) => ['90%', '65%', '78%'][i % 3]!),
+        rowTranslation: translation?.status === 'done' ? { ...translation, value: group.text } : undefined,
+        speakText: source.map((line) => line.text).join('\n'),
+        speakLabel: group.start === group.end
+          ? t('reader.lyrics.listenLine', { line: group.start + 1 })
+          : t('reader.lyrics.listenLines', { start: group.start + 1, end: group.end + 1 }),
+        wordIndices,
+      })
+    }
+    return result
+  }, [groups, lines, readings, translation, t])
+
   const pending = !translation || translation.status === 'loading'
+  const showTranslationColumn = translation?.status === 'done' || pending
+  const translationLang = language.target ? toTag(language.target) : undefined
   const wasPending = useRef(false)
   useEffect(() => {
     if (pending && !wasPending.current) {
@@ -114,72 +240,20 @@ export const LyricsView = memo(function LyricsView({ text, lines, translation, o
         </div>
       )}
       <div role="list" aria-label={t('reader.lyrics.listLabel')}>
-        {groups.map((group) => {
-          const source = lines.slice(group.start, group.end + 1)
-          if (source.every((line) => !line.text.trim())) return null
-          return (
-            <div
-              key={group.start}
-              role="listitem"
-              className="border-b border-border px-4 py-4 last:border-b-0 sm:px-5"
-            >
-              <div className="flex items-start gap-2">
-                <div className={`grid min-w-0 flex-1 gap-3 ${translation?.status === 'done' || pending ? 'md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] md:gap-8' : ''}`}>
-                  <div className="min-w-0 space-y-3">
-                    {source.map((line, offset) => {
-                      const i = group.start + offset
-                      if (!line.text.trim()) return <div key={i} aria-hidden="true" className="h-6" />
-                      const word = line.segments.find((s) => s.type === 'word' && s.index === selected)
-                      return (
-                        <div key={i}>
-                          <Reading
-                            segments={line.segments}
-                            options={readingOptions}
-                            selected={word ? selected : undefined}
-                            onSelect={onSelect}
-                            className="text-xl sm:text-2xl"
-                          />
-                          {options.romaji && (
-                            <p className="break-words text-sm leading-relaxed text-muted-foreground">
-                              {readings[i]!.romaji}
-                            </p>
-                          )}
-                          {word && (
-                            <div id={`word-${word.index}`} className="mt-3 max-w-xl scroll-mt-4">
-                              <div className="mb-1 flex justify-end">
-                                <IconButton label={t('reader.lyrics.closeWordDetails')} onClick={() => onSelect(word.index)}>
-                                  <X className="size-4" />
-                                </IconButton>
-                              </div>
-                              <SegmentCard key={word.index} segment={word} onKanji={onKanji} />
-                            </div>
-                          )}
-                        </div>
-                      )
-                    })}
-                  </div>
-                  {pending && (
-                    <div className="min-w-0 self-start pt-2">
-                      <Skeleton widths={source.map((_, i) => ['90%', '65%', '78%'][i % 3]!)} className="py-1" />
-                    </div>
-                  )}
-                  {translation?.status === 'done' && (
-                    <div className="min-w-0 self-start pt-1 sm:pt-1.5" lang={language.target ? toTag(language.target) : undefined} dir="auto">
-                      <TranslationContent translation={{ ...translation, value: group.text }} attribution={false} />
-                    </div>
-                  )}
-                </div>
-                {/* At the row's edge, so it doesn't sit between the lyrics and their translation. */}
-                <SpeakButton
-                  text={source.map((line) => line.text).join('\n')}
-                  label={group.start === group.end
-                    ? t('reader.lyrics.listenLine', { line: group.start + 1 })
-                    : t('reader.lyrics.listenLines', { start: group.start + 1, end: group.end + 1 })}
-                />
-              </div>
-            </div>
-          )
-        })}
+        {rows.map((row) => (
+          <LyricsRow
+            key={row.start}
+            row={row}
+            readingOptions={readingOptions}
+            showRomaji={options.romaji}
+            pending={pending}
+            showTranslationColumn={showTranslationColumn}
+            translationLang={translationLang}
+            selectedWordIndex={selected !== undefined && row.wordIndices.has(selected) ? selected : undefined}
+            onSelect={onSelect}
+            onKanji={onKanji}
+          />
+        ))}
       </div>
       {translation?.status !== 'unavailable' && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-2 sm:px-4">

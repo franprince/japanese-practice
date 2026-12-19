@@ -70,6 +70,9 @@ test.describe('Keyboard focus handoff across practice routes', () => {
         await page.goto('/numbers')
         await expect(page.getByTestId('question-display')).toBeVisible()
         await fiveQuestionSession(page)
+        // The settings dialog restores focus to its trigger asynchronously after closing; wait for that
+        // handoff so it cannot steal focus from the keypad and turn the next Enter into a dialog reopen.
+        await expect(page.getByTestId('settings-trigger')).toBeFocused()
 
         // Round 1: answer via keypad + Check button -> focus moves to Next Number
         const firstKey = page.locator('#number-pad button').first()
@@ -170,7 +173,7 @@ test.describe('Keyboard focus handoff across practice routes', () => {
         const summaryHeading = page.getByRole('heading', { level: 2, name: 'Session complete', exact: true })
         await expect(summaryHeading).toBeVisible()
         await expect(summaryHeading).toBeFocused()
-        await expect(input).not.toBeFocused()
+        await expect(input).toBeHidden()
 
         // Tab to <summary>, expand <details>, Tab into scrollable IncorrectCharsTable region, and scroll with ArrowDown
         await page.keyboard.press('Tab')

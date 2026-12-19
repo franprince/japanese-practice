@@ -2,6 +2,7 @@ import { describe, expect, it, mock, spyOn } from "bun:test"
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { I18nProvider } from "@/lib/i18n"
 import { LiveAnnouncerProvider } from "@/components/ui/live-region"
+import { readReviewDeck, saveReviewItem } from "@/lib/review-deck"
 import * as kanjiLib from "@/lib/japanese/kanji"
 import type { KanjiEntry } from "@/lib/japanese/kanji"
 import { KanjiGameCard } from "./kanji-game-card"
@@ -123,16 +124,26 @@ describe("KanjiGameCard", () => {
         dialog.remove()
       }
 
-      // Pressing "2" selects the second option card
+      // Pressing "2" outside [data-game-card] (e.g. document.body) is ignored
+      ;(document.activeElement as HTMLElement | null)?.blur()
       act(() => {
         window.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true }))
+      })
+      expect(card.getAttribute("data-feedback")).toBeNull()
+      expect(onSessionEvent).not.toHaveBeenCalled()
+
+      // Pressing "2" while focused inside [data-game-card] selects the second option card
+      card.focus()
+      expect(document.activeElement).toBe(card)
+      act(() => {
+        card.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true }))
       })
       expect(card.getAttribute("data-feedback")).not.toBeNull()
       expect(onSessionEvent).toHaveBeenCalledTimes(1)
 
       // Pressing another digit after reveal does nothing
       act(() => {
-        window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))
+        card.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))
       })
       expect(onSessionEvent).toHaveBeenCalledTimes(1)
 
@@ -167,11 +178,23 @@ describe("KanjiGameCard", () => {
       await waitFor(() => expect(screen.getByTestId("question-display").textContent).toBe("日"))
 
       rerender(card(true))
+      // Send the digit from inside the focused card so only disableNext can block it
+      const practiceCard = container.querySelector(".ink-card") as HTMLElement
+      practiceCard.focus()
+      expect(document.activeElement).toBe(practiceCard)
       act(() => {
-        window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))
+        practiceCard.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))
       })
       expect(onSessionEvent).not.toHaveBeenCalled()
-      expect(container.querySelector(".ink-card")?.getAttribute("data-feedback")).toBeNull()
+      expect(practiceCard.getAttribute("data-feedback")).toBeNull()
+
+      // Control: the same focused key press answers once disableNext is lifted
+      rerender(card(false))
+      act(() => {
+        practiceCard.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))
+      })
+      expect(practiceCard.getAttribute("data-feedback")).not.toBeNull()
+      expect(onSessionEvent).toHaveBeenCalledTimes(1)
     } finally {
       loadSpy.mockRestore()
     }
@@ -235,6 +258,93 @@ describe("KanjiGameCard", () => {
     }
   })
 
+  it("shows kana readings as primary answers, meanings as subtext, and JLPT badge in the status header on Hard mode", async () => {
+    const hardEntries: KanjiEntry[] = [
+      { char: "月", reading: "つき", meaning_en: "moon", meaning_es: "luna", jlpt: "jlpt-n5" },
+      { char: "水", reading: "みず", meaning_en: "water", jlpt: "jlpt-n5" },
+      { char: "火", reading: "ひ", meaning_en: "fire", meaning_es: "fuego", jlpt: "jlpt-n5" },
+    ]
+    const loadSpy = spyOn(kanjiLib, "loadKanjiByLevels").mockResolvedValue(hardEntries)
+    try {
+      const { container } = render(
+        <I18nProvider initialLang="es">
+          <KanjiGameCard
+            difficulty="hard"
+            sessionId={1}
+            onSessionEvent={mock()}
+            reviewQuestions={[hardEntries[0]!]}
+          />
+        </I18nProvider>
+      )
+
+      await waitFor(() => expect(screen.getByTestId("question-display").textContent).toBe("月"))
+      // Hard mode hides meanings on option cards before reveal
+      expect(screen.queryByText("luna")).toBeNull()
+      expect(screen.queryByText("water")).toBeNull()
+
+      const wrongOption = screen.getByRole("button", { name: "みず" })
+      await act(async () => {
+        fireEvent.click(wrongOption)
+      })
+
+      const resultEl = container.querySelector(".result-sheet") as HTMLElement
+      expect(resultEl).toBeTruthy()
+      // Status header contains both Incorrecto and JLPT N5 on the same row
+      const headerRow = resultEl.firstElementChild?.firstElementChild as HTMLElement
+      expect(headerRow.textContent).toContain("Incorrecto")
+      expect(headerRow.textContent).toContain("JLPT N5")
+
+      // Primary answers are kana readings with lang="ja"
+      const expectedReading = resultEl.querySelector("p[lang='ja']:not(.result-user)")
+      const userReading = resultEl.querySelector(".result-user[lang='ja']")
+      expect(expectedReading?.textContent).toBe("つき")
+      expect(userReading?.textContent).toBe("みず")
+      expect(userReading?.getAttribute("data-correct")).toBe("false")
+
+      // Meanings appear as secondary muted subtext, with inline EN fallback pill for English-only meaning
+      expect(resultEl.textContent).toContain("luna")
+      expect(resultEl.querySelector("span[lang='en']")?.textContent).toBe("water")
+      expect(resultEl.textContent).toContain("EN")
+    } finally {
+      loadSpy.mockRestore()
+    }
+  })
+
+  it("shows an active Remove from review control after answering a saved kanji and removes it on click", async () => {
+    const loadSpy = spyOn(kanjiLib, "loadKanjiByLevels").mockResolvedValue(entries)
+    saveReviewItem("kanji", entries[0]!, "saved", 1)
+    try {
+      render(
+        <I18nProvider initialLang="en">
+          <LiveAnnouncerProvider>
+            <KanjiGameCard
+              difficulty="easy"
+              sessionId={1}
+              onSessionEvent={mock()}
+              reviewQuestions={[entries[0]!]}
+            />
+          </LiveAnnouncerProvider>
+        </I18nProvider>
+      )
+
+      await waitFor(() => expect(screen.getByTestId("question-display").textContent).toBe("日"))
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: /sun/i }))
+      })
+
+      const removeBtn = screen.getByRole("button", { name: "Remove from review" })
+      expect(removeBtn.getAttribute("aria-pressed")).toBe("true")
+
+      fireEvent.click(removeBtn)
+      expect(readReviewDeck("kanji")).toEqual([])
+      expect(screen.getByRole("button", { name: "Save to review" }).getAttribute("aria-pressed")).toBe("false")
+      expect(screen.getByText("Removed from review")).toBeTruthy()
+    } finally {
+      loadSpy.mockRestore()
+      localStorage.clear()
+    }
+  })
+
   it("allows answering Question 1 while background N5 prefetch is pending and preserves Question 1 on resolve", async () => {
     let resolvePool!: (value: KanjiEntry[]) => void
     const loadSpy = spyOn(kanjiLib, "loadKanjiByLevels").mockImplementation(
@@ -263,11 +373,12 @@ describe("KanjiGameCard", () => {
       expect(loadSpy).toHaveBeenCalledTimes(1)
       expect(loadSpy).toHaveBeenCalledWith(["n5"])
 
-      // Answer Question 1 via digit key while N5 prefetch is still pending
-      act(() => {
-        window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))
-      })
+      // Answer Question 1 via digit key (focused inside the card) while N5 prefetch is still pending
       const card = container.querySelector(".ink-card") as HTMLElement
+      card.focus()
+      act(() => {
+        card.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))
+      })
       expect(card.getAttribute("data-feedback")).toBe("correct")
       expect(onQuestionCorrect).toHaveBeenCalledWith(entries[0])
       expect(onSessionEvent).toHaveBeenCalledWith(expect.objectContaining({ type: "answer-submitted", correct: true }))

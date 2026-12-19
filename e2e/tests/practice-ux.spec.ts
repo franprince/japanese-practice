@@ -33,8 +33,10 @@ for (const game of ['words', 'numbers', 'dates', 'kanji'] as const) {
                 const expected = (n5Kanji.find(item => item.char === prompt) ?? kanji.find(item => item.char === prompt))!
                 await page.locator('#kanji-options button').filter({ hasNot: page.locator('[lang="ja"]', { hasText: expected.reading }) }).first().click()
             }
-            await expect(page.getByText('Incorrect', { exact: true })).toBeVisible()
-            if (index < 4) await page.getByRole('button', { name: next, exact: true }).click()
+            if (index < 4) {
+                await expect(page.getByText('Incorrect', { exact: true })).toBeVisible()
+                await page.getByRole('button', { name: next, exact: true }).click()
+            }
         }
         await expect(page.getByRole('heading', { name: 'Session complete', exact: true })).toBeVisible()
         await expect(page.getByText(`${missed.size} items to review`, { exact: true })).toBeVisible()
@@ -56,9 +58,9 @@ for (const game of ['words', 'numbers', 'dates', 'kanji'] as const) {
                 const answer = (n5Kanji.find(item => item.char === prompt) ?? kanji.find(item => item.char === prompt))!
                 await page.locator('#kanji-options button').filter({ has: page.locator('[lang="ja"]', { hasText: answer.reading }) }).first().click()
             } else await page.getByRole('button', { name: 'Skip', exact: true }).click()
-            if (game !== 'dates') {
+            if (game !== 'dates' && index < missed.size - 1) {
                 await expect(page.getByText('Correct!', { exact: true })).toBeVisible()
-                if (index < missed.size - 1) await page.getByRole('button', { name: next, exact: true }).click()
+                await page.getByRole('button', { name: next, exact: true }).click()
             }
         }
         await expect(page.getByRole('heading', { name: 'Session complete', exact: true })).toBeVisible()
@@ -182,15 +184,10 @@ test('long word content and translated settings fit a narrow viewport and return
     await page.addInitScript(() => localStorage.setItem('practice-settings-words-v1', JSON.stringify({ version: 1, mode: 'custom', gameType: 'words', playMode: 'session', targetCount: 5, filter: { minLength: 1, maxLength: 100, selectedGroups: ['h1'] } })))
     await page.setViewportSize({ width: 320, height: 640 })
     await page.goto('/words')
-    await page.getByRole('button', { name: 'Download', exact: true }).click()
     await expect(question(page)).toHaveText('あ'.repeat(24))
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     for (const lang of ['ES', 'JA', 'EN']) {
         await page.locator('.lang-switch').getByRole('radio').filter({ hasText: lang }).click()
-        if (lang === 'ES') {
-            await page.getByRole('button', { name: 'Descargar', exact: true }).click()
-            await expect(page.getByRole('button', { name: 'Descargar', exact: true })).toBeHidden()
-        }
         await page.getByTestId('settings-trigger').click()
         const dialog = page.getByRole('dialog')
         await expect(dialog).toBeVisible()

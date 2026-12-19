@@ -49,7 +49,7 @@ export async function finishSession(page: Page, answer: () => Promise<void>, nex
         }
     }
     await expect(page.getByRole('heading', { name: 'Session complete', exact: true })).toBeVisible()
-    await expect(page.getByRole('button', { name: nextLabel, exact: true })).toBeDisabled()
+    await expect(page.getByRole('button', { name: nextLabel, exact: true })).toBeHidden()
     await page.getByRole('button', { name: 'Restart session', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Session complete', exact: true })).toBeHidden()
     await expect(page.getByTestId('stats-display')).toContainText('5 rounds left')

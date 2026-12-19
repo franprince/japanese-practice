@@ -238,6 +238,7 @@
   --shadow-popover-sm: var(--nb-shadow-sm);
 }
 [data-theme^="notebook"] .ink-card { border: 1px solid var(--nb-hair); border-radius: var(--nb-radius); box-shadow: var(--nb-shadow); }
+[data-theme^="notebook"] .ink-card[data-game-card]:focus-within { box-shadow: var(--nb-shadow), 0 0 0 2px color-mix(in srgb, var(--ring) 45%, transparent); }
 [data-theme^="notebook"] .ink-button { border: 1px solid var(--border); border-radius: var(--nb-radius-sm); box-shadow: var(--nb-shadow-sm); transition: transform .15s ease, box-shadow .15s ease, background-color .15s ease; }
 [data-theme^="notebook"] .ink-button.bg-primary,
 [data-theme^="notebook"] .ink-button[data-variant="default"] { border-color: transparent; box-shadow: var(--nb-shadow-red); }

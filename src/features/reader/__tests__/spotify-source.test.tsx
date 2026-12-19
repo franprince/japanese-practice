@@ -352,7 +352,10 @@ describe('ReaderApp persistent Spotify track banner', () => {
     expect(screen.getByText('Loading Spotify track…', { selector: '.ink-card span' })).toBeInTheDocument()
     expect(fetchSpotifyLyricsSpy).not.toHaveBeenCalled()
 
-    // Resolve track metadata.
+    // Resolve track metadata once the lazy Spotify module invokes fetchSpotifyInfo.
+    await waitFor(() => {
+      expect(fetchSpotifyInfoSpy).toHaveBeenCalledTimes(1)
+    })
     resolveInfo({ title: '花鬘', artist: '植田真梨恵' })
     await waitFor(() => {
       expect(screen.getByText('花鬘 · 植田真梨恵')).toBeInTheDocument()

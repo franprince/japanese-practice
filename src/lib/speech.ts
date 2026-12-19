@@ -27,21 +27,89 @@ function japaneseVoice(): SpeechSynthesisVoice | undefined {
   return getVoicesSafe().find(isJapaneseVoice)
 }
 
-export function getJapaneseVoiceStatus(): JapaneseVoiceStatus {
+let cachedVoiceStatus: JapaneseVoiceStatus | undefined
+let cachedSynth: SpeechSynthesis | undefined
+const voiceStatusSubscribers = new Set<() => void>()
+let activeSynth: SpeechSynthesis | undefined
+
+function clearVoiceStatusCache(): void {
+  cachedVoiceStatus = undefined
+  cachedSynth = undefined
+}
+
+function computeJapaneseVoiceStatus(): JapaneseVoiceStatus {
   if (!isSpeechAvailable()) return "unsupported"
   const voices = getVoicesSafe()
   if (voices.length === 0) return "available"
   return voices.some(isJapaneseVoice) ? "available" : "no_ja_voice"
 }
 
+function notifyVoiceStatusSubscribers(): void {
+  for (const subscriber of voiceStatusSubscribers) {
+    subscriber()
+  }
+}
+
+function handleVoicesChanged(): void {
+  if (!isSpeechAvailable()) {
+    const previousStatus = cachedVoiceStatus
+    clearVoiceStatusCache()
+    if (previousStatus !== "unsupported") {
+      notifyVoiceStatusSubscribers()
+    }
+    return
+  }
+  const synth = window.speechSynthesis
+  const previousStatus = cachedSynth === synth ? cachedVoiceStatus : undefined
+  const nextStatus = computeJapaneseVoiceStatus()
+  cachedSynth = synth
+  cachedVoiceStatus = nextStatus
+  if (previousStatus !== nextStatus) {
+    notifyVoiceStatusSubscribers()
+  }
+}
+
+export function getJapaneseVoiceStatus(): JapaneseVoiceStatus {
+  if (!isSpeechAvailable()) {
+    clearVoiceStatusCache()
+    return "unsupported"
+  }
+  const synth = window.speechSynthesis
+  if (cachedVoiceStatus !== undefined && cachedSynth === synth) {
+    return cachedVoiceStatus
+  }
+  cachedSynth = synth
+  cachedVoiceStatus = computeJapaneseVoiceStatus()
+  return cachedVoiceStatus
+}
+
 export function subscribeJapaneseVoiceStatus(listener: () => void): () => void {
   if (!isSpeechAvailable()) return () => {}
   const synth = window.speechSynthesis
-  if (!synth || typeof synth.addEventListener !== "function") return () => {}
-  const onVoicesChanged = () => listener()
-  synth.addEventListener("voiceschanged", onVoicesChanged)
+  voiceStatusSubscribers.add(listener)
+
+  if (activeSynth && activeSynth !== synth) {
+    activeSynth.removeEventListener?.("voiceschanged", handleVoicesChanged)
+    activeSynth = undefined
+    if (cachedSynth !== synth) {
+      clearVoiceStatusCache()
+    }
+  }
+
+  if (activeSynth !== synth && typeof synth.addEventListener === "function") {
+    synth.addEventListener("voiceschanged", handleVoicesChanged)
+    activeSynth = synth
+  }
+
   return () => {
-    synth.removeEventListener?.("voiceschanged", onVoicesChanged)
+    voiceStatusSubscribers.delete(listener)
+    if (voiceStatusSubscribers.size === 0) {
+      if (activeSynth) {
+        activeSynth.removeEventListener?.("voiceschanged", handleVoicesChanged)
+        activeSynth = undefined
+      }
+      clearVoiceStatusCache()
+    }
   }
 }
 

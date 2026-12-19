@@ -21,7 +21,7 @@ describe("public dataset contract", () => {
         const download = mock(fetch)
         const service = new WordsetAcquisition({
             storage: { read: async () => null, write: async () => {}, remove: async () => {} },
-            fetch: download, mobile: () => true, confirmation: () => {},
+            fetch: download, mobile: () => true, saveData: () => true, confirmation: () => {},
         })
         await expect(service.acquire("ja")).rejects.toBeInstanceOf(ConsentRequired)
         expect(download).not.toHaveBeenCalled()

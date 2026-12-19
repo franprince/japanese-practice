@@ -11,6 +11,8 @@ export interface MistakeReviewPersistence<Question> {
   onPersistMastered?: (question: Question) => void
 }
 
+export type ReviewSessionSource = "mistakes" | "deck"
+
 // Questions stay typed and local to their feature; scoring remains in the session reducer.
 const serialize = (value: unknown) => JSON.stringify(value)
 export function useMistakeReview<Question>(
@@ -19,7 +21,7 @@ export function useMistakeReview<Question>(
   persistence?: MistakeReviewPersistence<Question>,
 ) {
   const [missed, setMissed] = useState<{ sessionId: number; items: Question[] }>({ sessionId, items: [] })
-  const [review, setReview] = useState<{ questions: readonly Question[]; originalTarget: number } | null>(null)
+  const [review, setReview] = useState<{ questions: readonly Question[]; originalTarget: number; source?: ReviewSessionSource } | null>(null)
   const missedQuestions = missed.sessionId === sessionId ? missed.items : []
   const onPersistMissed = persistence?.onPersistMissed
   const onPersistMastered = persistence?.onPersistMastered
