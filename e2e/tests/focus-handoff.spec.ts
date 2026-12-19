@@ -360,13 +360,14 @@ test.describe('Review deck keyboard focus handoffs', () => {
         const confirmClearBtn = dialog.getByRole('button', { name: 'Yes, clear deck', exact: true })
         await expect(confirmClearBtn).toBeFocused()
         await page.keyboard.press('Enter')
-        const closeBtn = dialog.getByRole('button', { name: 'Close settings', exact: true })
+        const closeBtn = dialog.getByRole('button', { name: 'Close review deck', exact: true })
         await expect(closeBtn).toBeFocused()
 
-        // Switch to Kanji tab, remove last row -> focus moves to previous row's remove button
-        const kanjiTab = dialog.getByRole('tab', { name: 'Kanji (2)', exact: true })
-        await kanjiTab.focus()
-        await page.keyboard.press('Enter')
+        // Switch to Kanji deck via RadioOptionGroup keyboard navigation, remove last row -> focus moves to previous row's remove button
+        const wordsRadio = dialog.getByRole('radio', { name: 'Words (0)', exact: true })
+        await wordsRadio.focus()
+        await page.keyboard.press('ArrowRight')
+        await expect(dialog.getByRole('radio', { name: 'Kanji (2)', exact: true })).toBeFocused()
         const removeLastKanji = dialog.getByRole('button', { name: 'Remove 川 from review deck', exact: true })
         await removeLastKanji.focus()
         await page.keyboard.press('Enter')
@@ -425,7 +426,7 @@ test.describe('Review deck keyboard focus handoffs', () => {
         await page.keyboard.press('Shift+Tab')
         await page.keyboard.press('Enter')
 
-        const closeBtn = dialog.getByRole('button', { name: 'Close settings', exact: true })
+        const closeBtn = dialog.getByRole('button', { name: 'Close review deck', exact: true })
         await expect(closeBtn).toBeFocused()
         await page.keyboard.press('Enter')
         await expect(dialog).toBeHidden()
@@ -479,7 +480,7 @@ test.describe('Review deck keyboard focus handoffs', () => {
         await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused()
         await page.keyboard.press('Shift+Tab')
         await page.keyboard.press('Enter')
-        await expect(dialog.getByRole('button', { name: 'Close settings', exact: true })).toBeFocused()
+        await expect(dialog.getByRole('button', { name: 'Close review deck', exact: true })).toBeFocused()
 
         await page.keyboard.press('Escape')
         await expect(dialog).toBeHidden()

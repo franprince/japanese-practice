@@ -8,13 +8,13 @@ import { cn } from "@/lib/core"
 import { useOptionalI18n } from "@/lib/i18n"
 
 const FALLBACK_ERROR_COPY = {
-  brandSubtitle: "practice notebook",
-  kicker: "Something went wrong",
-  title: "Something interrupted your practice.",
+  brandSubtitle: "cuaderno de práctica",
+  kicker: "Algo salió mal",
+  title: "Algo interrumpió tu práctica.",
   description:
-    "Your saved progress is safe. Try reloading this screen or return home to pick another exercise.",
-  retry: "Try again",
-  backHome: "Back to home",
+    "Tu progreso guardado está seguro. Intenta recargar esta pantalla o vuelve al inicio para elegir otro ejercicio.",
+  retry: "Intentar de nuevo",
+  backHome: "Volver al inicio",
 } as const
 
 export interface ErrorStateCardProps {
@@ -61,7 +61,7 @@ function HighlightedHeadline({ text }: { text: string }) {
   )
 }
 
-export function BrandMark({ useNativeLink, subtitle = "practice notebook" }: { useNativeLink?: boolean; subtitle?: string }) {
+export function BrandMark({ useNativeLink, subtitle = FALLBACK_ERROR_COPY.brandSubtitle }: { useNativeLink?: boolean; subtitle?: string }) {
   const content = (
     <>
       <span

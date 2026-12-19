@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { LangText } from "@/components/ui/lang-text"
+import { RadioOptionGroup } from "@/components/ui/radio-option-group"
 import { useAnnounce } from "@/components/ui/live-region"
 import { useReviewDeck, type ReviewDeckEntry } from "@/hooks/use-review-deck"
 import { useI18n, type Language } from "@/lib/i18n"
@@ -213,7 +214,7 @@ export function ReviewDeckManagerDialog({
               variant="ghost"
               size="icon"
               className="size-9 shrink-0 rounded-xl"
-              aria-label={t("practice.close")}
+              aria-label={t("reviewDeck.closeDialog")}
               onClick={() => handleOpenChange(false)}
             >
               <X className="size-4" aria-hidden="true" />
@@ -221,36 +222,29 @@ export function ReviewDeckManagerDialog({
           </header>
 
           {!kind && (
-            <div
-              role="tablist"
-              aria-label={t("reviewDeck.dialogTitle")}
-              className="flex shrink-0 items-center gap-2 border-b border-border/60 bg-muted/25 px-6 py-2.5"
-            >
-              {(["words", "kanji"] as const).map((tabKind) => {
-                const count = tabKind === "words" ? wordsDeck.count : kanjiDeck.count
-                const selected = activeKind === tabKind
-                return (
-                  <button
-                    key={tabKind}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    onClick={() => handleSelectKind(tabKind)}
-                    className={cn(
-                      "rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
-                      selected
-                        ? "bg-card text-foreground shadow-xs ring-1 ring-border"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {t(tabKind === "words" ? "reviewDeck.tabWords" : "reviewDeck.tabKanji", { count })}
-                  </button>
-                )
-              })}
+            <div className="shrink-0 border-b border-border/60 bg-muted/25 px-6 py-2.5">
+              <RadioOptionGroup<ReviewDeckKind>
+                value={activeKind}
+                onValueChange={handleSelectKind}
+                ariaLabel={t("reviewDeck.deckTypeLabel")}
+                className="flex items-center gap-2"
+                optionClassName={(_, selected) =>
+                  cn(
+                    "rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
+                    selected
+                      ? "bg-card text-foreground shadow-xs ring-1 ring-border"
+                      : "text-muted-foreground hover:text-foreground",
+                  )
+                }
+                options={[
+                  { value: "words", content: t("reviewDeck.tabWords", { count: wordsDeck.count }) },
+                  { value: "kanji", content: t("reviewDeck.tabKanji", { count: kanjiDeck.count }) },
+                ]}
+              />
             </div>
           )}
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2 px-6 pb-3 pt-4" role="group" aria-label={t("reviewDeck.dialogTitle")}>
+          <div className="flex shrink-0 flex-wrap items-center gap-2 px-6 pb-3 pt-4" role="group" aria-label={t("reviewDeck.filterLabel")}>
             {(
               [
                 { id: "all", label: t("reviewDeck.filterAll", { count: totalCount }) },
