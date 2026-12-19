@@ -1,52 +1,61 @@
-import fs from "fs"
-import path from "path"
+import fs from "node:fs"
+import path from "node:path"
+import type { KanjiEntry } from "../src/types/japanese"
 
-const DATA_DIR = path.join(process.cwd(), "data")
-const PUBLIC_DIR = path.join(process.cwd(), "public")
-const INPUT_FILE = path.join(DATA_DIR, "kanjiset-v1.json")
+export const KANJI_LEVELS = ["n5", "n4", "n3", "n2", "n1"] as const
+export type KanjiLevel = (typeof KANJI_LEVELS)[number]
 
-const LEVELS = ["n5", "n4", "n3", "n2", "n1"]
+export async function splitKanjiSet(baseDir: string = process.cwd()): Promise<Record<KanjiLevel, KanjiEntry[]>> {
+  const dataDir = path.join(baseDir, "data")
+  const publicDir = path.join(baseDir, "public")
+  const version = process.env.KANJISET_VERSION?.trim() || "v1"
+  const inputFile = path.join(dataDir, `kanjiset-${version}.json`)
 
-async function splitKanjiSet() {
-    console.log("Reading kanjiset-v1.json...")
-    const rawData = fs.readFileSync(INPUT_FILE, "utf-8")
-    const kanjiList = JSON.parse(rawData)
+  console.log(`Reading ${path.basename(inputFile)}...`)
+  const rawData = await fs.promises.readFile(inputFile, "utf8")
+  const kanjiList = JSON.parse(rawData) as KanjiEntry[]
 
-    console.log(`Total entries: ${kanjiList.length}`)
+  console.log(`Total entries: ${kanjiList.length}`)
 
-    
-    const buckets: Record<string, any[]> = {}
-    LEVELS.forEach(level => {
-        buckets[level] = []
-    })
+  const buckets: Record<KanjiLevel, KanjiEntry[]> = {
+    n5: [],
+    n4: [],
+    n3: [],
+    n2: [],
+    n1: [],
+  }
 
-    
-    kanjiList.forEach((entry: any) => {
-        if (!entry.jlpt) return
+  for (const entry of kanjiList) {
+    if (!entry.jlpt) continue
+    const levelMatch = entry.jlpt.toLowerCase().match(/^jlpt-(n[1-5])$/)
+    const level = levelMatch?.[1] as KanjiLevel | undefined
+    if (level && buckets[level]) {
+      buckets[level].push(entry)
+    }
+  }
 
-        
-        const levelMatch = entry.jlpt.toLowerCase().match(/n[1-5]/)
-        if (levelMatch) {
-            const level = levelMatch[0] 
-            if (buckets[level]) {
-                buckets[level].push(entry)
-            }
-        }
-    })
+  await fs.promises.mkdir(publicDir, { recursive: true })
 
-    
-    LEVELS.forEach(level => {
-        const entries = buckets[level]
-        if (!entries) return
+  for (const level of KANJI_LEVELS) {
+    const entries = buckets[level]
+    if (!entries.length) {
+      throw new Error(`Expected non-empty kanji bucket for level ${level}`)
+    }
 
-        const filename = `kanji-${level}.json`
-        const filePath = path.join(PUBLIC_DIR, filename)
+    const filename = `kanji-${level}.json`
+    const filePath = path.join(publicDir, filename)
 
-        fs.writeFileSync(filePath, JSON.stringify(entries))
-        console.log(`Created ${filename} with ${entries.length} entries`)
-    })
+    await fs.promises.writeFile(filePath, JSON.stringify(entries), "utf8")
+    console.log(`Created ${filename} with ${entries.length} entries`)
+  }
 
-    console.log("Splitting complete!")
+  console.log("Splitting complete!")
+  return buckets
 }
 
-splitKanjiSet().catch(console.error)
+if (import.meta.main) {
+  splitKanjiSet().catch(err => {
+    console.error("Failed to split kanjiset", err)
+    process.exit(1)
+  })
+}

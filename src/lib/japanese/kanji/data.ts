@@ -4,7 +4,7 @@ import type { KanjiEntry } from "@/types/japanese"
 
 export type { KanjiEntry, KanjiDifficulty } from "@/types/japanese"
 
-const CACHE_PREFIX = "kanji-level-"
+const CACHE_PREFIX = "kanji-level-v2-"
 const CACHE_EXPIRY_DAYS = 7
 const CACHE_EXPIRY_MS = CACHE_EXPIRY_DAYS * 24 * 60 * 60 * 1000
 
