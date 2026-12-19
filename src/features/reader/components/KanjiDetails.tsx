@@ -7,7 +7,7 @@ import { useI18n as useCoreI18n } from '@/lib/i18n'
 import { useReviewDeck } from '@/hooks/use-review-deck'
 import { createKanjiReviewEntry } from '@/lib/review-deck'
 import { useReaderI18n as useI18n } from '../i18n'
-import { getKanji, getStrokes, wordsWithKanji } from '../lib/dictionary'
+import { getKanji, getStrokes, wordsWithKanjiAsync, wordsWithKanjiIfReady, type Word } from '../lib/dictionary'
 import { hepburn, toRomaji } from '../lib/japanese'
 import { Badge, IconButton, SpeakButton } from './ui'
 
@@ -24,8 +24,13 @@ function StrokeOrder({ char }: { char: string }) {
     <div className="relative">
       <div className="genko-cell relative size-36 overflow-hidden bg-card">
         {paths ? (
-          <svg viewBox="0 0 109 109" className="absolute inset-0 size-full" aria-label={t('reader.kanji.strokeOrderOf', { char })}>
-            <g fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3.2">
+          <svg
+            role="img"
+            viewBox="0 0 109 109"
+            className="absolute inset-0 size-full"
+            aria-label={t('reader.kanji.strokeOrderOf', { char })}
+          >
+            <g aria-hidden="true" fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3.2">
               <g className="stroke-border">
                 {paths.map((d, i) => (
                   <path key={i} d={d} />
@@ -103,10 +108,27 @@ export const KanjiDetails = memo(function KanjiDetails({
     void dictVersion
     return getKanji(char)
   }, [char, dictVersion])
-  const examples = useMemo(() => {
+  const warmExamples = useMemo(() => {
     void dictVersion
-    return wordsWithKanji(char)
+    return wordsWithKanjiIfReady(char)
   }, [char, dictVersion])
+  const [asyncExamples, setAsyncExamples] = useState<{ char: string; words: Word[] } | null>(null)
+  useEffect(() => {
+    if (warmExamples !== undefined) return
+    let cancelled = false
+    wordsWithKanjiAsync(char).then(
+      (words) => {
+        if (!cancelled) setAsyncExamples({ char, words })
+      },
+      () => {
+        if (!cancelled) setAsyncExamples({ char, words: [] })
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [char, dictVersion, warmExamples])
+  const examples = warmExamples ?? (asyncExamples?.char === char ? asyncExamples.words : [])
   const reviewEntry = useMemo(
     () =>
       k

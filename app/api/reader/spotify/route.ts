@@ -1,7 +1,7 @@
 // Reader API: fetches a Spotify link's metadata server-side, and a track's lyrics when asked with `&lyrics=1`.
 // Only canonical open.spotify.com links are accepted, so it cannot be used as an open proxy.
 
-import { japaneseGlyphs } from '@/features/reader/lib/japanese'
+import { japaneseGlyphs } from '@/features/reader/lib/glyph-normalize'
 import { parseLrc, type SpotifyErrorCode } from '@/features/reader/lib/spotify'
 import { SITE_URL } from '@/lib/seo'
 

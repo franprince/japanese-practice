@@ -139,8 +139,17 @@ describe("Words session integration", () => {
             }),
             { initialProps: { lang: "es" } },
         )
-        await act(async () => { resolvers[0]!({ ...word("inu"), meaning: "perro" }) })
+        const compactProto = Object.defineProperties({}, {
+            romaji: { enumerable: true, get() { return "inu" } },
+            groups: { enumerable: true, get() { return ["h-vowels", "h-n"] } },
+        })
+        const compactWord = Object.assign(Object.create(compactProto), {
+            kana: "いぬ", type: "hiragana", meaning: "perro",
+        }) as JapaneseWord
+        await act(async () => { resolvers[0]!(compactWord) })
         expect(result.current.currentWord?.meaningLang).toBe("es")
+        expect(result.current.currentWord?.romaji).toBe("inu")
+        expect(result.current.currentWord?.groups).toEqual(["h-vowels", "h-n"])
 
         rerender({ lang: "en" })
         expect(result.current.currentWord?.meaning).toBe("perro")
@@ -148,7 +157,9 @@ describe("Words session integration", () => {
 
         await act(async () => { result.current.skipWord() })
         expect(onQuestionMissed).toHaveBeenCalledTimes(1)
-        expect(onQuestionMissed.mock.calls[0]![0].word).toMatchObject({ meaning: "perro", meaningLang: "es" })
+        expect(onQuestionMissed.mock.calls[0]![0].word).toMatchObject({
+            meaning: "perro", meaningLang: "es", romaji: "inu", groups: ["h-vowels", "h-n"],
+        })
     })
 
     it("keeps submission accuracy separate from skips using session counts", async () => {
@@ -638,7 +649,7 @@ describe("Words load errors and retry", () => {
 })
 
 describe("Words keyboard shortcuts", () => {
-    it("selects options with keys 1-3 and advances with Enter in guess mode", async () => {
+    it("selects options with keys 1-3 only when focused inside [data-game-card] and advances with Enter in guess mode", async () => {
         const getChar = spyOn(words, "getRandomCharacter")
             .mockResolvedValueOnce(word("a"))
             .mockResolvedValueOnce(word("i"))
@@ -646,6 +657,10 @@ describe("Words keyboard shortcuts", () => {
             .mockResolvedValueOnce(word("e"))
             .mockResolvedValueOnce(word("o"))
             .mockResolvedValueOnce(word("ka"))
+        const card = document.createElement("div")
+        card.setAttribute("data-game-card", "")
+        card.tabIndex = -1
+        document.body.appendChild(card)
         try {
             const { result } = renderHook(() => useWordGame({
                 mode: "hiragana", filter, gameType: "guess",
@@ -653,21 +668,30 @@ describe("Words keyboard shortcuts", () => {
             }))
             await waitFor(() => expect(result.current.options).toHaveLength(3))
 
-            // Out-of-range digits and modifier keys are ignored
+            // Digits outside [data-game-card] (e.g. document.body) are ignored
+            ;(document.activeElement as HTMLElement | null)?.blur()
             await act(async () => {
-                window.dispatchEvent(new KeyboardEvent("keydown", { key: "0", bubbles: true }))
-                window.dispatchEvent(new KeyboardEvent("keydown", { key: "4", bubbles: true }))
-                window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", ctrlKey: true, bubbles: true }))
-                window.dispatchEvent(new KeyboardEvent("keydown", { key: "2", metaKey: true, bubbles: true }))
-                window.dispatchEvent(new KeyboardEvent("keydown", { key: "3", altKey: true, bubbles: true }))
+                window.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true }))
             })
             expect(result.current.feedback).toBeNull()
             expect(result.current.selectedOption).toBeNull()
 
-            // Key "2" selects and submits options[1]
+            // Focus inside [data-game-card]; out-of-range digits and modifier keys are ignored
+            card.focus()
+            await act(async () => {
+                card.dispatchEvent(new KeyboardEvent("keydown", { key: "0", bubbles: true }))
+                card.dispatchEvent(new KeyboardEvent("keydown", { key: "4", bubbles: true }))
+                card.dispatchEvent(new KeyboardEvent("keydown", { key: "1", ctrlKey: true, bubbles: true }))
+                card.dispatchEvent(new KeyboardEvent("keydown", { key: "2", metaKey: true, bubbles: true }))
+                card.dispatchEvent(new KeyboardEvent("keydown", { key: "3", altKey: true, bubbles: true }))
+            })
+            expect(result.current.feedback).toBeNull()
+            expect(result.current.selectedOption).toBeNull()
+
+            // Key "2" selects and submits options[1] when focused inside [data-game-card]
             const secondOption = result.current.options![1]!
             await act(async () => {
-                window.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true }))
+                card.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true }))
             })
             expect(result.current.selectedOption).toBe(secondOption)
             expect(result.current.userInput).toBe(secondOption)
@@ -675,7 +699,7 @@ describe("Words keyboard shortcuts", () => {
 
             // Digits after feedback do not change selection
             await act(async () => {
-                window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))
+                card.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))
             })
             expect(result.current.selectedOption).toBe(secondOption)
 
@@ -687,6 +711,7 @@ describe("Words keyboard shortcuts", () => {
             expect(result.current.feedback).toBeNull()
             expect(result.current.selectedOption).toBeNull()
         } finally {
+            card.remove()
             getChar.mockRestore()
         }
     })

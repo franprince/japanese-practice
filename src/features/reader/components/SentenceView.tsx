@@ -1,5 +1,5 @@
 import { ExternalLink, Info, RotateCcw } from 'lucide-react'
-import { memo } from 'react'
+import { memo, useMemo } from 'react'
 import { LangText } from '@/components/ui/lang-text'
 import { useReaderI18n as useI18n, type ReaderTranslationKey } from '../i18n'
 import type { Segment } from '../lib/analyze'
@@ -57,7 +57,7 @@ export const Reading = memo(function Reading({
   )
 })
 
-export function DisplayControls({ text, options, onOptions }: {
+export const DisplayControls = memo(function DisplayControls({ text, options, onOptions }: {
   text: string
   options: DisplayOptions
   onOptions: (o: DisplayOptions) => void
@@ -77,7 +77,7 @@ export function DisplayControls({ text, options, onOptions }: {
       <CopyButton text={text} label={t('reader.display.copyText')} />
     </div>
   )
-}
+})
 
 export const SentenceView = memo(function SentenceView({ text, segments, options, onOptions, selected, onSelect }: {
   text: string
@@ -146,11 +146,14 @@ function externalTranslationUrls(text: string, target?: string) {
   ]
 }
 
-export function TranslationLinks({ text, target }: { text: string; target?: string }) {
+const DEFAULT_SKELETON = ['95%', '70%']
+
+export const TranslationLinks = memo(function TranslationLinks({ text, target }: { text: string; target?: string }) {
   const { t } = useI18n()
+  const urls = useMemo(() => externalTranslationUrls(text, target), [text, target])
   return (
     <div className="flex items-center">
-      {externalTranslationUrls(text, target).map(({ name, short, href }) => (
+      {urls.map(({ name, short, href }) => (
         <a
           key={name}
           href={href}
@@ -166,9 +169,9 @@ export function TranslationLinks({ text, target }: { text: string; target?: stri
       ))}
     </div>
   )
-}
+})
 
-export function ProviderBadge({ provider }: { provider: Provider }) {
+export const ProviderBadge = memo(function ProviderBadge({ provider }: { provider: Provider }) {
   const { t } = useI18n()
   return (
     <a
@@ -182,12 +185,12 @@ export function ProviderBadge({ provider }: { provider: Provider }) {
       <Badge tone={provider === 'DeepL' ? 'green' : 'neutral'}>{provider}</Badge>
     </a>
   )
-}
+})
 
-export function TranslationContent({
+export const TranslationContent = memo(function TranslationContent({
   translation,
   attribution = true,
-  skeleton = ['95%', '70%'],
+  skeleton = DEFAULT_SKELETON,
   text,
   target,
   onRetry,
@@ -201,6 +204,10 @@ export function TranslationContent({
   onRetry?: () => void
 }) {
   const { t } = useI18n()
+  const unavailableUrls = useMemo(
+    () => (translation?.status === 'unavailable' && text ? externalTranslationUrls(text, target) : null),
+    [translation?.status, text, target],
+  )
   return (
     <div className="min-h-7" aria-live="polite">
       {translation?.status === 'loading' && (
@@ -222,9 +229,9 @@ export function TranslationContent({
             <Info className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             <span>{t("reader.translation.unavailable")}</span>
           </div>
-          {text && (
+          {unavailableUrls && (
             <div className="flex flex-wrap items-center gap-2">
-              {externalTranslationUrls(text, target).map(({ name, href }) => (
+              {unavailableUrls.map(({ name, href }) => (
                 <a
                   key={name}
                   href={href}
@@ -262,7 +269,7 @@ export function TranslationContent({
       )}
     </div>
   )
-}
+})
 
 export const TranscriptionRows = memo(function TranscriptionRows({ hiragana, romaji }: { hiragana: string; romaji: string }) {
   const { t } = useI18n()
@@ -285,14 +292,14 @@ export const TranscriptionRows = memo(function TranscriptionRows({ hiragana, rom
   )
 })
 
-export function DictionaryFootnote({ target }: { target?: string }) {
+export const DictionaryFootnote = memo(function DictionaryFootnote({ target }: { target?: string }) {
   const { t } = useI18n()
   return target && !target.startsWith('EN') ? (
     <p className="px-5 py-2 text-[11px] text-muted-foreground">
       <span className="text-primary">*</span> {t('reader.dictionaryFootnote')}
     </p>
   ) : null
-}
+})
 
 export const Transcriptions = memo(function Transcriptions({ text, hiragana, romaji, translation, language, onRetryTranslation }: {
   text: string

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'bun:test'
+import { japaneseGlyphs } from '../lib/glyph-normalize'
 import {
   baseReading,
   furigana,
   hepburn,
   hiraToKata,
-  japaneseGlyphs,
   kataToHira,
   looksLikeRomaji,
   romajiToKana,

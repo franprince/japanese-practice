@@ -22,6 +22,8 @@ export interface UseGameFocusHandoffOptions {
   isReady?: boolean
   /** Optional round identifier; records the first ready round without focusing and focuses returnFocusTarget on subsequent round changes. */
   roundKey?: string | number | null
+  /** Focus returnFocusTarget once the card becomes ready after mounting (e.g. restarting from SessionSummaryCard). */
+  focusOnMount?: boolean
 }
 
 function resolveTarget(target?: FocusTarget): HTMLElement | null {
@@ -51,11 +53,12 @@ export function useGameFocusHandoff({
   returnFocusTarget,
   isReady = true,
   roundKey,
+  focusOnMount = false,
 }: UseGameFocusHandoffOptions) {
   const prevShowResultRef = useRef(showResult)
   const prevDisabledRef = useRef(nextDisabled)
   const prevRoundKeyRef = useRef<string | number | null | undefined>(undefined)
-  const pendingReturnFocusRef = useRef(false)
+  const pendingReturnFocusRef = useRef(focusOnMount)
   const returnTargetRef = useRef(returnFocusTarget)
 
   useEffect(() => {

@@ -1,15 +1,16 @@
 import { ArrowRight, Bookmark, ChevronDown } from 'lucide-react'
-import { createContext, memo, useContext, useMemo, useState, type ReactNode } from 'react'
+import { memo, useContext, useMemo, useState, type ReactNode } from 'react'
 import { LangText } from '@/components/ui/lang-text'
 import { useAnnounce } from '@/components/ui/live-region'
 import { useI18n as useCoreI18n } from '@/lib/i18n'
-import { useReviewDeck } from '@/hooks/use-review-deck'
-import { createWordReviewQuestion } from '@/lib/review-deck'
+import { useIsReviewItemSaved } from '@/hooks/use-review-deck'
+import { createWordReviewQuestion, toggleReviewItem, wordReviewKey } from '@/lib/review-deck'
 import type { WordQuestion } from '@/lib/japanese/words'
 import { useReaderI18n as useI18n } from '../i18n'
 import type { Segment } from '../lib/analyze'
 import { getKanji, type Word } from '../lib/dictionary'
 import { furigana, hepburn, isKanji, type FuriganaPart } from '../lib/japanese'
+import { ActiveKanji } from './active-kanji'
 import { Badge, Card, Ruby, SpeakButton } from './ui'
 
 const POS_CLASS = 'text-[11px] font-medium uppercase tracking-wide text-muted-foreground'
@@ -77,8 +78,7 @@ function Senses({ word, max = 5 }: { word: Word; max?: number }) {
   )
 }
 
-/** The kanji the side panel shows (wide screens only); chips for it are marked as open. */
-export const ActiveKanji = createContext<string | undefined>(undefined)
+export { ActiveKanji }
 
 /** Says where a click on a kanji goes: the side panel on wide screens, a sheet on narrow ones. */
 export function KanjiHint({ wide }: { wide: boolean }) {
@@ -140,9 +140,9 @@ export function KanjiChips({ text, extra = '', onKanji }: { text: string; extra?
 function SaveWordButton({ question }: { question: WordQuestion | null }) {
   const { t } = useCoreI18n()
   const announce = useAnnounce()
-  const wordsDeck = useReviewDeck('words')
+  const key = question ? wordReviewKey(question) : null
+  const saved = useIsReviewItemSaved('words', key)
   if (!question) return null
-  const saved = wordsDeck.has(question)
   return (
     <button
       type="button"
@@ -150,7 +150,7 @@ function SaveWordButton({ question }: { question: WordQuestion | null }) {
       aria-label={t('reviewDeck.saveToReview')}
       title={t('reviewDeck.saveToReview')}
       onClick={() => {
-        const result = wordsDeck.toggle(question, 'saved')
+        const result = toggleReviewItem('words', question, 'saved')
         announce(t(result.saved ? 'reviewDeck.savedToReview' : 'reviewDeck.removedFromReview'))
       }}
       className={

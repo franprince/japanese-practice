@@ -86,7 +86,7 @@ export function ThemeSwitcher() {
         aria-label={`${prefix}: ${themeLabel}`}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-controls={panelId}
+        aria-controls={open ? panelId : undefined}
         data-state={open ? "open" : "closed"}
         onClick={() => setOpen(prev => !prev)}
         className="theme-trigger min-h-11 gap-1.5 px-2.5 text-sm"
