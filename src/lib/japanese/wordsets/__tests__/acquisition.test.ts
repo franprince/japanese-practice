@@ -4,7 +4,14 @@ import { WordsetAcquisition } from "../acquisition"
 import { encodeCompactWordset } from "../compact"
 import { ConsentRequired, WordsetError } from "../errors"
 import { normalizeLang } from "../policy"
-import { cacheTransaction, createWordsetEnvelope, decodeWordsetEnvelope, indexedDbStorage, STORED_WORDSET_FORMAT } from "../storage"
+import {
+  cacheTransaction,
+  createWordsetEnvelope,
+  decodeWordsetEnvelope,
+  indexedDbStorage,
+  LEGACY_STORED_WORDSET_FORMAT,
+  STORED_WORDSET_FORMAT,
+} from "../storage"
 import { validateWordset } from "../validation"
 import { downloadWordset, downloadWordsetWithEnvelope } from "../transport"
 import type { AcquisitionState, StoredWordsetEnvelope, WordsetEvent, WordsetFetch, WordsetStorage } from "../contracts"
@@ -227,6 +234,7 @@ describe("acquisition lifecycle", () => {
   test.each([
     ["non-object record", () => "corrupt"],
     ["mismatched format", (data: StoredWordsetEnvelope) => ({ ...data, format: "legacy" })],
+    ["legacy format on binary bytes", (data: StoredWordsetEnvelope) => ({ ...data, format: LEGACY_STORED_WORDSET_FORMAT })],
     ["mismatched version", (data: StoredWordsetEnvelope) => ({ ...data, version: data.version + 1 })],
     ["mismatched byte length", (data: StoredWordsetEnvelope) => ({ ...data, bytes: data.bytes.slice(0, data.bytes.byteLength - 1) })],
     ["same-size corrupt bytes", (data: StoredWordsetEnvelope) => ({ ...data, bytes: new Uint8Array(data.bytes.length) })],
@@ -536,7 +544,12 @@ describe("compact binary envelope storage and verification", () => {
     expect(saved.format).toBe(STORED_WORDSET_FORMAT)
     expect(saved.version).toBe(2)
     expect(saved.assetChecksum).toBe(manifest.datasets.en.checksum)
-    expect(saved.bytes).toEqual(compactBytes)
+    expect(saved.bytes).toBeInstanceOf(Uint8Array)
+    expect(saved.bytes.byteLength).toBeGreaterThan(0)
+    expect(decodeWordsetEnvelope(saved)).toMatchObject({
+      version: 2,
+      assetChecksum: manifest.datasets.en.checksum,
+    })
     expect(confirmation).toHaveBeenCalledWith("en", true)
   })
 
@@ -623,8 +636,133 @@ describe("compact binary envelope storage and verification", () => {
     expect(cached).not.toBeNull()
     expect(Object.getOwnPropertyDescriptor(cached!, "bothForms")?.get).toBeTypeOf("function")
     expect(cached!.assetChecksum).toBe(manifest.datasets.en.checksum)
-    expect(cached!.bothForms).toEqual(sample.bothForms)
+    const both = cached!.bothForms!
+    expect(both).toHaveLength(1)
+    expect(both[0]!.romaji).toBe("a")
+    expect(both[0]!.groups).toEqual(["k1"])
+    expect(both).toEqual(sample.bothForms)
     expect(Object.getOwnPropertyDescriptor(cached!, "bothForms")?.get).toBeUndefined()
+  })
+
+  test("readCache evicts a romaji offset that empties an ordinary syllable", async () => {
+    const entry = createWordsetEnvelope({
+      version: 1,
+      hiraganaWords: [{ kana: "あ", type: "hiragana", romaji: "a" }, { kana: "す", type: "hiragana", romaji: "su" }],
+      katakanaWords: [],
+    })
+    // No group or length overrides. The three-byte payload follows the
+    // terminal group offset and the final two romaji offsets.
+    const view = new DataView(entry.bytes.buffer)
+    const offset = entry.bytes.length - 3 - 12
+    expect(view.getUint32(offset, true)).toBe(1)
+    view.setUint32(offset, 0, true)
+    const h = harness(false, entry)
+    expect(await h.service.readCache("en")).toBeNull()
+    expect(h.entries.has("en")).toBe(false)
+  })
+
+  test("readCache evicts a group offset inside a multibyte character", async () => {
+    const entry = createWordsetEnvelope({
+      version: 1,
+      hiraganaWords: [{ kana: "かき", type: "hiragana", groups: ["か", "き"] }],
+      katakanaWords: [],
+    })
+    // The final two group offsets directly precede the six UTF-8 bytes.
+    const view = new DataView(entry.bytes.buffer)
+    const offset = entry.bytes.length - 6 - 8
+    expect(view.getUint32(offset, true)).toBe(3)
+    view.setUint32(offset, 1, true)
+    const h = harness(false, entry)
+    expect(await h.service.readCache("en")).toBeNull()
+    expect(h.entries.has("en")).toBe(false)
+  })
+
+  test("warm-cache readCache decodes binary envelopes without JSON.parse or kana.trim, supports legacy compact-v1-bytes, and evicts corrupted binary buffers", async () => {
+    const sample = {
+      version: 7,
+      assetChecksum: fixtureChecksum(dataset(7)),
+      hiraganaWords: [{ kana: "みず", romaji: "mizu", type: "hiragana" as const, groups: ["h1", "h2"], meaning: "water", kanji: "水" }],
+      katakanaWords: [{ kana: "ミズ", romaji: "mizu", type: "katakana" as const, groups: ["k1", "k2"], meaning: "water" }],
+      bothForms: [{ kana: "ミズ", romaji: "mizu", type: "katakana" as const, groups: ["k1", "k2"], meaning: "water" }],
+    }
+    const compactPayload = encodeCompactWordset(sample)
+    const compactJsonBytes = new TextEncoder().encode(JSON.stringify(compactPayload))
+
+    // 1. Binary envelope warm read skips JSON.parse and per-word kana.trim()
+    const fetcher = mock<WordsetFetch>()
+      .mockResolvedValueOnce(response(fixtureManifest(compactPayload)))
+      .mockResolvedValueOnce(response(compactPayload))
+    const result = await downloadWordsetWithEnvelope(fetcher, "en")
+    expect(result).toHaveProperty("envelope")
+    const downloaded = result as Exclude<typeof result, string>
+    expect(downloaded.envelope.format).toBe(STORED_WORDSET_FORMAT)
+
+    const hBin = harness(false, downloaded.envelope)
+    const parseSpy = mock(JSON.parse)
+    const originalParse = JSON.parse
+    const originalTrim = String.prototype.trim
+    let kanaTrims = 0
+    const trimSpy = spyOn(String.prototype, "trim").mockImplementation(function (this: string) {
+      kanaTrims += Number(this === "みず" || this === "ミズ")
+      return originalTrim.call(this)
+    })
+    JSON.parse = parseSpy as typeof JSON.parse
+    try {
+      const cached = await hBin.service.readCache("en")
+      expect(cached).not.toBeNull()
+      expect(parseSpy).not.toHaveBeenCalled()
+      expect(kanaTrims).toBe(0)
+      expect(cached!.hiraganaWords[0]!.kana).toBe("みず")
+      expect(cached!.hiraganaWords[0]!.romaji).toBe("mizu")
+      expect(cached!.hiraganaWords[0]!.groups).toEqual(["h1", "h2"])
+      expect(cached!.hiraganaWords[0]!.meaning).toBe("water")
+      expect(cached!.hiraganaWords[0]!.kanji).toBe("水")
+    } finally {
+      JSON.parse = originalParse
+      trimSpy.mockRestore()
+    }
+
+    // 2. Legacy compact-v1-bytes envelope remains readable
+    const legacyEnvelope: StoredWordsetEnvelope = {
+      format: LEGACY_STORED_WORDSET_FORMAT,
+      version: 7,
+      assetChecksum: fixtureChecksum(compactPayload),
+      bytes: compactJsonBytes,
+    }
+    const hLegacy = harness(false, legacyEnvelope)
+    const legacyDecoded = await hLegacy.service.readCache("en")
+    expect(legacyDecoded).not.toBeNull()
+    expect(legacyDecoded!.version).toBe(7)
+    expect(legacyDecoded!.hiraganaWords[0]!.kana).toBe("みず")
+
+    // 3. Corrupted binary envelopes (bad magic, truncated, bad version) are evicted safely
+    const corruptCases: Uint8Array[] = [
+      new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7]),
+      downloaded.envelope.bytes.slice(0, downloaded.envelope.bytes.byteLength - 4),
+      (() => {
+        const mutated = downloaded.envelope.bytes.slice()
+        mutated[0] = 0x00 // corrupt magic
+        return mutated
+      })(),
+      (() => {
+        const mutated = downloaded.envelope.bytes.slice()
+        new DataView(mutated.buffer).setUint32(4, 99, true) // unsupported binary formatVersion
+        return mutated
+      })(),
+    ]
+    for (const badBytes of corruptCases) {
+      const hCorrupt = harness(false, {
+        format: STORED_WORDSET_FORMAT,
+        version: 7,
+        assetChecksum: downloaded.envelope.assetChecksum,
+        bytes: badBytes,
+      } satisfies StoredWordsetEnvelope)
+      expect(await hCorrupt.service.readCache("en")).toBeNull()
+      expect(hCorrupt.storage.remove).toHaveBeenCalledWith("en")
+      expect(hCorrupt.events).toContainEqual(
+        expect.objectContaining({ type: "diagnostic", lang: "en", error: expect.objectContaining({ kind: "validation" }) }),
+      )
+    }
   })
   test.each([16 * 1024, 32 * 1024, 64 * 1024])(
     "streaming a 13,316,472-byte wordset with %i-byte chunks emits at most 100 downloading notifications while transport reports every chunk",

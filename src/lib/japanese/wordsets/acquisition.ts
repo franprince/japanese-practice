@@ -181,6 +181,7 @@ export class WordsetAcquisition {
     checkAbort(signal)
     if (
       !hasValidEnvelopeShape(saved) ||
+      saved.format !== envelope.format ||
       saved.version !== envelope.version ||
       saved.assetChecksum !== envelope.assetChecksum ||
       saved.bytes.byteLength !== envelope.bytes.byteLength ||

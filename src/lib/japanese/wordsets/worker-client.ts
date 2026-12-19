@@ -1,9 +1,14 @@
-/** Worker client for off-thread wordset decoding with transferable buffers and synchronous fallback. */
-import { installLazyBothForms, restoreTransferWord } from "./compact"
+/** Worker client for off-thread wordset decoding with transferable binary buffers and synchronous fallback. */
+import { decodeBinaryWordset } from "./compact"
 import type { StoredWordsetEnvelope, WordSets } from "./contracts"
 import type { WorkerRequest, WorkerResponse } from "./decode.worker"
 import { WordsetError } from "./errors"
-import { decodeDownloadedBytesSync, decodeWordsetEnvelope, hasValidEnvelopeShape } from "./storage"
+import {
+  decodeDownloadedBytesSync,
+  decodeWordsetEnvelope,
+  hasValidEnvelopeShape,
+  STORED_WORDSET_FORMAT,
+} from "./storage"
 
 
 type DecodedDownloadedWordset = {
@@ -36,7 +41,6 @@ type PendingRequest = {
   resolve: (value: WordSets | DecodedDownloadedWordset) => void
   reject: (reason: unknown) => void
   cleanup: () => void
-  streamed?: WordSets
 }
 
 export interface WorkerWordsetDecoderOptions {
@@ -116,46 +120,45 @@ export function createWorkerWordsetDecoder(options: WorkerWordsetDecoderOptions 
         }
         const entry = pending.get(message.id)
         if (!entry) return
-        if (message.type === "start") {
-          const assembled: WordSets = {
-            version: message.version,
-            hiraganaWords: new Array(message.hiraganaCount),
-            katakanaWords: new Array(message.katakanaCount),
-          }
-          if (message.assetChecksum !== undefined) {
-            assembled.assetChecksum = message.assetChecksum
-          }
-          if (message.bothFormsCount !== null) {
-            assembled.bothForms = new Array(message.bothFormsCount)
-          }
-          if (message.deriveBothForms) installLazyBothForms(assembled)
-          entry.streamed = assembled
-          return
-        }
-        if (message.type === "chunk") {
-          const target = entry.streamed?.[message.list]
-          if (!target) return
-          const { words, offset } = message
-          for (let i = 0; i < words.length; i += 1) {
-            target[offset + i] = restoreTransferWord(words[i]!)
-          }
-          return
-        }
         pending.delete(message.id)
         entry.cleanup()
         if (!message.ok) {
           entry.reject(new WordsetError(message.errorKind, new Error(message.message)))
           return
         }
-        const data = "streamed" in message ? entry.streamed : message.data
-        if (!data) {
+        try {
+          if ("binaryBuffer" in message) {
+            const data = decodeBinaryWordset(new Uint8Array(message.binaryBuffer))
+            if (message.envelope) {
+              entry.resolve({ data, envelope: message.envelope })
+            } else {
+              entry.resolve(data)
+            }
+            return
+          }
+          if ("data" in message) {
+            if (!message.data) {
+              entry.reject(new WordsetError("storage", new Error("Wordset decode worker returned empty result")))
+              return
+            }
+            if (message.envelope) {
+              entry.resolve({ data: message.data, envelope: message.envelope })
+            } else {
+              entry.resolve(message.data)
+            }
+            return
+          }
+          if (message.envelope) {
+            const data = decodeBinaryWordset(message.envelope.bytes, {
+              version: message.envelope.version,
+              assetChecksum: message.envelope.assetChecksum,
+            })
+            entry.resolve({ data, envelope: message.envelope })
+            return
+          }
           entry.reject(new WordsetError("storage", new Error("Wordset decode worker returned empty result")))
-          return
-        }
-        if (message.envelope) {
-          entry.resolve({ data, envelope: message.envelope })
-        } else {
-          entry.resolve(data)
+        } catch (error) {
+          entry.reject(error instanceof WordsetError ? error : new WordsetError("validation", error))
         }
       }
 
@@ -242,6 +245,10 @@ export function createWorkerWordsetDecoder(options: WorkerWordsetDecoderOptions 
       if (!hasValidEnvelopeShape(envelope)) {
         throw new WordsetError("validation")
       }
+      // Fast warm-cache path: pre-validated binary columnar envelopes hydrate directly without worker IPC or JSON parsing.
+      if (envelope.format === STORED_WORDSET_FORMAT) {
+        return decodeWordsetEnvelope(envelope)
+      }
       const useWorker = await ensureWorkerReady(signal)
       signal?.throwIfAborted()
       if (!useWorker) {
@@ -253,6 +260,7 @@ export function createWorkerWordsetDecoder(options: WorkerWordsetDecoderOptions 
         {
           type: "decode-envelope",
           id,
+          format: envelope.format,
           version: envelope.version,
           assetChecksum: envelope.assetChecksum,
           bytes: envelope.bytes,

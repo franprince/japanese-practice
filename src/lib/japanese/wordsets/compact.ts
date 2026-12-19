@@ -9,6 +9,7 @@ import { WordsetError } from "./errors"
 
 export const COMPACT_WORDSET_V1_FORMAT = "compact-v1" as const
 export const COMPACT_WORDSET_V2_FORMAT = "compact-v2" as const
+export const COMPACT_WORDSET_BINARY_FORMAT = "compact-bin-v1" as const
 export const EMPTY_ROMAJI_KANA_RE = /^[ゝゞゐゑヽヾヰヱー]$/
 
 type CompactV2WordTuple =
@@ -598,7 +599,7 @@ export function installLazyBothForms(decoded: WordSets) {
   })
 }
 
-export function hasLazyDerivedBothForms(wordSets: Pick<WordSets, "bothForms">): boolean {
+export function hasLazyDerivedBothForms(wordSets: Pick<TransferWordSets, "bothForms">): boolean {
   return Object.getOwnPropertyDescriptor(wordSets, "bothForms")?.get === lazyBothFormsGetter
 }
 
@@ -635,4 +636,732 @@ export function restoreTransferWord(word: TransferWord): JapaneseWord {
     Object.setPrototypeOf(word, compactWordPrototype)
   }
   return word as JapaneseWord
+}
+
+const BINARY_MAGIC_0 = 0x4e // 'N'
+const BINARY_MAGIC_1 = 0x52 // 'R'
+const BINARY_MAGIC_2 = 0x57 // 'W'
+const BINARY_MAGIC_3 = 0x42 // 'B'
+const BINARY_FORMAT_VERSION = 1
+const BINARY_HEADER_BYTES = 72
+
+const HEADER_FLAG_HAS_CHECKSUM = 1 << 0
+const HEADER_FLAG_HAS_BOTH_FORMS = 1 << 1
+const HEADER_FLAG_DERIVE_BOTH_FORMS = 1 << 2
+const HEADER_FLAG_KANA_NUL_SEPARATED = 1 << 3
+const HEADER_FLAG_MEANING_NUL_SEPARATED = 1 << 4
+const HEADER_FLAG_KANJI_NUL_SEPARATED = 1 << 5
+const HEADER_FLAG_VALID_MASK =
+  HEADER_FLAG_HAS_CHECKSUM |
+  HEADER_FLAG_HAS_BOTH_FORMS |
+  HEADER_FLAG_DERIVE_BOTH_FORMS |
+  HEADER_FLAG_KANA_NUL_SEPARATED |
+  HEADER_FLAG_MEANING_NUL_SEPARATED |
+  HEADER_FLAG_KANJI_NUL_SEPARATED
+
+const WORD_FLAG_TYPE_KATAKANA = 1 << 0
+const WORD_FLAG_HAS_MEANING = 1 << 1
+const WORD_FLAG_HAS_KANJI = 1 << 2
+const WORD_FLAG_HAS_ROMAJI_OVERRIDE = 1 << 3
+const WORD_FLAG_HAS_GROUPS_OVERRIDE = 1 << 4
+const WORD_FLAG_HAS_LENGTH_OVERRIDE = 1 << 5
+const WORD_FLAG_RESERVED_MASK = 0xc0
+
+const BINARY_CHECKSUM_RE = /^[a-f0-9]{64}$/
+const utf8Encoder = new TextEncoder()
+// The columns contain independent fields, so a leading U+FEFF is data.
+const utf8Decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
+
+function decodeUtf8(bytes: Uint8Array): string {
+  try {
+    return utf8Decoder.decode(bytes)
+  } catch (error) {
+    throw new WordsetError("validation", error)
+  }
+}
+
+const align4 = (offset: number): number => Math.ceil(offset / 4) * 4
+
+type PackedStringColumn = {
+  bytes: Uint8Array
+  offsets: Uint32Array
+  nulSeparated: boolean
+}
+
+function packStringColumn(strings: string[], hasInternalNul: boolean): PackedStringColumn {
+  const count = strings.length
+  const offsets = new Uint32Array(count + 1)
+  if (count === 0) {
+    return { bytes: new Uint8Array(0), offsets, nulSeparated: true }
+  }
+  if (!hasInternalNul) {
+    const bytes = utf8Encoder.encode(strings.join("\0"))
+    offsets[0] = 0
+    let entryIndex = 1
+    let pos = bytes.indexOf(0, 0)
+    while (pos !== -1) {
+      offsets[entryIndex] = pos + 1
+      entryIndex += 1
+      pos = bytes.indexOf(0, pos + 1)
+    }
+    offsets[count] = bytes.byteLength
+    return { bytes, offsets, nulSeparated: true }
+  }
+  const encodedParts = new Array<Uint8Array>(count)
+  let totalBytes = 0
+  for (let i = 0; i < count; i += 1) {
+    offsets[i] = totalBytes
+    const encoded = utf8Encoder.encode(strings[i]!)
+    encodedParts[i] = encoded
+    totalBytes += encoded.byteLength
+  }
+  offsets[count] = totalBytes
+  const bytes = new Uint8Array(totalBytes)
+  let pos = 0
+  for (let i = 0; i < count; i += 1) {
+    const part = encodedParts[i]!
+    bytes.set(part, pos)
+    pos += part.byteLength
+  }
+  return { bytes, offsets, nulSeparated: false }
+}
+
+function decodeStringColumn(
+  bytes: Uint8Array,
+  offsets: Uint32Array,
+  count: number,
+  nulSeparated: boolean,
+): string[] {
+  if (count === 0) {
+    if (offsets.length !== 1 || offsets[0] !== 0 || bytes.byteLength !== 0) {
+      throw new WordsetError("validation")
+    }
+    return []
+  }
+  if (offsets.length !== count + 1 || offsets[0] !== 0 || offsets[count] !== bytes.byteLength) {
+    throw new WordsetError("validation")
+  }
+  if (nulSeparated) {
+    let prev = 0
+    for (let i = 1; i < count; i += 1) {
+      const next = offsets[i]!
+      if (next <= prev || next > bytes.byteLength || bytes[next - 1] !== 0) {
+        throw new WordsetError("validation")
+      }
+      prev = next
+    }
+    if (offsets[count]! < prev) {
+      throw new WordsetError("validation")
+    }
+    const parts = decodeUtf8(bytes).split("\0")
+    if (parts.length !== count) {
+      throw new WordsetError("validation")
+    }
+    return parts
+  }
+  const out = new Array<string>(count)
+  let prev = 0
+  for (let i = 0; i < count; i += 1) {
+    const next = offsets[i + 1]!
+    if (next < prev || next > bytes.byteLength) {
+      throw new WordsetError("validation")
+    }
+    out[i] = decodeUtf8(bytes.subarray(prev, next))
+    prev = next
+  }
+  return out
+}
+
+function readOwnDataProperty<T>(target: object, key: string): T | undefined {
+  if (!Object.hasOwn(target, key)) return undefined
+  const desc = Object.getOwnPropertyDescriptor(target, key)
+  if (!desc || desc.get !== undefined) return undefined
+  return desc.value as T | undefined
+}
+
+function binaryLayout({
+    checksumByteLength, totalWords, kanaBytesLength, meaningBytesLength,
+    kanjiBytesLength, romajiOverrideCount, groupsOverrideCount, groupsOverrideTotalItems,
+    lengthOverrideCount, overrideStringBytesLength,
+}: {
+  checksumByteLength: number
+  totalWords: number
+  kanaBytesLength: number
+  meaningBytesLength: number
+  kanjiBytesLength: number
+  romajiOverrideCount: number
+  groupsOverrideCount: number
+  groupsOverrideTotalItems: number
+  lengthOverrideCount: number
+  overrideStringBytesLength: number
+}) {
+  let cursor = BINARY_HEADER_BYTES
+  const checksumOffset = cursor
+  cursor += checksumByteLength
+  const flagsOffset = cursor
+  cursor += totalWords
+  cursor = align4(cursor)
+
+  const offsetTableBytes = (totalWords + 1) * 4
+  const kanaOffsetsPos = cursor
+  cursor += offsetTableBytes
+  const meaningOffsetsPos = cursor
+  cursor += offsetTableBytes
+  const kanjiOffsetsPos = cursor
+  cursor += offsetTableBytes
+
+  const kanaBytesPos = cursor
+  cursor += kanaBytesLength
+  const meaningBytesPos = cursor
+  cursor += meaningBytesLength
+  const kanjiBytesPos = cursor
+  cursor += kanjiBytesLength
+  cursor = align4(cursor)
+
+  const romajiIndicesPos = cursor
+  cursor += romajiOverrideCount * 4
+  const romajiOffsetsPos = cursor
+  cursor += (romajiOverrideCount + 1) * 4
+  const groupsIndicesPos = cursor
+  cursor += groupsOverrideCount * 4
+  const groupsCountsPos = cursor
+  cursor += groupsOverrideCount * 4
+  const groupsOffsetsPos = cursor
+  cursor += (groupsOverrideTotalItems + 1) * 4
+  const lengthIndicesPos = cursor
+  cursor += lengthOverrideCount * 4
+  const lengthValuesPos = cursor
+  cursor += lengthOverrideCount * 4
+  const overrideBytesPos = cursor
+  cursor += overrideStringBytesLength
+  return {
+    checksumOffset, flagsOffset, kanaOffsetsPos, meaningOffsetsPos,
+    kanjiOffsetsPos, kanaBytesPos, meaningBytesPos, kanjiBytesPos,
+    romajiIndicesPos, romajiOffsetsPos, groupsIndicesPos, groupsCountsPos,
+    groupsOffsetsPos, lengthIndicesPos, lengthValuesPos, overrideBytesPos,
+    cursor,
+  }
+}
+
+export function encodeBinaryWordset(wordset: TransferWordSets): Uint8Array {
+  if (!Number.isSafeInteger(wordset.version) || wordset.version <= 0) {
+    throw new WordsetError("validation")
+  }
+  const checksum = wordset.assetChecksum
+  if (checksum !== undefined && !BINARY_CHECKSUM_RE.test(checksum)) {
+    throw new WordsetError("validation")
+  }
+
+  const deriveBoth = hasLazyDerivedBothForms(wordset)
+  const bothForms = deriveBoth ? undefined : wordset.bothForms
+  const hiraganaWords = wordset.hiraganaWords
+  const katakanaWords = wordset.katakanaWords
+  const hiraganaCount = hiraganaWords.length
+  const katakanaCount = katakanaWords.length
+  const bothFormsCount = bothForms ? bothForms.length : 0
+  const totalWords = hiraganaCount + katakanaCount + bothFormsCount
+
+  const flags = new Uint8Array(totalWords)
+  const kanaStrings = new Array<string>(totalWords)
+  const meaningStrings = new Array<string>(totalWords)
+  const kanjiStrings = new Array<string>(totalWords)
+
+  let kanaHasNul = false
+  let meaningHasNul = false
+  let kanjiHasNul = false
+
+  const romajiWordIndices: number[] = []
+  const romajiStrings: string[] = []
+  const groupsWordIndices: number[] = []
+  const groupsItemCounts: number[] = []
+  const groupsFlatStrings: string[] = []
+  const lengthWordIndices: number[] = []
+  const lengthValues: number[] = []
+
+  const lists: readonly TransferWord[][] = bothForms
+    ? [hiraganaWords, katakanaWords, bothForms]
+    : [hiraganaWords, katakanaWords]
+
+  let wordIdx = 0
+  for (let l = 0; l < lists.length; l += 1) {
+    const list = lists[l]!
+    for (let i = 0; i < list.length; i += 1) {
+      const word = list[i]!
+      let flag = word.type === "katakana" ? WORD_FLAG_TYPE_KATAKANA : 0
+
+      const kana = word.kana
+      if (!kanaHasNul && kana.includes("\0")) kanaHasNul = true
+      kanaStrings[wordIdx] = kana
+
+      if (word.meaning !== undefined) {
+        flag |= WORD_FLAG_HAS_MEANING
+        if (!meaningHasNul && word.meaning.includes("\0")) meaningHasNul = true
+        meaningStrings[wordIdx] = word.meaning
+      } else {
+        meaningStrings[wordIdx] = ""
+      }
+
+      if (word.kanji !== undefined) {
+        flag |= WORD_FLAG_HAS_KANJI
+        if (!kanjiHasNul && word.kanji.includes("\0")) kanjiHasNul = true
+        kanjiStrings[wordIdx] = word.kanji
+      } else {
+        kanjiStrings[wordIdx] = ""
+      }
+
+      // Inspect own data descriptors without invoking lazy getters.
+      const ownRomaji = readOwnDataProperty<string>(word, "romaji")
+      if (ownRomaji !== undefined) {
+        flag |= WORD_FLAG_HAS_ROMAJI_OVERRIDE
+        romajiWordIndices.push(wordIdx)
+        romajiStrings.push(ownRomaji)
+      }
+
+      const ownGroups = readOwnDataProperty<string[]>(word, "groups")
+      if (ownGroups !== undefined) {
+        flag |= WORD_FLAG_HAS_GROUPS_OVERRIDE
+        groupsWordIndices.push(wordIdx)
+        groupsItemCounts.push(ownGroups.length)
+        for (let g = 0; g < ownGroups.length; g += 1) {
+          groupsFlatStrings.push(ownGroups[g]!)
+        }
+      }
+
+      if (word.length !== undefined) {
+        if (!Number.isSafeInteger(word.length) || word.length < 0 || word.length > 0xffffffff) {
+          throw new WordsetError("validation")
+        }
+        flag |= WORD_FLAG_HAS_LENGTH_OVERRIDE
+        lengthWordIndices.push(wordIdx)
+        lengthValues.push(word.length)
+      }
+
+      flags[wordIdx] = flag
+      wordIdx += 1
+    }
+  }
+
+  const kanaCol = packStringColumn(kanaStrings, kanaHasNul)
+  const meaningCol = packStringColumn(meaningStrings, meaningHasNul)
+  const kanjiCol = packStringColumn(kanjiStrings, kanjiHasNul)
+
+  // Pack sparse override strings (romaji overrides followed by flattened groups overrides).
+  const romajiOverrideCount = romajiWordIndices.length
+  const groupsOverrideCount = groupsWordIndices.length
+  const groupsOverrideTotalItems = groupsFlatStrings.length
+  const lengthOverrideCount = lengthWordIndices.length
+
+  const romajiStringOffsets = new Uint32Array(romajiOverrideCount + 1)
+  const groupsStringOffsets = new Uint32Array(groupsOverrideTotalItems + 1)
+  const overrideEncodedParts = new Array<Uint8Array>(romajiOverrideCount + groupsOverrideTotalItems)
+  let overrideBytesTotal = 0
+
+  for (let i = 0; i < romajiOverrideCount; i += 1) {
+    romajiStringOffsets[i] = overrideBytesTotal
+    const encoded = utf8Encoder.encode(romajiStrings[i]!)
+    overrideEncodedParts[i] = encoded
+    overrideBytesTotal += encoded.byteLength
+  }
+  romajiStringOffsets[romajiOverrideCount] = overrideBytesTotal
+
+  for (let i = 0; i < groupsOverrideTotalItems; i += 1) {
+    groupsStringOffsets[i] = overrideBytesTotal
+    const encoded = utf8Encoder.encode(groupsFlatStrings[i]!)
+    overrideEncodedParts[romajiOverrideCount + i] = encoded
+    overrideBytesTotal += encoded.byteLength
+  }
+  groupsStringOffsets[groupsOverrideTotalItems] = overrideBytesTotal
+
+  const checksumBytes = checksum !== undefined ? utf8Encoder.encode(checksum) : new Uint8Array(0)
+
+  const {
+    checksumOffset, flagsOffset, kanaOffsetsPos, meaningOffsetsPos,
+    kanjiOffsetsPos, kanaBytesPos, meaningBytesPos, kanjiBytesPos,
+    romajiIndicesPos, romajiOffsetsPos, groupsIndicesPos, groupsCountsPos,
+    groupsOffsetsPos, lengthIndicesPos, lengthValuesPos, overrideBytesPos,
+    cursor,
+  } = binaryLayout({
+    checksumByteLength: checksumBytes.byteLength, totalWords, kanaBytesLength: kanaCol.bytes.byteLength, meaningBytesLength: meaningCol.bytes.byteLength,
+    kanjiBytesLength: kanjiCol.bytes.byteLength, romajiOverrideCount, groupsOverrideCount, groupsOverrideTotalItems,
+    lengthOverrideCount, overrideStringBytesLength: overrideBytesTotal,
+  })
+
+  const buffer = new ArrayBuffer(cursor)
+  const out = new Uint8Array(buffer)
+  const view = new DataView(buffer)
+
+  let headerFlags = 0
+  if (checksum !== undefined) headerFlags |= HEADER_FLAG_HAS_CHECKSUM
+  if (bothForms !== undefined) headerFlags |= HEADER_FLAG_HAS_BOTH_FORMS
+  if (deriveBoth) headerFlags |= HEADER_FLAG_DERIVE_BOTH_FORMS
+  if (kanaCol.nulSeparated) headerFlags |= HEADER_FLAG_KANA_NUL_SEPARATED
+  if (meaningCol.nulSeparated) headerFlags |= HEADER_FLAG_MEANING_NUL_SEPARATED
+  if (kanjiCol.nulSeparated) headerFlags |= HEADER_FLAG_KANJI_NUL_SEPARATED
+
+  out[0] = BINARY_MAGIC_0
+  out[1] = BINARY_MAGIC_1
+  out[2] = BINARY_MAGIC_2
+  out[3] = BINARY_MAGIC_3
+  view.setUint32(4, BINARY_FORMAT_VERSION, true)
+  view.setUint32(8, headerFlags, true)
+  view.setUint32(12, 0, true)
+  view.setFloat64(16, wordset.version, true)
+  view.setUint32(24, hiraganaCount, true)
+  view.setUint32(28, katakanaCount, true)
+  view.setUint32(32, bothFormsCount, true)
+  view.setUint32(36, kanaCol.bytes.byteLength, true)
+  view.setUint32(40, meaningCol.bytes.byteLength, true)
+  view.setUint32(44, kanjiCol.bytes.byteLength, true)
+  view.setUint32(48, romajiOverrideCount, true)
+  view.setUint32(52, groupsOverrideCount, true)
+  view.setUint32(56, lengthOverrideCount, true)
+  view.setUint32(60, overrideBytesTotal, true)
+  view.setUint32(64, groupsOverrideTotalItems, true)
+  view.setUint32(68, checksumBytes.byteLength, true)
+
+  if (checksumBytes.byteLength > 0) {
+    out.set(checksumBytes, checksumOffset)
+  }
+  out.set(flags, flagsOffset)
+
+  new Uint32Array(buffer, kanaOffsetsPos, totalWords + 1).set(kanaCol.offsets)
+  new Uint32Array(buffer, meaningOffsetsPos, totalWords + 1).set(meaningCol.offsets)
+  new Uint32Array(buffer, kanjiOffsetsPos, totalWords + 1).set(kanjiCol.offsets)
+
+  out.set(kanaCol.bytes, kanaBytesPos)
+  out.set(meaningCol.bytes, meaningBytesPos)
+  out.set(kanjiCol.bytes, kanjiBytesPos)
+
+  if (romajiOverrideCount > 0) {
+    new Uint32Array(buffer, romajiIndicesPos, romajiOverrideCount).set(romajiWordIndices)
+  }
+  new Uint32Array(buffer, romajiOffsetsPos, romajiOverrideCount + 1).set(romajiStringOffsets)
+  if (groupsOverrideCount > 0) {
+    new Uint32Array(buffer, groupsIndicesPos, groupsOverrideCount).set(groupsWordIndices)
+    new Uint32Array(buffer, groupsCountsPos, groupsOverrideCount).set(groupsItemCounts)
+  }
+  new Uint32Array(buffer, groupsOffsetsPos, groupsOverrideTotalItems + 1).set(groupsStringOffsets)
+  if (lengthOverrideCount > 0) {
+    new Uint32Array(buffer, lengthIndicesPos, lengthOverrideCount).set(lengthWordIndices)
+    new Uint32Array(buffer, lengthValuesPos, lengthOverrideCount).set(lengthValues)
+  }
+
+  let overridePos = overrideBytesPos
+  for (let i = 0; i < overrideEncodedParts.length; i += 1) {
+    const part = overrideEncodedParts[i]!
+    out.set(part, overridePos)
+    overridePos += part.byteLength
+  }
+
+  return out
+}
+
+export function decodeBinaryWordset(
+  inputBytes: Uint8Array,
+  expected?: { version?: number; assetChecksum?: string },
+): WordSets {
+  if (inputBytes.byteLength < BINARY_HEADER_BYTES) {
+    throw new WordsetError("validation")
+  }
+  // Ensure 4-byte alignment for zero-copy Uint32Array views when given an unaligned subarray.
+  const bytes = inputBytes.byteOffset % 4 === 0 ? inputBytes : inputBytes.slice()
+  const baseOffset = bytes.byteOffset
+  const buffer = bytes.buffer
+
+  if (
+    bytes[0] !== BINARY_MAGIC_0 ||
+    bytes[1] !== BINARY_MAGIC_1 ||
+    bytes[2] !== BINARY_MAGIC_2 ||
+    bytes[3] !== BINARY_MAGIC_3
+  ) {
+    throw new WordsetError("validation")
+  }
+
+  const view = new DataView(buffer, baseOffset, bytes.byteLength)
+  const formatVersion = view.getUint32(4, true)
+  if (formatVersion !== BINARY_FORMAT_VERSION) {
+    throw new WordsetError("validation")
+  }
+  const headerFlags = view.getUint32(8, true)
+  if ((headerFlags & ~HEADER_FLAG_VALID_MASK) !== 0) {
+    throw new WordsetError("validation")
+  }
+  if (view.getUint32(12, true) !== 0) {
+    throw new WordsetError("validation")
+  }
+
+  const hasChecksum = (headerFlags & HEADER_FLAG_HAS_CHECKSUM) !== 0
+  const hasExplicitBothForms = (headerFlags & HEADER_FLAG_HAS_BOTH_FORMS) !== 0
+  const shouldDeriveBothForms = (headerFlags & HEADER_FLAG_DERIVE_BOTH_FORMS) !== 0
+  if (hasExplicitBothForms && shouldDeriveBothForms) {
+    throw new WordsetError("validation")
+  }
+
+  const version = view.getFloat64(16, true)
+  if (!Number.isSafeInteger(version) || version <= 0) {
+    throw new WordsetError("validation")
+  }
+  if (expected?.version !== undefined && version !== expected.version) {
+    throw new WordsetError("validation")
+  }
+
+  const hiraganaCount = view.getUint32(24, true)
+  const katakanaCount = view.getUint32(28, true)
+  const bothFormsCount = view.getUint32(32, true)
+  if (!hasExplicitBothForms && bothFormsCount !== 0) {
+    throw new WordsetError("validation")
+  }
+  const totalWords = hiraganaCount + katakanaCount + bothFormsCount
+  if (!Number.isSafeInteger(totalWords)) {
+    throw new WordsetError("validation")
+  }
+
+  const kanaBytesLength = view.getUint32(36, true)
+  const meaningBytesLength = view.getUint32(40, true)
+  const kanjiBytesLength = view.getUint32(44, true)
+  const romajiOverrideCount = view.getUint32(48, true)
+  const groupsOverrideCount = view.getUint32(52, true)
+  const lengthOverrideCount = view.getUint32(56, true)
+  const overrideStringBytesLength = view.getUint32(60, true)
+  const groupsOverrideTotalItems = view.getUint32(64, true)
+  const checksumByteLength = view.getUint32(68, true)
+
+  if (hasChecksum ? checksumByteLength !== 64 : checksumByteLength !== 0) {
+    throw new WordsetError("validation")
+  }
+  if (
+    romajiOverrideCount > totalWords ||
+    groupsOverrideCount > totalWords ||
+    lengthOverrideCount > totalWords
+  ) {
+    throw new WordsetError("validation")
+  }
+
+  const {
+    checksumOffset, flagsOffset, kanaOffsetsPos, meaningOffsetsPos,
+    kanjiOffsetsPos, kanaBytesPos, meaningBytesPos, kanjiBytesPos,
+    romajiIndicesPos, romajiOffsetsPos, groupsIndicesPos, groupsCountsPos,
+    groupsOffsetsPos, lengthIndicesPos, lengthValuesPos, overrideBytesPos,
+    cursor,
+  } = binaryLayout({
+    checksumByteLength, totalWords, kanaBytesLength, meaningBytesLength,
+    kanjiBytesLength, romajiOverrideCount, groupsOverrideCount, groupsOverrideTotalItems,
+    lengthOverrideCount, overrideStringBytesLength,
+  })
+
+  if (cursor !== bytes.byteLength) {
+    throw new WordsetError("validation")
+  }
+
+  let assetChecksum: string | undefined
+  if (hasChecksum) {
+    assetChecksum = decodeUtf8(bytes.subarray(checksumOffset, checksumOffset + checksumByteLength))
+    if (!BINARY_CHECKSUM_RE.test(assetChecksum)) {
+      throw new WordsetError("validation")
+    }
+  }
+  if (expected?.assetChecksum !== undefined) {
+    if (assetChecksum !== undefined && assetChecksum !== expected.assetChecksum) {
+      throw new WordsetError("validation")
+    }
+    assetChecksum = expected.assetChecksum
+  }
+
+  const flags = bytes.subarray(flagsOffset, flagsOffset + totalWords)
+  const kanaOffsets = new Uint32Array(buffer, baseOffset + kanaOffsetsPos, totalWords + 1)
+  const meaningOffsets = new Uint32Array(buffer, baseOffset + meaningOffsetsPos, totalWords + 1)
+  const kanjiOffsets = new Uint32Array(buffer, baseOffset + kanjiOffsetsPos, totalWords + 1)
+
+  const kanaStrings = decodeStringColumn(
+    bytes.subarray(kanaBytesPos, kanaBytesPos + kanaBytesLength),
+    kanaOffsets,
+    totalWords,
+    (headerFlags & HEADER_FLAG_KANA_NUL_SEPARATED) !== 0,
+  )
+  const meaningStrings = decodeStringColumn(
+    bytes.subarray(meaningBytesPos, meaningBytesPos + meaningBytesLength),
+    meaningOffsets,
+    totalWords,
+    (headerFlags & HEADER_FLAG_MEANING_NUL_SEPARATED) !== 0,
+  )
+  const kanjiStrings = decodeStringColumn(
+    bytes.subarray(kanjiBytesPos, kanjiBytesPos + kanjiBytesLength),
+    kanjiOffsets,
+    totalWords,
+    (headerFlags & HEADER_FLAG_KANJI_NUL_SEPARATED) !== 0,
+  )
+
+  const romajiWordIndices = new Uint32Array(buffer, baseOffset + romajiIndicesPos, romajiOverrideCount)
+  const romajiStringOffsets = new Uint32Array(buffer, baseOffset + romajiOffsetsPos, romajiOverrideCount + 1)
+  const groupsWordIndices = new Uint32Array(buffer, baseOffset + groupsIndicesPos, groupsOverrideCount)
+  const groupsItemCounts = new Uint32Array(buffer, baseOffset + groupsCountsPos, groupsOverrideCount)
+  const groupsStringOffsets = new Uint32Array(buffer, baseOffset + groupsOffsetsPos, groupsOverrideTotalItems + 1)
+  const lengthWordIndices = new Uint32Array(buffer, baseOffset + lengthIndicesPos, lengthOverrideCount)
+  const lengthValues = new Uint32Array(buffer, baseOffset + lengthValuesPos, lengthOverrideCount)
+  const overrideStringBytes = bytes.subarray(overrideBytesPos, overrideBytesPos + overrideStringBytesLength)
+
+  // Validate override offset tables and index monotonicity.
+  if (romajiStringOffsets[0] !== 0) {
+    throw new WordsetError("validation")
+  }
+  for (let i = 0; i < romajiOverrideCount; i += 1) {
+    const idx = romajiWordIndices[i]!
+    if (idx >= totalWords || (i > 0 && idx <= romajiWordIndices[i - 1]!)) {
+      throw new WordsetError("validation")
+    }
+    const start = romajiStringOffsets[i]!
+    const end = romajiStringOffsets[i + 1]!
+    if (end < start || end > overrideStringBytesLength) {
+      throw new WordsetError("validation")
+    }
+  }
+  const romajiBytesEnd = romajiStringOffsets[romajiOverrideCount]!
+  if (groupsStringOffsets[0] !== romajiBytesEnd) {
+    throw new WordsetError("validation")
+  }
+  let groupItemsSum = 0
+  for (let i = 0; i < groupsOverrideCount; i += 1) {
+    const idx = groupsWordIndices[i]!
+    if (idx >= totalWords || (i > 0 && idx <= groupsWordIndices[i - 1]!)) {
+      throw new WordsetError("validation")
+    }
+    groupItemsSum += groupsItemCounts[i]!
+  }
+  if (groupItemsSum !== groupsOverrideTotalItems) {
+    throw new WordsetError("validation")
+  }
+  for (let i = 0; i < groupsOverrideTotalItems; i += 1) {
+    const start = groupsStringOffsets[i]!
+    const end = groupsStringOffsets[i + 1]!
+    if (end < start || end > overrideStringBytesLength) {
+      throw new WordsetError("validation")
+    }
+  }
+  if (groupsStringOffsets[groupsOverrideTotalItems] !== overrideStringBytesLength) {
+    throw new WordsetError("validation")
+  }
+  for (let i = 0; i < lengthOverrideCount; i += 1) {
+    const idx = lengthWordIndices[i]!
+    if (idx >= totalWords || (i > 0 && idx <= lengthWordIndices[i - 1]!)) {
+      throw new WordsetError("validation")
+    }
+  }
+
+  let romajiCursor = 0
+  let groupsCursor = 0
+  let groupsFlatCursor = 0
+  let lengthCursor = 0
+  let globalIndex = 0
+
+  const hydrateList = (count: number): JapaneseWord[] => {
+    const list = new Array<JapaneseWord>(count)
+    for (let i = 0; i < count; i += 1) {
+      const idx = globalIndex
+      globalIndex += 1
+      const flag = flags[idx]!
+      if ((flag & WORD_FLAG_RESERVED_MASK) !== 0) {
+        throw new WordsetError("validation")
+      }
+      const kana = kanaStrings[idx]!
+      if (!kana || /^\s+$/.test(kana)) throw new WordsetError("validation")
+      const type: JapaneseWord["type"] = (flag & WORD_FLAG_TYPE_KATAKANA) !== 0 ? "katakana" : "hiragana"
+      const hasRomaji = (flag & WORD_FLAG_HAS_ROMAJI_OVERRIDE) !== 0
+      const hasGroups = (flag & WORD_FLAG_HAS_GROUPS_OVERRIDE) !== 0
+
+      let word: JapaneseWord
+      if (!hasRomaji && !hasGroups) {
+        word = Object.create(compactWordPrototype) as JapaneseWord
+        word.kana = kana
+        word.type = type
+      } else {
+        let romajiValue: string | undefined
+        if (hasRomaji) {
+          if (romajiCursor >= romajiOverrideCount || romajiWordIndices[romajiCursor] !== idx) {
+            throw new WordsetError("validation")
+          }
+          romajiValue = decodeUtf8(
+            overrideStringBytes.subarray(romajiStringOffsets[romajiCursor]!, romajiStringOffsets[romajiCursor + 1]!),
+          )
+          romajiCursor += 1
+        }
+        let groupsValue: string[] | undefined
+        if (hasGroups) {
+          if (groupsCursor >= groupsOverrideCount || groupsWordIndices[groupsCursor] !== idx) {
+            throw new WordsetError("validation")
+          }
+          const groupCount = groupsItemCounts[groupsCursor]!
+          groupsValue = new Array<string>(groupCount)
+          for (let g = 0; g < groupCount; g += 1) {
+            groupsValue[g] = decodeUtf8(
+              overrideStringBytes.subarray(
+                groupsStringOffsets[groupsFlatCursor]!,
+                groupsStringOffsets[groupsFlatCursor + 1]!,
+              ),
+            )
+            groupsFlatCursor += 1
+          }
+          groupsCursor += 1
+        }
+
+        if (romajiValue !== undefined && !/\S/.test(romajiValue)) {
+          const validEmpty = romajiValue === "" && EMPTY_ROMAJI_KANA_RE.test(kana)
+            && (groupsValue ?? deriveWordGroups(kana)).length === 0
+          if (!validEmpty) throw new WordsetError("validation")
+        }
+
+        if (hasRomaji && hasGroups) {
+          word = { kana, romaji: romajiValue!, type, groups: groupsValue! }
+        } else {
+          const partial: TransferWord = { kana, type }
+          if (hasRomaji) partial.romaji = romajiValue!
+          if (hasGroups) partial.groups = groupsValue!
+          Object.setPrototypeOf(partial, compactWordPrototype)
+          word = partial as JapaneseWord
+        }
+      }
+
+      if ((flag & WORD_FLAG_HAS_MEANING) !== 0) {
+        word.meaning = meaningStrings[idx]!
+      }
+      if ((flag & WORD_FLAG_HAS_KANJI) !== 0) {
+        word.kanji = kanjiStrings[idx]!
+      }
+      if ((flag & WORD_FLAG_HAS_LENGTH_OVERRIDE) !== 0) {
+        if (lengthCursor >= lengthOverrideCount || lengthWordIndices[lengthCursor] !== idx) {
+          throw new WordsetError("validation")
+        }
+        word.length = lengthValues[lengthCursor]!
+        lengthCursor += 1
+      }
+      list[i] = word
+    }
+    return list
+  }
+
+  const hiraganaWords = hydrateList(hiraganaCount)
+  const katakanaWords = hydrateList(katakanaCount)
+  const decoded: WordSets = {
+    version,
+    hiraganaWords,
+    katakanaWords,
+  }
+  if (assetChecksum !== undefined) {
+    decoded.assetChecksum = assetChecksum
+  }
+  if (hasExplicitBothForms) {
+    decoded.bothForms = hydrateList(bothFormsCount)
+  } else if (shouldDeriveBothForms) {
+    installLazyBothForms(decoded)
+  }
+
+  if (
+    romajiCursor !== romajiOverrideCount ||
+    groupsCursor !== groupsOverrideCount ||
+    groupsFlatCursor !== groupsOverrideTotalItems ||
+    lengthCursor !== lengthOverrideCount
+  ) {
+    throw new WordsetError("validation")
+  }
+
+  return decoded
 }

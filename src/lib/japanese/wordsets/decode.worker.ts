@@ -1,20 +1,16 @@
-/** Dedicated module Web Worker for off-thread wordset UTF-8 decoding, JSON parsing, and validation. */
-import type { TransferWord, TransferWordSets } from "./compact"
-import type { StoredWordsetEnvelope, WordSets } from "./contracts"
+/** Dedicated module Web Worker for off-thread wordset UTF-8 decoding, JSON parsing, validation, and binary packing. */
+import type { StoredWordsetEnvelope, StoredWordsetFormat, WordSets } from "./contracts"
 import { WordsetError, type FailureKind } from "./errors"
 import {
-  decodeDownloadedBytesForTransfer,
-  decodeWordsetEnvelopeForTransfer,
-  STORED_WORDSET_FORMAT,
+  decodeDownloadedBytesToBinary,
+  decodeWordsetEnvelopeToBinary,
+  LEGACY_STORED_WORDSET_FORMAT,
 } from "./storage"
-
-const STREAM_CHUNK_SIZE = 1500
-
-export type WordListKey = "hiraganaWords" | "katakanaWords" | "bothForms"
 
 export type WorkerDecodeEnvelopeRequest = {
   type: "decode-envelope"
   id: number
+  format?: StoredWordsetFormat
   version: number
   assetChecksum?: string
   bytes: Uint8Array
@@ -34,35 +30,13 @@ export type WorkerReadyMessage = {
   type: "ready"
 }
 
-export type WorkerStreamStartMessage = {
-  type: "start"
-  id: number
-  version: number
-  assetChecksum?: string
-  hiraganaCount: number
-  katakanaCount: number
-  bothFormsCount: number | null
-  deriveBothForms?: boolean
-}
-
-export type WorkerStreamChunkMessage = {
-  type: "chunk"
-  id: number
-  list: WordListKey
-  offset: number
-  words: TransferWord[]
-}
-
 export type WorkerResultMessage =
   | { type: "result"; id: number; ok: true; data: WordSets; envelope?: StoredWordsetEnvelope }
-  | { type: "result"; id: number; ok: true; streamed: true; envelope?: StoredWordsetEnvelope }
+  | { type: "result"; id: number; ok: true; binaryBuffer: ArrayBuffer; envelope?: StoredWordsetEnvelope }
+  | { type: "result"; id: number; ok: true; envelope: StoredWordsetEnvelope }
   | { type: "result"; id: number; ok: false; errorKind: FailureKind; message: string }
 
-export type WorkerResponse =
-  | WorkerReadyMessage
-  | WorkerStreamStartMessage
-  | WorkerStreamChunkMessage
-  | WorkerResultMessage
+export type WorkerResponse = WorkerReadyMessage | WorkerResultMessage
 
 type WorkerScope = {
   onmessage: ((event: MessageEvent<WorkerRequest>) => void) | null
@@ -75,58 +49,25 @@ const canTransferBuffer = (bytes: Uint8Array): boolean =>
   bytes.byteOffset === 0 &&
   bytes.byteLength === bytes.buffer.byteLength
 
-function postWordListChunks(id: number, list: WordListKey, words: TransferWord[]): void {
-  for (let offset = 0; offset < words.length; offset += STREAM_CHUNK_SIZE) {
-    workerScope.postMessage({
-      type: "chunk",
-      id,
-      list,
-      offset,
-      words: words.slice(offset, offset + STREAM_CHUNK_SIZE),
-    })
-  }
-}
-
-function postDecodedWordset(id: number, wordset: TransferWordSets, envelope?: StoredWordsetEnvelope): void {
-  const transfer: Transferable[] =
-    envelope && canTransferBuffer(envelope.bytes) ? [envelope.bytes.buffer] : []
-
-  const deriveBothForms = Boolean(Object.getOwnPropertyDescriptor(wordset, "bothForms")?.get)
-  const bothForms = deriveBothForms ? undefined : wordset.bothForms
-  workerScope.postMessage({
-    type: "start",
-    id,
-    version: wordset.version,
-    assetChecksum: wordset.assetChecksum,
-    hiraganaCount: wordset.hiraganaWords.length,
-    katakanaCount: wordset.katakanaWords.length,
-    bothFormsCount: bothForms?.length ?? null,
-    deriveBothForms,
-  })
-  postWordListChunks(id, "hiraganaWords", wordset.hiraganaWords)
-  postWordListChunks(id, "katakanaWords", wordset.katakanaWords)
-  if (bothForms) {
-    postWordListChunks(id, "bothForms", bothForms)
-  }
-  workerScope.postMessage(
-    envelope
-      ? { type: "result", id, ok: true, streamed: true, envelope }
-      : { type: "result", id, ok: true, streamed: true },
-    transfer,
-  )
-}
-
 function handleDecodeEnvelope(request: WorkerDecodeEnvelopeRequest): void {
-  const data = decodeWordsetEnvelopeForTransfer({ ...request, format: STORED_WORDSET_FORMAT })
-  postDecodedWordset(request.id, data)
+  const binaryBytes = decodeWordsetEnvelopeToBinary({
+    format: request.format ?? LEGACY_STORED_WORDSET_FORMAT,
+    version: request.version,
+    assetChecksum: request.assetChecksum,
+    bytes: request.bytes,
+  })
+  const transferable = canTransferBuffer(binaryBytes) ? binaryBytes : binaryBytes.slice()
+  const binaryBuffer = transferable.buffer as ArrayBuffer
+  workerScope.postMessage({ type: "result", id: request.id, ok: true, binaryBuffer }, [binaryBuffer])
 }
 
 function handleDecodeDownload(request: WorkerDecodeDownloadRequest): void {
-  const { data, envelope } = decodeDownloadedBytesForTransfer(request.bytes, {
+  const envelope = decodeDownloadedBytesToBinary(request.bytes, {
     version: request.expectedVersion,
     checksum: request.checksum,
   })
-  postDecodedWordset(request.id, data, envelope)
+  const transfer: Transferable[] = canTransferBuffer(envelope.bytes) ? [envelope.bytes.buffer] : []
+  workerScope.postMessage({ type: "result", id: request.id, ok: true, envelope }, transfer)
 }
 
 workerScope.onmessage = (event: MessageEvent<WorkerRequest>) => {
