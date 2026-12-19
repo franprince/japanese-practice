@@ -42,33 +42,33 @@ describe("Accessible practice controls", () => {
     const cases: {
       lang: Language
       groupName: string
-      expected: { code: string; name: string; checked: boolean }[]
+      expected: { code: string; name: string; checked: boolean; tabIndex: string }[]
     }[] = [
       {
         lang: "en",
         groupName: "Language",
         expected: [
-          { code: "EN", name: "EN (English)", checked: true },
-          { code: "JA", name: "JA (Japanese)", checked: false },
-          { code: "ES", name: "ES (Spanish)", checked: false },
+          { code: "EN", name: "EN (English)", checked: true, tabIndex: "0" },
+          { code: "JA", name: "JA (Japanese)", checked: false, tabIndex: "-1" },
+          { code: "ES", name: "ES (Spanish)", checked: false, tabIndex: "-1" },
         ],
       },
       {
         lang: "es",
         groupName: "Idioma",
         expected: [
-          { code: "EN", name: "EN (Inglés)", checked: false },
-          { code: "JA", name: "JA (Japonés)", checked: false },
-          { code: "ES", name: "ES (Español)", checked: true },
+          { code: "EN", name: "EN (Inglés)", checked: false, tabIndex: "-1" },
+          { code: "JA", name: "JA (Japonés)", checked: false, tabIndex: "-1" },
+          { code: "ES", name: "ES (Español)", checked: true, tabIndex: "0" },
         ],
       },
       {
         lang: "ja",
         groupName: "言語",
         expected: [
-          { code: "EN", name: "EN (英語)", checked: false },
-          { code: "JA", name: "JA (日本語)", checked: true },
-          { code: "ES", name: "ES (スペイン語)", checked: false },
+          { code: "EN", name: "EN (英語)", checked: false, tabIndex: "-1" },
+          { code: "JA", name: "JA (日本語)", checked: true, tabIndex: "0" },
+          { code: "ES", name: "ES (スペイン語)", checked: false, tabIndex: "-1" },
         ],
       },
     ]
@@ -77,10 +77,10 @@ describe("Accessible practice controls", () => {
       render(wrap(<LanguageSwitcher />, lang))
       expect(await screen.findByRole("radiogroup", { name: groupName })).toBeTruthy()
 
-      for (const { code, name, checked } of expected) {
+      for (const { code, name, checked, tabIndex } of expected) {
         const radio = await screen.findByRole("radio", { name })
         expect(radio).toHaveAttribute("aria-checked", String(checked))
-        expect(radio).toHaveAttribute("tabindex", checked ? "0" : "-1")
+        expect(radio).toHaveAttribute("tabindex", tabIndex)
         expect(radio.textContent).toBe(code)
         expect(radio.getAttribute("aria-label")?.startsWith(code)).toBe(true)
       }
