@@ -163,6 +163,11 @@ function chunkCacheKey(mode: 'lines' | 'text', to: string, text: string): string
   return `chunk\n${mode}\n${RESPONSE_VERSION[mode]}\n${to}\n${text}`
 }
 
+/** Clears in-memory and sessionStorage translation caches. Intended for unit tests. */
+export function resetTranslateCacheForTests(): void {
+  translationCache.clear()
+}
+
 interface LineChunk {
   start: number
   end: number

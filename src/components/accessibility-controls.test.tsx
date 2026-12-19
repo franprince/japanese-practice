@@ -32,6 +32,20 @@ describe("Accessible practice controls", () => {
     render(wrap(<ThemeSwitcher />))
     const trigger = screen.getByRole("button", { name: "Theme: Notebook" })
     expect(trigger).toBeTruthy()
+    expect(trigger).toHaveAttribute("aria-haspopup", "dialog")
+    expect(trigger).toHaveAttribute("aria-expanded", "false")
+    expect(trigger).not.toHaveAttribute("aria-controls")
+
+    fireEvent.click(trigger)
+    const dialog = screen.getByRole("dialog", { name: "Theme" })
+    expect(dialog.id).toBeTruthy()
+    expect(trigger).toHaveAttribute("aria-expanded", "true")
+    expect(trigger).toHaveAttribute("aria-controls", dialog.id)
+
+    fireEvent.keyDown(dialog, { key: "Escape" })
+    expect(screen.queryByRole("dialog", { name: "Theme" })).toBeNull()
+    expect(trigger).toHaveAttribute("aria-expanded", "false")
+    expect(trigger).not.toHaveAttribute("aria-controls")
   })
 
   it("exposes radiogroup semantics, group label, and full language names on LanguageSwitcher", () => {

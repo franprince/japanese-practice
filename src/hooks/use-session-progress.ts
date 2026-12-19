@@ -1,5 +1,5 @@
-import { useMistakeReview } from "./use-mistake-review"
-import { useCallback, useReducer, useState } from "react"
+import { useMistakeReview, type ReviewSessionSource } from "./use-mistake-review"
+import { useCallback, useEffect, useReducer, useRef, useState } from "react"
 import type { TranslationKey } from "@/lib/i18n"
 import { createSession, pacingChangeRestartsSession, sessionReducer, type PlayMode, type SessionOutcomeEvent } from "@/lib/core/game-session"
 
@@ -33,22 +33,42 @@ export function useSessionProgress<Question = never>({
         }
     }
     const { answeredCount, correctCount, skippedCount, playMode, targetCount } = state
-    const handleSessionEvent = useCallback((event: SessionOutcomeEvent) => dispatch(event), [])
+    const questionIdOffsetRef = useRef(0)
+    const handleSessionEvent = useCallback((event: SessionOutcomeEvent) => {
+        const offset = questionIdOffsetRef.current
+        const questionId = offset > 0 && Number.isSafeInteger(event.questionId) && event.questionId >= 0
+            ? event.questionId + offset
+            : event.questionId
+        dispatch({ ...event, questionId })
+    }, [])
     const review = useMistakeReview<Question>(state.sessionId, questionKey, { onPersistMissed, onPersistMastered })
     const { clearReview, setReview } = review
     const reviewing = !!review.review
     const originalTarget = review.review?.originalTarget
+    const latestSessionRef = useRef({ state, reviewing })
+    useEffect(() => {
+        latestSessionRef.current = { state, reviewing }
+    }, [state, reviewing])
     const resetSession = useCallback((playMode?: PlayMode, targetCount?: number) => {
+        questionIdOffsetRef.current = 0
         clearReview()
         dispatch({ type: "session-restarted", playMode, targetCount: targetCount ?? originalTarget })
     }, [clearReview, originalTarget])
     const updatePacing = useCallback((nextPlayMode?: PlayMode, nextTargetCount?: number) => {
-        if (pacingChangeRestartsSession({ reviewing, playMode }, nextPlayMode)) {
+        const { state: currentState, reviewing: isReviewing } = latestSessionRef.current
+        if (pacingChangeRestartsSession({ reviewing: isReviewing, playMode: currentState.playMode }, nextPlayMode)) {
             resetSession(nextPlayMode, nextTargetCount)
             return
         }
+        const resolvedPlayMode = nextPlayMode ?? currentState.playMode
+        const resolvedTargetCount = nextTargetCount ?? currentState.targetCount
+        const validTargetCount = Number.isSafeInteger(resolvedTargetCount) && resolvedTargetCount > 0
+        const willBeComplete = resolvedPlayMode === "session" && currentState.answeredCount >= resolvedTargetCount
+        if (currentState.sessionComplete && validTargetCount && !willBeComplete) {
+            questionIdOffsetRef.current = Math.max(0, currentState.lastQuestionId + 1)
+        }
         dispatch({ type: "pacing-updated", playMode: nextPlayMode, targetCount: nextTargetCount })
-    }, [reviewing, playMode, resetSession])
+    }, [resetSession])
     const setPlayMode = useCallback((playMode: PlayMode) => updatePacing(playMode), [updatePacing])
     const setTargetCount = useCallback((targetCount: number) => updatePacing(undefined, targetCount), [updatePacing])
     const accuracy = answeredCount > 0 ? Math.round((correctCount / answeredCount) * 100) : 0
@@ -59,15 +79,16 @@ export function useSessionProgress<Question = never>({
     const remainingLabel = playMode === "session"
         ? translate("roundsLeft").replace("{count}", String(remainingQuestions))
         : null
-    const startReviewWith = useCallback((questions: readonly Question[]) => {
+    const startReviewWith = useCallback((questions: readonly Question[], source: ReviewSessionSource = "deck") => {
         if (!questions.length) return
-        setReview({ questions: [...questions], originalTarget: originalTarget ?? targetCount })
+        questionIdOffsetRef.current = 0
+        setReview({ questions: [...questions], originalTarget: originalTarget ?? targetCount, source })
         dispatch({ type: "session-restarted", playMode: "session", targetCount: questions.length })
     }, [setReview, originalTarget, targetCount])
     const startReview = () => {
         const questions = review.beginReview()
         if (!questions) return
-        startReviewWith(questions)
+        startReviewWith(questions, "mistakes")
     }
     const sessionSummaryProps = {
         missedCount: review.missedQuestions.length,
@@ -85,6 +106,7 @@ export function useSessionProgress<Question = never>({
         onQuestionMissed: playMode === "session" || onPersistMissed ? review.onQuestionMissed : undefined,
         onQuestionCorrect: review.review && onPersistMastered ? review.onQuestionCorrect : undefined,
         reviewing,
+        reviewSource: review.review?.source,
         settingsTargetCount: review.review?.originalTarget ?? targetCount,
         accuracy, submittedCount, answerAccuracy, remainingQuestions,
         remainingLabel, sessionSummaryProps,

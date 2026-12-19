@@ -3,6 +3,7 @@ import type { PracticeReviewProps } from "./use-mistake-review"
 
 import { useState, useCallback, useRef, useMemo } from "react"
 import { generateDateQuestion, type DateMode, type DateQuestion } from "@/lib/japanese/dates"
+import { matchesJapaneseReading } from "@/lib/japanese/shared"
 import { createRandomSeed, createSeededRandom } from "@/lib/core/random"
 import { useBaseGame } from "./use-base-game"
 import { useHydrated } from "./use-hydrated"
@@ -87,12 +88,13 @@ export function useDateGame({
     const handleSubmit = useCallback(() => {
         if (!question || showResult || disableNext || !userInput.trim()) return
 
-        const normalize = (answer: string) => answer.toLowerCase().replace(/\s+/g, "")
-        const userAnswer = normalize(userInput)
-        const normalizedAnswer = normalize(question.answer)
-        const normalizedRomaji = normalize(question.romaji)
-
-        const correct = userAnswer === normalizedAnswer || userAnswer === normalizedRomaji
+        const acceptedForms = [
+            question.answer,
+            question.romaji,
+            ...(question.altAnswers ?? []),
+            ...(question.altRomaji ?? []),
+        ]
+        const correct = acceptedForms.some(expected => matchesJapaneseReading(userInput, expected))
 
         if (submitAnswer(correct) && !correct) onQuestionMissed?.(question)
     }, [question, showResult, disableNext, userInput, submitAnswer, onQuestionMissed])

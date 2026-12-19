@@ -101,14 +101,14 @@ export function japaneseToArabic(japanese: string): number {
             current = val
         } else {
             if (val === 10000) {
-                if (hasMan) return -1
-                total = (section + current || 1) * val
+                if (hasMan || section + current === 0) return -1
+                total = (section + current) * val
                 hasMan = true
                 section = 0
                 lastUnit = Infinity
                 current = 0
             } else {
-                if (val >= lastUnit) return -1
+                if (val >= lastUnit || current === 1) return -1
                 section += (current || 1) * val
                 lastUnit = val
                 current = 0
@@ -224,4 +224,17 @@ export const difficultyRanges: Record<Difficulty, { min: number; max: number; la
     medium: { min: 1, max: 99, label: "1-99" },
     hard: { min: 1, max: 999, label: "1-999" },
     expert: { min: 1, max: 99999, label: "1-99999" },
+}
+
+export type KanjiNumberPadKey = (typeof numberPadKeysKanji)[number]
+
+const kanjiKeysByDifficulty: Record<Difficulty, readonly KanjiNumberPadKey[]> = {
+    easy: numberPadKeysKanji.slice(0, 10),
+    medium: numberPadKeysKanji.slice(0, 10),
+    hard: numberPadKeysKanji.slice(0, 11),
+    expert: numberPadKeysKanji.slice(0, 13),
+}
+
+export function getKanjiNumberPadKeys(difficulty: Difficulty): readonly KanjiNumberPadKey[] {
+    return kanjiKeysByDifficulty[difficulty]
 }

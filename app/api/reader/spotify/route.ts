@@ -1,11 +1,11 @@
 // Reader API: fetches a Spotify link's metadata server-side, and a track's lyrics when asked with `&lyrics=1`.
 // Only canonical open.spotify.com links are accepted, so it cannot be used as an open proxy.
 
-import { japaneseGlyphs } from '@/features/reader/lib/japanese'
+import { japaneseGlyphs } from '@/features/reader/lib/glyph-normalize'
 import { parseLrc, type SpotifyErrorCode } from '@/features/reader/lib/spotify'
 import { SITE_URL } from '@/lib/seo'
 
-import { createOriginCache } from '../cache'
+import { abortedResponse, createOriginCache } from '../cache'
 import { checkRateLimit, hasUnexpectedParams, type RateLimitRule } from '../rateLimit'
 import { trackMetaCache, type TrackMeta } from './trackMetaCache'
 
@@ -454,11 +454,11 @@ function oembedErrorResponse(oembed: Extract<OEmbedResult, { ok: false }>): Resp
 
 async function lyricsResponse(url: string, kind: string, id: string, signal?: AbortSignal): Promise<Response> {
   if (kind !== 'track') return spotifyErrorResponse('Only songs have lyrics', 'lyrics_unsupported', 400)
-  if (signal?.aborted) return Response.json({}, { headers: { 'Cache-Control': 'no-store' } })
+  if (signal?.aborted) return abortedResponse()
 
   type Loaded = { value: SpotifyCacheResult; cache: boolean; ttlMs?: number }
   const aborted: Loaded = {
-    value: { ok: false, buildResponse: () => Response.json({}, { headers: { 'Cache-Control': 'no-store' } }) },
+    value: { ok: false, buildResponse: abortedResponse },
     cache: false,
   }
   // Not the empty miss body: the client caches that as "no lyrics" for this track.
@@ -539,7 +539,7 @@ async function lyricsResponse(url: string, kind: string, id: string, signal?: Ab
       { signal },
     )
   } catch {
-    return Response.json({}, { headers: { 'Cache-Control': 'no-store' } })
+    return abortedResponse()
   }
 
   if (!result.ok) return result.buildResponse()
@@ -566,7 +566,7 @@ export async function GET(request: Request): Promise<Response> {
 
   if (lyricsParam === '1') return lyricsResponse(url, kind, id, request.signal)
 
-  if (request.signal.aborted) return Response.json({}, { headers: { 'Cache-Control': 'no-store' } })
+  if (request.signal.aborted) return abortedResponse()
   let result: SpotifyCacheResult
   try {
     result = await spotifyCache.getOrFetch(
@@ -578,7 +578,7 @@ export async function GET(request: Request): Promise<Response> {
         ])
         if (upstreamSignal.aborted) {
           return {
-            value: { ok: false, buildResponse: () => Response.json({}, { headers: { 'Cache-Control': 'no-store' } }) },
+            value: { ok: false, buildResponse: abortedResponse },
             cache: false,
           }
         }
@@ -612,7 +612,7 @@ export async function GET(request: Request): Promise<Response> {
       { signal: request.signal },
     )
   } catch {
-    return Response.json({}, { headers: { 'Cache-Control': 'no-store' } })
+    return abortedResponse()
   }
 
   if (!result.ok) return result.buildResponse()

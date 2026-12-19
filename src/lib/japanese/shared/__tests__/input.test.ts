@@ -1,6 +1,6 @@
 
 import { describe, expect, it } from "bun:test"
-import { normalizeRomaji, validateAnswer } from "../input"
+import { katakanaToHiragana, matchesJapaneseReading, normalizeJapaneseInput, normalizeRomaji, validateAnswer } from "../input"
 import type { JapaneseWord } from "@/types/japanese"
 
 describe("Japanese Input Validation", () => {
@@ -107,6 +107,34 @@ describe("Japanese Input Validation", () => {
             const word = mockWord("しんかんせん", "shinkansen")
             expect(await validateAnswer("shinnkansen", word)).toBe(true)
             expect(await validateAnswer("shinkansen", word)).toBe(true)
+        })
+    })
+
+    describe("katakanaToHiragana & normalizeJapaneseInput", () => {
+        it("converts katakana to hiragana without altering hiragana or romaji", () => {
+            expect(katakanaToHiragana("モクヨウビ")).toBe("もくようび")
+            expect(katakanaToHiragana("もくようび")).toBe("もくようび")
+            expect(katakanaToHiragana("mokuyoubi")).toBe("mokuyoubi")
+        })
+
+        it("normalizes NFKC full-width, macrons, Kunrei-shiki, Hepburn apostrophes, katakana, and whitespace", () => {
+            expect(normalizeJapaneseInput("ｍｏｋｕｙｏｕｂｉ")).toBe("mokuyōbi")
+            expect(normalizeJapaneseInput("mokuyōbi")).toBe("mokuyōbi")
+            expect(normalizeJapaneseInput("kin'youbi")).toBe("kinyōbi")
+            expect(normalizeJapaneseInput("kin’youbi")).toBe("kinyōbi")
+            expect(normalizeJapaneseInput("sigatu")).toBe("shigatsu")
+            expect(normalizeJapaneseInput("モクヨウビ")).toBe("もくようび")
+            expect(normalizeJapaneseInput("イチガツ\u3000ツイタチ")).toBe("いちがつついたち")
+        })
+
+        it("matches readings while preserving genuine doubled nn distinctions", () => {
+            expect(matchesJapaneseReading("mokuyōbi", "mokuyoubi")).toBe(true)
+            expect(matchesJapaneseReading("kin'youbi", "kinyoubi")).toBe(true)
+            expect(matchesJapaneseReading("sigatu", "shigatsu")).toBe(true)
+            expect(matchesJapaneseReading("モクヨウビ", "もくようび")).toBe(true)
+            expect(matchesJapaneseReading("ｍｏｋｕｙｏｕｂｉ", "mokuyoubi")).toBe(true)
+            expect(matchesJapaneseReading("juusanichi", "juusannichi")).toBe(false)
+            expect(matchesJapaneseReading("juusannichi", "juusannichi")).toBe(true)
         })
     })
 })

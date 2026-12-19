@@ -27,6 +27,28 @@ function parseStaticValueImports(relativePath: string) {
     .map(specifier => specifier.text)
 }
 
+function collectNonTestSourceFiles(relativeDir: string): string[] {
+  const results: string[] = []
+  const rootDir = path.join(REPO_ROOT, relativeDir)
+
+  function walk(dir: string) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        if (entry.name === "__tests__") continue
+        walk(path.join(dir, entry.name))
+        continue
+      }
+      if (!entry.isFile()) continue
+      if (!entry.name.endsWith(".ts") && !entry.name.endsWith(".tsx")) continue
+      if (entry.name.endsWith(".test.ts") || entry.name.endsWith(".test.tsx")) continue
+      results.push(path.relative(REPO_ROOT, path.join(dir, entry.name)).replaceAll("\\", "/"))
+    }
+  }
+
+  walk(rootDir)
+  return results.sort()
+}
+
 afterEach(() => {
   toast.dismiss()
   localStorage.clear()
@@ -71,9 +93,54 @@ describe("RootLayout and WordsLayout scoping", () => {
     expect(parseStaticValueImports("src/components/game/practice-settings.tsx")).not.toContain("./practice-settings-dialog")
     expect(parseStaticValueImports("src/components/game/practice-settings-trigger.tsx")).not.toContain("@radix-ui/react-dialog")
 
-    expect(parseStaticValueImports("src/features/reader/reader-app.tsx")).not.toContain("./components/KanjiSheet")
+    for (const file of [
+      "src/components/game/home-review-deck-card.tsx",
+      "src/components/game/practice-page-shell.tsx",
+      "src/components/words/words-practice-client.tsx",
+    ]) {
+      for (const specifier of parseStaticValueImports(file)) {
+        expect(specifier).not.toContain("review-deck-manager-dialog")
+      }
+    }
+    expect(parseStaticValueImports("src/lib/review-deck.ts")).not.toContain("wanakana")
+
+    const readerAppImports = parseStaticValueImports("src/features/reader/reader-app.tsx")
+    expect(readerAppImports).not.toContain("./components/KanjiSheet")
+    expect(readerAppImports).not.toContain("./components/KanjiDetails")
+    expect(readerAppImports).not.toContain("./components/LyricsView")
+    expect(readerAppImports).not.toContain("./components/SentenceView")
+    expect(readerAppImports).not.toContain("./components/WordCard")
+    expect(readerAppImports).not.toContain("./lib/analyze")
+    expect(readerAppImports).not.toContain("./lib/glyph-normalize")
+    expect(readerAppImports).not.toContain("./lib/glyph-map")
+    expect(readerAppImports).not.toContain("./lib/spotify")
+    expect(readerAppImports).not.toContain("./lib/translate")
+
+    const japaneseLibImports = parseStaticValueImports("src/features/reader/lib/japanese.ts")
+    expect(japaneseLibImports).not.toContain("./glyph-map")
+    expect(japaneseLibImports).not.toContain("./glyph-normalize")
+
     expect(parseStaticValueImports("src/features/reader/components/KanjiDetails.tsx")).not.toContain("@/components/ui/dialog")
     expect(parseStaticValueImports("src/features/reader/components/KanjiDetails.tsx")).not.toContain("@radix-ui/react-dialog")
+  })
+
+  it("does not import words or wordsets modules from app/kanji or src/components/kanji", () => {
+    const kanjiFiles = [
+      ...collectNonTestSourceFiles("app/kanji"),
+      ...collectNonTestSourceFiles("src/components/kanji"),
+    ]
+
+    expect(kanjiFiles.length).toBeGreaterThan(0)
+
+    for (const file of kanjiFiles) {
+      const moduleSpecifiers = parseStaticValueImports(file)
+      for (const specifier of moduleSpecifiers) {
+        expect(specifier).not.toBe("@/lib/japanese/words")
+        expect(specifier).not.toStartWith("@/lib/japanese/words/")
+        expect(specifier).not.toBe("@/lib/japanese/wordsets")
+        expect(specifier).not.toStartWith("@/lib/japanese/wordsets/")
+      }
+    }
   })
 
   it("renders children without mounting Toaster initially, and mounts a theme-synced Toaster on wordset update events", async () => {

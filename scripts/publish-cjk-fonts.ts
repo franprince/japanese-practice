@@ -232,11 +232,40 @@ export function formatCjkFontsMetadataModule(
 export interface TransformResult {
   coreCss: string
   extendedCss: string
+  extendedBlocks: string[]
   coreWoff2Files: string[]
   extendedWoff2Files: string[]
   coreRuleCount: number
   extendedRuleCount: number
   matchedCodePoints: Set<number>
+}
+
+/**
+ * Interleaves @font-face blocks across weights within a font family by slice
+ * (`unicode-range`, falling back to index) so identical unicode-range tables
+ * appear adjacent within gzip's 32 KB sliding window.
+ */
+export function interleaveFontFaceBlocks(blocksByWeight: readonly (readonly string[])[]): string[] {
+  const buckets = new Map<string, string[]>()
+  for (const weightBlocks of blocksByWeight) {
+    for (let i = 0; i < weightBlocks.length; i++) {
+      const block = weightBlocks[i]
+      if (!block) continue
+      const rangeMatch = block.match(UNICODE_RANGE_RE)
+      const key = rangeMatch?.[1] ? `range:${rangeMatch[1].trim()}` : `index:${i}`
+      let bucket = buckets.get(key)
+      if (!bucket) {
+        bucket = []
+        buckets.set(key, bucket)
+      }
+      bucket.push(block)
+    }
+  }
+  const interleaved: string[] = []
+  for (const bucket of buckets.values()) {
+    interleaved.push(...bucket)
+  }
+  return interleaved
 }
 
 function normalizeFontFaceBlock(block: string, urlPrefix: string, fileName: string): string {
@@ -313,6 +342,7 @@ export function transformFontsourceCss(
   return {
     coreCss: coreBlocks.join("\n"),
     extendedCss: extendedBlocks.join("\n"),
+    extendedBlocks,
     coreWoff2Files,
     extendedWoff2Files,
     coreRuleCount: coreBlocks.length,
@@ -361,6 +391,7 @@ export async function publishCjkFonts(
   for (const { spec, pkgDir } of packages) {
     const copiedFiles = new Set<string>()
     const effectiveAllowedChars = spec.allowedChars ?? coreAllowedChars
+    const familyExtendedBlocksByWeight: string[][] = []
 
     for (const weight of spec.weights) {
       const weightCssPath = path.join(pkgDir, `${weight}.css`)
@@ -392,8 +423,8 @@ export async function publishCjkFonts(
 
       coreCssParts.push(result.coreCss)
       coreRuleCount += result.coreRuleCount
-      if (result.extendedCss) {
-        extendedCssParts.push(result.extendedCss)
+      if (result.extendedBlocks.length > 0) {
+        familyExtendedBlocksByWeight.push(result.extendedBlocks)
         extendedRuleCount += result.extendedRuleCount
       }
 
@@ -402,6 +433,10 @@ export async function publishCjkFonts(
         copiedFiles.add(fileName)
         copies.push({ slug: spec.slug, source: path.join(pkgDir, "files", fileName), fileName })
       }
+    }
+
+    if (familyExtendedBlocksByWeight.length > 0) {
+      extendedCssParts.push(...interleaveFontFaceBlocks(familyExtendedBlocksByWeight))
     }
   }
 

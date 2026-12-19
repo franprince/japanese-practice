@@ -139,8 +139,17 @@ describe("Words session integration", () => {
             }),
             { initialProps: { lang: "es" } },
         )
-        await act(async () => { resolvers[0]!({ ...word("inu"), meaning: "perro" }) })
+        const compactProto = Object.defineProperties({}, {
+            romaji: { enumerable: true, get() { return "inu" } },
+            groups: { enumerable: true, get() { return ["h-vowels", "h-n"] } },
+        })
+        const compactWord = Object.assign(Object.create(compactProto), {
+            kana: "いぬ", type: "hiragana", meaning: "perro",
+        }) as JapaneseWord
+        await act(async () => { resolvers[0]!(compactWord) })
         expect(result.current.currentWord?.meaningLang).toBe("es")
+        expect(result.current.currentWord?.romaji).toBe("inu")
+        expect(result.current.currentWord?.groups).toEqual(["h-vowels", "h-n"])
 
         rerender({ lang: "en" })
         expect(result.current.currentWord?.meaning).toBe("perro")
@@ -148,7 +157,9 @@ describe("Words session integration", () => {
 
         await act(async () => { result.current.skipWord() })
         expect(onQuestionMissed).toHaveBeenCalledTimes(1)
-        expect(onQuestionMissed.mock.calls[0]![0].word).toMatchObject({ meaning: "perro", meaningLang: "es" })
+        expect(onQuestionMissed.mock.calls[0]![0].word).toMatchObject({
+            meaning: "perro", meaningLang: "es", romaji: "inu", groups: ["h-vowels", "h-n"],
+        })
     })
 
     it("keeps submission accuracy separate from skips using session counts", async () => {
@@ -638,7 +649,7 @@ describe("Words load errors and retry", () => {
 })
 
 describe("Words keyboard shortcuts", () => {
-    it("selects options with keys 1-3 and advances with Enter in guess mode", async () => {
+    it("selects options with keys 1-3 only when focused inside [data-game-card] and advances with Enter in guess mode", async () => {
         const getChar = spyOn(words, "getRandomCharacter")
             .mockResolvedValueOnce(word("a"))
             .mockResolvedValueOnce(word("i"))
@@ -646,6 +657,10 @@ describe("Words keyboard shortcuts", () => {
             .mockResolvedValueOnce(word("e"))
             .mockResolvedValueOnce(word("o"))
             .mockResolvedValueOnce(word("ka"))
+        const card = document.createElement("div")
+        card.setAttribute("data-game-card", "")
+        card.tabIndex = -1
+        document.body.appendChild(card)
         try {
             const { result } = renderHook(() => useWordGame({
                 mode: "hiragana", filter, gameType: "guess",
@@ -653,21 +668,30 @@ describe("Words keyboard shortcuts", () => {
             }))
             await waitFor(() => expect(result.current.options).toHaveLength(3))
 
-            // Out-of-range digits and modifier keys are ignored
+            // Digits outside [data-game-card] (e.g. document.body) are ignored
+            ;(document.activeElement as HTMLElement | null)?.blur()
             await act(async () => {
-                window.dispatchEvent(new KeyboardEvent("keydown", { key: "0", bubbles: true }))
-                window.dispatchEvent(new KeyboardEvent("keydown", { key: "4", bubbles: true }))
-                window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", ctrlKey: true, bubbles: true }))
-                window.dispatchEvent(new KeyboardEvent("keydown", { key: "2", metaKey: true, bubbles: true }))
-                window.dispatchEvent(new KeyboardEvent("keydown", { key: "3", altKey: true, bubbles: true }))
+                window.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true }))
             })
             expect(result.current.feedback).toBeNull()
             expect(result.current.selectedOption).toBeNull()
 
-            // Key "2" selects and submits options[1]
+            // Focus inside [data-game-card]; out-of-range digits and modifier keys are ignored
+            card.focus()
+            await act(async () => {
+                card.dispatchEvent(new KeyboardEvent("keydown", { key: "0", bubbles: true }))
+                card.dispatchEvent(new KeyboardEvent("keydown", { key: "4", bubbles: true }))
+                card.dispatchEvent(new KeyboardEvent("keydown", { key: "1", ctrlKey: true, bubbles: true }))
+                card.dispatchEvent(new KeyboardEvent("keydown", { key: "2", metaKey: true, bubbles: true }))
+                card.dispatchEvent(new KeyboardEvent("keydown", { key: "3", altKey: true, bubbles: true }))
+            })
+            expect(result.current.feedback).toBeNull()
+            expect(result.current.selectedOption).toBeNull()
+
+            // Key "2" selects and submits options[1] when focused inside [data-game-card]
             const secondOption = result.current.options![1]!
             await act(async () => {
-                window.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true }))
+                card.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true }))
             })
             expect(result.current.selectedOption).toBe(secondOption)
             expect(result.current.userInput).toBe(secondOption)
@@ -675,7 +699,7 @@ describe("Words keyboard shortcuts", () => {
 
             // Digits after feedback do not change selection
             await act(async () => {
-                window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))
+                card.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))
             })
             expect(result.current.selectedOption).toBe(secondOption)
 
@@ -687,6 +711,7 @@ describe("Words keyboard shortcuts", () => {
             expect(result.current.feedback).toBeNull()
             expect(result.current.selectedOption).toBeNull()
         } finally {
+            card.remove()
             getChar.mockRestore()
         }
     })
@@ -828,6 +853,7 @@ describe("server-rendered first kana question", () => {
             mode: "hiragana", filter, gameType, disableNext: false, suppressFocus: true, lang: "es",
             sessionId: 1, onSessionEvent: () => {}, initialQuestion,
         }), { initialProps: { gameType: "characters" } })
+        expect(result.current.isVocabularyWord).toBe(false)
         await waitFor(() => expect(resolvers.length).toBeGreaterThan(0))
         act(() => result.current.setUserInput("wrong"))
         rerender({ gameType: "words" })
@@ -836,6 +862,12 @@ describe("server-rendered first kana question", () => {
         await new Promise(resolve => setTimeout(resolve, 20))
         expect(result.current.userInput).toBe("wrong")
         expect(result.current.currentWord?.kana).toBe("こりぴょ")
+        expect(result.current.isVocabularyWord).toBe(false)
+
+        act(() => { void result.current.loadNewWord() })
+        await resolveWord(resolvers.length - 1, "neko")
+        expect(result.current.currentWord?.romaji).toBe("neko")
+        expect(result.current.isVocabularyWord).toBe(true)
     })
 
     it("leaves the server question in place once the learner has started answering", async () => {
@@ -846,5 +878,57 @@ describe("server-rendered first kana question", () => {
         await new Promise(resolve => setTimeout(resolve, 20))
         expect(result.current.currentWord?.kana).toBe("こりぴょ")
         expect(result.current.userInput).toBe("ko")
+        expect(result.current.isVocabularyWord).toBe(false)
+    })
+
+    it("marks reviewQuestions as vocabulary words even in characters and guess modes", async () => {
+        const reviewed: words.WordQuestion[] = [
+            { word: { kana: "ねこ", romaji: "neko", type: "hiragana", groups: [], meaning: "cat", kanji: "猫" }, options: null },
+        ]
+        for (const gameType of ["characters", "guess"] as const) {
+            const { result } = renderHook(() => useWordGame({
+                mode: "hiragana", filter, gameType, disableNext: false, suppressFocus: true, lang: "en",
+                sessionId: 1, onSessionEvent: () => {}, reviewQuestions: reviewed,
+            }))
+            await waitFor(() => expect(result.current.currentWord?.kana).toBe("ねこ"))
+            expect(result.current.isVocabularyWord).toBe(true)
+            if (gameType === "guess") {
+                expect(result.current.options).toHaveLength(3)
+                expect(result.current.options).toContain("neko")
+            }
+        }
+    })
+
+    it("skips JSON.stringify and Array.prototype.sort on keystrokes while recomputing keys on config changes", async () => {
+        resolvers = []
+        const stableFilter = { selectedGroups: ["b", "a"], minLength: 1, maxLength: 6 }
+        const stableInitial = { mode: "hiragana" as const, gameType: "characters" as const, filter: stableFilter, question: { word: serverWord, options: null } }
+        const { result, rerender } = renderHook(
+            ({ mode, currentFilter }: { mode: "hiragana" | "katakana"; currentFilter: typeof stableFilter }) => useWordGame({
+                mode, filter: currentFilter, gameType: "characters", disableNext: false, suppressFocus: true, lang: "es",
+                sessionId: 1, onSessionEvent: () => {}, initialQuestion: stableInitial,
+            }),
+            { initialProps: { mode: "hiragana" as "hiragana" | "katakana", currentFilter: stableFilter } },
+        )
+        await waitFor(() => expect(resolvers.length).toBeGreaterThan(0))
+        await resolveWord(0, "saku")
+
+        const stringifySpy = spyOn(JSON, "stringify")
+        const sortSpy = spyOn(Array.prototype, "sort")
+        try {
+            for (const value of ["s", "sa", "sak", "saku", "sak", "sa"]) {
+                act(() => result.current.setUserInput(value))
+            }
+            expect(stringifySpy).toHaveBeenCalledTimes(0)
+            expect(sortSpy).toHaveBeenCalledTimes(0)
+
+            rerender({ mode: "katakana", currentFilter: { selectedGroups: ["c", "a"], minLength: 1, maxLength: 6 } })
+            expect(stringifySpy.mock.calls.length).toBeGreaterThan(0)
+            expect(sortSpy.mock.calls.length).toBeGreaterThan(0)
+            expect(resolvers.length).toBeGreaterThan(1)
+        } finally {
+            stringifySpy.mockRestore()
+            sortSpy.mockRestore()
+        }
     })
 })
