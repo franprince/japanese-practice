@@ -177,6 +177,13 @@ export function buildPreNormalizedGlosses(rawWords) {
   return rawWords.map((word) => word[2].map((sense) => sense[1].map(normalizeGlossTrimmed)))
 }
 
+// The word and gloss files can be cached independently across deployments.
+function glossFile(rawWords) {
+  const original = rawWords.map((word) => word[2].map((sense) => sense[1]))
+  const source = createHash('sha256').update(JSON.stringify(original)).digest('hex')
+  return JSON.stringify({ source, glosses: buildPreNormalizedGlosses(rawWords) })
+}
+
 async function main() {
   const require = createRequire(import.meta.url)
   // Ported from Nihongo Rubi; output goes under public/reader so it doesn't mix with the practice data.
@@ -292,8 +299,8 @@ async function main() {
   const rest = words.filter((w) => !(w[3] & COMMON))
   writeFileSync(join(out, 'words-common.json'), JSON.stringify(common))
   writeFileSync(join(out, 'words-rest.json'), JSON.stringify(rest))
-  writeFileSync(join(out, 'gloss-common.json'), JSON.stringify(buildPreNormalizedGlosses(common)))
-  writeFileSync(join(out, 'gloss-rest.json'), JSON.stringify(buildPreNormalizedGlosses(rest)))
+  writeFileSync(join(out, 'gloss-common.json'), glossFile(common))
+  writeFileSync(join(out, 'gloss-rest.json'), glossFile(rest))
 
   const { kanji } = bundled.datasets
   writeFileSync(

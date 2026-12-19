@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, spyOn } from 'bun:test'
 import type { RawWord, Word } from '../lib/dictionary'
@@ -502,7 +503,7 @@ describe('searchEnglishAsync and incremental gloss indexing', () => {
   it('indexes pre-normalized glosses with identical parity, zero regex replacements, and zero Set allocations', async () => {
     const dict = await loadFreshDictionary('async-prenormalized-parity')
     try {
-      const glossCommon = JSON.parse(readFileSync('public/reader/data/gloss-common.json', 'utf8')) as string[][][]
+      const glossCommon = JSON.parse(readFileSync('public/reader/data/gloss-common.json', 'utf8')).glosses as string[][][]
       expect(glossCommon.length).toBe(commonRaw.length)
 
       // Verify addWordEntry allocates zero Sets across all 23,111 entries and deduplicates forms.
@@ -576,11 +577,15 @@ describe('searchEnglishAsync and incremental gloss indexing', () => {
     const coreSample: RawWord[] = [
       makeWord('記憶', 'きおく', [['(formal) Memory', 'to recall (something)']], { common: true, jlpt: 'N3' }),
     ]
-    const coreGloss = [[['memory', 'recall']]]
+    const source = (raw: RawWord[]) => createHash('sha256').update(JSON.stringify(
+      raw.map((word) => word[2].map((sense) => sense[1])),
+    )).digest('hex')
+    // Same length, different source. The stale gloss must never be searchable.
+    const coreGloss = { source: source([makeWord('犬', 'いぬ', [['dog']])]), glosses: [[['dog', 'pup']]] }
     const restSample: RawWord[] = [
       makeWord('回想', 'かいそう', [['to recall', 'reminiscence']], { common: false, jlpt: 'N1' }),
     ]
-    const restGloss = [[['recall', 'reminiscence']]]
+    const restGloss = { source: source(restSample), glosses: [[null]] }
 
     globalThis.fetch = (async (input: string | URL | Request) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
@@ -601,6 +606,7 @@ describe('searchEnglishAsync and incremental gloss indexing', () => {
       const first = await dict.searchEnglishAsync('recall')
       expect(fetchedUrls.filter((u) => u.endsWith('gloss-common.json'))).toHaveLength(1)
       expect(first.map((w) => w.kanji[0])).toEqual(['記憶'])
+      expect(await dict.searchEnglishAsync('dog')).toEqual([])
 
       await dict.loadRest()
       expect(fetchedUrls.some((u) => u.endsWith('gloss-rest.json'))).toBe(false)

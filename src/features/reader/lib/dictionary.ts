@@ -422,16 +422,25 @@ function loadGlossBatch(batch: GlossBatch, gen: number): Promise<void> {
   if (batch.status === 'done') return Promise.resolve()
   if (batch.promise) return batch.promise
   batch.status = 'loading'
-  const promise = getJSON<PreNormalizedWordGlosses[]>(batch.file)
-    .then((data) => {
-      if (gen !== dictionaryGeneration) return
-      if (Array.isArray(data) && data.length === batch.count) {
-        const indexedWordCount = glossIndexer.getIndexedCount()
-        for (let i = 0; i < data.length; i++) {
-          const id = batch.start + i
-          if (id >= indexedWordCount && id < words.length) {
-            preNormalizedGlosses[id] = data[i]
-          }
+  const promise = getJSON<{ source: string; glosses: PreNormalizedWordGlosses[] }>(batch.file)
+    .then(async ({ source, glosses }) => {
+      if (gen !== dictionaryGeneration || !Array.isArray(glosses) || glosses.length !== batch.count) return
+      const original = words.slice(batch.start, batch.start + batch.count).map((word) =>
+        word.senses.map((sense) => sense.glosses),
+      )
+      // A matching length alone cannot distinguish two dictionary revisions.
+      const bytes = new TextEncoder().encode(JSON.stringify(original))
+      const digest = await crypto.subtle.digest('SHA-256', bytes)
+      const expected = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
+      if (gen !== dictionaryGeneration || source !== expected) return
+      const indexed = glossIndexer.getIndexedCount()
+      for (let i = 0; i < glosses.length; i++) {
+        const id = batch.start + i
+        const entry = glosses[i]
+        if (id < indexed || !Array.isArray(entry) || entry.length !== original[i]?.length) continue
+        if (entry.every((sense, j) => Array.isArray(sense) && sense.length === original[i]?.[j]?.length &&
+          sense.every((gloss) => typeof gloss === 'string'))) {
+          preNormalizedGlosses[id] = entry
         }
       }
     })
