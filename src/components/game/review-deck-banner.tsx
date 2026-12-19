@@ -14,6 +14,7 @@ interface ReviewDeckBannerProps {
   onStartReview: () => void
   onExitReview: () => void
   onManage?: () => void
+  onPreload?: () => void
 }
 
 export const ReviewDeckBanner = memo(function ReviewDeckBanner({
@@ -23,6 +24,7 @@ export const ReviewDeckBanner = memo(function ReviewDeckBanner({
   onStartReview,
   onExitReview,
   onManage,
+  onPreload,
 }: ReviewDeckBannerProps) {
   const { t } = useI18n()
   const announce = useAnnounce()
@@ -109,6 +111,9 @@ export const ReviewDeckBanner = memo(function ReviewDeckBanner({
               size="sm"
               className="min-h-9 text-xs font-semibold"
               onClick={onManage}
+              onPointerEnter={onPreload}
+              onPointerDown={onPreload}
+              onFocus={onPreload}
             >
               {t("reviewDeck.manage")}
             </Button>

@@ -93,6 +93,17 @@ describe("RootLayout and WordsLayout scoping", () => {
     expect(parseStaticValueImports("src/components/game/practice-settings.tsx")).not.toContain("./practice-settings-dialog")
     expect(parseStaticValueImports("src/components/game/practice-settings-trigger.tsx")).not.toContain("@radix-ui/react-dialog")
 
+    for (const file of [
+      "src/components/game/home-review-deck-card.tsx",
+      "src/components/game/practice-page-shell.tsx",
+      "src/components/words/words-practice-client.tsx",
+    ]) {
+      for (const specifier of parseStaticValueImports(file)) {
+        expect(specifier).not.toContain("review-deck-manager-dialog")
+      }
+    }
+    expect(parseStaticValueImports("src/lib/review-deck.ts")).not.toContain("wanakana")
+
     const readerAppImports = parseStaticValueImports("src/features/reader/reader-app.tsx")
     expect(readerAppImports).not.toContain("./components/KanjiSheet")
     expect(readerAppImports).not.toContain("./components/KanjiDetails")
