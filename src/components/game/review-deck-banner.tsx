@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useState } from "react"
+import { memo, useId, useState } from "react"
 import { Bookmark, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useAnnounce } from "@/components/ui/live-region"
@@ -17,7 +17,7 @@ interface ReviewDeckBannerProps {
   onPreload?: () => void
 }
 
-export function ReviewDeckBanner({
+export const ReviewDeckBanner = memo(function ReviewDeckBanner({
   count,
   reviewing,
   inProgress,
@@ -118,4 +118,4 @@ export function ReviewDeckBanner({
       )}
     </div>
   )
-}
+})

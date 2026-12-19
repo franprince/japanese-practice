@@ -27,6 +27,28 @@ function parseStaticValueImports(relativePath: string) {
     .map(specifier => specifier.text)
 }
 
+function collectNonTestSourceFiles(relativeDir: string): string[] {
+  const results: string[] = []
+  const rootDir = path.join(REPO_ROOT, relativeDir)
+
+  function walk(dir: string) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        if (entry.name === "__tests__") continue
+        walk(path.join(dir, entry.name))
+        continue
+      }
+      if (!entry.isFile()) continue
+      if (!entry.name.endsWith(".ts") && !entry.name.endsWith(".tsx")) continue
+      if (entry.name.endsWith(".test.ts") || entry.name.endsWith(".test.tsx")) continue
+      results.push(path.relative(REPO_ROOT, path.join(dir, entry.name)).replaceAll("\\", "/"))
+    }
+  }
+
+  walk(rootDir)
+  return results.sort()
+}
+
 afterEach(() => {
   toast.dismiss()
   localStorage.clear()
@@ -100,6 +122,25 @@ describe("RootLayout and WordsLayout scoping", () => {
 
     expect(parseStaticValueImports("src/features/reader/components/KanjiDetails.tsx")).not.toContain("@/components/ui/dialog")
     expect(parseStaticValueImports("src/features/reader/components/KanjiDetails.tsx")).not.toContain("@radix-ui/react-dialog")
+  })
+
+  it("does not import words or wordsets modules from app/kanji or src/components/kanji", () => {
+    const kanjiFiles = [
+      ...collectNonTestSourceFiles("app/kanji"),
+      ...collectNonTestSourceFiles("src/components/kanji"),
+    ]
+
+    expect(kanjiFiles.length).toBeGreaterThan(0)
+
+    for (const file of kanjiFiles) {
+      const moduleSpecifiers = parseStaticValueImports(file)
+      for (const specifier of moduleSpecifiers) {
+        expect(specifier).not.toBe("@/lib/japanese/words")
+        expect(specifier).not.toStartWith("@/lib/japanese/words/")
+        expect(specifier).not.toBe("@/lib/japanese/wordsets")
+        expect(specifier).not.toStartWith("@/lib/japanese/wordsets/")
+      }
+    }
   })
 
   it("renders children without mounting Toaster initially, and mounts a theme-synced Toaster on wordset update events", async () => {
