@@ -95,7 +95,7 @@ export function WordsPracticeClient({ initialCharacterGroups, initialQuestion }:
     onPersistMissed,
     onPersistMastered: removeMissedWord,
   })
-  const { startReviewWith } = session
+  const { startReviewWith, resetSession, updatePacing } = session
 
   const [characterGroups, setCharacterGroups] = useState<CharacterGroup[]>(() => initialCharacterGroups ?? [])
   const [groupsReady, setGroupsReady] = useState(() => Boolean(initialCharacterGroups?.length))
@@ -135,9 +135,16 @@ export function WordsPracticeClient({ initialCharacterGroups, initialQuestion }:
   const currentPlayMode = session.reviewing ? settings.playMode : session.playMode
 
   const reset = useCallback((mode?: "infinite" | "session", count?: number) => {
-    session.resetSession(mode, count)
+    resetSession(mode, count)
     setIncorrectChars(new Map())
-  }, [session])
+  }, [resetSession])
+
+  const exitReview = useCallback(() => {
+    reset(settings.playMode, settings.targetCount)
+  }, [reset, settings.playMode, settings.targetCount])
+
+  const openManager = useCallback(() => setManagerOpen(true), [])
+  const openSettings = useCallback(() => setSettingsOpen(true), [])
 
   const applyBeginnerPreset = useCallback(() => {
     applyEphemeral(beginnerSettings)
@@ -152,7 +159,7 @@ export function WordsPracticeClient({ initialCharacterGroups, initialQuestion }:
     saveSettings({ version: 1, mode, gameType: nextType, playMode, targetCount, filter: nextFilter })
     if (nextType !== gameType) setGameType(nextType)
     if (subjectChanged) reset(playMode, targetCount)
-    else session.updatePacing(playMode, targetCount)
+    else updatePacing(playMode, targetCount)
   }
 
   const modeLabel = t(settings.mode === "custom" ? "custom" : settings.mode === "hiragana" ? "hiraganaLabel" : settings.mode === "katakana" ? "katakanaLabel" : "bothLabel")
@@ -161,15 +168,15 @@ export function WordsPracticeClient({ initialCharacterGroups, initialQuestion }:
 
   return <GamePageLayout kicker="ローマ字の練習" title={t("wordsLabel")} subtitle={subtitle}
     configuration={`${modeLabel} · ${typeLabel}`} progress={<SessionProgress {...session} />}
-    settingsTrigger={<PracticeSettingsTrigger onClick={() => setSettingsOpen(true)} onPreload={preloadWordsSettingsOverlay} />}
+    settingsTrigger={<PracticeSettingsTrigger onClick={openSettings} onPreload={preloadWordsSettingsOverlay} />}
     topbarContent={
       <ReviewDeckBanner
         count={wordsDeck.count}
         reviewing={session.reviewing}
         inProgress={session.answeredCount > 0 && !session.sessionComplete}
         onStartReview={startDeckReview}
-        onExitReview={() => reset(settings.playMode, settings.targetCount)}
-        onManage={() => setManagerOpen(true)}
+        onExitReview={exitReview}
+        onManage={openManager}
       />
     }
     stats={<StatsDisplay {...session} />}
@@ -209,7 +216,7 @@ export function WordsPracticeClient({ initialCharacterGroups, initialQuestion }:
           </Card>
         </div>
       )
-      : <GameCard sessionId={session.sessionId} mode={settings.mode} filter={practiceFilter} onSessionEvent={session.handleSessionEvent} onRequestOpenSettings={() => setSettingsOpen(true)} disableNext={session.sessionComplete} focusOnMount={focusCardOnMount} suppressFocus={settingsOpen || mobileConfirmOpen || managerOpen} gameType={gameType} initialQuestion={initialQuestion} initialIncorrectChars={incorrectChars} onIncorrectCharsChange={setIncorrectChars} reviewQuestions={session.reviewQuestions} onQuestionMissed={session.onQuestionMissed} onQuestionCorrect={session.onQuestionCorrect} />}
+      : <GameCard sessionId={session.sessionId} mode={settings.mode} filter={practiceFilter} onSessionEvent={session.handleSessionEvent} onRequestOpenSettings={openSettings} disableNext={session.sessionComplete} focusOnMount={focusCardOnMount} suppressFocus={settingsOpen || mobileConfirmOpen || managerOpen} gameType={gameType} initialQuestion={initialQuestion} initialIncorrectChars={incorrectChars} onIncorrectCharsChange={setIncorrectChars} reviewQuestions={session.reviewQuestions} onQuestionMissed={session.onQuestionMissed} onQuestionCorrect={session.onQuestionCorrect} />}
     {mobileConfirmOpen && (
       <MobileWordsetModal open={mobileConfirmOpen} title={t("words.downloadTitle")} message={t("words.downloadMessage", { size: wordsetSizeLabel })} progress={downloadProgress} busy={busy} error={downloadError ? t(downloadError) : null} statusMessage={t(persisting ? "words.downloadPersisting" : "words.downloading")} onCancel={() => { cancelConfirm(); saveSettings({ ...settings, gameType: "characters" }) }} onConfirm={confirmWordMode} confirmLabel={t(downloadError ? "words.downloadRetry" : "common.download")} cancelLabel={t("common.cancel")} confirmDisabled={busy} />
     )}
