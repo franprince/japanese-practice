@@ -430,16 +430,25 @@ describe("Accessible live announcements across components", () => {
     expect(politeSlots(container).map(slot => slot.textContent)).toContain("Clear")
   })
 
-  it("exposes alert and status live regions in SpotifySource", () => {
+  it("routes SpotifySource status and error announcements through LiveAnnouncerProvider without inline live regions", () => {
     const link = { kind: "track" as const, url: "https://open.spotify.com/track/1" }
     const errorState: SpotifyState = { status: "error", link, code: "not_found" }
 
-    const { rerender } = render(
+    const { container, rerender } = render(
       <I18nProvider initialLang="en">
-        <SpotifySource state={errorState} />
+        <LiveAnnouncerProvider>
+          <SpotifySource state={errorState} />
+        </LiveAnnouncerProvider>
       </I18nProvider>,
     )
-    expect(screen.getByRole("alert")).toHaveTextContent("Spotify: Spotify has nothing at this link")
+    const inlineLive = () =>
+      Array.from(container.querySelectorAll('[role="status"], [role="alert"]')).filter(
+        el => !el.closest("[data-live-announcer]"),
+      )
+    expect(inlineLive()).toHaveLength(0)
+    expect(assertiveSlots(container).map(slot => slot.textContent)).toContain(
+      "Spotify: Spotify has nothing at this link",
+    )
 
     const doneMissing: SpotifyState = {
       status: "done",
@@ -449,10 +458,13 @@ describe("Accessible live announcements across components", () => {
     }
     rerender(
       <I18nProvider initialLang="en">
-        <SpotifySource state={doneMissing} />
+        <LiveAnnouncerProvider>
+          <SpotifySource state={doneMissing} />
+        </LiveAnnouncerProvider>
       </I18nProvider>,
     )
-    expect(screen.getByRole("status")).toHaveTextContent("No lyrics found")
+    expect(inlineLive()).toHaveLength(0)
+    expect(politeSlots(container).map(slot => slot.textContent)).toContain("No lyrics found")
 
     const doneError: SpotifyState = {
       status: "done",
@@ -462,9 +474,14 @@ describe("Accessible live announcements across components", () => {
     }
     rerender(
       <I18nProvider initialLang="en">
-        <SpotifySource state={doneError} />
+        <LiveAnnouncerProvider>
+          <SpotifySource state={doneError} />
+        </LiveAnnouncerProvider>
       </I18nProvider>,
     )
-    expect(screen.getByRole("alert")).toHaveTextContent("Lyrics are not available on this site")
+    expect(inlineLive()).toHaveLength(0)
+    expect(assertiveSlots(container).map(slot => slot.textContent)).toContain(
+      "Lyrics are not available on this site",
+    )
   })
 })

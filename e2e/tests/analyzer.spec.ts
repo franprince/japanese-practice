@@ -58,7 +58,7 @@ test.describe('Text Analyzer', () => {
         await page.setViewportSize({ width: 1280, height: 800 })
         await page.goto(`/analyzer?q=${encodeURIComponent(SENTENCE)}`)
 
-        const notice = page.getByText('Automatic translation is unavailable here.')
+        const notice = page.locator('#main-content').getByText('Automatic translation is unavailable here.')
         await expect(notice).toBeVisible({ timeout: 30_000 })
         await expect(page.getByRole('link', { name: 'Open in Google Translate' })).toBeVisible()
         await expect(page.getByRole('link', { name: 'Open in DeepL' })).toBeVisible()

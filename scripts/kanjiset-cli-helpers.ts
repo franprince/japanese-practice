@@ -2,7 +2,7 @@ import fs from "fs"
 import path from "path"
 import readline from "readline"
 
-export const JLPT_LEVELS = ["jlpt-n5", "jlpt-n4", "jlpt-n3", "jlpt-n2", "jlpt-n1"] as const
+const JLPT_LEVELS = ["jlpt-n5", "jlpt-n4", "jlpt-n3", "jlpt-n2", "jlpt-n1"] as const
 
 export type SelectKanjisetDatasetOptions = {
   input?: string

@@ -23,7 +23,7 @@ export function deriveMeaningEn(meanings: readonly string[]): string {
     throw new Error("KANJIDIC2 entry is missing English meanings")
   }
   const preferred = cleaned.find(
-    meaning => !meaning.startsWith("-") && !COUNTER_PREFIX.test(meaning),
+    meaning => !meaning.startsWith("-") && !meaning.endsWith("-") && !COUNTER_PREFIX.test(meaning),
   )
   return preferred ?? cleaned[0]!
 }

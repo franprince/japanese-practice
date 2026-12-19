@@ -123,9 +123,42 @@ describe("THEME_BOOTSTRAP_SCRIPT", () => {
 
       expect(coreLinks()).toHaveLength(1)
       expect(coreLinks()[0]?.getAttribute("href")).toBe(NOTEBOOK_CJK_CORE_FONTS_HREF)
+      expect(coreLinks()[0]?.getAttribute("media")).not.toBe("print")
       expect(extendedLinks()).toHaveLength(1)
-      expect(extendedLinks()[0]?.getAttribute("href")).toBe(NOTEBOOK_CJK_EXTENDED_FONTS_HREF)
-      expect(extendedLinks()[0]?.getAttribute("rel")).toBe("stylesheet")
+      const extLink = extendedLinks()[0] as HTMLLinkElement
+      expect(extLink.getAttribute("href")).toBe(NOTEBOOK_CJK_EXTENDED_FONTS_HREF)
+      expect(extLink.getAttribute("rel")).toBe("stylesheet")
+      expect(extLink.media).toBe("print")
+
+      extLink.dispatchEvent(new Event("load"))
+      expect(extLink.media).toBe("all")
+    }
+  })
+
+  it("activates extended CJK stylesheet immediately when already loaded from cache", () => {
+    setTestPath("/kanji")
+    document.documentElement.setAttribute("data-theme", DEFAULT_THEME)
+    localStorage.setItem(THEME_STORAGE_KEY, "notebook")
+
+    const originalCreateElement = document.createElement.bind(document)
+    document.createElement = ((tagName: string, options?: ElementCreationOptions) => {
+      const el = originalCreateElement(tagName, options)
+      if (tagName.toLowerCase() === "link") {
+        Object.defineProperty(el, "sheet", {
+          configurable: true,
+          get: () => ({}),
+        })
+      }
+      return el
+    }) as typeof document.createElement
+
+    try {
+      new Function(THEME_BOOTSTRAP_SCRIPT)()
+      const extLink = extendedLinks()[0] as HTMLLinkElement
+      expect(extLink).toBeDefined()
+      expect(extLink.media).toBe("all")
+    } finally {
+      document.createElement = originalCreateElement
     }
   })
 

@@ -179,32 +179,13 @@ docs: update README
 - **Distribution:** Builds publish immutable `/wordsets/<lang>-<sha256>.json` assets and a small revalidated `/wordsets/manifest.json`. See [the artifact and deployment contract](docs/static-wordsets.md).
 
 ### Kanji
-- **Frequency Source**: [kanji-frequency](https://github.com/scriptin/kanji-frequency) by scriptin - provides frequency-ranked kanji based on newspaper corpus analysis.
-- **Metadata Source**: KANJIDIC (via jmdict-simplified repo) + Jisho API for readings, meanings, and JLPT levels.
-- **Build Process**: `scripts/build-kanjiset.ts` creates the complete dataset:
-  1. Checks previous dataset cache to reuse known entries (meanings, readings, JLPT)
-  2. Loads `data/most_used_kanjis.json` (frequency-ranked list from kanji-frequency)
-  3. Loads JMdict English/Spanish dictionaries for meanings
-  4. Fetches missing data from [Jisho API](https://jisho.org/api/v1/search/words) with throttling
-  5. Uses Playwright to scrape Jisho pages as final fallback for stubborn entries
-  6. Outputs versioned `public/kanjiset-vN.json` with all enriched data
-- **Fields**: `char`, `reading`, `meaning_en`, `meaning_es`, `jlpt`, `rank` (frequency rank)
-- **Delivery**: Split by JLPT level into `public/kanji-n1.json` through `public/kanji-n5.json` for lazy loading
-- **Storage**: Loaded lazily per JLPT level and cached in IndexedDB with 7-day expiry
 
-**Maintenance scripts (Bun)**:
-  - Build dataset with fallback pipeline (Jisho API + Playwright scrape):  
-    ```bash
-    bun scripts/build-kanjiset.ts
-    ```
-  - Report JLPT entries missing Spanish (configurable):  
-    ```bash
-    bun scripts/report-n1-missing-es.ts --input data/kanjiset-v7.json --jlpt jlpt-n1 --output data/kanjiset-n1-missing-es.json
-    ```
-  - Merge translated entries into a dataset (ID-based merge):  
-    ```bash
-    bun scripts/merge-n1-translations.ts --input data/kanjiset-v7.json --translations data/kanjiset-n1-missing-es.json --output data/kanjiset-v7-merged.json
-    ```
+Run `bun run kanji:build` to generate the reader data, build `data/kanjiset-v1.json` offline and split it into the five public level files. Use `bun run kanji:split` to repeat only the final step.
+
+- The reader’s KANJIDIC2 dataset supplies 2,136 Jōyō characters, readings and English meanings.
+- `data/kanji-jlpt-n3.json` assigns a subset of the older N2 group to N3. These five levels are study groupings for this app.
+- Edit Spanish meanings by character in `data/kanji-glosses-es.json`. The cards use English when a translation is missing. The glossary includes all N5 and N4 characters and the advanced characters with Spanish meanings in the previous public levels.
+- Run `bun test src/lib/japanese/kanji` after rebuilding. The tests compare all published levels to the source data.
 
 ### Numbers & Dates
 - Numbers: generated procedurally in-app; no external dataset.
@@ -231,14 +212,7 @@ See [Words module boundaries](docs/words-module-boundaries.md), [static wordset 
 
 ### Kanji Data Pipeline
 
-![Kanji Data Flow Diagram](docs/diagrams/kanji-data-flow.png)
-
-**Pipeline Details**:
-- **Static Storage**: Core N5-N1 data is pre-compiled into `public/kanji-n*.json` for lazy loading by JLPT level.
-- **Enrichment**:
-  - Scripts (`scripts/build-kanjiset.ts`) fetch missing data from external APIs (Jisho) and scrape supplemental info.
-  - Translation merging scripts (`scripts/merge-n1-translations.ts`) allow collaborative translation updates.
-- **Caching**: Browser caches kanji data in IndexedDB with 7-day expiry per JLPT level.
+The game loads `public/kanji-n1.json` through `public/kanji-n5.json` on demand. Each level stays in IndexedDB for seven days. When publishing a new dataset, bump the cache prefix in `src/lib/japanese/kanji/data.ts`. Cache misses reload the file from the network to avoid reusing an older HTTP response.
 
 ## 🚀 Deployment
 

@@ -19,6 +19,8 @@ import {
 import * as analyzeLib from '../lib/analyze'
 import * as dictionary from '../lib/dictionary'
 import * as japaneseLib from '../lib/japanese'
+import * as languages from '../lib/languages'
+import * as translate from '../lib/translate'
 import ReaderApp from '../reader-app'
 import { vi } from './vi'
 
@@ -208,8 +210,11 @@ function StatefulLyricsHarness({
 describe('Reader memoization and prop stability', () => {
   beforeEach(() => {
     dictionary.resetDictionary()
+    languages.resetLanguageCacheForTests()
+    translate.resetTranslateCacheForTests()
     ;(window as unknown as { happyDOM?: { setURL: (url: string) => void } }).happyDOM?.setURL('http://localhost:3000/')
     localStorage.clear()
+    sessionStorage.clear()
     stubWideScreen()
     vi.stubGlobal('Worker', MockWorker)
   })
@@ -217,6 +222,10 @@ describe('Reader memoization and prop stability', () => {
   afterEach(() => {
     cleanup()
     ;(window as unknown as { happyDOM?: { setURL: (url: string) => void } }).happyDOM?.setURL('http://localhost:3000/')
+    localStorage.clear()
+    sessionStorage.clear()
+    languages.resetLanguageCacheForTests()
+    translate.resetTranslateCacheForTests()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })

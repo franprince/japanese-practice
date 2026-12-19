@@ -1,6 +1,7 @@
 import { ExternalLink, Info, RotateCcw } from 'lucide-react'
-import { memo, useMemo } from 'react'
+import { memo, useEffect, useMemo, useRef } from 'react'
 import { LangText } from '@/components/ui/lang-text'
+import { useAnnounce } from '@/components/ui/live-region'
 import { useReaderI18n as useI18n, type ReaderTranslationKey } from '../i18n'
 import type { Segment } from '../lib/analyze'
 import type { Provider } from '../lib/translate'
@@ -204,14 +205,45 @@ export const TranslationContent = memo(function TranslationContent({
   onRetry?: () => void
 }) {
   const { t } = useI18n()
+  const announce = useAnnounce()
+  const lastAnnouncedRef = useRef<string | null>(null)
+  const translationStatus = translation?.status
+  const translationErrorCode = translation?.status === 'error' ? translation.code : undefined
+
+  useEffect(() => {
+    if (translationStatus === 'loading') {
+      if (lastAnnouncedRef.current !== 'loading') {
+        lastAnnouncedRef.current = 'loading'
+        announce(t('reader.translation.translating'), 'polite')
+      }
+      return
+    }
+    if (translationStatus === 'unavailable') {
+      if (lastAnnouncedRef.current !== 'unavailable') {
+        lastAnnouncedRef.current = 'unavailable'
+        announce(t('reader.translation.unavailable'), 'polite')
+      }
+      return
+    }
+    if (translationStatus === 'error' && translationErrorCode) {
+      const key = `error:${translationErrorCode}`
+      if (lastAnnouncedRef.current !== key) {
+        lastAnnouncedRef.current = key
+        announce(t(TRANSLATION_ERROR_KEYS[translationErrorCode]), 'assertive')
+      }
+      return
+    }
+    lastAnnouncedRef.current = null
+  }, [announce, t, translationErrorCode, translationStatus])
+
   const unavailableUrls = useMemo(
     () => (translation?.status === 'unavailable' && text ? externalTranslationUrls(text, target) : null),
     [translation?.status, text, target],
   )
   return (
-    <div className="min-h-7" aria-live="polite">
+    <div className="min-h-7">
       {translation?.status === 'loading' && (
-        <div role="status" aria-label={t('reader.translation.translating')}>
+        <div>
           <Skeleton widths={skeleton} className="py-1" />
         </div>
       )}
@@ -251,7 +283,6 @@ export const TranslationContent = memo(function TranslationContent({
       )}
       {translation?.status === 'error' && (
         <div
-          role="alert"
           className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/25 bg-destructive/5 px-3.5 py-2.5 text-sm text-destructive"
         >
           <span>{t(TRANSLATION_ERROR_KEYS[translation.code])}</span>

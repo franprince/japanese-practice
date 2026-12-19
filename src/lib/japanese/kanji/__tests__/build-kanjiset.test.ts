@@ -11,6 +11,8 @@ import {
 
 describe("offline KANJIDIC2 kanjiset builder", () => {
     test("derives clean primary English meanings without affix or counter prefixes when alternatives exist", () => {
+        expect(deriveMeaningEn(["co-", "cooperation"])).toBe("cooperation")
+        expect(deriveMeaningEn(["un-", "not yet"])).toBe("not yet")
         expect(deriveMeaningEn(["person"])).toBe("person")
         expect(deriveMeaningEn(["head", "counter for large animals"])).toBe("head")
         expect(deriveMeaningEn(["-times", "round", "game"])).toBe("round")

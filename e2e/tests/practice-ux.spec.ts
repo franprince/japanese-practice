@@ -27,11 +27,12 @@ for (const game of ['words', 'numbers', 'dates', 'kanji'] as const) {
                 await page.getByRole('textbox').fill('zzzz')
                 await page.getByRole('button', { name: 'Check', exact: true }).click()
             } else if (game === 'numbers') {
-                await page.locator('#number-pad').getByRole('button', { name: '万', exact: true }).click()
+                const wrong = prompt === '1' ? '二' : '一'
+                await page.locator('#number-pad').getByRole('button', { name: wrong, exact: true }).click()
                 await page.getByRole('button', { name: 'Check', exact: true }).click()
             } else {
                 const expected = (n5Kanji.find(item => item.char === prompt) ?? kanji.find(item => item.char === prompt))!
-                await page.locator('#kanji-options button').filter({ hasNot: page.locator('[lang="ja"]', { hasText: expected.reading }) }).first().click()
+                await page.locator('#kanji-options button').filter({ hasNot: page.getByText(expected.reading, { exact: true }) }).first().click()
             }
             if (index < 4) {
                 await expect(page.getByText('Incorrect', { exact: true })).toBeVisible()
@@ -56,7 +57,7 @@ for (const game of ['words', 'numbers', 'dates', 'kanji'] as const) {
                 await page.getByRole('button', { name: 'Check', exact: true }).click()
             } else if (game === 'kanji') {
                 const answer = (n5Kanji.find(item => item.char === prompt) ?? kanji.find(item => item.char === prompt))!
-                await page.locator('#kanji-options button').filter({ has: page.locator('[lang="ja"]', { hasText: answer.reading }) }).first().click()
+                await page.locator('#kanji-options button').filter({ has: page.getByText(answer.reading, { exact: true }) }).first().click()
             } else await page.getByRole('button', { name: 'Skip', exact: true }).click()
             if (game !== 'dates' && index < missed.size - 1) {
                 await expect(page.getByText('Correct!', { exact: true })).toBeVisible()

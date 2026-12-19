@@ -25,7 +25,7 @@ export const MAX_HEAD_CSS_GZIP_BYTES = 25 * 1024
 export const VERSIONED_CJK_CORE_CSS_HREF_RE = /^\/fonts\/[a-f0-9]{12}\/notebook-cjk-core\.css$/
 export const VERSIONED_CJK_EXTENDED_CSS_HREF_RE = /^\/fonts\/[a-f0-9]{12}\/notebook-cjk-extended\.css$/
 export const MAX_BOOTSTRAP_CJK_CORE_CSS_GZIP_BYTES = 12 * 1024
-export const MAX_BOOTSTRAP_CJK_EXTENDED_CSS_GZIP_BYTES = 125 * 1024
+export const MAX_BOOTSTRAP_CJK_EXTENDED_CSS_GZIP_BYTES = 55 * 1024
 
 const HEAD_RE = /<head\b[^>]*>([\s\S]*?)<\/head>/i
 const LINK_TAG_RE = /<link\b[^>]*>/gi

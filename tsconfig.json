@@ -39,8 +39,7 @@
   },
   "exclude": [
     "dist",
-    "node_modules",
-    "src/index.ts"
+    "node_modules"
   ],
   "include": [
     "next-env.d.ts",

@@ -1,18 +1,9 @@
 import { describe, expect, it } from "bun:test"
 import { readFileSync } from "node:fs"
 import path from "node:path"
+import { buildKanjiRecords, type ReaderKanjiTuple } from "../../../../../scripts/build-kanjiset"
 import { isValidKanjiEntry } from "@/lib/review-deck"
 import type { KanjiEntry } from "@/types/japanese"
-
-type ReaderKanjiTuple = [
-    char: string,
-    meanings: string[],
-    onyomi: string[],
-    kunyomi: string[],
-    strokeCount: number,
-    grade: number | null,
-    jlpt: string,
-]
 
 const ROOT = path.resolve(import.meta.dir, "../../../../..")
 const LEVELS = ["n5", "n4", "n3", "n2", "n1"] as const
@@ -33,6 +24,23 @@ const levelDatasets = Object.fromEntries(
 ) as Record<(typeof LEVELS)[number], KanjiEntry[]>
 
 describe("kanji level datasets integrity", () => {
+    it("publishes the complete offline build with Spanish meanings for retained characters", () => {
+        const glosses = readJson<Record<string, string>>("data/kanji-glosses-es.json")
+        const n3 = readJson<string[]>("data/kanji-jlpt-n3.json")
+        const records = buildKanjiRecords(readerKanji, n3, glosses)
+        expect(records).toEqual(readJson<KanjiEntry[]>("data/kanjiset-v1.json"))
+        expect(records).toHaveLength(2136)
+        expect(new Set(n3).size).toBe(367)
+        expect(n3).toHaveLength(367)
+        const n2Source = new Set(readerKanji.filter(row => row[6] === "N2").map(row => row[0]))
+        expect(n3.every(char => n2Source.has(char))).toBe(true)
+        expect(records.filter(record => record.meaning_es?.trim()).length).toBeGreaterThanOrEqual(1019)
+        expect(glosses).toMatchObject({ 愛: "amor", 胃: "estómago", 頭: "cabeza" })
+        for (const level of LEVELS) {
+            expect(levelDatasets[level]).toEqual(records.filter(record => record.jlpt === `jlpt-${level}`))
+        }
+    })
+
     it("matches exact authoritative KANJIDIC2 N5 membership in public/kanji-n5.json", () => {
         const n5Entries = levelDatasets.n5
         const n5Chars = new Set(n5Entries.map(entry => entry.char))
