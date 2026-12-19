@@ -152,6 +152,25 @@ describe("analyzer review item builders", () => {
     expect(extractFirstKanji("ひらがな")).toBeUndefined()
   })
 
+  it("uses trimmed lowercased romaji override when provided and falls back to toRomaji when blank", () => {
+    const particle = createWordReviewQuestion({
+      kana: "は",
+      meaning: "topic marker",
+      romaji: " WA ",
+    })
+    expect(particle?.word).toMatchObject({
+      kana: "は",
+      romaji: "wa",
+      type: "hiragana",
+    })
+
+    const blankOverride = createWordReviewQuestion({
+      kana: "は",
+      romaji: "   ",
+    })
+    expect(blankOverride?.word?.romaji).toBe("ha")
+  })
+
   it("builds a playable KanjiEntry cleaning okurigana dots", () => {
     const entry = createKanjiReviewEntry({
       char: "読",

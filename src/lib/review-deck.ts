@@ -263,10 +263,12 @@ export function createWordReviewQuestion(input: {
   kana: string
   kanji?: string
   meaning?: string
+  romaji?: string
 }): WordQuestion | null {
   const kana = input.kana.trim()
   if (!kana || !isKana(kana)) return null
-  const romaji = toRomaji(kana).trim().toLowerCase()
+  const customRomaji = input.romaji?.trim().toLowerCase()
+  const romaji = customRomaji || toRomaji(kana).trim().toLowerCase()
   if (!romaji) return null
   const type: "hiragana" | "katakana" = isKatakana(kana) ? "katakana" : "hiragana"
   const kanji = input.kanji && KANJI_RE.test(input.kanji) ? input.kanji.trim() : undefined
