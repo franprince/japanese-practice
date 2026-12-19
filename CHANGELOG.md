@@ -1,3 +1,15 @@
+## [3.28.1](https://github.com/franprince/nihongo-renshuu/compare/v3.28.0...v3.28.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **practice:** replace active question card with session summary on completion ([#270](https://github.com/franprince/nihongo-renshuu/issues/270)) ([d164eeb](https://github.com/franprince/nihongo-renshuu/commit/d164eebd0db65c3e2d513ea3d1feefa7425120de))
+
+
+### Performance Improvements
+
+* **analyzer:** lazy-load post-submission views, feature helpers, and glyph normalization ([#228](https://github.com/franprince/nihongo-renshuu/issues/228)) ([18b2d7a](https://github.com/franprince/nihongo-renshuu/commit/18b2d7aa6a1741b1dabdce08e448a934cb21cc6e))
+
 # [3.28.0](https://github.com/franprince/nihongo-renshuu/compare/v3.27.0...v3.28.0) (2026-12-18)
 
 
