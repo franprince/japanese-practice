@@ -218,6 +218,13 @@ export const TranslationContent = memo(function TranslationContent({
       }
       return
     }
+    if (translationStatus === 'unavailable') {
+      if (lastAnnouncedRef.current !== 'unavailable') {
+        lastAnnouncedRef.current = 'unavailable'
+        announce(t('reader.translation.unavailable'), 'polite')
+      }
+      return
+    }
     if (translationStatus === 'error' && translationErrorCode) {
       const key = `error:${translationErrorCode}`
       if (lastAnnouncedRef.current !== key) {
