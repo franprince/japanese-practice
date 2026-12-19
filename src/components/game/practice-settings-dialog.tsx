@@ -1,8 +1,8 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useState, type ReactNode } from "react"
 import * as Dialog from "@radix-ui/react-dialog"
-import { X } from "lucide-react"
+import { ChevronDown, X } from "lucide-react"
 import { useI18n } from "@/lib/i18n"
 import { Button } from "@/components/ui/button"
 import { LiveRegion } from "@/components/ui/live-region"
@@ -17,33 +17,29 @@ export function PracticeSettingsDialog({ open, onOpenChange, children, onApply, 
 }) {
   const { t } = useI18n()
   const [returnFocus] = useState(() => typeof document !== "undefined" ? document.activeElement as HTMLElement | null : null)
-  const scrollRef = useRef<HTMLDivElement>(null)
-  const contentRef = useRef<HTMLDivElement>(null)
+  const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null)
+  const [contentEl, setContentEl] = useState<HTMLDivElement | null>(null)
   const [hasMoreBelow, setHasMoreBelow] = useState(false)
 
   const updateScrollCue = useCallback(() => {
-    const el = scrollRef.current
-    if (!el) return
-    const remaining = el.scrollHeight - el.scrollTop - el.clientHeight
+    if (!scrollEl) return
+    const remaining = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight
     setHasMoreBelow(remaining > 4)
-  }, [])
+  }, [scrollEl])
 
   useEffect(() => {
-    if (!open) return
-    const el = scrollRef.current
-    const content = contentRef.current
-    if (!el) return
+    if (!open || !scrollEl) return
     const frame = requestAnimationFrame(updateScrollCue)
     const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(updateScrollCue) : null
-    observer?.observe(el)
-    if (content) observer?.observe(content)
+    observer?.observe(scrollEl)
+    if (contentEl) observer?.observe(contentEl)
     window.addEventListener("resize", updateScrollCue)
     return () => {
       cancelAnimationFrame(frame)
       observer?.disconnect()
       window.removeEventListener("resize", updateScrollCue)
     }
-  }, [open, updateScrollCue, children])
+  }, [open, scrollEl, contentEl, updateScrollCue, children])
 
   return <Dialog.Root open={open} onOpenChange={onOpenChange}>
     <Dialog.Portal>
@@ -66,18 +62,22 @@ export function PracticeSettingsDialog({ open, onOpenChange, children, onApply, 
         </header>
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div
-            ref={scrollRef}
+            ref={setScrollEl}
             onScroll={updateScrollCue}
             className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5"
           >
-            <div ref={contentRef} className="space-y-6">{children}</div>
+            <div ref={setContentEl} className="space-y-6">{children}</div>
           </div>
           {hasMoreBelow && (
             <div
               aria-hidden="true"
               data-testid="settings-scroll-cue"
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-card via-card/80 to-transparent"
-            />
+              className="pointer-events-none absolute inset-x-0 bottom-0 flex h-14 items-end justify-center bg-gradient-to-t from-card via-card/90 to-transparent pb-2"
+            >
+              <span className="flex size-7 items-center justify-center rounded-full border border-border bg-card/95 text-muted-foreground shadow-sm">
+                <ChevronDown className="size-4" />
+              </span>
+            </div>
           )}
         </div>
         <footer className="shrink-0 border-t bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
