@@ -110,4 +110,24 @@ describe("useSessionProgress pacing updates", () => {
         act(() => result.current.handleSessionEvent({ type: "answer-submitted", sessionId, questionId: 1, correct: true }))
         expect(result.current).toMatchObject({ sessionId, answeredCount: 5, score: 4 })
     })
+
+    it("keeps updatePacing referentially stable across turns while reading the latest session state", () => {
+        const { result } = renderSession(2)
+        const initialUpdatePacing = result.current.updatePacing
+        const { sessionId } = result.current
+
+        answer(result, true)
+        expect(result.current.updatePacing).toBe(initialUpdatePacing)
+
+        answer(result, true)
+        expect(result.current.sessionComplete).toBe(true)
+        expect(result.current.updatePacing).toBe(initialUpdatePacing)
+
+        // Calling the original stable reference still reads latest sessionComplete & lastQuestionId
+        act(() => initialUpdatePacing("session", 4))
+        expect(result.current).toMatchObject({ sessionId, answeredCount: 2, targetCount: 4, sessionComplete: false })
+
+        act(() => result.current.handleSessionEvent({ type: "answer-submitted", sessionId, questionId: 1, correct: true }))
+        expect(result.current).toMatchObject({ sessionId, answeredCount: 3, score: 3 })
+    })
 })
