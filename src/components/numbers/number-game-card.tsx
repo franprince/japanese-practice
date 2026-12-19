@@ -25,7 +25,7 @@ interface NumberGameCardProps extends GameSessionProps, PracticeReviewProps<numb
 }
 
 export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, disableNext = false, focusOnMount = false, reviewQuestions, onQuestionMissed }: NumberGameCardProps) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const announce = useAnnounce()
   const nextButtonRef = useRef<HTMLButtonElement>(null)
   const firstPadKeyRef = useRef<HTMLButtonElement>(null)
@@ -46,7 +46,7 @@ export function NumberGameCard({ difficulty, mode, sessionId, onSessionEvent, di
     handleSubmit,
     handleNext,
     handleSkip,
-  } = useNumberGame({ difficulty, mode, sessionId, onSessionEvent, disableNext, reviewQuestions, onQuestionMissed })
+  } = useNumberGame({ difficulty, mode, lang, sessionId, onSessionEvent, disableNext, reviewQuestions, onQuestionMissed })
 
   const previousStateRef = useRef({
     initialized: false,

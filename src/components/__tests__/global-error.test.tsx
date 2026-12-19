@@ -51,21 +51,36 @@ describe("GlobalError document title and localized brand subtitle", () => {
     })
   }
 
-  it("falls back to English title and brand subtitle for an unknown saved language", () => {
+  it("falls back to Spanish title, html lang, and brand subtitle when no language is saved", () => {
+    const error = new Error("Missing lang error")
+    const reset = mock()
+
+    const markup = renderToStaticMarkup(<GlobalError error={error} reset={reset} />)
+    expect(markup).toContain('<html lang="es"')
+    expect(markup).toContain(`<head><title>${EXPECTED_BY_LANG.es.pageTitle}</title></head>`)
+    expect(markup).toContain(`<span>${EXPECTED_BY_LANG.es.brandSubtitle}</span>`)
+
+    render(<GlobalError error={error} reset={reset} />)
+    expect(document.title).toBe(EXPECTED_BY_LANG.es.pageTitle)
+    expect(screen.getByText(EXPECTED_BY_LANG.es.brandSubtitle)).toBeVisible()
+  })
+
+  it("falls back to Spanish title, html lang, and brand subtitle for an unknown saved language", () => {
     localStorage.setItem("kana-words-lang", "fr")
     const error = new Error("Unknown lang error")
     const reset = mock()
 
     const markup = renderToStaticMarkup(<GlobalError error={error} reset={reset} />)
-    expect(markup).toContain(`<head><title>${EXPECTED_BY_LANG.en.pageTitle}</title></head>`)
-    expect(markup).toContain(`<span>${EXPECTED_BY_LANG.en.brandSubtitle}</span>`)
+    expect(markup).toContain('<html lang="es"')
+    expect(markup).toContain(`<head><title>${EXPECTED_BY_LANG.es.pageTitle}</title></head>`)
+    expect(markup).toContain(`<span>${EXPECTED_BY_LANG.es.brandSubtitle}</span>`)
 
     render(<GlobalError error={error} reset={reset} />)
-    expect(document.title).toBe(EXPECTED_BY_LANG.en.pageTitle)
-    expect(screen.getByText(EXPECTED_BY_LANG.en.brandSubtitle)).toBeVisible()
+    expect(document.title).toBe(EXPECTED_BY_LANG.es.pageTitle)
+    expect(screen.getByText(EXPECTED_BY_LANG.es.brandSubtitle)).toBeVisible()
   })
 
-  it("falls back to English title and brand subtitle when localStorage throws", () => {
+  it("falls back to Spanish title, html lang, and brand subtitle when localStorage throws", () => {
     const getItemSpy = spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new Error("Storage unavailable")
     })
@@ -74,12 +89,13 @@ describe("GlobalError document title and localized brand subtitle", () => {
 
     try {
       const markup = renderToStaticMarkup(<GlobalError error={error} reset={reset} />)
-      expect(markup).toContain(`<head><title>${EXPECTED_BY_LANG.en.pageTitle}</title></head>`)
-      expect(markup).toContain(`<span>${EXPECTED_BY_LANG.en.brandSubtitle}</span>`)
+      expect(markup).toContain('<html lang="es"')
+      expect(markup).toContain(`<head><title>${EXPECTED_BY_LANG.es.pageTitle}</title></head>`)
+      expect(markup).toContain(`<span>${EXPECTED_BY_LANG.es.brandSubtitle}</span>`)
 
       render(<GlobalError error={error} reset={reset} />)
-      expect(document.title).toBe(EXPECTED_BY_LANG.en.pageTitle)
-      expect(screen.getByText(EXPECTED_BY_LANG.en.brandSubtitle)).toBeVisible()
+      expect(document.title).toBe(EXPECTED_BY_LANG.es.pageTitle)
+      expect(screen.getByText(EXPECTED_BY_LANG.es.brandSubtitle)).toBeVisible()
     } finally {
       getItemSpy.mockRestore()
     }
