@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test"
 import {
   clearReviewDeck,
-  createKanjiReviewEntry,
-  createWordReviewQuestion,
   extractFirstKanji,
   hasReviewItem,
   MAX_REVIEW_DECK_ITEMS,
@@ -13,6 +11,7 @@ import {
   saveReviewItem,
   toggleReviewItem,
 } from "../review-deck"
+import { createKanjiReviewEntry, createWordReviewQuestion } from "../review-deck-analyzer"
 import type { WordQuestion } from "@/lib/japanese/words"
 import type { KanjiEntry } from "@/types/japanese"
 
@@ -150,6 +149,25 @@ describe("analyzer review item builders", () => {
     })
     expect(extractFirstKanji("図書館")).toBe("図")
     expect(extractFirstKanji("ひらがな")).toBeUndefined()
+  })
+
+  it("uses trimmed lowercased romaji override when provided and falls back to toRomaji when blank", () => {
+    const particle = createWordReviewQuestion({
+      kana: "は",
+      meaning: "topic marker",
+      romaji: " WA ",
+    })
+    expect(particle?.word).toMatchObject({
+      kana: "は",
+      romaji: "wa",
+      type: "hiragana",
+    })
+
+    const blankOverride = createWordReviewQuestion({
+      kana: "は",
+      romaji: "   ",
+    })
+    expect(blankOverride?.word?.romaji).toBe("ha")
   })
 
   it("builds a playable KanjiEntry cleaning okurigana dots", () => {

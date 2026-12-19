@@ -66,29 +66,37 @@ export function I18nProvider({ children, initialLang = DEFAULT_LANG, translation
   translationLoader?: typeof loadTranslations
 }) {
   const [lang, setLang] = useStoredPreference(LANG_STORAGE_KEY, initialLang, isLanguage)
-  const [loaded, setLoaded] = useState<{ lang: Language; messages: Record<string, string> } | null>(null)
   const isDefaultLoader = translationLoader === loadTranslations
   const staticMessages: Record<string, string> | null =
     isDefaultLoader ? (translationCache.get(lang) ?? null) : (lang === DEFAULT_LANG ? es : null)
-  const translationsMap = staticMessages ?? (loaded?.lang === lang ? loaded.messages : es)
-  const isLoading = staticMessages === null && loaded?.lang !== lang
 
+  const [activeCatalog, setActiveCatalog] = useState<{ lang: Language; messages: Record<string, string> }>(() => ({
+    lang: staticMessages !== null ? lang : DEFAULT_LANG,
+    messages: staticMessages ?? es,
+  }))
+
+  if (staticMessages !== null && (activeCatalog.lang !== lang || activeCatalog.messages !== staticMessages)) {
+    setActiveCatalog({ lang, messages: staticMessages })
+  }
+
+  const translationsMap = staticMessages ?? activeCatalog.messages
+  const isLoading = staticMessages === null && activeCatalog.lang !== lang
 
   useEffect(() => {
-    if (staticMessages !== null) return
+    if (staticMessages !== null || activeCatalog.lang === lang) return
     let active = true
     translationLoader(lang)
       .then((trans) => {
         if (isDefaultLoader) translationCache.set(lang, trans)
-        if (active) setLoaded({ lang, messages: trans })
+        if (active) setActiveCatalog({ lang, messages: trans })
       })
       .catch((err) => {
         if (!active) return
         console.error("Failed to load translations", err)
-        setLoaded({ lang, messages: es })
+        setActiveCatalog({ lang, messages: es })
       })
     return () => { active = false }
-  }, [lang, staticMessages, translationLoader, isDefaultLoader])
+  }, [lang, staticMessages, activeCatalog.lang, translationLoader, isDefaultLoader])
 
   useEffect(() => { document.documentElement.lang = lang }, [lang])
 

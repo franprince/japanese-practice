@@ -1,9 +1,12 @@
-import { afterEach, describe, expect, it } from "bun:test"
+import { afterEach, beforeEach, describe, expect, it } from "bun:test"
+import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime"
 import { act, render, screen } from "@testing-library/react"
 import {
   DEFAULT_THEME,
-  NOTEBOOK_CJK_FONTS_HREF,
-  NOTEBOOK_CJK_FONTS_LINK_ID,
+  NOTEBOOK_CJK_CORE_FONTS_HREF,
+  NOTEBOOK_CJK_CORE_FONTS_LINK_ID,
+  NOTEBOOK_CJK_EXTENDED_FONTS_HREF,
+  NOTEBOOK_CJK_EXTENDED_FONTS_LINK_ID,
   THEME_STORAGE_KEY,
 } from "../constants"
 import { ThemeProvider, useTheme, type Theme } from "../theme-context"
@@ -22,75 +25,174 @@ function ThemeHarness() {
   )
 }
 
-function getInjectedFontLinks() {
-  return document.head.querySelectorAll(`link[rel="stylesheet"][href="${NOTEBOOK_CJK_FONTS_HREF}"]`)
+function getCoreFontLinks() {
+  return document.head.querySelectorAll(`link[rel="stylesheet"][href="${NOTEBOOK_CJK_CORE_FONTS_HREF}"]`)
 }
 
-afterEach(() => {
-  localStorage.clear()
-  document.documentElement.setAttribute("data-theme", DEFAULT_THEME)
-  for (const link of Array.from(document.head.querySelectorAll(`#${NOTEBOOK_CJK_FONTS_LINK_ID}, link[href="${NOTEBOOK_CJK_FONTS_HREF}"]`))) {
-    link.remove()
-  }
-})
+function getExtendedFontLinks() {
+  return document.head.querySelectorAll(`link[rel="stylesheet"][href="${NOTEBOOK_CJK_EXTENDED_FONTS_HREF}"]`)
+}
 
-describe("ThemeProvider async CJK font loading", () => {
-  it("injects the self-hosted CJK font stylesheet once for the default notebook theme", () => {
-    render(
+function renderAtPath(pathname: string) {
+  return render(
+    <PathnameContext value={pathname}>
       <ThemeProvider>
         <ThemeHarness />
-      </ThemeProvider>,
-    )
+      </ThemeProvider>
+    </PathnameContext>,
+  )
+}
+
+function resetThemeTestDom() {
+  localStorage.clear()
+  document.documentElement.setAttribute("data-theme", DEFAULT_THEME)
+  window.history.replaceState(null, "", "/")
+  for (const link of Array.from(
+    document.head.querySelectorAll(
+      `#${NOTEBOOK_CJK_CORE_FONTS_LINK_ID}, #${NOTEBOOK_CJK_EXTENDED_FONTS_LINK_ID}, link[href="${NOTEBOOK_CJK_CORE_FONTS_HREF}"], link[href="${NOTEBOOK_CJK_EXTENDED_FONTS_HREF}"]`,
+    ),
+  )) {
+    link.remove()
+  }
+}
+
+beforeEach(resetThemeTestDom)
+afterEach(resetThemeTestDom)
+
+describe("ThemeProvider async CJK font loading", () => {
+  it("injects only the core CJK stylesheet on non-kanji routes for the default notebook theme", () => {
+    renderAtPath("/")
 
     expect(screen.getByTestId("active-theme").textContent).toBe("notebook")
-    const links = getInjectedFontLinks()
-    expect(links).toHaveLength(1)
-    expect(links[0]?.id).toBe(NOTEBOOK_CJK_FONTS_LINK_ID)
+    const coreLinks = getCoreFontLinks()
+    expect(coreLinks).toHaveLength(1)
+    expect(coreLinks[0]?.id).toBe(NOTEBOOK_CJK_CORE_FONTS_LINK_ID)
+    expect(getExtendedFontLinks()).toHaveLength(0)
   })
 
-  it("does not inject the CJK font stylesheet for non-notebook themes", () => {
-    for (const theme of ["daylight", "midnight", "sakura", "ocean"] satisfies Theme[]) {
-      localStorage.setItem(THEME_STORAGE_KEY, theme)
-      const { unmount } = render(
+  it("injects both core and extended CJK stylesheets on kanji-capable routes and deduplicates repeat navigations", () => {
+    const { rerender } = renderAtPath("/")
+
+    expect(getCoreFontLinks()).toHaveLength(1)
+    expect(getExtendedFontLinks()).toHaveLength(0)
+
+    rerender(
+      <PathnameContext value="/numbers">
         <ThemeProvider>
           <ThemeHarness />
-        </ThemeProvider>,
-      )
+        </ThemeProvider>
+      </PathnameContext>,
+    )
+    expect(getCoreFontLinks()).toHaveLength(1)
+    expect(getExtendedFontLinks()).toHaveLength(0)
+
+    rerender(
+      <PathnameContext value="/words">
+        <ThemeProvider>
+          <ThemeHarness />
+        </ThemeProvider>
+      </PathnameContext>,
+    )
+    expect(getCoreFontLinks()).toHaveLength(1)
+    expect((getCoreFontLinks()[0] as HTMLLinkElement | undefined)?.media).not.toBe("print")
+    expect(getExtendedFontLinks()).toHaveLength(1)
+    const extLink = getExtendedFontLinks()[0] as HTMLLinkElement
+    expect(extLink.id).toBe(NOTEBOOK_CJK_EXTENDED_FONTS_LINK_ID)
+    expect(extLink.media).toBe("print")
+    extLink.dispatchEvent(new Event("load"))
+    expect(extLink.media).toBe("all")
+
+    rerender(
+      <PathnameContext value="/kanji">
+        <ThemeProvider>
+          <ThemeHarness />
+        </ThemeProvider>
+      </PathnameContext>,
+    )
+    expect(getCoreFontLinks()).toHaveLength(1)
+    expect(getExtendedFontLinks()).toHaveLength(1)
+
+    rerender(
+      <PathnameContext value="/analyzer">
+        <ThemeProvider>
+          <ThemeHarness />
+        </ThemeProvider>
+      </PathnameContext>,
+    )
+    expect(getCoreFontLinks()).toHaveLength(1)
+    expect(getExtendedFontLinks()).toHaveLength(1)
+  })
+
+  it("does not inject either CJK font stylesheet for non-notebook themes even on kanji routes", () => {
+    for (const theme of ["daylight", "midnight", "sakura", "ocean"] satisfies Theme[]) {
+      localStorage.setItem(THEME_STORAGE_KEY, theme)
+      const { unmount } = renderAtPath("/kanji")
 
       expect(screen.getByTestId("active-theme").textContent).toBe(theme)
-      expect(getInjectedFontLinks()).toHaveLength(0)
+      expect(getCoreFontLinks()).toHaveLength(0)
+      expect(getExtendedFontLinks()).toHaveLength(0)
       unmount()
     }
   })
 
-  it("injects the stylesheet when switching to a notebook theme and deduplicates across switches", () => {
+  it("injects core only when switching to notebook on non-kanji route, and injects extended when switching on a kanji route", () => {
     localStorage.setItem(THEME_STORAGE_KEY, "daylight")
-    render(
-      <ThemeProvider>
-        <ThemeHarness />
-      </ThemeProvider>,
-    )
+    const { rerender } = renderAtPath("/dates")
 
-    expect(getInjectedFontLinks()).toHaveLength(0)
+    expect(getCoreFontLinks()).toHaveLength(0)
+    expect(getExtendedFontLinks()).toHaveLength(0)
 
     act(() => {
       screen.getByRole("button", { name: "notebook" }).click()
     })
-    expect(getInjectedFontLinks()).toHaveLength(1)
+    expect(getCoreFontLinks()).toHaveLength(1)
+    expect(getExtendedFontLinks()).toHaveLength(0)
 
     act(() => {
       screen.getByRole("button", { name: "midnight" }).click()
     })
-    expect(getInjectedFontLinks()).toHaveLength(1)
+    expect(getCoreFontLinks()).toHaveLength(1)
+    expect(getExtendedFontLinks()).toHaveLength(0)
 
+    // Navigating to /kanji while in a non-notebook theme must not inject extended.
+    rerender(
+      <PathnameContext value="/kanji">
+        <ThemeProvider>
+          <ThemeHarness />
+        </ThemeProvider>
+      </PathnameContext>,
+    )
+    expect(getExtendedFontLinks()).toHaveLength(0)
+
+    // Switching back to a notebook theme on /kanji injects extended once and deduplicates across switches.
     act(() => {
       screen.getByRole("button", { name: "notebook-dark" }).click()
     })
-    expect(getInjectedFontLinks()).toHaveLength(1)
+    expect(getCoreFontLinks()).toHaveLength(1)
+    expect(getExtendedFontLinks()).toHaveLength(1)
 
     act(() => {
       screen.getByRole("button", { name: "notebook-indigo" }).click()
     })
-    expect(getInjectedFontLinks()).toHaveLength(1)
+    expect(getCoreFontLinks()).toHaveLength(1)
+    expect(getExtendedFontLinks()).toHaveLength(1)
+  })
+
+  it("deduplicates a pre-existing bootstrap extended link and activates it if already loaded", () => {
+    const preExisting = document.createElement("link")
+    preExisting.id = NOTEBOOK_CJK_EXTENDED_FONTS_LINK_ID
+    preExisting.rel = "stylesheet"
+    preExisting.media = "print"
+    preExisting.href = NOTEBOOK_CJK_EXTENDED_FONTS_HREF
+    Object.defineProperty(preExisting, "sheet", {
+      configurable: true,
+      get: () => ({}),
+    })
+    document.head.appendChild(preExisting)
+
+    renderAtPath("/kanji")
+
+    expect(getExtendedFontLinks()).toHaveLength(1)
+    expect(preExisting.media).toBe("all")
   })
 })

@@ -2,6 +2,8 @@ import { describe, expect, it } from "bun:test"
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative, resolve } from "node:path"
 import { buttonVariants } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { THEME_SWATCHES, VALID_THEMES } from "@/lib/theme"
 import type { Theme } from "@/types/ui"
 
 const ALL_THEMES: Theme[] = [
@@ -184,7 +186,7 @@ describe("theme contrast tokens in app/globals.css", () => {
     describe(`theme "${theme}"`, () => {
       const tokens = resolveThemeTokens(themeBlocks, theme)
 
-      it("meets WCAG 2.2 SC 1.4.11 (>= 3.0:1) for --border, --input, and --ring against --background and --card", () => {
+      it("meets WCAG 2.2 SC 1.4.11 (>= 3.0:1) for --border, --input, --ring, and --primary against --background and --card", () => {
         const pairs: Array<[string, string]> = [
           ["--border", "--background"],
           ["--border", "--card"],
@@ -192,6 +194,8 @@ describe("theme contrast tokens in app/globals.css", () => {
           ["--input", "--card"],
           ["--ring", "--background"],
           ["--ring", "--card"],
+          ["--primary", "--background"],
+          ["--primary", "--card"],
         ]
 
         for (const [fgToken, bgToken] of pairs) {
@@ -279,8 +283,53 @@ describe("theme contrast tokens in app/globals.css", () => {
           `${theme}: .ime-candidate-number selected (inherited --card on --foreground)`,
         ).toBeGreaterThanOrEqual(4.5)
       })
+      it("meets WCAG 2.1 SC 1.4.3 (>= 4.5:1) for outline and ghost button hover pairs over --card and --background", () => {
+        const fgRgb = resolveColorRgb(requireToken(tokens, "--foreground", theme), tokens)
+        const cardRgb = resolveColorRgb(requireToken(tokens, "--card", theme), tokens)
+        const bgRgb = resolveColorRgb(requireToken(tokens, "--background", theme), tokens)
+        const secondaryRgb = resolveColorRgb(requireToken(tokens, "--secondary", theme), tokens)
+        const mutedRgb = resolveColorRgb(requireToken(tokens, "--muted", theme), tokens)
+
+        const hoverSurfaces: Array<[string, Rgb]> = [
+          ["hover:bg-secondary/60 over --card", blendRgb(secondaryRgb, cardRgb, 0.6)],
+          ["hover:bg-secondary/60 over --background", blendRgb(secondaryRgb, bgRgb, 0.6)],
+          ["hover:bg-secondary/50 over --card", blendRgb(secondaryRgb, cardRgb, 0.5)],
+          ["hover:bg-muted", mutedRgb],
+        ]
+
+        for (const [label, surfaceRgb] of hoverSurfaces) {
+          expect(
+            contrastRatioRgb(fgRgb, surfaceRgb),
+            `${theme}: --foreground on ${label}`,
+          ).toBeGreaterThanOrEqual(4.5)
+        }
+      })
+
+      it("meets >= 3.0:1 contrast for disabled primary button tokens while remaining distinct from enabled primary", () => {
+        const primary = requireToken(tokens, "--primary", theme)
+        const disabledBg = requireToken(tokens, "--primary-disabled", theme)
+        const disabledFg = requireToken(tokens, "--primary-disabled-foreground", theme)
+
+        expect(disabledBg, `${theme}: --primary-disabled should differ from --primary`).not.toBe(primary)
+        expect(
+          contrastRatio(disabledFg, disabledBg),
+          `${theme}: --primary-disabled-foreground (${disabledFg}) vs --primary-disabled (${disabledBg})`,
+        ).toBeGreaterThanOrEqual(3.0)
+      })
+
+      it("matches THEME_SWATCHES metadata for --background, --card, and --primary", () => {
+        expect(THEME_SWATCHES[theme]).toEqual({
+          background: requireToken(tokens, "--background", theme),
+          card: requireToken(tokens, "--card", theme),
+          primary: requireToken(tokens, "--primary", theme),
+        })
+      })
     })
   }
+
+  it("keeps THEME_SWATCHES keys aligned with VALID_THEMES", () => {
+    expect(Object.keys(THEME_SWATCHES).sort()).toEqual([...VALID_THEMES].sort())
+  })
 })
 
 describe("Button destructive variant and focus ring classes", () => {
@@ -293,6 +342,223 @@ describe("Button destructive variant and focus ring classes", () => {
     expect(classes).not.toContain("dark:bg-destructive/60")
     expect(classes).not.toContain("focus-visible:ring-ring/50")
     expect(classes).not.toContain("focus-visible:ring-destructive/20")
+  })
+
+  it("uses solid border-border on the outline variant", () => {
+    const classes = buttonVariants({ variant: "outline" })
+    expect(classes).toContain("border-border")
+    expect(classes).not.toMatch(/border-(?:border|input|primary|destructive|ring)\/\d+/)
+  })
+
+  it("uses neutral readable hover classes on outline and ghost variants and dedicated disabled tokens on default", () => {
+    for (const variant of ["outline", "ghost"] as const) {
+      const classes = buttonVariants({ variant })
+      expect(classes).toContain("hover:bg-secondary/60")
+      expect(classes).toContain("hover:text-foreground")
+      expect(classes).not.toContain("hover:text-accent-foreground")
+    }
+
+    const defaultClasses = buttonVariants({ variant: "default" })
+    expect(defaultClasses).toContain("disabled:bg-primary-disabled")
+    expect(defaultClasses).toContain("disabled:text-primary-disabled-foreground")
+    expect(defaultClasses).toContain("disabled:opacity-100")
+
+    expect(globalsCss).toContain("--color-primary-disabled: var(--primary-disabled);")
+    expect(globalsCss).toContain("--color-primary-disabled-foreground: var(--primary-disabled-foreground);")
+    expect(globalsCss).not.toMatch(/\.ink-button:disabled\s*\{[^}]*opacity\s*:/)
+  })
+
+  it("omits unreachable dark: utility classes across all Button variants, Input, and app/globals.css", () => {
+    const variants = ["default", "destructive", "outline", "secondary", "success", "ghost", "link"] as const
+    for (const variant of variants) {
+      expect(buttonVariants({ variant })).not.toMatch(/\bdark:/)
+    }
+
+    const inputElement = Input({})
+    expect(inputElement.props.className).not.toMatch(/\bdark:/)
+    expect(globalsCss).not.toContain("@custom-variant dark")
+  })
+
+  // Without a custom dark variant, Tailwind's default `dark:` compiles to
+  // @media (prefers-color-scheme: dark), which follows the OS rather than data-theme.
+  it("keeps dark: utilities out of src/ and app/", () => {
+    const files = [...collectSourceFiles(resolve(repoRoot, "src")), ...collectSourceFiles(resolve(repoRoot, "app"))]
+    const violations: string[] = []
+    for (const filePath of files) {
+      readFileSync(filePath, "utf8").split("\n").forEach((line, index) => {
+        for (const match of line.matchAll(/(?:^|[\s"'`{])((?:[a-z0-9-[\]]+:)*dark:[^\s"'`]+)/g)) {
+          violations.push(`${relative(repoRoot, filePath)}:${index + 1} "${match[1]}"`)
+        }
+      })
+    }
+    expect(violations).toEqual([])
+  })
+})
+
+const INTERACTIVE_CONTROL_TAGS = new Set([
+  "button",
+  "input",
+  "select",
+  "textarea",
+  "a",
+  "Button",
+  "Input",
+  "Link",
+  "RadioOptionGroup",
+  "SpeakButton",
+  "IconButton",
+  "CopyButton",
+  "JapaneseTextarea",
+])
+
+const INTERACTIVE_ROLE_OR_CLASS_REGEX =
+  /\b(?:role=["'](?:button|radio|radiogroup|combobox|checkbox|switch|tab|textbox)["']|aria-pressed=|aria-checked=|(?:lang-switch|notebook-answer-line|notebook-answer|choice-card|ink-button)\b)/
+
+const BORDER_ALPHA_REGEX =
+  /(?:^|[\s"'`{])((?:[a-z0-9-[\]]+:)*border-(?:border|input|primary|destructive|ring)\/\d+)\b/g
+
+function findInteractiveBorderAlphaViolations(content: string, relPath: string): string[] {
+  const violations: string[] = []
+  const length = content.length
+  let line = 1
+  let i = 0
+
+  while (i < length) {
+    const ch = content[i]
+    if (ch === "\n") {
+      line += 1
+      i += 1
+      continue
+    }
+
+    if (ch === "<" && i + 1 < length && /[A-Za-z]/.test(content[i + 1]!)) {
+      const tagStart = i
+      const tagStartLine = line
+      let j = i + 1
+      while (j < length && /[A-Za-z0-9_.]/.test(content[j]!)) {
+        j += 1
+      }
+      const tagName = content.slice(i + 1, j)
+
+      // Walk to the matching closing `>` of the opening JSX tag, respecting strings and `{...}` expressions.
+      let braceDepth = 0
+      let quote: "'" | '"' | "`" | null = null
+      let tagEnd = -1
+      let scanLine = line
+
+      while (j < length) {
+        const c = content[j]!
+        if (c === "\n") scanLine += 1
+
+        if (quote) {
+          if (c === "\\" && j + 1 < length) {
+            if (content[j + 1] === "\n") scanLine += 1
+            j += 2
+            continue
+          }
+          if (c === quote) {
+            quote = null
+          }
+          j += 1
+          continue
+        }
+
+        if (c === "'" || c === '"' || c === "`") {
+          quote = c
+          j += 1
+          continue
+        }
+        if (c === "{") {
+          braceDepth += 1
+          j += 1
+          continue
+        }
+        if (c === "}" && braceDepth > 0) {
+          braceDepth -= 1
+          j += 1
+          continue
+        }
+        if (c === ">" && braceDepth === 0) {
+          tagEnd = j
+          break
+        }
+        j += 1
+      }
+
+      if (tagEnd !== -1) {
+        const tagText = content.slice(tagStart, tagEnd + 1)
+        const isInteractive =
+          INTERACTIVE_CONTROL_TAGS.has(tagName) || INTERACTIVE_ROLE_OR_CLASS_REGEX.test(tagText)
+
+        if (isInteractive) {
+          const tagLines = tagText.split("\n")
+          tagLines.forEach((tagLine, offset) => {
+            // Exempt inactive-state styling (WCAG 2.2 SC 1.4.11 excludes inactive/disabled controls). Only a bare
+            // opacity-50 marks the state as inactive; a variant like disabled:opacity-50 says nothing about the other classes.
+            if (/(?:^|[\s"'`])opacity-50\b/.test(tagLine)) return
+            for (const match of tagLine.matchAll(BORDER_ALPHA_REGEX)) {
+              const token = match[1] ?? ""
+              if (!token.includes("disabled:")) {
+                violations.push(`${relPath}:${tagStartLine + offset} disallowed "${token}" on <${tagName}>`)
+              }
+            }
+          })
+        }
+
+        line = scanLine
+        i = tagEnd + 1
+        continue
+      }
+    }
+
+    i += 1
+  }
+
+  return violations
+}
+
+describe("static interactive border alpha contrast guard", () => {
+  it("rejects border-(border|input|primary|destructive|ring)/<alpha> on interactive controls in src/ and app/", () => {
+    const files = [
+      ...collectSourceFiles(resolve(repoRoot, "src")),
+      ...collectSourceFiles(resolve(repoRoot, "app")),
+    ]
+    const violations: string[] = []
+
+    for (const filePath of files) {
+      const content = readFileSync(filePath, "utf8")
+      const relPath = relative(repoRoot, filePath)
+      violations.push(...findInteractiveBorderAlphaViolations(content, relPath))
+    }
+
+    expect(violations).toEqual([])
+  })
+
+  it("flags injected alpha borders on interactive controls and exempts decorative dividers and disabled states", () => {
+    const interactiveSample = `
+      <button type="button" className="rounded-lg border border-border/50">Skip</button>
+      <Link href="/words" className="border border-primary/35 bg-primary-soft">Practice</Link>
+      <button type="button" className="border border-destructive/30">Retry</button>
+      <input type="text" className="border border-input/60 focus:border-ring/50" />
+      <button type="button" className="border border-border/40 disabled:opacity-50">Next</button>
+    `
+    const interactiveViolations = findInteractiveBorderAlphaViolations(interactiveSample, "sample.tsx")
+    expect(interactiveViolations).toHaveLength(6)
+    expect(interactiveViolations[0]).toContain('disallowed "border-border/50"')
+    expect(interactiveViolations[1]).toContain('disallowed "border-primary/35"')
+    expect(interactiveViolations[2]).toContain('disallowed "border-destructive/30"')
+    expect(interactiveViolations[3]).toContain('disallowed "border-input/60"')
+    expect(interactiveViolations[4]).toContain('disallowed "focus:border-ring/50"')
+    expect(interactiveViolations[5]).toContain('disallowed "border-border/40"')
+
+    const exemptSample = `
+      <div className="pt-2 border-t border-border/50">Divider</div>
+      <Card className="border-border/50 bg-card/80">Card wrapper</Card>
+      <div role="alert" className="border border-destructive/25 bg-destructive/5">Alert box</div>
+      <span className="rounded-full border border-border/50">EN</span>
+      <button type="button" className="border border-border disabled:border-border/50">Disabled</button>
+    `
+    expect(findInteractiveBorderAlphaViolations(exemptSample, "exempt.tsx")).toEqual([])
   })
 })
 

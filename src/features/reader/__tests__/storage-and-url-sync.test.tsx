@@ -320,9 +320,9 @@ describe('ReaderApp resilience and ErrorBoundary retry recovery', () => {
       await waitFor(() => {
         expect(screen.getByLabelText('Text to read')).toBeInTheDocument()
       })
-      // Valid history was preserved while corrupted display was cleared and re-initialized cleanly.
+      // Valid history was preserved while corrupted display was cleared without writing defaults back on mount.
       expect(JSON.parse(localStorage.getItem(READER_STORAGE_KEYS.history) ?? '[]')).toEqual(['図書館'])
-      expect(JSON.parse(localStorage.getItem(READER_STORAGE_KEYS.display) ?? 'null')).toEqual(DEFAULT_DISPLAY_OPTIONS)
+      expect(localStorage.getItem(READER_STORAGE_KEYS.display)).toBeNull()
     } finally {
       errorSpy.mockRestore()
     }

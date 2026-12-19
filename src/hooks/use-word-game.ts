@@ -53,12 +53,14 @@ export interface UseWordGameProps extends GameSessionProps, PracticeReviewProps<
     suppressFocus: boolean
     lang: Language
     initialQuestion?: InitialWordQuestion
+    initialIncorrectChars?: Map<string, { count: number; romaji: string }>
     onIncorrectCharsChange?: (chars: Map<string, { count: number; romaji: string }>) => void
 }
 
 export interface UseWordGameReturn {
     
     currentWord: JapaneseWord | null
+    isVocabularyWord: boolean
     userInput: string
     setUserInput: (value: string) => void
     feedback: "correct" | "incorrect" | null
@@ -96,22 +98,40 @@ export function useWordGame({
     onQuestionMissed,
     onQuestionCorrect,
     initialQuestion,
+    initialIncorrectChars,
 }: UseWordGameProps): UseWordGameReturn {
     const datasetLang = normalizeLang(lang)
-    const filterKey = JSON.stringify({ ...filter, selectedGroups: [...filter.selectedGroups].sort() })
+    const filterKey = useMemo(
+        () => JSON.stringify({ ...filter, selectedGroups: [...filter.selectedGroups].sort() }),
+        [filter],
+    )
     const stableFilter = useMemo<WordFilter>(() => JSON.parse(filterKey), [filterKey])
-    const baseConfigKey = JSON.stringify([mode, gameType, sessionId, filterKey])
-    const matchesInitial = Boolean(
-        initialQuestion &&
-        initialQuestion.question.word &&
-        initialQuestion.mode === mode &&
-        initialQuestion.gameType === gameType &&
-        JSON.stringify({ ...initialQuestion.filter, selectedGroups: [...initialQuestion.filter.selectedGroups].sort() }) === filterKey &&
-        !reviewQuestions?.length
+    const baseConfigKey = useMemo(
+        () => JSON.stringify([mode, gameType, sessionId, filterKey]),
+        [mode, gameType, sessionId, filterKey],
+    )
+    const initialFilter = initialQuestion?.filter
+    const initialFilterKey = useMemo(
+        () => (initialFilter ? JSON.stringify({ ...initialFilter, selectedGroups: [...initialFilter.selectedGroups].sort() }) : null),
+        [initialFilter],
+    )
+    const matchesInitial = useMemo(
+        () => Boolean(
+            initialQuestion &&
+            initialQuestion.question.word &&
+            initialQuestion.mode === mode &&
+            initialQuestion.gameType === gameType &&
+            initialFilterKey === filterKey &&
+            !reviewQuestions?.length
+        ),
+        [initialQuestion, mode, gameType, initialFilterKey, filterKey, reviewQuestions],
     )
 
     const [currentWord, setCurrentWord] = useState<JapaneseWord | null>(() =>
         matchesInitial ? initialQuestion!.question.word : null,
+    )
+    const [isVocabularyWord, setIsVocabularyWord] = useState<boolean>(() =>
+        Boolean(matchesInitial && initialQuestion!.gameType === "words"),
     )
     const [userInput, setUserInputState] = useState("")
     const userInputRef = useRef("")
@@ -127,7 +147,10 @@ export function useWordGame({
     const [loadError, setLoadError] = useState(false)
     const [pending, setPending] = useState(false)
     const [activeDatasetLang, setActiveDatasetLang] = useState(datasetLang)
-    const initialConfigKey = JSON.stringify([mode, gameType, datasetLang, sessionId, filterKey])
+    const initialConfigKey = useMemo(
+        () => JSON.stringify([mode, gameType, datasetLang, sessionId, filterKey]),
+        [mode, gameType, datasetLang, sessionId, filterKey],
+    )
     const [loaded, setLoaded] = useState<{ configKey: string; baseConfigKey: string; sessionId: number; questionId: number } | null>(() =>
         matchesInitial ? { configKey: initialConfigKey, baseConfigKey, sessionId, questionId: 1 } : null,
     )
@@ -139,7 +162,10 @@ export function useWordGame({
         setActiveDatasetLang(datasetLang)
     }
     const effectiveDatasetLang = shouldSyncDatasetLang ? datasetLang : activeDatasetLang
-    const configKey = JSON.stringify([mode, gameType, effectiveDatasetLang, sessionId, filterKey])
+    const configKey = useMemo(
+        () => JSON.stringify([mode, gameType, effectiveDatasetLang, sessionId, filterKey]),
+        [mode, gameType, effectiveDatasetLang, sessionId, filterKey],
+    )
     const isDesktopUpgrade = Boolean(
         initialQuestion &&
         loaded &&
@@ -161,7 +187,8 @@ export function useWordGame({
         matchesInitial ? (initialQuestion!.question.word?.romaji ?? "") : "",
     )
     const [errorDetails, setErrorDetails] = useState<ErrorDetectionResult | null>(null)
-    const [incorrectChars, setIncorrectChars] = useState<Map<string, { count: number; romaji: string }>>(new Map())
+    const [incorrectChars, setIncorrectChars] = useState<Map<string, { count: number; romaji: string }>>(() => new Map(initialIncorrectChars))
+    const incorrectCharsRef = useRef(incorrectChars)
     const inputRef = useRef<HTMLInputElement>(null)
 
     
@@ -196,10 +223,14 @@ export function useWordGame({
         requestInFlightRef.current = true
         validationRequestRef.current = null
         const index = reviewCursor.current.sessionId === sessionId ? reviewCursor.current.index : 0
-        const question = reviewQuestions?.length ? reviewQuestions[index % reviewQuestions.length]! : await loadWordQuestion({
+        const isFromReview = Boolean(reviewQuestions?.length)
+        const question = isFromReview ? reviewQuestions![index % reviewQuestions!.length]! : await loadWordQuestion({
             mode, gameType, filter: stableFilter, lang: effectiveDatasetLang,
         })
-        const { word, options: rawOptions } = question
+        const { word: rawWord, options: rawOptions } = question
+        const word = rawWord?.meaning && !rawWord.meaningLang && !reviewQuestions?.length
+            ? { ...rawWord, romaji: rawWord.romaji, groups: rawWord.groups, meaningLang: effectiveDatasetLang }
+            : rawWord
         const nextOptions = gameType === "guess" && word && rawOptions === null && reviewQuestions?.length
             ? buildReviewGuessOptions(word, reviewQuestions)
             : rawOptions
@@ -225,7 +256,10 @@ export function useWordGame({
         setLoaded(nextLoaded)
         if (diagnosticsSessionRef.current !== sessionId) {
             diagnosticsSessionRef.current = sessionId
-            setIncorrectChars(new Map())
+            const empty = new Map<string, { count: number; romaji: string }>()
+            incorrectCharsRef.current = empty
+            setIncorrectChars(empty)
+            onIncorrectCharsChange?.(empty)
         }
         setUserInput("")
         setSelectedOption(null)
@@ -236,23 +270,26 @@ export function useWordGame({
             setLoadError(true)
             setNoWordsAvailable(false)
             setCurrentWord(null)
+            setIsVocabularyWord(false)
             setDisplayRomaji("")
             setOptions(null)
         } else if (word) {
             setLoadError(false)
             setCurrentWord(word)
+            setIsVocabularyWord(isFromReview || gameType === "words")
             setDisplayRomaji(word.romaji)
             setNoWordsAvailable(false)
             setOptions(nextOptions)
         } else {
             setLoadError(false)
             setCurrentWord(null)
+            setIsVocabularyWord(false)
             setDisplayRomaji("")
             setNoWordsAvailable(true)
             setOptions(null)
         }
 
-    }, [mode, stableFilter, effectiveDatasetLang, gameType, sessionId, baseConfigKey, configKey, reviewQuestions, setUserInput])
+    }, [mode, stableFilter, effectiveDatasetLang, gameType, sessionId, baseConfigKey, configKey, reviewQuestions, setUserInput, onIncorrectCharsChange])
 
     const loadNewWord = useCallback(async () => {
         if (disableNext || generation.current !== configKey) return
@@ -287,24 +324,24 @@ export function useWordGame({
             setErrorDetails(null)
         } else if (detectionResult) {
             const result = detectionResult
+            const newMap = new Map(incorrectCharsRef.current)
+            for (const char of result.characters) {
+                if (!char.isCorrect) {
+                    const existing = newMap.get(char.kana)
+                    newMap.set(char.kana, {
+                        count: (existing?.count || 0) + 1,
+                        romaji: existing?.romaji || char.expectedRomaji[0] || "",
+                    })
+                }
+            }
+            incorrectCharsRef.current = newMap
+            onIncorrectCharsChange?.(newMap)
             startTransition(() => {
                 setErrorDetails(result)
-                setIncorrectChars((prev) => {
-                    const newMap = new Map(prev)
-                    for (const char of result.characters) {
-                        if (!char.isCorrect) {
-                            const existing = newMap.get(char.kana)
-                            newMap.set(char.kana, {
-                                count: (existing?.count || 0) + 1,
-                                romaji: existing?.romaji || char.expectedRomaji[0] || "",
-                            })
-                        }
-                    }
-                    return newMap
-                })
+                setIncorrectChars(newMap)
             })
         }
-    }, [currentWord, userInput, feedback, disableNext, isLoading, submitAnswer, startTransition, gameType, onQuestionMissed, onQuestionCorrect, options])
+    }, [currentWord, userInput, feedback, disableNext, isLoading, submitAnswer, startTransition, gameType, onQuestionMissed, onQuestionCorrect, options, onIncorrectCharsChange])
 
     const skipWord = useCallback(() => {
         if (!currentWord || isLoading || !skipQuestion()) return
@@ -369,13 +406,11 @@ export function useWordGame({
 
     
     const visibleIncorrectChars = useMemo(() => loaded?.sessionId === sessionId ? incorrectChars : new Map<string, { count: number; romaji: string }>(), [loaded?.sessionId, sessionId, incorrectChars])
-    useEffect(() => {
-        onIncorrectCharsChange?.(visibleIncorrectChars)
-    }, [visibleIncorrectChars, onIncorrectCharsChange])
 
     return {
         
         currentWord,
+        isVocabularyWord,
         userInput: loaded?.sessionId === sessionId ? userInput : "",
         setUserInput,
         feedback,

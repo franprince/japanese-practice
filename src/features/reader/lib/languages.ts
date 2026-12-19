@@ -1,6 +1,7 @@
 // Translation target languages: which ones exist, which one fits the visitor,
 // and how to name and search them. Codes are DeepL's (ES, PT-BR, ZH-HANS…).
 
+import { getSessionStorage } from './session-cache'
 import { readLanguageChoice } from './storage'
 
 export type Language = { code: string; name: string }
@@ -145,34 +146,65 @@ export const googleCode = (code: string) => GOOGLE[toTag(code)] ?? toTag(code)
 
 const capitalize = (s: string, tag: string) => s.charAt(0).toLocaleUpperCase(tag) + s.slice(1)
 
+const nativeNameCache = new Map<string, string>()
+
 /** The language's own name for itself: ES → Español, ZH-HANS → 简体中文. */
 export function nativeName(code: string): string {
+  const cached = nativeNameCache.get(code)
+  if (cached !== undefined) return cached
   const tag = toTag(code)
+  let resolved: string
   try {
-    return capitalize(new Intl.DisplayNames([tag], { type: 'language' }).of(tag) ?? code, tag)
+    resolved = capitalize(new Intl.DisplayNames([tag], { type: 'language' }).of(tag) ?? code, tag)
   } catch {
-    return code
+    resolved = code
   }
+  nativeNameCache.set(code, resolved)
+  return resolved
 }
 
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+export type IndexedLanguage = {
+  language: Language
+  foldedNames: [string, string, string]
+}
+
+/** Pre-computes folded code, English name, and native name strings once per language list. */
+export function indexLanguages(languages: readonly Language[]): IndexedLanguage[] {
+  return languages.map((language) => ({
+    language,
+    foldedNames: [fold(language.code), fold(language.name), fold(nativeName(language.code))],
+  }))
+}
+
+function scoreFoldedNames(names: readonly string[], q: string): number {
+  if (names.some((n) => n === q)) return 0
+  if (names.some((n) => n.startsWith(q) || n.split(/[\s(]+/).some((w) => w.startsWith(q)))) return 1
+  return names.some((n) => n.includes(q)) ? 2 : -1
+}
+
+function runIndexedFilter(q: string, indexed: readonly IndexedLanguage[], limit: number): Language[] {
+  return indexed
+    .map((entry) => [entry.language, scoreFoldedNames(entry.foldedNames, q)] as const)
+    .filter(([, s]) => s >= 0)
+    .sort((a, b) => a[1] - b[1] || a[0].name.localeCompare(b[0].name))
+    .slice(0, limit)
+    .map(([l]) => l)
+}
+
+/** Filters a pre-indexed language list by folded code, English name, or native name. */
+export function filterIndexedLanguages(query: string, indexed: readonly IndexedLanguage[], limit = 8): Language[] {
+  const q = fold(query.trim())
+  if (!q) return []
+  return runIndexedFilter(q, indexed, limit)
+}
 
 /** Languages whose code, English name or own name contain the query (accents and case ignored). */
 export function filterLanguages(query: string, languages: Language[], limit = 8): Language[] {
   const q = fold(query.trim())
   if (!q) return []
-  const score = (l: Language) => {
-    const names = [l.code, l.name, nativeName(l.code)].map(fold)
-    if (names.some((n) => n === q)) return 0
-    if (names.some((n) => n.startsWith(q) || n.split(/[\s(]+/).some((w) => w.startsWith(q)))) return 1
-    return names.some((n) => n.includes(q)) ? 2 : -1
-  }
-  return languages
-    .map((l) => [l, score(l)] as const)
-    .filter(([, s]) => s >= 0)
-    .sort((a, b) => a[1] - b[1] || a[0].name.localeCompare(b[0].name))
-    .slice(0, limit)
-    .map(([l]) => l)
+  return runIndexedFilter(q, indexLanguages(languages), limit)
 }
 
 const LANGUAGES_SESSION_KEY = 'reader-cache-languages'
@@ -188,16 +220,16 @@ export interface DetectLanguagesOptions {
 
 let cachedLanguagesPayload: CachedLanguagesPayload | undefined
 let cachedLocalePayload: CachedLocalePayload | undefined
+let cachedDetectedLanguages:
+  | {
+      live: CachedLanguagesPayload | undefined
+      locale: CachedLocalePayload | undefined
+      browserKey: string
+      value: DetectedLanguages
+    }
+  | undefined
 let inFlightLanguages: Promise<CachedLanguagesPayload | undefined> | undefined
 let inFlightLocale: Promise<CachedLocalePayload | undefined> | undefined
-
-function getSessionStorage(): Storage | null {
-  try {
-    return typeof sessionStorage === 'undefined' ? null : sessionStorage
-  } catch {
-    return null
-  }
-}
 
 function readSessionValue<T>(key: string, validate: (value: unknown) => value is T): T | undefined {
   const storage = getSessionStorage()
@@ -264,12 +296,23 @@ function buildDetectedLanguages(
   live: CachedLanguagesPayload | undefined,
   locale: CachedLocalePayload | undefined,
 ): DetectedLanguages {
-  const languages = (live?.languages?.length ? live.languages : FALLBACK_LANGUAGES).filter((l) => base(l.code) !== 'JA')
   const browserLanguages =
     typeof navigator !== 'undefined' ? (navigator.languages ?? (navigator.language ? [navigator.language] : [])) : []
+  const browserKey = browserLanguages.join('\0')
+  if (
+    cachedDetectedLanguages &&
+    cachedDetectedLanguages.live === live &&
+    cachedDetectedLanguages.locale === locale &&
+    cachedDetectedLanguages.browserKey === browserKey
+  ) {
+    return cachedDetectedLanguages.value
+  }
+  const languages = (live?.languages?.length ? live.languages : FALLBACK_LANGUAGES).filter((l) => base(l.code) !== 'JA')
   const detected = pickLanguage(locale?.country ?? undefined, browserLanguages, new Set(languages.map((l) => l.code)))
   const translationConfigured = live?.configured ?? true
-  return { languages, detected, translationConfigured }
+  const value: DetectedLanguages = { languages, detected, translationConfigured }
+  cachedDetectedLanguages = { live, locale, browserKey, value }
+  return value
 }
 
 const getJSON = async <T,>(path: string): Promise<T | undefined> => {
@@ -331,10 +374,18 @@ export function readCachedLanguages(): DetectedLanguages | undefined {
   return buildDetectedLanguages(live, getCachedLocalePayload())
 }
 
+/** Returns true when cached languages (and locale, unless skipped) already satisfy detectLanguages(). */
+export function hasCachedLanguages(options?: DetectLanguagesOptions): boolean {
+  const skipLocale = options?.skipLocale ?? readLanguageChoice().mode !== 'auto'
+  return Boolean(getCachedLanguagesPayload() && (skipLocale || getCachedLocalePayload()))
+}
+
 /** Clears module-memory and sessionStorage language/locale caches. Intended for unit tests. */
 export function resetLanguageCacheForTests(): void {
+  nativeNameCache.clear()
   cachedLanguagesPayload = undefined
   cachedLocalePayload = undefined
+  cachedDetectedLanguages = undefined
   inFlightLanguages = undefined
   inFlightLocale = undefined
   const storage = getSessionStorage()

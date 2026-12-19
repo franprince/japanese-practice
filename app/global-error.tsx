@@ -2,9 +2,8 @@
 
 import { useEffect, useState } from "react"
 import { BrandMark, ErrorStateCard } from "@/components/error-state-card"
+import { DEFAULT_LANG, type Language } from "@/lib/i18n/translations"
 import "./globals.css"
-
-type SupportedLang = "en" | "es" | "ja"
 
 const ALLOWED_THEMES = new Set([
   "notebook",
@@ -21,7 +20,7 @@ const ALLOWED_THEMES = new Set([
 ])
 
 const STATIC_COPY: Record<
-  SupportedLang,
+  Language,
   {
     pageTitle: string
     brandSubtitle: string
@@ -64,13 +63,13 @@ const STATIC_COPY: Record<
   },
 }
 
-function readSavedPreferences(): { theme: string; lang: SupportedLang } {
+function readSavedPreferences(): { theme: string; lang: Language } {
   if (typeof window === "undefined") {
-    return { theme: "notebook", lang: "en" }
+    return { theme: "notebook", lang: DEFAULT_LANG }
   }
 
   let theme = "notebook"
-  let lang: SupportedLang = "en"
+  let lang: Language = DEFAULT_LANG
 
   try {
     const savedTheme = window.localStorage.getItem("theme")
@@ -87,7 +86,7 @@ function readSavedPreferences(): { theme: string; lang: SupportedLang } {
       lang = savedLang
     }
   } catch {
-    lang = "en"
+    lang = DEFAULT_LANG
   }
 
   return { theme, lang }

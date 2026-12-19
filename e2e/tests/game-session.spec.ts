@@ -119,7 +119,7 @@ for (const game of games) {
             await expectFreshQuestion(page, game)
         })
 
-        test('a final skip completes the session and locks every answering control', async ({ page }, testInfo) => {
+        test('a final skip completes the session and replaces the question card with the summary', async ({ page }, testInfo) => {
             await fiveQuestionSession(page)
             for (let remaining = 4; remaining >= 0; remaining--) {
                 await page.getByRole('button', { name: 'Skip', exact: true }).click()
@@ -127,23 +127,17 @@ for (const game of games) {
             }
             await expect(page.getByRole('heading', { name: 'Session complete', exact: true })).toBeVisible()
             await expectStats(page, 0, 0, 0)
-            await expect(page.getByRole('button', { name: 'Skip', exact: true })).toBeDisabled()
-            await expect(page.getByRole('button', { name: 'Check', exact: true })).toBeDisabled()
+            await expect(page.getByTestId('question-display')).toBeHidden()
+            await expect(page.getByRole('button', { name: 'Skip', exact: true })).toBeHidden()
+            await expect(page.getByRole('button', { name: 'Check', exact: true })).toBeHidden()
+            await expect(page.getByRole('button', { name: game.next, exact: true })).toBeHidden()
             if (game.name === 'Numbers') {
-                for (const key of await page.locator('#number-pad').getByRole('button').all()) {
-                    await expect(key).toBeDisabled()
-                }
-                const editingControls = page.getByRole('button', { name: 'Clear', exact: true }).locator('..')
-                for (const control of await editingControls.getByRole('button').all()) {
-                    await expect(control).toBeDisabled()
-                }
+                await expect(page.locator('#number-pad')).toBeHidden()
             } else {
-                await expect(page.getByRole('textbox')).toHaveAttribute('readonly', '')
-                await expect(page.getByRole('textbox')).not.toBeEditable()
+                await expect(page.getByRole('textbox')).toBeHidden()
             }
-            const completedQuestion = await page.getByTestId('question-display').textContent()
             await page.keyboard.press('Enter')
-            await expect(page.getByTestId('question-display')).toHaveText(completedQuestion!)
+            await expect(page.getByRole('heading', { name: 'Session complete', exact: true })).toBeVisible()
             await expect(page.getByTestId('stats-display')).toContainText('0 rounds left')
             await testInfo.attach('completed-by-skip', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' })
             await page.getByRole('button', { name: 'Restart session', exact: true }).click()
@@ -174,13 +168,16 @@ test('Words records skips in session accuracy without a standalone Accuracy foot
         await expect(page.getByRole('textbox')).toBeEditable()
         await page.getByRole('button', { name: 'Skip', exact: true }).click()
         await expect(page.getByTestId('stats-display')).toContainText(`${remaining} rounds left`)
-        await expect(page.getByRole('textbox')).toHaveAttribute('readonly', '')
-        await expect(page.getByText('aiu', { exact: true })).toBeVisible()
+        if (remaining > 0) {
+            await expect(page.getByRole('textbox')).toHaveAttribute('readonly', '')
+            await expect(page.getByText('aiu', { exact: true })).toBeVisible()
+        }
         await expect(page.getByText(/^Accuracy:/)).toBeHidden()
     }
     await expectStats(page, 1, 0, 1)
     await expect(page.getByRole('heading', { name: 'Session complete', exact: true })).toBeVisible()
     await expect(page.getByText('20% Accuracy', { exact: true })).toBeVisible()
-    await expect(next).toBeDisabled()
+    await expect(next).toBeHidden()
+    await expect(page.getByRole('textbox')).toBeHidden()
     await testInfo.attach('word-answer-and-session-accuracy', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' })
 })

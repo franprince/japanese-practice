@@ -5,8 +5,7 @@ import { Info } from "lucide-react"
 
 import { cn } from "@/lib/core"
 import { LangText } from "@/components/ui/lang-text"
-import { kanaToRomaji } from "@/lib/japanese/words"
-import { getKanaRomajiMap } from "@/lib/japanese/shared"
+import { getKanaRomajiMap, kanaToRomaji } from "@/lib/japanese/shared"
 import type { KanjiEntry, KanjiDifficulty } from "@/lib/japanese/kanji"
 import { useI18n, type Language } from "@/lib/i18n"
 import { OptionStateIndicator } from "@/components/game/primitives"
@@ -46,20 +45,31 @@ export function KanjiOptionCard({
   const meaningLang: Language | undefined =
     !hasSpanishMeaning && language !== "en" && Boolean(kanji.meaning_en) ? "en" : undefined
 
-  const [romajiReading, setRomajiReading] = useState(kanji.reading || "—")
+  const [resolvedRomaji, setResolvedRomaji] = useState<{ reading: string; value: string } | null>(null)
 
   useEffect(() => {
-    if (!kanji.reading) return
+    const reading = kanji.reading
+    if (!reading) return
+    let cancelled = false
 
-    
     if (!romajiMapPromise) {
       romajiMapPromise = getKanaRomajiMap().then(() => { })
     }
 
     romajiMapPromise.then(() => {
-      setRomajiReading(kanaToRomaji(kanji.reading!))
+      if (!cancelled) {
+        setResolvedRomaji({ reading, value: kanaToRomaji(reading) })
+      }
     })
+
+    return () => {
+      cancelled = true
+    }
   }, [kanji.reading])
+
+  const hasResolvedRomaji = Boolean(kanji.reading && resolvedRomaji?.reading === kanji.reading)
+  const displayReading = hasResolvedRomaji ? resolvedRomaji!.value : (kanji.reading || "—")
+  const readingLang: Language | undefined = !hasResolvedRomaji && Boolean(kanji.reading) ? "ja" : undefined
 
   const resultState = isRevealed ? (isCorrect === true ? "correct" : isSelected ? "wrong" : "other") : undefined
 
@@ -73,7 +83,7 @@ export function KanjiOptionCard({
       className={cn(
         "choice-card flex min-h-11 w-full flex-col justify-start rounded-xl border-2 px-3 py-2 text-left transition-all duration-200 sm:px-3.5 sm:py-2.5",
         "disabled:cursor-not-allowed disabled:hover:scale-100",
-        !isRevealed && !isSelected && "border-border/50 bg-secondary/30 hover:border-primary/50 hover:bg-secondary/50",
+        !isRevealed && !isSelected && "border-border bg-secondary/30 hover:border-primary hover:bg-secondary/50",
         !isRevealed && isSelected && "border-primary bg-primary/10",
         isRevealed && isCorrect === true && "border-success bg-success/10",
         isRevealed && isCorrect === false && isSelected && "border-destructive bg-destructive/10",
@@ -86,7 +96,7 @@ export function KanjiOptionCard({
 
           {(showReading || showMeaning) && (
             <div className="flex flex-col gap-0.5 text-xs leading-tight text-muted-foreground">
-              {showReading && <span className="min-w-0 break-words">{romajiReading}</span>}
+              {showReading && <LangText lang={readingLang} className="min-w-0 break-words">{displayReading}</LangText>}
               {showMeaning && (
                 <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 break-words">
                   <LangText lang={meaningLang} className="min-w-0 break-words">{meaning ?? "—"}</LangText>

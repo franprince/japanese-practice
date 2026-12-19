@@ -1,11 +1,11 @@
 // Reader API: fetches a Spotify link's metadata server-side, and a track's lyrics when asked with `&lyrics=1`.
 // Only canonical open.spotify.com links are accepted, so it cannot be used as an open proxy.
 
-import { japaneseGlyphs } from '@/features/reader/lib/japanese'
+import { japaneseGlyphs } from '@/features/reader/lib/glyph-normalize'
 import { parseLrc, type SpotifyErrorCode } from '@/features/reader/lib/spotify'
 import { SITE_URL } from '@/lib/seo'
 
-import { createOriginCache } from '../cache'
+import { abortedResponse, createOriginCache } from '../cache'
 import { checkRateLimit, hasUnexpectedParams, type RateLimitRule } from '../rateLimit'
 import { trackMetaCache, type TrackMeta } from './trackMetaCache'
 
@@ -20,6 +20,10 @@ const SPOTIFY_LIMIT: RateLimitRule = {
 const NEXT_DATA = /<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/
 // Each upstream call gets its own budget, so one slow provider cannot hold the whole request.
 const TIMEOUT_MS = 5000
+// Cap each NetEase fallback attempt (search POST + lyric GETs) so a slow region cannot stall the request.
+const NETEASE_TIMEOUT_MS = 2000
+// Overall budget across all metadata and lyrics stages to stay safely under serverless timeouts.
+const LYRICS_BUDGET_MS = 7500
 // Start the unofficial NetEase fallback in parallel only if LRCLIB misses early or stalls past this delay.
 const NETEASE_HEDGE_MS = 350
 const HIT_TTL_MS = 86_400_000
@@ -76,12 +80,23 @@ interface Song {
   /** Optional expanded list of spellings accepted when matching search results (defaults to `names`). */
   matchNames?: { title: string; artist?: string }[]
   durationSec?: number
+  /** Set when a provider request for this lookup timed out, so its miss is not a confirmed "no lyrics". */
+  trace?: LookupTrace
 }
 
-const get = (url: string, init?: RequestInit) => {
+interface LookupTrace {
+  timedOut: boolean
+}
+
+const get = async (url: string, init?: RequestInit, trace?: LookupTrace) => {
   const timeout = AbortSignal.timeout(TIMEOUT_MS)
   const signal = init?.signal ? AbortSignal.any([timeout, init.signal]) : timeout
-  return fetch(url, { ...init, signal })
+  try {
+    return await fetch(url, { ...init, signal })
+  } catch (error) {
+    if (trace && error instanceof Error && error.name === 'TimeoutError') trace.timedOut = true
+    throw error
+  }
 }
 
 /**
@@ -249,14 +264,14 @@ async function lrcLibGet(song: Song, { title, artist }: Song['names'][number], s
   if (!artist) return undefined
   const params = new URLSearchParams({ track_name: title, artist_name: artist })
   if (song.durationSec) params.set('duration', String(song.durationSec))
-  const res = await get(`https://lrclib.net/api/get?${params}`, { headers: lrclibHeaders(), signal })
+  const res = await get(`https://lrclib.net/api/get?${params}`, { headers: lrclibHeaders(), signal }, song.trace)
   return res.ok ? extractLrcLibText((await res.json()) as LrcLibItem) : undefined
 }
 
 async function lrcLibSearch(song: Song, { title, artist }: Song['names'][number], signal?: AbortSignal): Promise<string | undefined> {
   const params = new URLSearchParams({ track_name: title })
   if (artist) params.set('artist_name', artist)
-  const res = await get(`https://lrclib.net/api/search?${params}`, { headers: lrclibHeaders(), signal })
+  const res = await get(`https://lrclib.net/api/search?${params}`, { headers: lrclibHeaders(), signal }, song.trace)
   if (!res.ok) return undefined
   const list = (await res.json()) as unknown
   if (!Array.isArray(list)) return undefined
@@ -277,9 +292,9 @@ async function fetchFromLrcLib(song: Song, signal?: AbortSignal): Promise<string
   return resolveFirstInOrder(tasks, signal)
 }
 
-async function fetchNetEaseLyric(id: number, signal?: AbortSignal): Promise<string | undefined> {
+async function fetchNetEaseLyric(id: number, signal?: AbortSignal, trace?: LookupTrace): Promise<string | undefined> {
   // lv=-1 asks for the latest lyrics version; lv=1 comes back empty for songs that have newer ones.
-  const lyricRes = await get(`https://music.163.com/api/song/lyric?id=${id}&lv=-1&kv=-1&tv=-1`, { signal })
+  const lyricRes = await get(`https://music.163.com/api/song/lyric?id=${id}&lv=-1&kv=-1&tv=-1`, { signal }, trace)
   if (!lyricRes.ok) return undefined
   const raw = ((await lyricRes.json()) as { lrc?: { lyric?: string } }).lrc?.lyric
   const text = typeof raw === 'string' ? parseLrc(raw) : ''
@@ -290,21 +305,26 @@ async function fetchNetEaseLyric(id: number, signal?: AbortSignal): Promise<stri
 async function fetchFromNetEase(song: Song, signal?: AbortSignal): Promise<string | undefined> {
   if (signal?.aborted) return undefined
   const { title, artist } = song.names[0]!
+  const attemptTimeout = AbortSignal.timeout(NETEASE_TIMEOUT_MS)
+  const attemptSignal = signal ? AbortSignal.any([signal, attemptTimeout]) : attemptTimeout
   try {
     const searchRes = await get('https://music.163.com/api/search/get', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: 'https://music.163.com' },
       body: new URLSearchParams({ s: [title, artist].filter(Boolean).join(' '), type: '1', limit: '10' }),
-      signal,
-    })
-    if (!searchRes.ok || signal?.aborted) return undefined
+      signal: attemptSignal,
+    }, song.trace)
+    if (!searchRes.ok || attemptSignal.aborted) return undefined
     const searchData = (await searchRes.json()) as { result?: { songs?: NetEaseSong[] } }
     const matches = (searchData.result?.songs ?? []).filter((s) => s.id && sameSong(song, s.name, s.artists?.map((a) => a.name ?? '')))
     // The same song is often listed more than once (single, album) and only some copies have lyrics.
-    const tasks = matches.slice(0, 3).map((match) => (taskSignal: AbortSignal) => fetchNetEaseLyric(match.id!, taskSignal))
-    return await resolveFirstInOrder(tasks, signal)
+    const tasks = matches.slice(0, 3).map((match) => (taskSignal: AbortSignal) => fetchNetEaseLyric(match.id!, taskSignal, song.trace))
+    return await resolveFirstInOrder(tasks, attemptSignal)
   } catch {
     return undefined
+  } finally {
+    // The attempt cap ends resolveFirstInOrder quietly, without a rejection get() could see.
+    if (song.trace && attemptTimeout.aborted && !signal?.aborted) song.trace.timedOut = true
   }
 }
 
@@ -434,34 +454,56 @@ function oembedErrorResponse(oembed: Extract<OEmbedResult, { ok: false }>): Resp
 
 async function lyricsResponse(url: string, kind: string, id: string, signal?: AbortSignal): Promise<Response> {
   if (kind !== 'track') return spotifyErrorResponse('Only songs have lyrics', 'lyrics_unsupported', 400)
-  if (signal?.aborted) return Response.json({}, { headers: { 'Cache-Control': 'no-store' } })
+  if (signal?.aborted) return abortedResponse()
 
   type Loaded = { value: SpotifyCacheResult; cache: boolean; ttlMs?: number }
   const aborted: Loaded = {
-    value: { ok: false, buildResponse: () => Response.json({}, { headers: { 'Cache-Control': 'no-store' } }) },
+    value: { ok: false, buildResponse: abortedResponse },
+    cache: false,
+  }
+  // Not the empty miss body: the client caches that as "no lyrics" for this track.
+  const timedOut: Loaded = {
+    value: {
+      ok: false,
+      buildResponse: () =>
+        Response.json(
+          { error: 'Lyrics lookup timed out', code: 'lyrics_failed' },
+          { status: 504, headers: { 'Cache-Control': 'no-store' } },
+        ),
+    },
     cache: false,
   }
   const found = (lyrics: string): Loaded => ({ value: { ok: true, body: { lyrics }, cacheControl: CACHED }, cache: true, ttlMs: HIT_TTL_MS })
   const missed: Loaded = { value: { ok: true, body: {}, cacheControl: MISS }, cache: true, ttlMs: MISS_TTL_MS }
+  // A miss resting on a timed-out request: shown as "no lyrics" but cached nowhere (the client checks `incomplete`).
+  const incompleteMiss: Loaded = { value: { ok: true, body: { incomplete: true }, cacheControl: 'no-store' }, cache: false }
 
   let result: SpotifyCacheResult
   try {
     result = await spotifyCache.getOrFetch(
       `lyrics:${id}`,
       async (upstreamSignal): Promise<Loaded> => {
-        const jaMeta = await fetchTrackMeta(id, 'ja', upstreamSignal)
         if (upstreamSignal.aborted) return aborted
+
+        const budgetSignal = AbortSignal.any([upstreamSignal, AbortSignal.timeout(LYRICS_BUDGET_MS)])
+        const halted = (): Loaded => (upstreamSignal.aborted ? aborted : timedOut)
+        const trace: LookupTrace = { timedOut: false }
+        const miss = (): Loaded => (trace.timedOut ? incompleteMiss : missed)
+
+        // Stages stay sequential: Stage 2 (default-locale names) and oEmbed run only after earlier stages miss.
+        const jaMeta = await fetchTrackMeta(id, 'ja', budgetSignal)
+        if (budgetSignal.aborted) return halted()
 
         const jaName = jaMeta?.title ? { title: jaMeta.title, artist: jaMeta.artists[0] } : undefined
         if (jaName) {
-          const jaFound = await fetchLyricsWithHedge({ names: [jaName], durationSec: jaMeta?.durationSec }, upstreamSignal)
-          if (upstreamSignal.aborted) return aborted
+          const jaFound = await fetchLyricsWithHedge({ names: [jaName], durationSec: jaMeta?.durationSec, trace }, budgetSignal)
+          if (budgetSignal.aborted) return halted()
           const jaLyrics = jaFound && japaneseGlyphs(jaFound)
           if (jaLyrics) return found(jaLyrics)
         }
 
-        const defaultMeta = await fetchTrackMeta(id, undefined, upstreamSignal)
-        if (upstreamSignal.aborted) return aborted
+        const defaultMeta = await fetchTrackMeta(id, undefined, budgetSignal)
+        if (budgetSignal.aborted) return halted()
 
         const defaultName = defaultMeta?.title ? { title: defaultMeta.title, artist: defaultMeta.artists[0] } : undefined
         if (defaultName) {
@@ -473,31 +515,31 @@ async function lyricsResponse(url: string, kind: string, id: string, signal?: Ab
           if (!sameAsJa) {
             const matchNames = jaName ? [defaultName, jaName] : [defaultName]
             const defaultFound = await fetchLyricsWithHedge(
-              { names: [defaultName], matchNames, durationSec: defaultMeta?.durationSec ?? jaMeta?.durationSec },
-              upstreamSignal,
+              { names: [defaultName], matchNames, durationSec: defaultMeta?.durationSec ?? jaMeta?.durationSec, trace },
+              budgetSignal,
             )
-            if (upstreamSignal.aborted) return aborted
+            if (budgetSignal.aborted) return halted()
             const defaultLyrics = defaultFound && japaneseGlyphs(defaultFound)
             if (defaultLyrics) return found(defaultLyrics)
           }
-          return missed
+          return miss()
         }
 
-        if (jaName) return missed
-        const oembed = await fetchOEmbed(url, upstreamSignal)
-        if (upstreamSignal.aborted) return aborted
+        if (jaName) return miss()
+        const oembed = await fetchOEmbed(url, budgetSignal)
+        if (budgetSignal.aborted) return halted()
         if (!oembed.ok) return { value: { ok: false, buildResponse: () => oembedErrorResponse(oembed) }, cache: false }
         const title = typeof oembed.data.title === 'string' ? oembed.data.title : undefined
-        if (!title) return missed
-        const oembedFound = await fetchLyricsWithHedge({ names: [{ title, artist: undefined }] }, upstreamSignal)
-        if (upstreamSignal.aborted) return aborted
+        if (!title) return miss()
+        const oembedFound = await fetchLyricsWithHedge({ names: [{ title, artist: undefined }], trace }, budgetSignal)
+        if (budgetSignal.aborted) return halted()
         const oembedLyrics = oembedFound && japaneseGlyphs(oembedFound)
-        return oembedLyrics ? found(oembedLyrics) : missed
+        return oembedLyrics ? found(oembedLyrics) : miss()
       },
       { signal },
     )
   } catch {
-    return Response.json({}, { headers: { 'Cache-Control': 'no-store' } })
+    return abortedResponse()
   }
 
   if (!result.ok) return result.buildResponse()
@@ -524,7 +566,7 @@ export async function GET(request: Request): Promise<Response> {
 
   if (lyricsParam === '1') return lyricsResponse(url, kind, id, request.signal)
 
-  if (request.signal.aborted) return Response.json({}, { headers: { 'Cache-Control': 'no-store' } })
+  if (request.signal.aborted) return abortedResponse()
   let result: SpotifyCacheResult
   try {
     result = await spotifyCache.getOrFetch(
@@ -536,7 +578,7 @@ export async function GET(request: Request): Promise<Response> {
         ])
         if (upstreamSignal.aborted) {
           return {
-            value: { ok: false, buildResponse: () => Response.json({}, { headers: { 'Cache-Control': 'no-store' } }) },
+            value: { ok: false, buildResponse: abortedResponse },
             cache: false,
           }
         }
@@ -570,7 +612,7 @@ export async function GET(request: Request): Promise<Response> {
       { signal: request.signal },
     )
   } catch {
-    return Response.json({}, { headers: { 'Cache-Control': 'no-store' } })
+    return abortedResponse()
   }
 
   if (!result.ok) return result.buildResponse()

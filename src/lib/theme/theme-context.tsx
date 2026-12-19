@@ -1,17 +1,21 @@
 "use client"
 
 import { createContext, useCallback, useContext, useEffect, useRef, type ReactNode } from "react"
+import { usePathname } from "next/navigation"
 import { useStoredPreference } from "@/hooks/use-stored-preference"
 
 
 import type { Theme } from "@/types/ui"
 import {
   DEFAULT_THEME,
-  NOTEBOOK_CJK_FONTS_HREF,
-  NOTEBOOK_CJK_FONTS_LINK_ID,
+  NOTEBOOK_CJK_CORE_FONTS_HREF,
+  NOTEBOOK_CJK_CORE_FONTS_LINK_ID,
+  NOTEBOOK_CJK_EXTENDED_FONTS_HREF,
+  NOTEBOOK_CJK_EXTENDED_FONTS_LINK_ID,
   THEME_STORAGE_KEY,
   isNotebookTheme,
   isTheme,
+  needsExtendedCjkFonts,
 } from "./constants"
 
 export type { Theme } from "@/types/ui"
@@ -32,20 +36,49 @@ function readStoredTheme(): Theme | null {
   }
 }
 
-function ensureNotebookCjkFontsLoaded() {
-  if (document.getElementById(NOTEBOOK_CJK_FONTS_LINK_ID)) return
-  const existing = document.head.querySelector(`link[rel="stylesheet"][href="${NOTEBOOK_CJK_FONTS_HREF}"]`)
-  if (existing) return
+function ensureStylesheetLoaded(
+  linkId: string,
+  href: string,
+  options?: { nonBlocking?: boolean },
+) {
+  const nonBlocking = options?.nonBlocking ?? false
+  const existing =
+    document.getElementById(linkId) ??
+    document.head.querySelector(`link[rel="stylesheet"][href="${href}"]`)
+  if (existing) {
+    if (
+      nonBlocking &&
+      existing instanceof HTMLLinkElement &&
+      existing.media === "print" &&
+      existing.sheet
+    ) {
+      existing.onload = null
+      existing.media = "all"
+    }
+    return
+  }
 
   const link = document.createElement("link")
-  link.id = NOTEBOOK_CJK_FONTS_LINK_ID
+  link.id = linkId
   link.rel = "stylesheet"
-  link.href = NOTEBOOK_CJK_FONTS_HREF
+  if (nonBlocking) {
+    link.media = "print"
+    link.onload = () => {
+      link.onload = null
+      link.media = "all"
+    }
+  }
+  link.href = href
   document.head.appendChild(link)
+  if (nonBlocking && link.sheet) {
+    link.onload = null
+    link.media = "all"
+  }
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setStoredTheme] = useStoredPreference<Theme>(THEME_STORAGE_KEY, DEFAULT_THEME, isTheme)
+  const pathname = usePathname()
   const hasExplicitChangeRef = useRef(false)
 
   const setTheme = useCallback((next: Theme) => {
@@ -60,9 +93,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const effectiveTheme = !hasExplicitChangeRef.current ? (readStoredTheme() ?? theme) : theme
     document.documentElement.setAttribute("data-theme", effectiveTheme)
     if (isNotebookTheme(effectiveTheme)) {
-      ensureNotebookCjkFontsLoaded()
+      ensureStylesheetLoaded(NOTEBOOK_CJK_CORE_FONTS_LINK_ID, NOTEBOOK_CJK_CORE_FONTS_HREF)
+      const currentPath = pathname ?? (typeof window !== "undefined" ? window.location.pathname : null)
+      if (needsExtendedCjkFonts(currentPath)) {
+        ensureStylesheetLoaded(NOTEBOOK_CJK_EXTENDED_FONTS_LINK_ID, NOTEBOOK_CJK_EXTENDED_FONTS_HREF, {
+          nonBlocking: true,
+        })
+      }
     }
-  }, [theme])
+  }, [theme, pathname])
 
   return (
     <ThemeContext value={{ theme, setTheme }}>

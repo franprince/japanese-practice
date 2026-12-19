@@ -7,8 +7,8 @@ import { hasEnoughJapanese } from '@/features/reader/lib/translationInput'
 import { alignTranslation } from '@/features/reader/lib/translationAlignment'
 import type { TranslationErrorCode, TranslationGroup } from '@/features/reader/lib/translationTypes'
 
-import { createOriginCache } from '../cache'
-import { fetchDeepL, unreachable } from '../deepl'
+import { abortedResponse, createOriginCache } from '../cache'
+import { type CachedDeepLResult, fetchDeepLJson, respondCachedDeepL } from '../deepl'
 import { checkRateLimit, hasUnexpectedParams, type RateLimitRule } from '../rateLimit'
 
 const MAX_CHARS = 1000
@@ -27,9 +27,8 @@ const TRANSLATE_LIMIT: RateLimitRule = {
 }
 
 type TranslatePayload = { text: string; groups?: TranslationGroup[] }
-type TranslateResult = { ok: true; body: TranslatePayload } | { ok: false; buildResponse: () => Response }
 
-const translateCache = createOriginCache<TranslateResult>({
+const translateCache = createOriginCache<CachedDeepLResult<TranslatePayload>>({
   maxEntries: 500,
   maxBytes: 4 * 1024 * 1024,
   defaultTtlMs: 86_400_000,
@@ -150,78 +149,80 @@ export async function GET(request: Request): Promise<Response> {
   }
   if (!TARGET.test(to)) return errorResponse('That target language is not supported.', 'unsupported_language', 400, false)
 
+  if (request.signal.aborted) return abortedResponse()
+
   const limited = await checkRateLimit(request, TRANSLATE_LIMIT, charCount)
   if (limited) return limited
 
+  if (request.signal.aborted) return abortedResponse()
+
   const cacheKey = `${version ?? ''}\0${paired ? 'lines' : 'text'}\0${to}\0${text}`
-  const outcome = await translateCache.getOrFetch(cacheKey, async () => {
-    const stanzas = paired ? splitStanzas(lines) : []
-    const splitByStanza = paired && stanzas.length > 1
-    const payloadTexts = splitByStanza ? stanzas.map((stanza) => stanza.text) : [text]
+  return respondCachedDeepL(
+    translateCache,
+    cacheKey,
+    async (upstreamSignal) => {
+      const stanzas = paired ? splitStanzas(lines) : []
+      const splitByStanza = paired && stanzas.length > 1
+      const payloadTexts = splitByStanza ? stanzas.map((stanza) => stanza.text) : [text]
 
-    let res: Response
-    try {
-      res = await fetchDeepL(key, '/v2/translate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: payloadTexts,
-          source_lang: 'JA',
-          target_lang: to,
-          // Lyric line breaks can divide one sentence; preserve them without isolating each phrase.
-          split_sentences: 'nonewlines',
-          preserve_formatting: true,
-        }),
-      })
-    } catch (error) {
-      return { value: { ok: false, buildResponse: () => unreachable(error) }, cache: false }
-    }
-    if (!res.ok) {
-      const status = res.status
-      return { value: { ok: false, buildResponse: () => mapDeepLError(status) }, cache: false }
-    }
-
-    const data = await res.json().catch(() => undefined)
-    const rawTranslations: unknown = data?.translations
-
-    if (splitByStanza) {
-      if (!Array.isArray(rawTranslations) || rawTranslations.length !== stanzas.length) {
-        return {
-          value: {
-            ok: false,
-            buildResponse: () => errorResponse('No translation was returned. Please try again.', 'empty_response', 502, true),
-          },
-          cache: false,
-        }
-      }
-      const translatedStanzas = rawTranslations.map((entry: { text?: unknown }) => entry?.text)
-      if (translatedStanzas.some((entry): entry is undefined => typeof entry !== 'string' || !entry.trim())) {
-        return {
-          value: {
-            ok: false,
-            buildResponse: () => errorResponse('No translation was returned. Please try again.', 'empty_response', 502, true),
-          },
-          cache: false,
-        }
-      }
-      const result = alignStanzaTranslations(lines, stanzas, translatedStanzas as string[])
-      return { value: { ok: true, body: result }, cache: true }
-    }
-
-    const translated = Array.isArray(rawTranslations) ? rawTranslations[0]?.text : undefined
-    if (typeof translated !== 'string' || !translated.trim()) {
-      return {
-        value: {
-          ok: false,
-          buildResponse: () => errorResponse('No translation was returned. Please try again.', 'empty_response', 502, true),
+      const fetched = await fetchDeepLJson(key, '/v2/translate', {
+        init: {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text: payloadTexts,
+            source_lang: 'JA',
+            target_lang: to,
+            // Lyric line breaks can divide one sentence; preserve them without isolating each phrase.
+            split_sentences: 'nonewlines',
+            preserve_formatting: true,
+          }),
         },
-        cache: false,
-      }
-    }
-    const result = paired ? alignTranslation(lines, translated) : { text: translated }
-    return { value: { ok: true, body: result }, cache: true }
-  })
+        signal: upstreamSignal,
+        mapError: mapDeepLError,
+      })
+      if (!fetched.ok) return fetched.result
 
-  if (!outcome.ok) return outcome.buildResponse()
-  return Response.json(outcome.body, { headers: CACHE_HEADERS })
+      const data = fetched.data as { translations?: unknown } | undefined
+      const rawTranslations: unknown = data?.translations
+
+      if (splitByStanza) {
+        if (!Array.isArray(rawTranslations) || rawTranslations.length !== stanzas.length) {
+          return {
+            value: {
+              ok: false,
+              buildResponse: () => errorResponse('No translation was returned. Please try again.', 'empty_response', 502, true),
+            },
+            cache: false,
+          }
+        }
+        const translatedStanzas = rawTranslations.map((entry: { text?: unknown }) => entry?.text)
+        if (translatedStanzas.some((entry): entry is undefined => typeof entry !== 'string' || !entry.trim())) {
+          return {
+            value: {
+              ok: false,
+              buildResponse: () => errorResponse('No translation was returned. Please try again.', 'empty_response', 502, true),
+            },
+            cache: false,
+          }
+        }
+        const result = alignStanzaTranslations(lines, stanzas, translatedStanzas as string[])
+        return { value: { ok: true, body: result }, cache: true }
+      }
+
+      const translated = Array.isArray(rawTranslations) ? rawTranslations[0]?.text : undefined
+      if (typeof translated !== 'string' || !translated.trim()) {
+        return {
+          value: {
+            ok: false,
+            buildResponse: () => errorResponse('No translation was returned. Please try again.', 'empty_response', 502, true),
+          },
+          cache: false,
+        }
+      }
+      const result = paired ? alignTranslation(lines, translated) : { text: translated }
+      return { value: { ok: true, body: result }, cache: true }
+    },
+    { headers: CACHE_HEADERS, signal: request.signal },
+  )
 }

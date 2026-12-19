@@ -1,3 +1,4 @@
+import { LiveAnnouncerProvider } from '@/components/ui/live-region'
 import { I18nProvider, useI18n } from '@/lib/i18n'
 import type { ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
@@ -14,6 +15,22 @@ import { resetTokenizerForTests, setTokenizerTimeoutForTests, tokenize, warmUp }
 import { vi } from './vi'
 
 const render = (view: ReactElement) => renderView(<I18nProvider initialLang="en">{view}</I18nProvider>)
+const renderWithAnnouncer = (view: ReactElement) =>
+  renderView(
+    <I18nProvider initialLang="en">
+      <LiveAnnouncerProvider>{view}</LiveAnnouncerProvider>
+    </I18nProvider>,
+  )
+
+function politeSlots() {
+  return Array.from(document.querySelectorAll('[data-live-announcer] [role="status"]')).map(
+    (slot) => slot.textContent,
+  )
+}
+
+function visibleText(text: string) {
+  return screen.getAllByText(text).find((el) => !el.closest('[data-live-announcer]'))
+}
 
 beforeEach(() => {
   resetTokenizerForTests()
@@ -136,23 +153,79 @@ describe('translation unavailable and retryable error views', () => {
     expect(deepl).toHaveAttribute('href', expect.stringContaining('deepl.com/translator'))
   })
 
-  it('renders a role=alert error with a Retry button for retryable failures', async () => {
+  it('announces retryable translation errors via LiveAnnouncerProvider and keeps the Retry button outside role=alert', async () => {
     const user = userEvent.setup()
     const onRetry = vi.fn()
-    render(
+    const { container } = renderWithAnnouncer(
       <TranslationContent
         translation={{ status: 'error', code: 'timeout', retryable: true }}
         onRetry={onRetry}
       />,
     )
 
-    const alert = screen.getByRole('alert')
-    expect(alert).toHaveTextContent('Translation timed out. Please try again.')
-    expect(alert).toHaveClass('text-destructive', 'border-destructive/25', 'bg-destructive/5')
+    const errorText = screen.getByText('Translation timed out. Please try again.', { selector: '.text-destructive > span' })
+    const banner = errorText.parentElement!
+    expect(banner).toHaveClass('text-destructive', 'border-destructive/25', 'bg-destructive/5')
+    expect(banner.closest('[role="alert"]')).toBeNull()
+
     const retryButton = screen.getByRole('button', { name: 'Retry' })
-    expect(retryButton).toHaveClass('border-destructive/30')
+    expect(retryButton).toHaveClass('border-destructive')
+    expect(retryButton.closest('[role="alert"]')).toBeNull()
+    expect(retryButton.closest('[role="status"]')).toBeNull()
+
+    const assertiveSlots = Array.from(container.querySelectorAll('[data-live-announcer] [role="alert"]'))
+    expect(assertiveSlots.map((el) => el.textContent)).toContain('Translation timed out. Please try again.')
     await user.click(retryButton)
     expect(onRetry).toHaveBeenCalledTimes(1)
+  })
+
+  it('announces translation loading politely without inline live regions and re-announces on retry', () => {
+    const { container, rerender } = renderWithAnnouncer(
+      <TranslationContent translation={{ status: 'loading' }} />,
+    )
+
+    expect(
+      Array.from(container.querySelectorAll('[aria-live]')).filter((el) => !el.closest('[data-live-announcer]')),
+    ).toHaveLength(0)
+    expect(
+      Array.from(container.querySelectorAll('[role="status"]')).filter((el) => !el.closest('[data-live-announcer]')),
+    ).toHaveLength(0)
+
+    const politeText = () =>
+      Array.from(container.querySelectorAll('[data-live-announcer] [role="status"]')).map((el) => el.textContent)
+    const assertiveText = () =>
+      Array.from(container.querySelectorAll('[data-live-announcer] [role="alert"]')).map((el) => el.textContent)
+
+    expect(politeText()).toEqual(['Translating', ''])
+
+    // Re-rendering in the same loading state does not duplicate the announcement.
+    rerender(
+      <I18nProvider initialLang="en">
+        <LiveAnnouncerProvider>
+          <TranslationContent translation={{ status: 'loading' }} />
+        </LiveAnnouncerProvider>
+      </I18nProvider>,
+    )
+    expect(politeText()).toEqual(['Translating', ''])
+
+    // Transition to error announces assertively, then retrying back to loading re-announces politely.
+    rerender(
+      <I18nProvider initialLang="en">
+        <LiveAnnouncerProvider>
+          <TranslationContent translation={{ status: 'error', code: 'timeout', retryable: true }} onRetry={() => {}} />
+        </LiveAnnouncerProvider>
+      </I18nProvider>,
+    )
+    expect(assertiveText()).toEqual(['Translation timed out. Please try again.', ''])
+
+    rerender(
+      <I18nProvider initialLang="en">
+        <LiveAnnouncerProvider>
+          <TranslationContent translation={{ status: 'loading' }} />
+        </LiveAnnouncerProvider>
+      </I18nProvider>,
+    )
+    expect(politeText()).toEqual(['', 'Translating'])
   })
 
   it('updates visible translation error copy immediately when switching UI language', async () => {
@@ -171,24 +244,30 @@ describe('translation unavailable and retryable error views', () => {
     }
 
     const user = userEvent.setup()
-    render(<SwitchableTranslationError />)
+    renderWithAnnouncer(<SwitchableTranslationError />)
 
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Too many translation requests right now. Please try again in a moment.',
-    )
+    expect(
+      screen.getByText('Too many translation requests right now. Please try again in a moment.', {
+        selector: '.text-destructive > span',
+      }),
+    ).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'ES' }))
     await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent(
-        'Hay demasiadas solicitudes de traducción en este momento. Intenta de nuevo en unos instantes.',
-      )
+      expect(
+        screen.getByText('Hay demasiadas solicitudes de traducción en este momento. Intenta de nuevo en unos instantes.', {
+          selector: '.text-destructive > span',
+        }),
+      ).toBeInTheDocument()
     })
 
     await user.click(screen.getByRole('button', { name: 'JA' }))
     await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent(
-        '翻訳リクエストが集中しています。しばらくしてからもう一度お試しください。',
-      )
+      expect(
+        screen.getByText('翻訳リクエストが集中しています。しばらくしてからもう一度お試しください。', {
+          selector: '.text-destructive > span',
+        }),
+      ).toBeInTheDocument()
     })
   })
 
@@ -224,13 +303,16 @@ describe('CopyButton and SpeakButton feedback', () => {
       configurable: true,
     })
 
-    render(<CopyButton text="日本語" label="Copy text" />)
+    renderWithAnnouncer(<CopyButton text="日本語" label="Copy text" />)
     await user.click(screen.getByRole('button', { name: 'Copy text' }))
 
     await waitFor(() => {
-      const status = screen.getByRole('status')
-      expect(status).toHaveTextContent('Copy blocked')
-      expect(status).toHaveClass('text-destructive')
+      const feedback = visibleText('Copy blocked')
+      expect(feedback).toBeDefined()
+      expect(feedback).toHaveClass('text-destructive')
+      expect(feedback).not.toHaveAttribute('role')
+      expect(feedback).not.toHaveAttribute('aria-live')
+      expect(politeSlots()).toContain('Copy blocked')
     })
   })
 
@@ -262,7 +344,7 @@ describe('CopyButton and SpeakButton feedback', () => {
       addEventListener: vi.fn(),
     })
 
-    render(<SpeakButton text="こんにちは" label="Listen" />)
+    renderWithAnnouncer(<SpeakButton text="こんにちは" label="Listen" />)
     await user.click(screen.getByRole('button', { name: 'Listen' }))
     expect(lastUtterance).toBeDefined()
 
@@ -277,9 +359,12 @@ describe('CopyButton and SpeakButton feedback', () => {
       lastUtterance!.onerror?.({ error: 'synthesis-failed' })
     })
     await waitFor(() => {
-      const status = screen.getByRole('status')
-      expect(status).toHaveTextContent('Could not play audio.')
-      expect(status).toHaveClass('text-destructive')
+      const feedback = visibleText('Could not play audio.')
+      expect(feedback).toBeDefined()
+      expect(feedback).toHaveClass('text-destructive')
+      expect(feedback).not.toHaveAttribute('role')
+      expect(feedback).not.toHaveAttribute('aria-live')
+      expect(politeSlots()).toContain('Could not play audio.')
     })
   })
 
@@ -410,24 +495,27 @@ describe('CopyButton and SpeakButton feedback', () => {
       )
     }
 
-    render(<SwitchableSpeak />)
+    renderWithAnnouncer(<SwitchableSpeak />)
     await user.click(screen.getByRole('button', { name: 'Listen' }))
     act(() => {
       lastUtterance!.onerror?.({ error: 'synthesis-failed' })
     })
 
     await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent('Could not play audio.')
+      const feedback = visibleText('Could not play audio.')
+      expect(feedback).toBeDefined()
+      expect(feedback).not.toHaveAttribute('role')
+      expect(politeSlots()).toContain('Could not play audio.')
     })
 
     await user.click(screen.getByRole('button', { name: 'ES' }))
     await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent('No se pudo reproducir el audio.')
+      expect(visibleText('No se pudo reproducir el audio.')).toBeDefined()
     })
 
     await user.click(screen.getByRole('button', { name: 'JA' }))
     await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent('音声を再生できませんでした。')
+      expect(visibleText('音声を再生できませんでした。')).toBeDefined()
     })
   })
 })

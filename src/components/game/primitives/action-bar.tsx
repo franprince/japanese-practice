@@ -18,6 +18,7 @@ interface ActionBarProps {
     returnFocusTarget?: FocusTarget
     isReady?: boolean
     roundKey?: string | number | null
+    focusOnMount?: boolean
     nextButtonRef?: RefObject<HTMLButtonElement | null>
     manageFocus?: boolean
     submitLabel?: string
@@ -39,6 +40,7 @@ export function ActionBar({
     returnFocusTarget,
     isReady = true,
     roundKey,
+    focusOnMount = false,
     nextButtonRef,
     manageFocus = true,
     submitLabel,
@@ -57,6 +59,7 @@ export function ActionBar({
         returnFocusTarget,
         isReady,
         roundKey,
+        focusOnMount,
     })
 
     if (showResult) {
@@ -84,7 +87,7 @@ export function ActionBar({
                     variant="outline"
                     onClick={onSkip}
                     disabled={skipDisabled}
-                    className="ink-button min-h-11 flex-1 bg-transparent border-border/50 hover:bg-secondary/50"
+                    className="ink-button min-h-11 flex-1 bg-transparent hover:bg-secondary/50"
                 >
                     <SkipForward className="w-4 h-4 mr-2" />
                     {skipLabel || t("skip")}

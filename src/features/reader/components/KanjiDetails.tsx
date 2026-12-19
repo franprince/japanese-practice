@@ -5,9 +5,9 @@ import { LangText } from '@/components/ui/lang-text'
 import { useAnnounce } from '@/components/ui/live-region'
 import { useI18n as useCoreI18n } from '@/lib/i18n'
 import { useReviewDeck } from '@/hooks/use-review-deck'
-import { createKanjiReviewEntry } from '@/lib/review-deck'
+import { createKanjiReviewEntry } from '@/lib/review-deck-analyzer'
 import { useReaderI18n as useI18n } from '../i18n'
-import { getKanji, getStrokes, wordsWithKanji } from '../lib/dictionary'
+import { getKanji, getStrokes, wordsWithKanjiAsync, wordsWithKanjiIfReady, type Word } from '../lib/dictionary'
 import { hepburn, toRomaji } from '../lib/japanese'
 import { Badge, IconButton, SpeakButton } from './ui'
 
@@ -24,8 +24,13 @@ function StrokeOrder({ char }: { char: string }) {
     <div className="relative">
       <div className="genko-cell relative size-36 overflow-hidden bg-card">
         {paths ? (
-          <svg viewBox="0 0 109 109" className="absolute inset-0 size-full" aria-label={t('reader.kanji.strokeOrderOf', { char })}>
-            <g fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3.2">
+          <svg
+            role="img"
+            viewBox="0 0 109 109"
+            className="absolute inset-0 size-full"
+            aria-label={t('reader.kanji.strokeOrderOf', { char })}
+          >
+            <g aria-hidden="true" fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3.2">
               <g className="stroke-border">
                 {paths.map((d, i) => (
                   <path key={i} d={d} />
@@ -103,10 +108,27 @@ export const KanjiDetails = memo(function KanjiDetails({
     void dictVersion
     return getKanji(char)
   }, [char, dictVersion])
-  const examples = useMemo(() => {
+  const warmExamples = useMemo(() => {
     void dictVersion
-    return wordsWithKanji(char)
+    return wordsWithKanjiIfReady(char)
   }, [char, dictVersion])
+  const [asyncExamples, setAsyncExamples] = useState<{ char: string; words: Word[] } | null>(null)
+  useEffect(() => {
+    if (warmExamples !== undefined) return
+    let cancelled = false
+    wordsWithKanjiAsync(char).then(
+      (words) => {
+        if (!cancelled) setAsyncExamples({ char, words })
+      },
+      () => {
+        if (!cancelled) setAsyncExamples({ char, words: [] })
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [char, dictVersion, warmExamples])
+  const examples = warmExamples ?? (asyncExamples?.char === char ? asyncExamples.words : [])
   const reviewEntry = useMemo(
     () =>
       k
@@ -121,24 +143,6 @@ export const KanjiDetails = memo(function KanjiDetails({
         <StrokeOrder key={char} char={char} />
         <div className="min-w-0 flex-1 space-y-2 pt-1">
           <div className="flex items-center justify-end gap-1">
-            {reviewEntry && (
-              <button
-                type="button"
-                aria-pressed={saved}
-                onClick={() => {
-                  const result = kanjiDeck.toggle(reviewEntry, 'saved')
-                  announce(tCore(result.saved ? 'reviewDeck.savedToReview' : 'reviewDeck.removedFromReview'))
-                }}
-                className={
-                  saved
-                    ? 'inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-primary/35 bg-primary-soft px-2 text-[11px] font-medium text-primary-soft-foreground transition hover:bg-primary-soft'
-                    : 'inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-border bg-card px-2 text-[11px] font-medium text-muted-foreground transition hover:border-primary/40 hover:bg-primary-soft hover:text-primary-soft-foreground'
-                }
-              >
-                <Bookmark aria-hidden="true" className={saved ? 'size-3 fill-current' : 'size-3'} />
-                <span>{tCore('reviewDeck.saveToReview')}</span>
-              </button>
-            )}
             <SpeakButton text={char} />
             {onClose && (
               <IconButton label={t('reader.close')} onClick={onClose}>
@@ -163,6 +167,26 @@ export const KanjiDetails = memo(function KanjiDetails({
           )}
         </div>
       </div>
+      {reviewEntry && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-pressed={saved}
+            onClick={() => {
+              const result = kanjiDeck.toggle(reviewEntry, 'saved')
+              announce(tCore(result.saved ? 'reviewDeck.savedToReview' : 'reviewDeck.removedFromReview'))
+            }}
+            className={
+              saved
+                ? 'inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border border-primary bg-primary-soft px-3 py-1.5 text-left text-xs font-medium text-primary-soft-foreground transition hover:bg-primary-soft'
+                : 'inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-left text-xs font-medium text-muted-foreground transition hover:border-primary hover:bg-primary-soft hover:text-primary-soft-foreground'
+            }
+          >
+            <Bookmark aria-hidden="true" className={saved ? 'size-3.5 shrink-0 fill-current' : 'size-3.5 shrink-0'} />
+            <span>{tCore(saved ? 'reviewDeck.removeFromReview' : 'reviewDeck.saveToReview')}</span>
+          </button>
+        </div>
+      )}
       {k && (
         <div className="space-y-2">
           <Readings label={t('reader.kanji.onyomi')} items={k.onyomi} />
@@ -203,7 +227,7 @@ export const KanjiDetails = memo(function KanjiDetails({
         <div className="pt-1">
           <Link
             href="/kanji?review=1"
-            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-border bg-background px-4 py-2.5 text-xs font-semibold text-foreground transition hover:border-primary/40 hover:bg-primary-soft hover:text-primary-soft-foreground"
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-border bg-background px-4 py-2.5 text-xs font-semibold text-foreground transition hover:border-primary hover:bg-primary-soft hover:text-primary-soft-foreground"
           >
             <span>{tCore('reviewDeck.practiceSavedKanji')}</span>
             <ArrowRight className="size-3.5" aria-hidden="true" />

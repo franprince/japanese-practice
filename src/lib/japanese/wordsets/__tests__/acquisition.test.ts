@@ -1,4 +1,5 @@
 import { describe, expect, test, mock, spyOn } from "bun:test"
+import { openDb, resetDbConnection } from "@/lib/core/db"
 import { WordsetAcquisition } from "../acquisition"
 import { encodeCompactWordset } from "../compact"
 import { ConsentRequired, WordsetError } from "../errors"
@@ -22,7 +23,7 @@ const deferred = <T,>() => {
   const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej })
   return { promise, resolve, reject }
 }
-function harness(mobile = true, cached?: unknown) {
+function harness(mobile = true, cached?: unknown, saveData = false) {
   const entries = new Map<string, unknown>(cached ? [["en", cached]] : [])
   const storage: WordsetStorage = {
     read: mock(async lang => entries.get(lang)),
@@ -32,7 +33,7 @@ function harness(mobile = true, cached?: unknown) {
   const fetcher = mock<WordsetFetch>(async () => response())
   const metadata = mock(async () => response(fixtureManifest(dataset())))
   const confirmation = mock((_lang: string, _value: boolean) => {})
-  const service = new WordsetAcquisition({ storage, fetch: (input, init) => String(input).endsWith("manifest.json") ? metadata() : fetcher(input, init), mobile: () => mobile, confirmation })
+  const service = new WordsetAcquisition({ storage, fetch: (input, init) => String(input).endsWith("manifest.json") ? metadata() : fetcher(input, init), mobile: () => mobile, saveData: () => saveData, confirmation })
   const states: AcquisitionState[] = []
   const events: WordsetEvent[] = []
   service.subscribe(state => states.push(state))
@@ -147,7 +148,7 @@ describe("durable cache transactions", () => {
 
 describe("acquisition lifecycle", () => {
   test("explicit availability checks detect cache eviction despite a memory entry", async () => {
-    const h = harness()
+    const h = harness(true, undefined, true)
     await h.service.acquire("en", { consent: true })
     h.entries.clear()
     await expect(h.service.acquire("en", { verifyCache: true })).rejects.toBeInstanceOf(ConsentRequired)
@@ -169,13 +170,18 @@ describe("acquisition lifecycle", () => {
     await expect(h.service.update("en")).rejects.toMatchObject({ kind: "storage" })
     expect(h.events.some(event => event.type === "updated")).toBe(false)
   })
-  test("mobile cache misses require consent regardless of confirmation metadata", async () => {
-    const h = harness()
-    await expect(h.service.acquire("ja")).rejects.toBeInstanceOf(ConsentRequired)
-    expect(h.service.state("en").status).toBe("awaiting-consent")
-    expect(h.fetcher).not.toHaveBeenCalled()
-    expect(h.confirmation).toHaveBeenCalledWith("en", false)
+  test("mobile cache misses require consent when Save-Data is active or full tier is requested", async () => {
+    const saveDataHarness = harness(true, undefined, true)
+    await expect(saveDataHarness.service.acquire("ja")).rejects.toBeInstanceOf(ConsentRequired)
+    expect(saveDataHarness.service.state("en").status).toBe("awaiting-consent")
+    expect(saveDataHarness.fetcher).not.toHaveBeenCalled()
+    expect(saveDataHarness.confirmation).toHaveBeenCalledWith("en", false)
     expect(normalizeLang("JA")).toBe("en")
+
+    const fullTierHarness = harness(true, undefined, false)
+    await expect(fullTierHarness.service.acquire("ja", { tier: "full" })).rejects.toBeInstanceOf(ConsentRequired)
+    expect(fullTierHarness.service.state("en").status).toBe("awaiting-consent")
+    expect(fullTierHarness.fetcher).not.toHaveBeenCalled()
   })
   test("confirms only after validation, transaction completion and read-back", async () => {
     const h = harness()
@@ -304,7 +310,7 @@ describe("acquisition lifecycle", () => {
     }
   })
   test("corrupt cache is evicted and removal errors are observable", async () => {
-    const h = harness(true, { invalid: true })
+    const h = harness(true, { invalid: true }, true)
     h.storage.remove = mock(async () => { throw new Error("blocked") })
     await expect(h.service.acquire("en")).rejects.toBeInstanceOf(ConsentRequired)
     expect(h.storage.remove).toHaveBeenCalledWith("en")
@@ -794,6 +800,7 @@ describe("desktop starter-tier bootstrap and background full upgrade", () => {
       },
       mobile: () => false,
       confirmation: () => {},
+      fullTierRetryDelays: [],
       fetch: async input => {
         const url = String(input)
         if (url.endsWith("manifest.json")) return response(manifest)
@@ -813,6 +820,178 @@ describe("desktop starter-tier bootstrap and background full upgrade", () => {
     expect(diagEvent).toMatchObject({ type: "diagnostic", lang: "en", error: { kind: "network" } })
     expect(service.state("en")).toEqual({ lang: "en", status: "ready", persistence: "memory" })
     expect(await service.acquire("en")).toEqual({ ...starter, assetChecksum: manifest.datasets.en.mobile!.checksum })
+  })
+
+  test("background full-tier upgrade retries in the same session after a failed download", async () => {
+    const starter = starterDataset()
+    const full = fullDataset()
+    const manifest = fixtureManifest(full, starter)
+    const entries = new Map<string, unknown>()
+    const upgraded = deferred<void>()
+    let fullAttempts = 0
+    const service = new WordsetAcquisition({
+      storage: {
+        read: async lang => entries.get(lang),
+        write: async (lang, data) => { entries.set(lang, data) },
+        remove: async lang => { entries.delete(lang) },
+      },
+      mobile: () => false,
+      confirmation: () => {},
+      fullTierRetryDelays: [0, 0],
+      fetch: async input => {
+        const url = String(input)
+        if (url.endsWith("manifest.json")) return response(manifest)
+        if (url === manifest.datasets.en.mobile!.url) return response(starter)
+        if (url === manifest.datasets.en.url) {
+          fullAttempts++
+          if (fullAttempts < 3) throw new TypeError("network offline")
+          return response(full)
+        }
+        throw new Error(`Unexpected URL: ${url}`)
+      },
+    })
+    service.subscribeUpdates(event => {
+      if (event.type === "tier-upgraded") upgraded.resolve()
+    })
+
+    expect(await service.acquire("en")).toEqual({ ...starter, assetChecksum: manifest.datasets.en.mobile!.checksum })
+    await upgraded.promise
+
+    expect(fullAttempts).toBe(3)
+    expect(service.state("en")).toEqual({ lang: "en", status: "ready", persistence: "durable" })
+    expect(await service.acquire("en")).toEqual({ ...full, assetChecksum: manifest.datasets.en.checksum })
+  })
+
+  test("background full-tier retries re-read the manifest after a deploy retires the captured full URL", async () => {
+    const v1 = fixtureManifest(fullDataset(1), starterDataset(1))
+    const v2 = fixtureManifest(fullDataset(2), starterDataset(2))
+    const upgraded = deferred<void>()
+    const fullUrls: string[] = []
+    let deployed = false
+    const service = new WordsetAcquisition({
+      storage: { read: async () => undefined, write: async () => {}, remove: async () => {} },
+      mobile: () => false,
+      confirmation: () => {},
+      fullTierRetryDelays: [0, 0],
+      fetch: async input => {
+        const url = String(input)
+        if (url.endsWith("manifest.json")) return response(deployed ? v2 : v1)
+        if (url === v1.datasets.en.mobile!.url) { deployed = true; return response(starterDataset(1)) }
+        if (url === v1.datasets.en.url || url === v2.datasets.en.url) fullUrls.push(url)
+        if (url === v2.datasets.en.url) return response(fullDataset(2))
+        return new Response("not found", { status: 404 })
+      },
+    })
+    service.subscribeUpdates(event => {
+      if (event.type === "tier-upgraded") upgraded.resolve()
+    })
+
+    await service.acquire("en")
+    await upgraded.promise
+
+    expect(fullUrls).toEqual([v1.datasets.en.url, v2.datasets.en.url])
+    expect(service.state("en")).toEqual({ lang: "en", status: "ready", persistence: "durable" })
+    expect(await service.acquire("en")).toEqual({ ...fullDataset(2), assetChecksum: v2.datasets.en.checksum })
+  })
+
+  test("background full-tier retries fall back to the captured entry when the manifest refresh fails", async () => {
+    const manifest = fixtureManifest(fullDataset(), starterDataset())
+    const upgraded = deferred<void>()
+    let manifestFetches = 0
+    let fullAttempts = 0
+    const service = new WordsetAcquisition({
+      storage: { read: async () => undefined, write: async () => {}, remove: async () => {} },
+      mobile: () => false,
+      confirmation: () => {},
+      fullTierRetryDelays: [0],
+      fetch: async input => {
+        const url = String(input)
+        if (url.endsWith("manifest.json")) {
+          manifestFetches++
+          if (manifestFetches > 1) throw new TypeError("network offline")
+          return response(manifest)
+        }
+        if (url === manifest.datasets.en.mobile!.url) return response(starterDataset())
+        if (url === manifest.datasets.en.url) {
+          fullAttempts++
+          if (fullAttempts === 1) throw new TypeError("network offline")
+          return response(fullDataset())
+        }
+        throw new Error(`Unexpected URL: ${url}`)
+      },
+    })
+    service.subscribeUpdates(event => {
+      if (event.type === "tier-upgraded") upgraded.resolve()
+    })
+
+    await service.acquire("en")
+    await upgraded.promise
+
+    expect(manifestFetches).toBe(2)
+    expect(fullAttempts).toBe(2)
+  })
+
+  test("background full-tier upgrade stops retrying once the retry budget is spent", async () => {
+    const starter = starterDataset()
+    const full = fullDataset()
+    const manifest = fixtureManifest(full, starter)
+    const diagnostics: WordsetEvent[] = []
+    let fullAttempts = 0
+    const service = new WordsetAcquisition({
+      storage: { read: async () => undefined, write: async () => {}, remove: async () => {} },
+      mobile: () => false,
+      confirmation: () => {},
+      fullTierRetryDelays: [0, 0],
+      fetch: async input => {
+        const url = String(input)
+        if (url.endsWith("manifest.json")) return response(manifest)
+        if (url === manifest.datasets.en.mobile!.url) return response(starter)
+        if (url === manifest.datasets.en.url) { fullAttempts++; throw new TypeError("network offline") }
+        throw new Error(`Unexpected URL: ${url}`)
+      },
+    })
+    service.subscribeUpdates(event => { if (event.type === "diagnostic") diagnostics.push(event) })
+
+    await service.acquire("en")
+    await new Promise(resolve => setTimeout(resolve, 50))
+
+    expect(fullAttempts).toBe(3)
+    expect(diagnostics).toHaveLength(3)
+    expect(service.state("en")).toEqual({ lang: "en", status: "ready", persistence: "memory" })
+    expect(await service.acquire("en")).toEqual({ ...starter, assetChecksum: manifest.datasets.en.mobile!.checksum })
+  })
+
+  test("a manual update to the full tier cancels pending background retries", async () => {
+    const starter = starterDataset()
+    const full = fullDataset()
+    const manifest = fixtureManifest(full, starter)
+    let failFull = true
+    let fullAttempts = 0
+    const service = new WordsetAcquisition({
+      storage: { read: async () => undefined, write: async () => {}, remove: async () => {} },
+      mobile: () => false,
+      confirmation: () => {},
+      fullTierRetryDelays: [20],
+      fetch: async input => {
+        const url = String(input)
+        if (url.endsWith("manifest.json")) return response(manifest)
+        if (url === manifest.datasets.en.mobile!.url) return response(starter)
+        if (url === manifest.datasets.en.url) {
+          fullAttempts++
+          if (failFull) throw new TypeError("network offline")
+          return response(full)
+        }
+        throw new Error(`Unexpected URL: ${url}`)
+      },
+    })
+
+    await service.acquire("en")
+    while (fullAttempts < 1) await new Promise(resolve => setTimeout(resolve, 1))
+    failFull = false
+    await service.update("en")
+    expect(fullAttempts).toBe(2)
+    await new Promise(resolve => setTimeout(resolve, 60))
+    expect(fullAttempts).toBe(2)
   })
 
   test("background full-tier upgrade keeps the full tier in memory when IndexedDB rejects the write", async () => {
@@ -919,10 +1098,7 @@ describe("desktop starter-tier bootstrap and background full upgrade", () => {
       },
     })
 
-    await expect(service.acquire("en")).rejects.toBeInstanceOf(ConsentRequired)
-    expect(requests).toEqual([])
-
-    const acquired = await service.acquire("en", { consent: true })
+    const acquired = await service.acquire("en")
     await new Promise(resolve => setTimeout(resolve, 10))
 
     expect(acquired).toEqual({ ...starter, assetChecksum: manifest.datasets.en.mobile!.checksum })
@@ -930,5 +1106,308 @@ describe("desktop starter-tier bootstrap and background full upgrade", () => {
     expect(requests).not.toContain(manifest.datasets.en.url)
     expect(confirmation).toHaveBeenCalledWith("en", true)
     expect(service.state("en")).toEqual({ lang: "en", status: "ready", persistence: "durable" })
+
+    // Verify Save-Data blocks cold mobile download until consent is granted
+    entries.clear()
+    requests.length = 0
+    const meteredService = new WordsetAcquisition({
+      storage: {
+        read: async lang => entries.get(lang),
+        write: async (lang, data) => { entries.set(lang, data) },
+        remove: async lang => { entries.delete(lang) },
+      },
+      mobile: () => true,
+      saveData: () => true,
+      confirmation,
+      fetch: async input => {
+        const url = String(input)
+        requests.push(url)
+        if (url.endsWith("manifest.json")) return response(manifest)
+        if (url === manifest.datasets.en.mobile!.url) return response(starter)
+        throw new Error(`Mobile requested unexpected URL: ${url}`)
+      },
+    })
+
+    await expect(meteredService.acquire("en")).rejects.toBeInstanceOf(ConsentRequired)
+    expect(requests).toEqual([])
+    const consented = await meteredService.acquire("en", { consent: true })
+    expect(consented).toEqual({ ...starter, assetChecksum: manifest.datasets.en.mobile!.checksum })
+    expect(requests).toEqual(["/wordsets/manifest.json", manifest.datasets.en.mobile!.url])
+  })
+
+  test("mobile persistValidated reuses the shared kana-words IndexedDB connection across write and verify", async () => {
+    const originalIndexedDb = globalThis.indexedDB
+    const storeMap = new Map<string, unknown>()
+    let openCalls = 0
+    let closeCalls = 0
+    const transactions: IDBTransactionMode[] = []
+
+    const createMockDb = (): IDBDatabase => {
+      const db = {
+        objectStoreNames: { contains: () => true },
+        onversionchange: null,
+        onclose: null,
+        onerror: null,
+        close: () => { closeCalls++ },
+        transaction: (_storeName: string, mode: IDBTransactionMode) => {
+          transactions.push(mode)
+          const tx = {
+            error: null,
+            oncomplete: null as ((ev: Event) => void) | null,
+            onerror: null as ((ev: Event) => void) | null,
+            onabort: null as ((ev: Event) => void) | null,
+            abort: () => { tx.onabort?.(new Event("abort")) },
+            objectStore: () => ({
+              get: (key: string) => {
+                const req = { result: storeMap.get(key), error: null, onsuccess: null, onerror: null } as unknown as IDBRequest
+                queueMicrotask(() => {
+                  ;(req as unknown as { onsuccess: ((ev: Event) => void) | null }).onsuccess?.(new Event("success"))
+                })
+                return req
+              },
+              put: (value: unknown, key: string) => {
+                storeMap.set(key, value)
+                const req = { result: key, error: null, onsuccess: null, onerror: null } as unknown as IDBRequest
+                queueMicrotask(() => {
+                  ;(req as unknown as { onsuccess: ((ev: Event) => void) | null }).onsuccess?.(new Event("success"))
+                })
+                return req
+              },
+              delete: (key: string) => {
+                storeMap.delete(key)
+                const req = { result: undefined, error: null, onsuccess: null, onerror: null } as unknown as IDBRequest
+                queueMicrotask(() => {
+                  ;(req as unknown as { onsuccess: ((ev: Event) => void) | null }).onsuccess?.(new Event("success"))
+                })
+                return req
+              },
+            }),
+          } as unknown as IDBTransaction
+          queueMicrotask(() => {
+            queueMicrotask(() => {
+              tx.oncomplete?.(new Event("complete"))
+            })
+          })
+          return tx
+        },
+      }
+      return db as unknown as IDBDatabase
+    }
+
+    const fakeIndexedDb = {
+      open: () => {
+        openCalls++
+        const req = {
+          result: createMockDb(),
+          error: null,
+          onblocked: null as ((ev: Event) => void) | null,
+          onupgradeneeded: null as ((ev: Event) => void) | null,
+          onsuccess: null as ((ev: Event) => void) | null,
+          onerror: null as ((ev: Event) => void) | null,
+        }
+        queueMicrotask(() => {
+          req.onsuccess?.(new Event("success"))
+        })
+        return req as unknown as IDBOpenDBRequest
+      },
+    }
+
+    resetDbConnection()
+    Object.defineProperty(globalThis, "indexedDB", { value: fakeIndexedDb, configurable: true, writable: true })
+
+    try {
+      const confirmation = mock((_lang: string, _confirmed: boolean) => {})
+      const service = new WordsetAcquisition({
+        storage: indexedDbStorage,
+        fetch: async () => response(),
+        mobile: () => true,
+        confirmation,
+      })
+
+      // Cold start: write + verifyMobilePersistence (read) share 1 open total.
+      await service.prime("en", dataset())
+      expect(openCalls).toBe(1)
+      expect(closeCalls).toBe(0)
+      expect(transactions).toEqual(["readwrite", "readonly"])
+      expect(confirmation).toHaveBeenCalledWith("en", true)
+
+      // Active shared connection: subsequent persistValidated executes 0 additional opens.
+      await openDb()
+      const opensBefore = openCalls
+      await service.prime("es", dataset())
+      expect(openCalls - opensBefore).toBe(0)
+      expect(closeCalls).toBe(0)
+      expect(transactions).toEqual(["readwrite", "readonly", "readwrite", "readonly"])
+    } finally {
+      resetDbConnection()
+      Object.defineProperty(globalThis, "indexedDB", { value: originalIndexedDb, configurable: true, writable: true })
+    }
+  })
+})
+
+describe("manifest coordination", () => {
+  test("deduplicates concurrent getMetadata calls and isolates per-caller AbortSignals", async () => {
+    const manifest = fixtureManifest(dataset(), { version: 1 })
+    const gate = deferred<Response>()
+    const signals: Array<AbortSignal | undefined> = []
+    const fetchMock = mock<WordsetFetch>(async (_input, init) => {
+      signals.push(init?.signal ?? undefined)
+      return gate.promise
+    })
+    const service = new WordsetAcquisition({
+      storage: { read: async () => undefined, write: async () => {}, remove: async () => {} },
+      fetch: fetchMock,
+      mobile: () => true,
+      confirmation: () => {},
+    })
+
+    const c1 = new AbortController()
+    const c2 = new AbortController()
+    const p1 = service.getMetadata("en", "mobile", c1.signal)
+    const p2 = service.getMetadata("es", "full", c2.signal)
+    await Promise.resolve()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    // Aborting one caller rejects only that caller and keeps the shared fetch alive.
+    c1.abort()
+    await expect(p1).rejects.toMatchObject({ name: "AbortError" })
+    expect(signals[0]?.aborted).toBe(false)
+
+    gate.resolve(response(manifest))
+    const resolved = await p2
+    expect(resolved).toEqual(manifest.datasets.es)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  test("aborts underlying manifest fetch when all active callers abort", async () => {
+    const signals: Array<AbortSignal | undefined> = []
+    const fetchMock = mock<WordsetFetch>((_input, init) => {
+      signals.push(init?.signal ?? undefined)
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason))
+      })
+    })
+    const service = new WordsetAcquisition({
+      storage: { read: async () => undefined, write: async () => {}, remove: async () => {} },
+      fetch: fetchMock,
+      mobile: () => true,
+      confirmation: () => {},
+    })
+
+    const c1 = new AbortController()
+    const c2 = new AbortController()
+    const p1 = service.getMetadata("en", "mobile", c1.signal)
+    const p2 = service.getMetadata("en", "mobile", c2.signal)
+    await Promise.resolve()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    c1.abort()
+    await expect(p1).rejects.toMatchObject({ name: "AbortError" })
+    expect(signals[0]?.aborted).toBe(false)
+
+    c2.abort()
+    await expect(p2).rejects.toMatchObject({ name: "AbortError" })
+    expect(signals[0]?.aborted).toBe(true)
+  })
+
+  test("clears failed manifest promises immediately so retries issue a fresh request", async () => {
+    const manifest = fixtureManifest(dataset())
+    const fetchMock = mock<WordsetFetch>()
+      .mockImplementationOnce(async () => new Response(null, { status: 503 }))
+      .mockImplementationOnce(async () => response(manifest))
+    const service = new WordsetAcquisition({
+      storage: { read: async () => undefined, write: async () => {}, remove: async () => {} },
+      fetch: fetchMock,
+      mobile: () => true,
+      confirmation: () => {},
+    })
+
+    await expect(service.getMetadata("en", "mobile")).rejects.toMatchObject({ kind: "http" })
+    expect(service.peekMetadata("en", "mobile")).toBeNull()
+    expect(await service.getMetadata("en", "mobile")).toEqual(manifest.datasets.en)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  test("reuses cached manifest across getMetadata and mobile acquire within TTL and refreshes after expiration", async () => {
+    const sample = dataset()
+    const manifest = fixtureManifest(sample)
+    let clock = 1_000
+    const entries = new Map<string, unknown>()
+    const manifestCalls = mock(async () => response(manifest))
+    const assetCalls = mock(async () => response(sample))
+    const service = new WordsetAcquisition({
+      storage: {
+        read: async lang => entries.get(lang),
+        write: async (lang, value) => { entries.set(lang, value) },
+        remove: async lang => { entries.delete(lang) },
+      },
+      fetch: async input => String(input).endsWith("manifest.json") ? manifestCalls() : assetCalls(),
+      mobile: () => true,
+      confirmation: () => {},
+      now: () => clock,
+      manifestCacheTtlMs: 5_000,
+    })
+
+    // First metadata lookup populates cache.
+    await service.getMetadata("en", "mobile")
+    expect(manifestCalls).toHaveBeenCalledTimes(1)
+    expect(service.peekMetadata("es", "mobile")).toEqual(manifest.datasets.es)
+
+    // Mobile download within TTL reuses cached manifest without a second fetch.
+    clock += 2_000
+    await service.acquire("en", { consent: true })
+    expect(manifestCalls).toHaveBeenCalledTimes(1)
+    expect(assetCalls).toHaveBeenCalledTimes(1)
+
+    // Once TTL expires, peekMetadata returns null and getMetadata fetches fresh manifest.
+    clock += 4_000
+    expect(service.peekMetadata("en", "mobile")).toBeNull()
+    await service.getMetadata("en", "mobile")
+    expect(manifestCalls).toHaveBeenCalledTimes(2)
+  })
+
+  test("invalidates cached manifest on download failure so retry fetches a fresh manifest", async () => {
+    const sample = dataset()
+    const brokenBody = "{"
+    const brokenDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(brokenBody))
+    const brokenChecksum = Array.from(new Uint8Array(brokenDigest), b => b.toString(16).padStart(2, "0")).join("")
+    const brokenManifest = fixtureManifest(sample)
+    brokenManifest.datasets.en.bytes = brokenBody.length
+    brokenManifest.datasets.en.checksum = brokenChecksum
+    brokenManifest.datasets.en.url = `/wordsets/en-${brokenChecksum}.json`
+    const validManifest = fixtureManifest(sample)
+
+    let downloads = 0
+    const entries = new Map<string, unknown>()
+    const manifestCalls = mock(async () => response(downloads === 0 ? brokenManifest : validManifest))
+    const assetCalls = mock(async () => {
+      downloads++
+      return downloads === 1 ? new Response(brokenBody) : response(sample)
+    })
+    const service = new WordsetAcquisition({
+      storage: {
+        read: async lang => entries.get(lang),
+        write: async (lang, value) => { entries.set(lang, value) },
+        remove: async lang => { entries.delete(lang) },
+      },
+      fetch: async input => String(input).endsWith("manifest.json") ? manifestCalls() : assetCalls(),
+      mobile: () => true,
+      confirmation: () => {},
+    })
+
+    // Consent modal populates the manifest cache with the initially broken manifest.
+    await service.getMetadata("en", "mobile")
+    expect(manifestCalls).toHaveBeenCalledTimes(1)
+
+    // First download fails JSON parsing and invalidates the cached manifest.
+    await expect(service.acquire("en", { consent: true })).rejects.toMatchObject({ kind: "parse" })
+    expect(manifestCalls).toHaveBeenCalledTimes(1)
+    expect(service.peekMetadata("en", "mobile")).toBeNull()
+
+    // Retry fetches a fresh manifest and succeeds.
+    const acquired = await service.acquire("en", { consent: true })
+    expect(acquired).toEqual({ ...sample, assetChecksum: validManifest.datasets.en.checksum })
+    expect(manifestCalls).toHaveBeenCalledTimes(2)
+    expect(assetCalls).toHaveBeenCalledTimes(2)
   })
 })

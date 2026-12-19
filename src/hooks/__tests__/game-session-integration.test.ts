@@ -342,4 +342,5 @@ describe("Kanji asynchronous initialization", () => {
             expect(result.current.isRevealed).toBe(false)
         } finally { load.mockRestore() }
     })
+
 })

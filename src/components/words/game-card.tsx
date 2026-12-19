@@ -11,14 +11,16 @@ import type { WordFilter } from "@/lib/japanese/words"
 import { useI18n } from "@/lib/i18n"
 import type { GameMode, WordsGameType } from "@/types/game"
 import Link from "next/link"
-import { BookOpen, Check, ExternalLink, X } from "lucide-react"
+import { Bookmark, BookOpen, Check, ExternalLink, X } from "lucide-react"
 import { useWordGame, type InitialWordQuestion } from "@/hooks/use-word-game"
 import { useGameFocusHandoff } from "@/hooks/use-game-focus-handoff"
+import { useReviewDeck } from "@/hooks/use-review-deck"
 import { GameCardContainer, QuestionDisplay, AnswerSection, ResultDisplay, ActionBar, OptionStateIndicator } from "@/components/game/primitives"
-import { SpeakButton } from "@/components/ui/speak-button"
+import { LangText } from "@/components/ui/lang-text"
 import { useAnnounce } from "@/components/ui/live-region"
 import { useEffect, useRef } from "react"
 import { preloadKanaDictionary } from "@/lib/japanese/shared"
+import { normalizeLang } from "@/lib/japanese/wordsets"
 import { extractFirstKanji } from "@/lib/review-deck"
 
 function FeedbackIcon({ feedback }: { feedback: "correct" | "incorrect" | null }) {
@@ -42,7 +44,9 @@ interface GameCardProps extends GameSessionProps, PracticeReviewProps<WordQuesti
   suppressFocus?: boolean
   onRequestOpenSettings?: () => void
   disableNext?: boolean
+  focusOnMount?: boolean
   initialQuestion?: InitialWordQuestion
+  initialIncorrectChars?: Map<string, { count: number; romaji: string }>
   onIncorrectCharsChange?: (chars: Map<string, { count: number; romaji: string }>) => void
 }
 
@@ -55,7 +59,9 @@ export function GameCard({
   suppressFocus = false,
   onRequestOpenSettings,
   disableNext = false,
+  focusOnMount = false,
   initialQuestion,
+  initialIncorrectChars,
   onIncorrectCharsChange,
   reviewQuestions,
   onQuestionMissed,
@@ -72,6 +78,7 @@ export function GameCard({
 
   const {
     currentWord,
+    isVocabularyWord,
     userInput,
     setUserInput,
     feedback,
@@ -102,6 +109,7 @@ export function GameCard({
     onQuestionMissed,
     onQuestionCorrect,
     initialQuestion,
+    initialIncorrectChars,
   })
 
   useGameFocusHandoff({
@@ -112,14 +120,29 @@ export function GameCard({
     returnFocusTarget: gameType === "guess" ? firstGuessOptionRef : inputRef,
     isReady: !isLoading && Boolean(currentWord),
     roundKey: roundId,
+    focusOnMount,
   })
 
   
   const announce = useAnnounce()
+  const wordsDeck = useReviewDeck("words")
+  const lastStatusRef = useRef<"loading" | "loadError" | "noWords" | "optionsError" | "ready" | null>(null)
+  const status: "loading" | "loadError" | "noWords" | "optionsError" | "ready" = isLoading
+    ? "loading"
+    : loadError
+      ? "loadError"
+      : noWordsAvailable
+        ? "noWords"
+        : currentWord && gameType === "guess" && !options
+          ? "optionsError"
+          : "ready"
   useEffect(() => {
-    if (isLoading) announce(t("loading"))
-    else if (noWordsAvailable && !loadError) announce(t("noWordsTitle"))
-  }, [announce, isLoading, loadError, noWordsAvailable, t])
+    if (lastStatusRef.current === status) return
+    lastStatusRef.current = status
+    if (status === "loading") announce(t("loading"), "polite")
+    else if (status === "loadError" || status === "optionsError") announce(t("practice.loadingError"), "assertive")
+    else if (status === "noWords") announce(t("noWordsTitle"), "polite")
+  }, [announce, status, t])
 
   if (isLoading) {
     return (
@@ -136,7 +159,7 @@ export function GameCard({
   if (loadError) {
     return (
       <div className="w-full max-w-none mx-auto">
-        <Card role="alert" className="border-border/50 bg-card/80 backdrop-blur-sm">
+        <Card className="border-border/50 bg-card/80 backdrop-blur-sm">
           <CardContent className="py-12 text-center space-y-4">
             <p className="text-muted-foreground">{t("practice.loadingError")}</p>
             <Button onClick={() => void loadNewWord()} className="min-h-11">
@@ -234,7 +257,7 @@ export function GameCard({
                   )
                 })
               ) : (
-                <div role="alert" className="col-span-full space-y-3 rounded-xl border bg-card p-5 text-center">
+                <div className="col-span-full space-y-3 rounded-xl border bg-card p-5 text-center">
                   <p className="text-muted-foreground">{t("practice.loadingError")}</p>
                   <Button onClick={() => void loadNewWord()} className="min-h-11">
                     {t("practice.retry")}
@@ -258,7 +281,7 @@ export function GameCard({
                   "transition-[box-shadow,background-color] duration-200", // Focused transition only for specific props
                   feedback === "correct" && "border-success",
                   feedback === "incorrect" && "border-destructive",
-                  !feedback && "border-border/50 focus:border-primary focus:ring-1 focus:ring-primary/20"
+                  !feedback && "border-border focus:border-primary focus:ring-1 focus:ring-primary/20"
                 )}
                 readOnly={feedback !== null || disableNext}
                 autoComplete="off"
@@ -270,96 +293,126 @@ export function GameCard({
             </div>
           )}
 
-          {feedback !== null && (
-            <ResultDisplay
-              isCorrect={feedback === "correct"}
-              expectedAnswer={displayRomaji || currentWord.romaji}
-              userAnswer={userInput}
-              t={t}
-              additionalInfo={
-                <div className="space-y-3 text-center">
-                  {feedback === "incorrect" && errorDetails && errorDetails.characters.length > 0 && (
-                    <div>
-                      <p className="text-xs text-muted-foreground mb-2">{t("yourAnswer") || "Your Answer"}</p>
-                      <div className="flex flex-wrap justify-center gap-1">
-                        {errorDetails.characters.map((char, idx) => (
-                          <div
-                            key={idx}
-                            className={cn(
-                              "flex flex-col items-center px-2 py-1 rounded-md text-sm font-mono bg-card border",
-                              char.isCorrect
-                                ? "text-success border-success"
-                                : "text-destructive border-destructive"
+          {feedback !== null && (() => {
+            const query = currentWord.kanji || currentWord.kana
+            const firstKanji = extractFirstKanji(currentWord.kanji)
+            const params = new URLSearchParams({ q: query, from: "words" })
+            if (firstKanji) params.set("kanji", firstKanji)
+            const analyzerHref = `/analyzer?${params.toString()}`
+            const hasErrors = feedback === "incorrect" && Boolean(errorDetails && errorDetails.characters.length > 0)
+            const hasDetails = hasErrors || Boolean(currentWord.meaning) || Boolean(currentWord.kanji)
+            const reviewQuestion: WordQuestion = { word: currentWord, options: null }
+            const inReviewDeck = isVocabularyWord && wordsDeck.has(reviewQuestion)
+            const resultActions = isVocabularyWord ? (
+              <>
+                <button
+                  type="button"
+                  aria-pressed={inReviewDeck}
+                  onClick={() => {
+                    const result = wordsDeck.toggle(reviewQuestion, "saved")
+                    announce(t(result.saved ? "reviewDeck.savedToReview" : "reviewDeck.removedFromReview"))
+                  }}
+                  className={cn(
+                    "inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition",
+                    inReviewDeck
+                      ? "border-primary bg-primary-soft text-primary-soft-foreground hover:bg-primary-soft"
+                      : "border-border bg-card/80 text-foreground hover:bg-secondary",
+                  )}
+                >
+                  <Bookmark className={cn("size-3.5", inReviewDeck && "fill-current")} aria-hidden="true" />
+                  <span>{t(inReviewDeck ? "reviewDeck.removeFromReview" : "reviewDeck.saveToReview")}</span>
+                </button>
+                <Link
+                  href={analyzerHref}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary bg-primary-soft px-3 text-xs font-semibold text-primary-soft-foreground transition hover:bg-primary-soft"
+                >
+                  <BookOpen className="size-3.5" aria-hidden="true" />
+                  <span>{t("studyBridge.inspectInAnalyzer")}</span>
+                </Link>
+                {currentWord.kanji && (
+                  <a
+                    href={`https://jisho.org/search/${encodeURIComponent(currentWord.kanji)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs text-muted-foreground transition hover:text-foreground hover:underline"
+                  >
+                    <span>{t("studyBridge.openInJisho")}</span>
+                    <span className="sr-only"> {t("common.opensInNewTab")}</span>
+                    <ExternalLink className="size-3" aria-hidden="true" />
+                  </a>
+                )}
+              </>
+            ) : undefined
+
+            return (
+              <ResultDisplay
+                isCorrect={feedback === "correct"}
+                expectedAnswer={displayRomaji || currentWord.romaji}
+                userAnswer={userInput}
+                speechText={query}
+                t={t}
+                additionalInfo={
+                  hasDetails && (
+                    <div className="space-y-3 text-center">
+                      {hasErrors && errorDetails && (
+                        <div>
+                          <p className="text-xs text-muted-foreground mb-2">{t("yourAnswer") || "Your Answer"}</p>
+                          <div className="flex flex-wrap justify-center gap-1">
+                            {errorDetails.characters.map((char, idx) => (
+                              <div
+                                key={idx}
+                                className={cn(
+                                  "flex flex-col items-center px-2 py-1 rounded-md text-sm font-mono bg-card border",
+                                  char.isCorrect
+                                    ? "text-success border-success"
+                                    : "text-destructive border-destructive"
+                                )}
+                              >
+                                <span lang="ja" className="text-lg">{char.kana}</span>
+                                <span className="break-all text-xs">
+                                  {char.userInput || "—"}
+                                  {!char.isCorrect && char.expectedRomaji[0] && (
+                                    <span className="text-foreground"> → {char.expectedRomaji[0]}</span>
+                                  )}
+                                </span>
+                              </div>
+                            ))}
+                            {errorDetails.extraInput && (
+                              <div className="flex flex-col items-center px-2 py-1 rounded-md text-sm font-mono bg-card text-destructive border border-destructive">
+                                <span className="text-lg">?</span>
+                                <span className="break-all text-xs">{errorDetails.extraInput}</span>
+                              </div>
                             )}
-                          >
-                            <span lang="ja" className="text-lg">{char.kana}</span>
-                            <span className="break-all text-xs">
-                              {char.userInput || "—"}
-                              {!char.isCorrect && char.expectedRomaji[0] && (
-                                <span className="text-foreground"> → {char.expectedRomaji[0]}</span>
-                              )}
-                            </span>
                           </div>
-                        ))}
-                        {errorDetails.extraInput && (
-                          <div className="flex flex-col items-center px-2 py-1 rounded-md text-sm font-mono bg-card text-destructive border border-destructive">
-                            <span className="text-lg">?</span>
-                            <span className="break-all text-xs">{errorDetails.extraInput}</span>
+                        </div>
+                      )}
+
+                      {currentWord.meaning && (() => {
+                        const resolvedMeaningLang = currentWord.meaningLang ?? normalizeLang(lang)
+                        const meaningLang = resolvedMeaningLang !== lang ? resolvedMeaningLang : undefined
+                        return (
+                          <div className={cn(hasErrors && "pt-2 border-t border-border/30")}>
+                            <p className="text-xs text-muted-foreground mb-1">{t("meaning")}</p>
+                            <p className="text-base text-foreground">
+                              <LangText lang={meaningLang}>{currentWord.meaning}</LangText>
+                            </p>
                           </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
+                        )
+                      })()}
 
-                  {currentWord.meaning && (
-                    <div className={cn(feedback === "incorrect" && errorDetails && errorDetails.characters.length > 0 && "pt-2 border-t border-border/30")}>
-                      <p className="text-xs text-muted-foreground mb-1">{t("meaning")}</p>
-                      <p className="text-base text-foreground">{currentWord.meaning}</p>
+                      {currentWord.kanji && (
+                        <div className={cn((hasErrors || currentWord.meaning) && "pt-2 border-t border-border/30")}>
+                          <p className="text-xs text-muted-foreground mb-1">{t("word")}</p>
+                          <p lang="ja" className="text-lg font-medium text-foreground">{currentWord.kanji}</p>
+                        </div>
+                      )}
                     </div>
-                  )}
-
-                  {currentWord.kanji && (
-                    <div className={cn(((feedback === "incorrect" && errorDetails && errorDetails.characters.length > 0) || currentWord.meaning) && "pt-2 border-t border-border/30")}>
-                      <p className="text-xs text-muted-foreground mb-1">{t("word")}</p>
-                      <p lang="ja" className="text-lg font-medium text-foreground">{currentWord.kanji}</p>
-                    </div>
-                  )}
-
-                  {(() => {
-                    const query = currentWord.kanji || currentWord.kana
-                    const firstKanji = extractFirstKanji(currentWord.kanji)
-                    const params = new URLSearchParams({ q: query, from: "words" })
-                    if (firstKanji) params.set("kanji", firstKanji)
-                    const analyzerHref = `/analyzer?${params.toString()}`
-                    return (
-                      <div className="flex flex-wrap items-center justify-center gap-2 pt-2 border-t border-border/30">
-                        <SpeakButton text={query} showLabel className="border border-border bg-card/80" />
-                        <Link
-                          href={analyzerHref}
-                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary/35 bg-primary-soft px-3 text-xs font-semibold text-primary-soft-foreground transition hover:bg-primary-soft"
-                        >
-                          <BookOpen className="size-3.5" aria-hidden="true" />
-                          <span>{t("studyBridge.inspectInAnalyzer")}</span>
-                        </Link>
-                        {currentWord.kanji && (
-                          <a
-                            href={`https://jisho.org/search/${encodeURIComponent(currentWord.kanji)}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs text-muted-foreground transition hover:text-foreground hover:underline"
-                          >
-                            <span>{t("studyBridge.openInJisho")}</span>
-                            <span className="sr-only"> {t("common.opensInNewTab")}</span>
-                            <ExternalLink className="size-3" aria-hidden="true" />
-                          </a>
-                        )}
-                      </div>
-                    )
-                  })()}
-                </div>
-              }
-            />
-          )}
+                  )
+                }
+                actions={resultActions}
+              />
+            )
+          })()}
 
           <ActionBar
             showResult={feedback !== null}

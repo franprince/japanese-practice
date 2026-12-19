@@ -144,14 +144,13 @@ export function createOriginCache<T>(options: OriginCacheOptions<T>): OriginCach
           return result
         }),
       }
-      // Prevent unhandled rejection if all waiters detach before settlement.
-      entry.promise.catch(() => {})
       inFlight.set(key, entry)
+      // The catch keeps a loader rejection from surfacing as unhandled; waiters still see it on entry.promise.
       void entry.promise.finally(() => {
         if (inFlight.get(key) === entry) {
           inFlight.delete(key)
         }
-      })
+      }).catch(() => {})
       flight = entry
     }
 
@@ -231,6 +230,11 @@ export function createOriginCache<T>(options: OriginCacheOptions<T>): OriginCach
 
   activeCaches.add(cache)
   return cache
+}
+
+/** Empty `no-store` response returned when the client aborts a cached Reader API request. */
+export function abortedResponse(): Response {
+  return Response.json({}, { headers: { 'Cache-Control': 'no-store' } })
 }
 
 /** Clears all registered Reader API origin caches. Intended for unit tests. */

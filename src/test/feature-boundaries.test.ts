@@ -23,8 +23,8 @@ const codes = (files: Record<string, string>) => analyze(files).map(diagnostic =
 describe("Words boundary checker fixtures", () => {
     test("accepts public aliases, relative/explicit entry points, same-feature leaves and colocated tests", () => {
         expect(analyze({
-            "app/words/page.tsx": `import { GameCard } from "@/components/words"; import type { Word } from "../../src/lib/japanese/words/index.ts"; import { metadata } from "@/lib/japanese/wordsets/build"`,
-            [`${ui}/index.ts`]: `export { GameCard } from "./game-card"`,
+            "app/words/page.tsx": `import { WordsPracticeClient } from "@/components/words/words-practice-client"; import type { Word } from "../../src/lib/japanese/words/index.ts"; import { metadata } from "@/lib/japanese/wordsets/build"`,
+            [`${ui}/words-practice-client.tsx`]: `import { GameCard } from "./game-card"; export const WordsPracticeClient = GameCard`,
             [`${ui}/game-card.tsx`]: `import { select } from "@/lib/japanese/words"; export const GameCard = select`,
             [`${domain}/index.ts`]: `export { select } from "./selection"; export type { Word } from "@/types/japanese"`,
             [`${domain}/selection.ts`]: `import { filter } from "./filtering"; import { acquire } from "../wordsets"; export const select = () => filter(acquire())`,

@@ -17,3 +17,7 @@ export function downloadJMdict(options: {
   maxCompressedBytes?: number
 }): Promise<{ bytes: number; sha256: string }>
 export function decompressJMdict(path: string, maxOutputLength?: number): string
+export function normalizeGlossTrimmed(g: string): string
+export function buildPreNormalizedGlosses(
+  rawWords: [string[], string[], [string[], string[], string[]][], number, string, string[]?][],
+): string[][][]

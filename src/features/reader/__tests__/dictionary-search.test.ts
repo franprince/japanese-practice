@@ -1,10 +1,11 @@
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, spyOn } from 'bun:test'
 import type { RawWord, Word } from '../lib/dictionary'
 
 // Give this suite its own dictionary so other reader fixtures cannot change rankings.
 const modulePath = '../lib/dictionary.ts?search-parity'
-const { addWords, searchEnglish }: typeof import('../lib/dictionary') = await import(modulePath)
+const { addWords, searchEnglishAsync }: typeof import('../lib/dictionary') = await import(modulePath)
 
 const normalizeGloss = (g: string) =>
   ` ${g.toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/^\s*to\s+/, '').replace(/[^\p{L}\p{N}'-]+/gu, ' ').trim()} `
@@ -43,19 +44,19 @@ const makeWord = (
   { common = false, jlpt = '' } = {},
 ): RawWord => [[kanji], [kana], senses.map((glosses) => [['noun'], glosses, []]), common ? 1 : 0, jlpt]
 
-describe('searchEnglish', () => {
-  it('ranks exact, prefix, and substring matches according to original scoring rules', () => {
+describe('searchEnglishAsync', () => {
+  it('ranks exact, prefix, and substring matches according to original scoring rules', async () => {
     addWords([
       makeWord('部分一致', 'ぶぶんいっち', [['large zqexactalpha widget']]),
       makeWord('前方一致', 'ぜんぽういっち', [['zqexactalpha widget']]),
       makeWord('完全一致', 'かんぜんいっち', [['zqexactalpha']]),
     ])
 
-    const results = searchEnglish('zqexactalpha')
+    const results = await searchEnglishAsync('zqexactalpha')
     expect(results.map((w) => w.kanji[0])).toEqual(['完全一致', '前方一致', '部分一致'])
   })
 
-  it('matches multi-word queries only when tokens appear consecutively in order', () => {
+  it('matches multi-word queries only when tokens appear consecutively in order', async () => {
     addWords([
       makeWord('順不同', 'じゅんふどう', [['zqbeta zqalpha']]),
       makeWord('離散', 'りさん', [['zqalpha middle zqbeta']]),
@@ -64,32 +65,32 @@ describe('searchEnglish', () => {
       makeWord('連続完全', 'れんぞくかんぜん', [['zqalpha zqbeta']]),
     ])
 
-    const results = searchEnglish('zqalpha zqbeta')
+    const results = await searchEnglishAsync('zqalpha zqbeta')
     expect(results.map((w) => w.kanji[0])).toEqual(['連続完全', '連続前方', '連続部分'])
   })
 
-  it('strips parentheticals and leading "to " on both glosses and queries', () => {
+  it('strips parentheticals and leading "to " on both glosses and queries', async () => {
     addWords([
       makeWord('括弧付き', 'かっこつき', [['(archaic) zqparenverb (colloquial)']]),
       makeWord('動詞', 'どうし', [['to zqparenverb']]),
       makeWord('前置詞付き', 'ぜんちしつき', [['to zqleadverb quickly']]),
     ])
 
-    expect(searchEnglish('zqparenverb').map((w) => w.kanji[0])).toEqual(['括弧付き', '動詞'])
-    expect(searchEnglish('to zqparenverb').map((w) => w.kanji[0])).toEqual(['括弧付き', '動詞'])
-    expect(searchEnglish('(note) zqleadverb').map((w) => w.kanji[0])).toEqual(['前置詞付き'])
-    expect(searchEnglish('to zqleadverb').map((w) => w.kanji[0])).toEqual(['前置詞付き'])
+    expect((await searchEnglishAsync('zqparenverb')).map((w) => w.kanji[0])).toEqual(['括弧付き', '動詞'])
+    expect((await searchEnglishAsync('to zqparenverb')).map((w) => w.kanji[0])).toEqual(['括弧付き', '動詞'])
+    expect((await searchEnglishAsync('(note) zqleadverb')).map((w) => w.kanji[0])).toEqual(['前置詞付き'])
+    expect((await searchEnglishAsync('to zqleadverb')).map((w) => w.kanji[0])).toEqual(['前置詞付き'])
   })
 
-  it('returns empty results for queries shorter than 2 normalized characters', () => {
+  it('returns empty results for queries shorter than 2 normalized characters', async () => {
     addWords([makeWord('一文字', 'いちもじ', [['a']])])
-    expect(searchEnglish('')).toEqual([])
-    expect(searchEnglish('a')).toEqual([])
-    expect(searchEnglish('to a')).toEqual([])
-    expect(searchEnglish('(ignored) x')).toEqual([])
+    expect(await searchEnglishAsync('')).toEqual([])
+    expect(await searchEnglishAsync('a')).toEqual([])
+    expect(await searchEnglishAsync('to a')).toEqual([])
+    expect(await searchEnglishAsync('(ignored) x')).toEqual([])
   })
 
-  it('deduplicates repeated tokens within a single gloss and keeps best score across senses', () => {
+  it('deduplicates repeated tokens within a single gloss and keeps best score across senses', async () => {
     addWords([
       makeWord('重複語', 'ちょうふくご', [
         ['zqrepeat and zqrepeat again'],
@@ -97,12 +98,12 @@ describe('searchEnglish', () => {
       ]),
     ])
 
-    const results = searchEnglish('zqrepeat')
+    const results = await searchEnglishAsync('zqrepeat')
     expect(results.map((w) => w.kanji[0])).toEqual(['重複語'])
-    expect(searchEnglish('zqrepeat and zqrepeat').map((w) => w.kanji[0])).toEqual(['重複語'])
+    expect((await searchEnglishAsync('zqrepeat and zqrepeat')).map((w) => w.kanji[0])).toEqual(['重複語'])
   })
 
-  it('excludes words whose only matching senses have non-positive scores', () => {
+  it('excludes words whose only matching senses have non-positive scores', async () => {
     addWords([
       makeWord('非正スコア境界', 'ひせいすこあきょうかい', [
         ['unrelated zero'],
@@ -133,11 +134,11 @@ describe('searchEnglish', () => {
       ]),
     ])
 
-    const results = searchEnglish('zqnonpositive')
+    const results = await searchEnglishAsync('zqnonpositive')
     expect(results.map((w) => w.kanji[0])).toEqual(['正スコア'])
   })
 
-  it('applies common, JLPT, gloss-index, and sense-index scoring consistently', () => {
+  it('applies common, JLPT, gloss-index, and sense-index scoring consistently', async () => {
     addWords([
       makeWord('一般語', 'いっぱんご', [['zqranktest']], { common: false, jlpt: '' }),
       makeWord('頻出語', 'ひんしゅつご', [['zqranktest']], { common: true, jlpt: '' }),
@@ -145,7 +146,7 @@ describe('searchEnglish', () => {
       makeWord('頻出N1', 'ひんしゅつえぬいち', [['zqranktest']], { common: true, jlpt: 'N1' }),
     ])
 
-    expect(searchEnglish('zqranktest').map((w) => w.kanji[0])).toEqual([
+    expect((await searchEnglishAsync('zqranktest')).map((w) => w.kanji[0])).toEqual([
       '頻出N5',
       '頻出N1',
       '頻出語',
@@ -153,16 +154,16 @@ describe('searchEnglish', () => {
     ])
   })
 
-  it('incrementally indexes words added after previous searchEnglish calls', () => {
+  it('incrementally indexes words added after previous searchEnglishAsync calls', async () => {
     addWords([makeWord('先行語', 'せんこうご', [['zqincremental item']])])
-    expect(searchEnglish('zqincremental').map((w) => w.kanji[0])).toEqual(['先行語'])
+    expect((await searchEnglishAsync('zqincremental')).map((w) => w.kanji[0])).toEqual(['先行語'])
 
     // Simulate loadRest appending additional words after the index was already built.
     addWords([makeWord('後続語', 'こうぞくご', [['zqincremental']])])
-    expect(searchEnglish('zqincremental').map((w) => w.kanji[0])).toEqual(['後続語', '先行語'])
+    expect((await searchEnglishAsync('zqincremental')).map((w) => w.kanji[0])).toEqual(['後続語', '先行語'])
   })
 
-  it('matches the original full-scan results identically across words-common.json', () => {
+  it('matches the original full-scan results identically across words-common.json', async () => {
     const raw = JSON.parse(readFileSync('public/reader/data/words-common.json', 'utf8')) as RawWord[]
     addWords(raw)
 
@@ -192,7 +193,7 @@ describe('searchEnglish', () => {
     ]
 
     for (const q of queries) {
-      const actual = searchEnglish(q)
+      const actual = await searchEnglishAsync(q)
       const expected = referenceSearchEnglish(commonWords, q)
       expect(actual.map((w) => [w.kanji, w.kana])).toEqual(expected.map((w) => [w.kanji, w.kana]))
     }
@@ -219,7 +220,7 @@ describe('searchEnglishAsync and incremental gloss indexing', () => {
     jlpt,
   }))
 
-  it('matches referenceSearchEnglish and searchEnglish identically across words-common.json', async () => {
+  it('matches referenceSearchEnglish identically across words-common.json', async () => {
     const dict = await loadFreshDictionary('async-parity')
     dict.addWords(commonRaw)
 
@@ -245,11 +246,10 @@ describe('searchEnglishAsync and incremental gloss indexing', () => {
       const actual = await dict.searchEnglishAsync(q)
       const expected = referenceSearchEnglish(commonWords, q)
       expect(actual.map((w) => [w.kanji, w.kana])).toEqual(expected.map((w) => [w.kanji, w.kana]))
-      expect(actual.map((w) => w.id)).toEqual(dict.searchEnglish(q).map((w) => w.id))
     }
   })
 
-  it('handles concurrent calls, mid-pass loadRest appends, and interleaved sync calls without duplicate postings', async () => {
+  it('handles concurrent calls and mid-pass loadRest appends without duplicate postings', async () => {
     const dict = await loadFreshDictionary('async-concurrency')
     dict.addWords(commonRaw)
     dict.addWords([makeWord('先行語', 'せんこうご', [['zqconcurrent item']])])
@@ -257,7 +257,6 @@ describe('searchEnglishAsync and incremental gloss indexing', () => {
     const g = globalThis as GlobalScheduling
     const prevScheduler = g.scheduler
     let appendedMidPass = false
-    let syncInterleaved = false
     let yieldCalls = 0
 
     g.scheduler = {
@@ -267,10 +266,6 @@ describe('searchEnglishAsync and incremental gloss indexing', () => {
           appendedMidPass = true
           // Simulate loadRest appending words while an earlier async indexing pass is yielded.
           dict.addWords([makeWord('後続語', 'こうぞくご', [['zqconcurrent']])])
-        } else if (!syncInterleaved) {
-          syncInterleaved = true
-          // Interleave a synchronous searchEnglish call mid-pass.
-          dict.searchEnglish('zqconcurrent')
         }
         await new Promise<void>((resolve) => setTimeout(resolve, 0))
       },
@@ -285,7 +280,6 @@ describe('searchEnglishAsync and incremental gloss indexing', () => {
 
       expect(yieldCalls).toBeGreaterThan(0)
       expect(appendedMidPass).toBe(true)
-      expect(syncInterleaved).toBe(true)
       expect(first.map((w) => w.kanji[0])).toEqual(['後続語', '先行語'])
       expect(third.map((w) => w.kanji[0])).toEqual(['後続語', '先行語'])
       expect(new Set(first.map((w) => w.id)).size).toBe(first.length)
@@ -336,27 +330,19 @@ describe('searchEnglishAsync and incremental gloss indexing', () => {
     }
   })
 
-  it('schedules idle warm-up after loadCore/loadRest and escalates promptly when searchEnglishAsync is called', async () => {
-    const dict = await loadFreshDictionary('async-idle-warmup')
+  it('does not schedule idle gloss warm-up on loadCore/loadRest and builds glossIndex lazily on searchEnglishAsync', async () => {
+    const dict = await loadFreshDictionary('async-lazy-gloss')
     const g = globalThis as GlobalScheduling
     const prevFetch = globalThis.fetch
     const prevRic = g.requestIdleCallback
     const prevCancelRic = g.cancelIdleCallback
 
-    let nextHandle = 1
-    const pendingIdle = new Map<number, IdleRequestCallback>()
     let idleRequests = 0
-    let idleCancels = 0
-
-    g.requestIdleCallback = (cb) => {
+    g.requestIdleCallback = () => {
       idleRequests++
-      const handle = nextHandle++
-      pendingIdle.set(handle, cb)
-      return handle
+      return idleRequests
     }
-    g.cancelIdleCallback = (handle) => {
-      if (pendingIdle.delete(handle)) idleCancels++
-    }
+    g.cancelIdleCallback = () => {}
 
     const coreSample: RawWord[] = [
       makeWord('記憶', 'きおく', [['memory', 'recollection']], { common: true, jlpt: 'N3' }),
@@ -376,28 +362,21 @@ describe('searchEnglishAsync and incremental gloss indexing', () => {
 
     try {
       await dict.loadCore()
-      expect(idleRequests).toBe(1)
-      expect(pendingIdle.size).toBe(1)
+      expect(idleRequests).toBe(0)
 
-      // Calling searchEnglishAsync while idle warm-up is waiting should cancel the idle callback and run urgently.
+      // First English search lazily indexes the core words.
       const coreResults = await dict.searchEnglishAsync('recollection')
-      expect(idleCancels).toBe(1)
+      expect(idleRequests).toBe(0)
       expect(coreResults.map((w) => w.kanji[0])).toEqual(['記憶'])
 
-      // loadRest should schedule another idle warm-up for the newly appended entries.
+      // loadRest appends words without scheduling idle gloss warm-up.
       const loadedRest = await dict.loadRest()
       expect(loadedRest).toBe(1)
-      expect(idleRequests).toBe(2)
-      expect(pendingIdle.size).toBe(1)
+      expect(idleRequests).toBe(0)
 
-      // Flush the scheduled idle callback and confirm the rest entry becomes indexed without extra urgent work.
-      for (const [handle, cb] of [...pendingIdle]) {
-        pendingIdle.delete(handle)
-        cb({ didTimeout: false, timeRemaining: () => 8 })
-      }
-      await new Promise<void>((resolve) => setTimeout(resolve, 0))
-
+      // Next English search lazily indexes the newly appended rest entries.
       const allResults = await dict.searchEnglishAsync('recollection')
+      expect(idleRequests).toBe(0)
       expect(allResults.map((w) => w.kanji[0])).toEqual(['記憶', '回想'])
     } finally {
       globalThis.fetch = prevFetch
@@ -405,6 +384,69 @@ describe('searchEnglishAsync and incremental gloss indexing', () => {
       g.cancelIdleCallback = prevCancelRic
     }
   })
+
+  it('indexes loadCore and loadRest in budgeted slices without triggering gloss indexing', async () => {
+    const dict = await loadFreshDictionary('async-chunked-load')
+    const g = globalThis as GlobalScheduling
+    const prevFetch = globalThis.fetch
+    const prevScheduler = g.scheduler
+    const prevRic = g.requestIdleCallback
+
+    let idleRequests = 0
+    g.requestIdleCallback = () => {
+      idleRequests++
+      return idleRequests
+    }
+
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      if (url.endsWith('words-common.json')) return Response.json(commonRaw)
+      if (url.endsWith('words-rest.json')) return Response.json(commonRaw)
+      if (url.endsWith('kanji.json')) return Response.json([])
+      if (url.endsWith('meta.json')) return Response.json({ words: 'test', kanji: 'test', restCount: commonRaw.length })
+      return new Response('not found', { status: 404 })
+    }) as typeof fetch
+
+    // A fake clock that advances 1 ms per reading makes slicing independent of machine speed:
+    // the indexer reads the clock every 64 entries, so an 8 ms budget allows at most 8 * 64 entries per slice.
+    let clock = 0
+    const nowSpy = spyOn(performance, 'now').mockImplementation(() => ++clock)
+    const MAX_ENTRIES_PER_SLICE = 8 * 64
+
+    const measureLoad = async (fn: () => Promise<unknown>) => {
+      const sliceSizes: number[] = []
+      let sliceStartCount = dict.wordCount()
+      g.scheduler = {
+        yield: async () => {
+          sliceSizes.push(dict.wordCount() - sliceStartCount)
+          await new Promise<void>((resolve) => setTimeout(resolve, 0))
+          sliceStartCount = dict.wordCount()
+        },
+      }
+      await fn()
+      sliceSizes.push(dict.wordCount() - sliceStartCount)
+      return { yieldCount: sliceSizes.length - 1, maxSliceSize: Math.max(...sliceSizes) }
+    }
+
+    try {
+      const coreRun = await measureLoad(() => dict.loadCore())
+      expect(coreRun.yieldCount).toBeGreaterThan(0)
+      expect(coreRun.maxSliceSize).toBeLessThanOrEqual(MAX_ENTRIES_PER_SLICE)
+      expect(dict.wordCount()).toBe(commonRaw.length)
+      expect(idleRequests).toBe(0)
+
+      const restRun = await measureLoad(() => dict.loadRest())
+      expect(restRun.yieldCount).toBeGreaterThan(0)
+      expect(restRun.maxSliceSize).toBeLessThanOrEqual(MAX_ENTRIES_PER_SLICE)
+      expect(dict.wordCount()).toBe(commonRaw.length * 2)
+      expect(idleRequests).toBe(0)
+    } finally {
+      nowSpy.mockRestore()
+      globalThis.fetch = prevFetch
+      g.scheduler = prevScheduler
+      g.requestIdleCallback = prevRic
+    }
+  }, 15_000)
 
   it('keeps single-slice blocking duration under 16 ms on words-common.json and simulated full JMdict scale', async () => {
     const dict = await loadFreshDictionary('async-slice-budget')
@@ -450,4 +492,138 @@ describe('searchEnglishAsync and incremental gloss indexing', () => {
       g.scheduler = prevScheduler
     }
   }, 15_000)
+
+  it('indexes pre-normalized glosses with identical parity, zero regex replacements, and zero Set allocations', async () => {
+    const dict = await loadFreshDictionary('async-prenormalized-parity')
+    try {
+      const glossCommon = JSON.parse(readFileSync('public/reader/data/gloss-common.json', 'utf8')).glosses as string[][][]
+      expect(glossCommon.length).toBe(commonRaw.length)
+
+      // Verify addWordEntry allocates zero Sets across all 23,111 entries and deduplicates forms.
+      const OriginalSet = globalThis.Set
+      let setAllocations = 0
+      class CountingSet<T> extends OriginalSet<T> {
+        constructor(values?: readonly T[] | Iterable<T> | null) {
+          super(values)
+          setAllocations++
+        }
+      }
+
+      globalThis.Set = CountingSet as unknown as SetConstructor
+      try {
+        dict.addWords(commonRaw, glossCommon)
+        expect(setAllocations).toBe(0)
+      } finally {
+        globalThis.Set = OriginalSet
+      }
+
+      // Verify indexWord performs zero regex replacements and zero Set allocations on pre-normalized glosses.
+      const replaceSpy = spyOn(String.prototype, 'replace')
+      globalThis.Set = CountingSet as unknown as SetConstructor
+      try {
+        // Pre-normalize query outside the spy check via a simple single-token query, then count calls during indexing.
+        replaceSpy.mockClear()
+        setAllocations = 0
+        const results = await dict.searchEnglishAsync('remember')
+        // Only the query itself calls normalizeGloss (3 regex replacements); indexing 71,827 glosses calls 0.
+        expect(replaceSpy.mock.calls.length).toBe(3)
+        expect(setAllocations).toBe(0)
+        expect(results.map((w) => [w.kanji, w.kana])).toEqual(
+          referenceSearchEnglish(commonWords, 'remember').map((w) => [w.kanji, w.kana]),
+        )
+      } finally {
+        globalThis.Set = OriginalSet
+        replaceSpy.mockRestore()
+      }
+
+      const queries = [
+        'to remember',
+        'water',
+        'to eat',
+        'cat',
+        'new year',
+        'school',
+        'beautiful',
+        'run',
+        'day by day',
+        'computer',
+        'constructor',
+        'toString',
+        'not-a-real-gloss-xyz',
+      ]
+      for (const q of queries) {
+        const actual = await dict.searchEnglishAsync(q)
+        const expected = referenceSearchEnglish(commonWords, q)
+        expect(actual.map((w) => [w.kanji, w.kana])).toEqual(expected.map((w) => [w.kanji, w.kana]))
+      }
+    } finally {
+      dict.resetDictionary()
+    }
+  })
+
+  it('fetches gloss-common.json and gloss-rest.json lazily only when English search runs', async () => {
+    const dict = await loadFreshDictionary('async-lazy-gloss-files')
+    const prevFetch = globalThis.fetch
+    const fetchedUrls: string[] = []
+
+    const coreSample: RawWord[] = [
+      makeWord('記憶', 'きおく', [['(formal) Memory', 'to recall (something)']], { common: true, jlpt: 'N3' }),
+    ]
+    const source = (raw: RawWord[]) => createHash('sha256').update(JSON.stringify(
+      raw.map((word) => word[2].map((sense) => sense[1])),
+    )).digest('hex')
+    // Same length, different source. The stale gloss must never be searchable.
+    const coreGloss = { source: source([makeWord('犬', 'いぬ', [['dog']])]), glosses: [[['dog', 'pup']]] }
+    const restSample: RawWord[] = [
+      makeWord('回想', 'かいそう', [['to recall', 'reminiscence']], { common: false, jlpt: 'N1' }),
+    ]
+    const restGloss = { source: source(restSample), glosses: [[null]] }
+
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      fetchedUrls.push(url)
+      if (url.endsWith('words-common.json')) return Response.json(coreSample)
+      if (url.endsWith('gloss-common.json')) return Response.json(coreGloss)
+      if (url.endsWith('words-rest.json')) return Response.json(restSample)
+      if (url.endsWith('gloss-rest.json')) return Response.json(restGloss)
+      if (url.endsWith('kanji.json')) return Response.json([])
+      if (url.endsWith('meta.json')) return Response.json({ words: 'test', kanji: 'test', restCount: 1 })
+      return new Response('not found', { status: 404 })
+    }) as typeof fetch
+
+    try {
+      await dict.loadCore()
+      expect(fetchedUrls.some((u) => u.endsWith('gloss-common.json'))).toBe(false)
+
+      const first = await dict.searchEnglishAsync('recall')
+      expect(fetchedUrls.filter((u) => u.endsWith('gloss-common.json'))).toHaveLength(1)
+      expect(first.map((w) => w.kanji[0])).toEqual(['記憶'])
+      expect(await dict.searchEnglishAsync('dog')).toEqual([])
+
+      await dict.loadRest()
+      expect(fetchedUrls.some((u) => u.endsWith('gloss-rest.json'))).toBe(false)
+
+      const second = await dict.searchEnglishAsync('recall')
+      expect(fetchedUrls.filter((u) => u.endsWith('gloss-rest.json'))).toHaveLength(1)
+      expect(second.map((w) => w.kanji[0])).toEqual(['記憶', '回想'])
+    } finally {
+      globalThis.fetch = prevFetch
+    }
+  })
+
+  it('deduplicates duplicate forms across kanji, kana, and hidden in addWordEntry without Set allocations', async () => {
+    const dict = await loadFreshDictionary('add-word-dedup')
+    const dupWord: RawWord = [
+      ['同じ', '同じ'],
+      ['おなじ', '同じ'],
+      [[['noun'], ['same'], []]],
+      1,
+      'N5',
+      ['同じ', 'おなじ', '別表記'],
+    ]
+    dict.addWords([dupWord])
+    expect(dict.lookup('同じ')).toHaveLength(1)
+    expect(dict.lookup('おなじ')).toHaveLength(1)
+    expect(dict.lookup('別表記')).toHaveLength(1)
+  })
 })

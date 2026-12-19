@@ -1,6 +1,7 @@
 "use client"
 
 import {
+  Fragment,
   createContext,
   useCallback,
   useContext,
@@ -8,9 +9,16 @@ import {
   type HTMLAttributes,
   type ReactNode,
 } from "react"
+import { LangText } from "@/components/ui/lang-text"
 
 type LivePoliteness = "polite" | "assertive"
-export type AnnounceFn = (message: string, politeness?: LivePoliteness) => void
+export interface LiveAnnouncementSegment {
+  text: string
+  lang?: string
+}
+export type LiveAnnouncementPart = string | LiveAnnouncementSegment
+export type LiveAnnouncement = string | readonly LiveAnnouncementPart[]
+export type AnnounceFn = (message: LiveAnnouncement, politeness?: LivePoliteness) => void
 
 interface ChannelState {
   slots: [ReactNode, ReactNode]
@@ -23,12 +31,51 @@ const initialChannel = (): ChannelState => ({ slots: [null, null], turn: 1, sequ
 
 const LiveAnnouncerContext = createContext<AnnounceFn>(() => {})
 
+function normalizeAnnouncement(rawMessage: LiveAnnouncement): {
+  dedupeKey: string
+  render: (sequence: number) => ReactNode
+} | null {
+  if (typeof rawMessage === "string") {
+    const message = rawMessage.trim()
+    if (!message) return null
+    return {
+      dedupeKey: message,
+      render: (sequence) => <span key={sequence}>{message}</span>,
+    }
+  }
+
+  const parts = rawMessage
+    .map((part): LiveAnnouncementSegment => (typeof part === "string" ? { text: part } : part))
+    .filter((part) => part.text.length > 0)
+
+  const dedupeKey = parts.map((part) => part.text).join("").trim()
+  if (!dedupeKey) return null
+
+  return {
+    dedupeKey,
+    render: (sequence) => (
+      <span key={sequence}>
+        {parts.map((part, index) => {
+          const lang = part.lang?.trim()
+          return lang ? (
+            <LangText key={index} lang={lang}>
+              {part.text}
+            </LangText>
+          ) : (
+            <Fragment key={index}>{part.text}</Fragment>
+          )
+        })}
+      </span>
+    ),
+  }
+}
+
 export function LiveAnnouncerProvider({ children }: { children: ReactNode }) {
   const [polite, setPolite] = useState<ChannelState>(initialChannel)
   const [assertive, setAssertive] = useState<ChannelState>(initialChannel)
   const announce = useCallback<AnnounceFn>((rawMessage, politeness = "polite") => {
-    const message = rawMessage.trim()
-    if (!message) return
+    const normalized = normalizeAnnouncement(rawMessage)
+    if (!normalized) return
 
     const setChannel = politeness === "assertive" ? setAssertive : setPolite
 
@@ -38,9 +85,9 @@ export function LiveAnnouncerProvider({ children }: { children: ReactNode }) {
       // Preserve simultaneous distinct messages. A new child also makes A → B → A
       // a DOM mutation without scheduling work during a React state update.
       const sequence = previous.sequence + 1
-      if (previous.last === message) slots[previous.turn] = null
-      slots[turn] = <span key={sequence}>{message}</span>
-      return { slots, turn, sequence, last: message }
+      if (previous.last === normalized.dedupeKey) slots[previous.turn] = null
+      slots[turn] = normalized.render(sequence)
+      return { slots, turn, sequence, last: normalized.dedupeKey }
     })
   }, [])
 

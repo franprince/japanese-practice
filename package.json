@@ -10,6 +10,7 @@
     "typecheck": "rm -rf .next/types .next/dev/types && bun --bun next typegen && tsc --noEmit",
     "check:boundaries": "bun scripts/check-feature-boundaries.ts",
     "check:head-css": "bun scripts/check-head-css.ts",
+    "check:live-regions": "bun scripts/check-live-regions.ts",
     "test": "bun run test:unit",
     "test:unit": "bun test src",
     "test:e2e": "node node_modules/@playwright/test/cli.js test",
@@ -73,7 +74,6 @@
     "postcss": "^8.5",
     "semantic-release": "^25.0.2",
     "tailwindcss": "^4.1.9",
-    "turbo": "2.11.14",
     "tw-animate-css": "1.3.3",
     "typescript": "^5",
     "typescript-eslint": "^8.54.0"

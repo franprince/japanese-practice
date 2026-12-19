@@ -141,6 +141,8 @@ describe("SessionSummaryCard focus management", () => {
     )
     const heading = getByRole("heading", { level: 2, name: "Session complete" })
     expect(heading.getAttribute("tabindex")).toBe("-1")
+    expect(heading.className).toContain("inline-block")
+    expect(heading.className).toContain("max-w-full")
     expect(document.activeElement).toBe(heading)
   })
 })

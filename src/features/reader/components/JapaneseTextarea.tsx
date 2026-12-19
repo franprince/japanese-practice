@@ -1,6 +1,7 @@
 'use client'
 // A textarea with a romaji input method, like the one in Google Translate: typed romaji becomes kana,
 // Space converts the kana to kanji, and ↓/↑ (or Space) step through the other spellings of a phrase.
+import { useAnnounce } from '@/components/ui/live-region'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type RefObject, type TextareaHTMLAttributes } from 'react'
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
@@ -44,6 +45,8 @@ function savePicks(c: Conversion) {
 /** Finishes the romaji still waiting for a letter: a final n becomes ん. */
 const finish = (kana: string) => toKana(kana)
 
+export type TextChangeSource = 'discrete' | 'typing'
+
 export function JapaneseTextarea({
   value,
   onValueChange,
@@ -53,14 +56,16 @@ export function JapaneseTextarea({
   ...props
 }: {
   value: string
-  onValueChange: (value: string) => void
+  onValueChange: (value: string, source?: TextChangeSource) => void
   ime: boolean
   textareaRef: RefObject<HTMLTextAreaElement | null>
   className?: string
 } & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'>) {
   const { t } = useI18n()
+  const announce = useAnnounce()
   const pending = useRef<Pending | undefined>(undefined)
   const caret = useRef<number | undefined>(undefined)
+  const pasted = useRef(false)
   // The kana typed with the input method and not yet committed, then its conversion.
   const [composition, setComposition] = useState<Range>()
   const [conversion, setConversion] = useState<Conversion>()
@@ -128,6 +133,7 @@ export function JapaneseTextarea({
     pending.current = undefined
     const id = ++request.current
     setConverting(true)
+    announce(t('reader.ime.converting'))
     convertKana(kana).then(
       (phrases) => {
         if (id !== request.current) return
@@ -178,6 +184,7 @@ export function JapaneseTextarea({
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    pasted.current = false
     props.onKeyDown?.(e)
     if (!ime || e.nativeEvent.isComposing || e.ctrlKey || e.metaKey || e.altKey) return
     if (conversion) {
@@ -224,6 +231,11 @@ export function JapaneseTextarea({
   const onChange = (e: ChangeEvent<HTMLTextAreaElement>) => {
     const el = e.target
     const native = e.nativeEvent as InputEvent
+    const isPaste =
+      native.inputType === 'insertFromPaste' ||
+      native.inputType === 'insertFromPasteAsQuotation' ||
+      pasted.current
+    pasted.current = false
     if (conversion) {
       savePicks(conversion)
       setConversion(undefined)
@@ -249,7 +261,7 @@ export function JapaneseTextarea({
     } else {
       setComposition(undefined)
     }
-    onValueChange(el.value)
+    onValueChange(el.value, isPaste ? 'discrete' : 'typing')
   }
 
   // The candidate list (or, while typing, a hint that kana can become kanji) sits under the marked
@@ -310,6 +322,10 @@ export function JapaneseTextarea({
         ref={textareaRef}
         value={value}
         onChange={onChange}
+        onPaste={(e) => {
+          props.onPaste?.(e)
+          if (!e.defaultPrevented) pasted.current = true
+        }}
         onKeyDown={onKeyDown}
         onScroll={syncScroll}
         onMouseDown={(e) => {
@@ -352,7 +368,7 @@ export function JapaneseTextarea({
           onMouseDown={(e) => e.preventDefault()}
         >
           {!phrase ? (
-            <p role="status" className="px-2 py-1 text-sm text-muted-foreground">{t('reader.ime.converting')}</p>
+            <p className="px-2 py-1 text-sm text-muted-foreground">{t('reader.ime.converting')}</p>
           ) : (
             <>
               <div id="ime-candidates" role="listbox" aria-label={t('reader.ime.conversions')}>
