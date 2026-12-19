@@ -11,11 +11,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
+import { LangText } from "@/components/ui/lang-text"
 import { useAnnounce } from "@/components/ui/live-region"
 import { useReviewDeck, type ReviewDeckEntry } from "@/hooks/use-review-deck"
 import { useI18n, type Language } from "@/lib/i18n"
 import type { ReviewDeckKind, ReviewItemSource } from "@/lib/review-deck"
 import type { WordQuestion } from "@/lib/japanese/words"
+import { normalizeLang } from "@/lib/japanese/wordsets"
 import type { KanjiEntry } from "@/types/japanese"
 import { cn } from "@/lib/core"
 
@@ -30,9 +32,19 @@ export interface ReviewDeckManagerDialogProps {
   onStartReview?: (kind: ReviewDeckKind) => void
 }
 
-function resolveKanjiMeaning(entry: KanjiEntry, lang: Language): string | undefined {
-  if (lang === "es") return entry.meaning_es || entry.meaning_en
-  return entry.meaning_en || entry.meaning_es
+function resolveKanjiMeaning(entry: KanjiEntry, lang: Language): { text?: string; lang?: Language } {
+  if (lang === "es") {
+    if (entry.meaning_es) return { text: entry.meaning_es }
+    if (entry.meaning_en) return { text: entry.meaning_en, lang: "en" }
+    return {}
+  }
+  if (entry.meaning_en) {
+    return { text: entry.meaning_en, lang: lang === "en" ? undefined : "en" }
+  }
+  if (entry.meaning_es) {
+    return { text: entry.meaning_es, lang: "es" }
+  }
+  return {}
 }
 
 export function ReviewDeckManagerDialog({
@@ -217,6 +229,8 @@ export function ReviewDeckManagerDialog({
                   ? (filteredItems as readonly ReviewDeckEntry<WordQuestion>[]).map((item) => {
                       const { word } = item.question
                       if (!word) return null
+                      const resolvedMeaningLang = word.meaningLang ?? normalizeLang(lang)
+                      const meaningLang = resolvedMeaningLang !== lang ? resolvedMeaningLang : undefined
                       return (
                         <li key={item.key} className="flex items-center justify-between gap-4 py-3.5">
                           <div className="min-w-0">
@@ -235,7 +249,7 @@ export function ReviewDeckManagerDialog({
                             </div>
                             {word.meaning && (
                               <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                                {word.meaning}
+                                <LangText lang={meaningLang}>{word.meaning}</LangText>
                               </p>
                             )}
                           </div>
@@ -271,9 +285,9 @@ export function ReviewDeckManagerDialog({
                                 </span>
                               )}
                             </div>
-                            {meaning && (
+                            {meaning.text && (
                               <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                                {meaning}
+                                <LangText lang={meaning.lang}>{meaning.text}</LangText>
                               </p>
                             )}
                           </div>
