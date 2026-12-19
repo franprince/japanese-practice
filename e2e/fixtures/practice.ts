@@ -28,12 +28,15 @@ export async function selectWords(page: Page) {
     await expect(settings).toBeHidden()
 }
 export async function fiveQuestionSession(page: Page) {
-    await page.getByTestId('settings-trigger').click()
+    const trigger = page.getByTestId('settings-trigger')
+    await trigger.click()
     const settings = page.getByRole('dialog', { name: 'Practice Settings', exact: true })
     await settings.getByRole('button', { name: 'Session', exact: true }).click()
     await settings.getByRole('button', { name: '5', exact: true }).click()
     await settings.getByRole('button', { name: 'Save Settings', exact: true }).click()
     await expect(settings).toBeHidden()
+    // The dialog restores focus after unmount. Wait before sending keys to the game.
+    await expect(trigger).toBeFocused()
     await expect(page.getByTestId('stats-display')).toContainText('5 rounds left')
 }
 export async function finishSession(page: Page, answer: () => Promise<void>, nextLabel: string) {
