@@ -199,4 +199,32 @@ describe("Number answer syntax", () => {
         expect(result.current.correctAnswerRomaji).toBe("sanbyaku")
         expect(result.current.correctAnswerHiragana).toBe("さんびゃく")
     })
+
+    it.each([
+        [undefined, "es-ES"],
+        ["es" as const, "es-ES"],
+        ["en" as const, "en-US"],
+        ["ja" as const, "ja-JP"],
+    ])("formats prompts and answers with locale %s -> %s while parsing raw digits", (lang, locale) => {
+        const value = 38600
+        const expected = value.toLocaleString(locale)
+
+        const { result: arabicToKanji } = renderHook(() =>
+            useNumberGame({ difficulty: "expert", mode: "arabicToKanji", lang, reviewQuestions: [value], sessionId: 1, onSessionEvent: () => {} })
+        )
+        expect(arabicToKanji.current.questionText).toBe(expected)
+
+        const { result: kanjiToArabic } = renderHook(() =>
+            useNumberGame({ difficulty: "expert", mode: "kanjiToArabic", lang, reviewQuestions: [value], sessionId: 1, onSessionEvent: () => {} })
+        )
+        expect(kanjiToArabic.current.correctAnswerDisplay).toBe(expected)
+
+        act(() => {
+            for (const digit of String(value)) {
+                kanjiToArabic.current.handleKeyPress(digit)
+            }
+        })
+        act(() => kanjiToArabic.current.handleSubmit())
+        expect(kanjiToArabic.current).toMatchObject({ showResult: true, isCorrect: true })
+    })
 })

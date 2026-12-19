@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useState } from "react"
+import { memo, useId, useState } from "react"
 import { Bookmark, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useAnnounce } from "@/components/ui/live-region"
@@ -14,15 +14,17 @@ interface ReviewDeckBannerProps {
   onStartReview: () => void
   onExitReview: () => void
   onManage?: () => void
+  onPreload?: () => void
 }
 
-export function ReviewDeckBanner({
+export const ReviewDeckBanner = memo(function ReviewDeckBanner({
   count,
   reviewing,
   inProgress,
   onStartReview,
   onExitReview,
   onManage,
+  onPreload,
 }: ReviewDeckBannerProps) {
   const { t } = useI18n()
   const announce = useAnnounce()
@@ -84,6 +86,9 @@ export function ReviewDeckBanner({
               size="sm"
               className="min-h-9 text-xs font-semibold"
               onClick={onManage}
+              onPointerEnter={onPreload}
+              onPointerDown={onPreload}
+              onFocus={onPreload}
             >
               {t("reviewDeck.manage")}
             </Button>
@@ -113,4 +118,4 @@ export function ReviewDeckBanner({
       )}
     </div>
   )
-}
+})

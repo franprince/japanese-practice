@@ -139,4 +139,75 @@ describe("Words settings drafts", () => {
         fireEvent.click(screen.getByRole("button", { name: "Session" }))
         expect(screen.getByText(en["practice.restartNotice"])).toBeTruthy()
     })
+
+    it("mounts custom filters directly beneath Subject and before Exercise and Session", () => {
+        render(
+            <I18nProvider initialLang="en">
+                <WordsSettingsOverlay {...base} open onOpenChange={mock()} onApply={mock()} />
+            </I18nProvider>,
+        )
+        fireEvent.click(screen.getByRole("radio", { name: /custom/i }))
+
+        const subjectGroup = screen.getByRole("radiogroup", { name: en["practice.subject"] })
+        const advancedHeading = screen.getByRole("heading", { level: 3, name: en["practice.advanced"] })
+        const formatGroup = screen.getByRole("radiogroup", { name: en["practice.format"] })
+        const sessionHeading = screen.getByRole("heading", { level: 3, name: en["practice.length"] })
+
+        expect(subjectGroup.compareDocumentPosition(advancedHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(advancedHeading.compareDocumentPosition(formatGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(formatGroup.compareDocumentPosition(sessionHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it("smoothly scrolls FilterSection into view when switching to Custom while open", () => {
+        const scrollSpy = mock()
+        const originalScrollIntoView = HTMLElement.prototype.scrollIntoView
+        HTMLElement.prototype.scrollIntoView = scrollSpy
+        try {
+            const { unmount } = render(
+                <I18nProvider initialLang="en">
+                    <WordsSettingsOverlay {...base} mode="custom" open onOpenChange={mock()} onApply={mock()} />
+                </I18nProvider>,
+            )
+            expect(scrollSpy).not.toHaveBeenCalled()
+            unmount()
+
+            render(
+                <I18nProvider initialLang="en">
+                    <WordsSettingsOverlay {...base} mode="hiragana" open onOpenChange={mock()} onApply={mock()} />
+                </I18nProvider>,
+            )
+            fireEvent.click(screen.getByRole("radio", { name: /custom/i }))
+            expect(scrollSpy).toHaveBeenCalledTimes(1)
+            expect(scrollSpy).toHaveBeenCalledWith({ behavior: "smooth", block: "start" })
+        } finally {
+            HTMLElement.prototype.scrollIntoView = originalScrollIntoView
+        }
+    })
+
+    it("places the empty-selection alert above the length slider and kana grids", () => {
+        render(
+            <I18nProvider initialLang="en">
+                <WordsSettingsOverlay
+                    {...base}
+                    mode="custom"
+                    filter={{ ...filter, selectedGroups: [] }}
+                    open
+                    onOpenChange={mock()}
+                    onApply={mock()}
+                />
+            </I18nProvider>,
+        )
+
+        const dialog = screen.getByRole("dialog")
+        const alertRegion = dialog.querySelector('[role="alert"]')
+        expect(alertRegion).not.toBeNull()
+        expect(alertRegion?.textContent).toContain(en.selectGroupsHint)
+
+        const lengthHeading = screen.getByRole("heading", { level: 4, name: en["settings.characterLength"] })
+        const kanaButton = screen.getByRole("button", { name: "あ" })
+
+        expect(alertRegion!.compareDocumentPosition(lengthHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(alertRegion!.compareDocumentPosition(kanaButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(screen.getByRole("button", { name: "Save Settings" })).toBeDisabled()
+    })
 })
