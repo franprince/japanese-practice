@@ -145,7 +145,7 @@ test('mobile switches UI language from EN to ES without modal or downgrade on st
     await expect(page.getByTestId('question-display')).toHaveText('あいう')
     await expect(page.getByTestId('mobile-wordset-modal')).toBeHidden()
     expect(downloads).toEqual(['en'])
-    await page.getByRole('radio', { name: 'Spanish', exact: true }).click()
+    await page.getByRole('radio', { name: 'ES (Spanish)', exact: true }).click()
     await expect(page.locator('html')).toHaveAttribute('lang', 'es')
     await expect(page.getByTestId('mobile-wordset-modal')).toBeHidden()
     await expect(page.locator('.config-tag')).toHaveText('Hiragana · Palabras')
