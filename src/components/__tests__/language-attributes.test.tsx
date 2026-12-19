@@ -21,7 +21,8 @@ import NumbersPage from "../../../app/numbers/page"
 import { numberPadKeysArabic, numberPadKeysKanji } from "@/lib/japanese/numbers"
 import type { KanjiEntry } from "@/lib/japanese/kanji"
 import type { DateQuestion } from "@/lib/japanese/dates"
-import { createWordReviewQuestion, parseReviewDeck } from "@/lib/review-deck"
+import { parseReviewDeck } from "@/lib/review-deck"
+import { createWordReviewQuestion } from "@/lib/review-deck-analyzer"
 
 afterEach(() => {
   cleanup()
