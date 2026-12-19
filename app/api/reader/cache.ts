@@ -232,6 +232,11 @@ export function createOriginCache<T>(options: OriginCacheOptions<T>): OriginCach
   return cache
 }
 
+/** Empty `no-store` response returned when the client aborts a cached Reader API request. */
+export function abortedResponse(): Response {
+  return Response.json({}, { headers: { 'Cache-Control': 'no-store' } })
+}
+
 /** Clears all registered Reader API origin caches. Intended for unit tests. */
 export function resetOriginCaches(): void {
   for (const cache of activeCaches) {

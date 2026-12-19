@@ -898,4 +898,37 @@ describe("server-rendered first kana question", () => {
             }
         }
     })
+
+    it("skips JSON.stringify and Array.prototype.sort on keystrokes while recomputing keys on config changes", async () => {
+        resolvers = []
+        const stableFilter = { selectedGroups: ["b", "a"], minLength: 1, maxLength: 6 }
+        const stableInitial = { mode: "hiragana" as const, gameType: "characters" as const, filter: stableFilter, question: { word: serverWord, options: null } }
+        const { result, rerender } = renderHook(
+            ({ mode, currentFilter }: { mode: "hiragana" | "katakana"; currentFilter: typeof stableFilter }) => useWordGame({
+                mode, filter: currentFilter, gameType: "characters", disableNext: false, suppressFocus: true, lang: "es",
+                sessionId: 1, onSessionEvent: () => {}, initialQuestion: stableInitial,
+            }),
+            { initialProps: { mode: "hiragana" as "hiragana" | "katakana", currentFilter: stableFilter } },
+        )
+        await waitFor(() => expect(resolvers.length).toBeGreaterThan(0))
+        await resolveWord(0, "saku")
+
+        const stringifySpy = spyOn(JSON, "stringify")
+        const sortSpy = spyOn(Array.prototype, "sort")
+        try {
+            for (const value of ["s", "sa", "sak", "saku", "sak", "sa"]) {
+                act(() => result.current.setUserInput(value))
+            }
+            expect(stringifySpy).toHaveBeenCalledTimes(0)
+            expect(sortSpy).toHaveBeenCalledTimes(0)
+
+            rerender({ mode: "katakana", currentFilter: { selectedGroups: ["c", "a"], minLength: 1, maxLength: 6 } })
+            expect(stringifySpy.mock.calls.length).toBeGreaterThan(0)
+            expect(sortSpy.mock.calls.length).toBeGreaterThan(0)
+            expect(resolvers.length).toBeGreaterThan(1)
+        } finally {
+            stringifySpy.mockRestore()
+            sortSpy.mockRestore()
+        }
+    })
 })

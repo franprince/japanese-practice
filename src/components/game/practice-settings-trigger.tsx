@@ -1,10 +1,11 @@
 "use client"
 
+import { memo } from "react"
 import { Settings2 } from "lucide-react"
 import { useI18n } from "@/lib/i18n"
 import { Button } from "@/components/ui/button"
 
-export function PracticeSettingsTrigger({ onClick, onPreload }: { onClick: () => void; onPreload?: () => void }) {
+export const PracticeSettingsTrigger = memo(function PracticeSettingsTrigger({ onClick, onPreload }: { onClick: () => void; onPreload?: () => void }) {
   const { t } = useI18n()
   return <Button
     variant="outline"
@@ -18,4 +19,4 @@ export function PracticeSettingsTrigger({ onClick, onPreload }: { onClick: () =>
     <Settings2 className="size-4" aria-hidden="true" />
     <span className="sr-only sm:not-sr-only">{t("practice.settings")}</span>
   </Button>
-}
+})

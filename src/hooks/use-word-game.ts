@@ -101,16 +101,30 @@ export function useWordGame({
     initialIncorrectChars,
 }: UseWordGameProps): UseWordGameReturn {
     const datasetLang = normalizeLang(lang)
-    const filterKey = JSON.stringify({ ...filter, selectedGroups: [...filter.selectedGroups].sort() })
+    const filterKey = useMemo(
+        () => JSON.stringify({ ...filter, selectedGroups: [...filter.selectedGroups].sort() }),
+        [filter],
+    )
     const stableFilter = useMemo<WordFilter>(() => JSON.parse(filterKey), [filterKey])
-    const baseConfigKey = JSON.stringify([mode, gameType, sessionId, filterKey])
-    const matchesInitial = Boolean(
-        initialQuestion &&
-        initialQuestion.question.word &&
-        initialQuestion.mode === mode &&
-        initialQuestion.gameType === gameType &&
-        JSON.stringify({ ...initialQuestion.filter, selectedGroups: [...initialQuestion.filter.selectedGroups].sort() }) === filterKey &&
-        !reviewQuestions?.length
+    const baseConfigKey = useMemo(
+        () => JSON.stringify([mode, gameType, sessionId, filterKey]),
+        [mode, gameType, sessionId, filterKey],
+    )
+    const initialFilter = initialQuestion?.filter
+    const initialFilterKey = useMemo(
+        () => (initialFilter ? JSON.stringify({ ...initialFilter, selectedGroups: [...initialFilter.selectedGroups].sort() }) : null),
+        [initialFilter],
+    )
+    const matchesInitial = useMemo(
+        () => Boolean(
+            initialQuestion &&
+            initialQuestion.question.word &&
+            initialQuestion.mode === mode &&
+            initialQuestion.gameType === gameType &&
+            initialFilterKey === filterKey &&
+            !reviewQuestions?.length
+        ),
+        [initialQuestion, mode, gameType, initialFilterKey, filterKey, reviewQuestions],
     )
 
     const [currentWord, setCurrentWord] = useState<JapaneseWord | null>(() =>
@@ -133,7 +147,10 @@ export function useWordGame({
     const [loadError, setLoadError] = useState(false)
     const [pending, setPending] = useState(false)
     const [activeDatasetLang, setActiveDatasetLang] = useState(datasetLang)
-    const initialConfigKey = JSON.stringify([mode, gameType, datasetLang, sessionId, filterKey])
+    const initialConfigKey = useMemo(
+        () => JSON.stringify([mode, gameType, datasetLang, sessionId, filterKey]),
+        [mode, gameType, datasetLang, sessionId, filterKey],
+    )
     const [loaded, setLoaded] = useState<{ configKey: string; baseConfigKey: string; sessionId: number; questionId: number } | null>(() =>
         matchesInitial ? { configKey: initialConfigKey, baseConfigKey, sessionId, questionId: 1 } : null,
     )
@@ -145,7 +162,10 @@ export function useWordGame({
         setActiveDatasetLang(datasetLang)
     }
     const effectiveDatasetLang = shouldSyncDatasetLang ? datasetLang : activeDatasetLang
-    const configKey = JSON.stringify([mode, gameType, effectiveDatasetLang, sessionId, filterKey])
+    const configKey = useMemo(
+        () => JSON.stringify([mode, gameType, effectiveDatasetLang, sessionId, filterKey]),
+        [mode, gameType, effectiveDatasetLang, sessionId, filterKey],
+    )
     const isDesktopUpgrade = Boolean(
         initialQuestion &&
         loaded &&
