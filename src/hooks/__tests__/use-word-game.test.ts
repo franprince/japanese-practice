@@ -853,6 +853,7 @@ describe("server-rendered first kana question", () => {
             mode: "hiragana", filter, gameType, disableNext: false, suppressFocus: true, lang: "es",
             sessionId: 1, onSessionEvent: () => {}, initialQuestion,
         }), { initialProps: { gameType: "characters" } })
+        expect(result.current.isVocabularyWord).toBe(false)
         await waitFor(() => expect(resolvers.length).toBeGreaterThan(0))
         act(() => result.current.setUserInput("wrong"))
         rerender({ gameType: "words" })
@@ -861,6 +862,12 @@ describe("server-rendered first kana question", () => {
         await new Promise(resolve => setTimeout(resolve, 20))
         expect(result.current.userInput).toBe("wrong")
         expect(result.current.currentWord?.kana).toBe("こりぴょ")
+        expect(result.current.isVocabularyWord).toBe(false)
+
+        act(() => { void result.current.loadNewWord() })
+        await resolveWord(resolvers.length - 1, "neko")
+        expect(result.current.currentWord?.romaji).toBe("neko")
+        expect(result.current.isVocabularyWord).toBe(true)
     })
 
     it("leaves the server question in place once the learner has started answering", async () => {
@@ -871,5 +878,57 @@ describe("server-rendered first kana question", () => {
         await new Promise(resolve => setTimeout(resolve, 20))
         expect(result.current.currentWord?.kana).toBe("こりぴょ")
         expect(result.current.userInput).toBe("ko")
+        expect(result.current.isVocabularyWord).toBe(false)
+    })
+
+    it("marks reviewQuestions as vocabulary words even in characters and guess modes", async () => {
+        const reviewed: words.WordQuestion[] = [
+            { word: { kana: "ねこ", romaji: "neko", type: "hiragana", groups: [], meaning: "cat", kanji: "猫" }, options: null },
+        ]
+        for (const gameType of ["characters", "guess"] as const) {
+            const { result } = renderHook(() => useWordGame({
+                mode: "hiragana", filter, gameType, disableNext: false, suppressFocus: true, lang: "en",
+                sessionId: 1, onSessionEvent: () => {}, reviewQuestions: reviewed,
+            }))
+            await waitFor(() => expect(result.current.currentWord?.kana).toBe("ねこ"))
+            expect(result.current.isVocabularyWord).toBe(true)
+            if (gameType === "guess") {
+                expect(result.current.options).toHaveLength(3)
+                expect(result.current.options).toContain("neko")
+            }
+        }
+    })
+
+    it("skips JSON.stringify and Array.prototype.sort on keystrokes while recomputing keys on config changes", async () => {
+        resolvers = []
+        const stableFilter = { selectedGroups: ["b", "a"], minLength: 1, maxLength: 6 }
+        const stableInitial = { mode: "hiragana" as const, gameType: "characters" as const, filter: stableFilter, question: { word: serverWord, options: null } }
+        const { result, rerender } = renderHook(
+            ({ mode, currentFilter }: { mode: "hiragana" | "katakana"; currentFilter: typeof stableFilter }) => useWordGame({
+                mode, filter: currentFilter, gameType: "characters", disableNext: false, suppressFocus: true, lang: "es",
+                sessionId: 1, onSessionEvent: () => {}, initialQuestion: stableInitial,
+            }),
+            { initialProps: { mode: "hiragana" as "hiragana" | "katakana", currentFilter: stableFilter } },
+        )
+        await waitFor(() => expect(resolvers.length).toBeGreaterThan(0))
+        await resolveWord(0, "saku")
+
+        const stringifySpy = spyOn(JSON, "stringify")
+        const sortSpy = spyOn(Array.prototype, "sort")
+        try {
+            for (const value of ["s", "sa", "sak", "saku", "sak", "sa"]) {
+                act(() => result.current.setUserInput(value))
+            }
+            expect(stringifySpy).toHaveBeenCalledTimes(0)
+            expect(sortSpy).toHaveBeenCalledTimes(0)
+
+            rerender({ mode: "katakana", currentFilter: { selectedGroups: ["c", "a"], minLength: 1, maxLength: 6 } })
+            expect(stringifySpy.mock.calls.length).toBeGreaterThan(0)
+            expect(sortSpy.mock.calls.length).toBeGreaterThan(0)
+            expect(resolvers.length).toBeGreaterThan(1)
+        } finally {
+            stringifySpy.mockRestore()
+            sortSpy.mockRestore()
+        }
     })
 })
