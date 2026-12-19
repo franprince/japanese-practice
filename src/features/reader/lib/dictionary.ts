@@ -52,14 +52,10 @@ const kanjiByChar = new Map<string, Kanji>()
 let glossIndex: Record<string, GlossPosting[] | undefined> = Object.create(null)
 let coreWordCount = 0
 let imeCommonTuples: CommonWordTuple[] | undefined
-let indexedWordCount = 0
 let coreGlossBatch: GlossBatch | undefined
 let restGlossBatch: GlossBatch | undefined
 const wordsByKanji = new Map<string, KanjiWordBucket>()
-let kanjiIndexedWordCount = 0
-let kanjiIndexPromise: Promise<void> | undefined
 const INDEX_SLICE_BUDGET_MS = 8
-let glossIndexPromise: Promise<void> | undefined
 let dictionaryGeneration = 0
 const STROKE_BUCKET_COUNT = 64
 const strokeBuckets = new Map<number, Promise<Record<string, string[]>>>()
@@ -211,13 +207,11 @@ export function resetDictionary(): void {
   glossIndex = Object.create(null)
   coreWordCount = 0
   imeCommonTuples = undefined
-  indexedWordCount = 0
   coreGlossBatch = undefined
   restGlossBatch = undefined
   wordsByKanji.clear()
-  kanjiIndexedWordCount = 0
-  kanjiIndexPromise = undefined
-  glossIndexPromise = undefined
+  glossIndexer.reset()
+  kanjiIndexer.reset()
   core = undefined
   restCount = undefined
   strokeBuckets.clear()
@@ -310,6 +304,70 @@ function yieldUrgent(): Promise<void> {
   return yieldMacrotask()
 }
 
+function createWordIndexer(
+  indexItem: (word: Word) => void,
+  clockCheckMask: number,
+  beforeSlice?: (generation: number, indexedCount: number) => Promise<void> | undefined,
+) {
+  let indexedCount = 0
+  let inFlight: Promise<void> | undefined
+
+  function indexSlice(budgetMs: number) {
+    const start = nowMs()
+    let processed = 0
+    while (indexedCount < words.length) {
+      indexItem(words[indexedCount++]!)
+      processed++
+      if (budgetMs <= 0 || ((processed & clockCheckMask) === 0 && nowMs() - start >= budgetMs)) {
+        break
+      }
+    }
+  }
+
+  return {
+    getIndexedCount: () => indexedCount,
+    isReady: () => indexedCount >= words.length,
+    sync() {
+      while (indexedCount < words.length) {
+        indexItem(words[indexedCount++]!)
+      }
+    },
+    ensure(): Promise<void> {
+      if (indexedCount >= words.length) return Promise.resolve()
+      if (inFlight) return inFlight
+
+      const generation = dictionaryGeneration
+      const pass = (async () => {
+        while (generation === dictionaryGeneration && indexedCount < words.length) {
+          if (beforeSlice) {
+            const pending = beforeSlice(generation, indexedCount)
+            if (pending) {
+              await pending
+              if (generation !== dictionaryGeneration || indexedCount >= words.length) break
+            }
+          }
+          indexSlice(INDEX_SLICE_BUDGET_MS)
+          if (generation !== dictionaryGeneration || indexedCount >= words.length) break
+          await yieldUrgent()
+        }
+      })()
+      inFlight = pass
+      // A pass can finish synchronously, so clear the shared state only after it is stored.
+      const settle = () => {
+        if (inFlight !== pass) return
+        inFlight = undefined
+      }
+      pass.then(settle, settle)
+
+      return pass
+    },
+    reset() {
+      indexedCount = 0
+      inFlight = undefined
+    },
+  }
+}
+
 function addGlossPosting(word: Word, trimmed: string, si: number, gi: number) {
   const posting: GlossPosting = {
     word,
@@ -368,6 +426,7 @@ function loadGlossBatch(batch: GlossBatch, gen: number): Promise<void> {
     .then((data) => {
       if (gen !== dictionaryGeneration) return
       if (Array.isArray(data) && data.length === batch.count) {
+        const indexedWordCount = glossIndexer.getIndexedCount()
         for (let i = 0; i < data.length; i++) {
           const id = batch.start + i
           if (id >= indexedWordCount && id < words.length) {
@@ -387,7 +446,7 @@ function loadGlossBatch(batch: GlossBatch, gen: number): Promise<void> {
   return promise
 }
 
-function loadPendingGlossBatches(gen: number): Promise<void> | undefined {
+function loadPendingGlossBatches(gen: number, indexedWordCount: number): Promise<void> | undefined {
   let p1: Promise<void> | undefined
   let p2: Promise<void> | undefined
   if (coreGlossBatch && coreGlossBatch.status !== 'done' && indexedWordCount < coreGlossBatch.start + coreGlossBatch.count) {
@@ -400,52 +459,7 @@ function loadPendingGlossBatches(gen: number): Promise<void> | undefined {
   return p1 ?? p2
 }
 
-function indexGlossSlice(budgetMs: number) {
-  const start = nowMs()
-  let processed = 0
-  while (indexedWordCount < words.length) {
-    indexWord(words[indexedWordCount++]!)
-    processed++
-    if (budgetMs <= 0 || ((processed & 31) === 0 && nowMs() - start >= budgetMs)) {
-      break
-    }
-  }
-}
-
-function syncGlossIndex() {
-  while (indexedWordCount < words.length) {
-    indexWord(words[indexedWordCount++]!)
-  }
-}
-
-function ensureGlossIndex(): Promise<void> {
-  if (indexedWordCount >= words.length) return Promise.resolve()
-  if (glossIndexPromise) return glossIndexPromise
-
-  const gen = dictionaryGeneration
-  const pass = (async () => {
-    while (indexedWordCount < words.length) {
-      if (gen !== dictionaryGeneration) return
-      const pending = loadPendingGlossBatches(gen)
-      if (pending) {
-        await pending
-        if (gen !== dictionaryGeneration || indexedWordCount >= words.length) return
-      }
-      indexGlossSlice(INDEX_SLICE_BUDGET_MS)
-      if (indexedWordCount >= words.length) break
-      await yieldUrgent()
-    }
-  })()
-  glossIndexPromise = pass
-  // A pass can finish synchronously, so clear the shared state only after it is stored.
-  const settle = () => {
-    if (glossIndexPromise !== pass) return
-    glossIndexPromise = undefined
-  }
-  pass.then(settle, settle)
-
-  return pass
-}
+const glossIndexer = createWordIndexer(indexWord, 31, loadPendingGlossBatches)
 
 function queryGlossIndex(q: string, trimmed: string, limit: number): Word[] {
   const tokens = trimmed.split(' ')
@@ -487,7 +501,7 @@ export function searchEnglish(query: string, limit = 40): Word[] {
   const q = normalizeGloss(query)
   const trimmed = q.trim()
   if (trimmed.length < 2) return []
-  syncGlossIndex()
+  glossIndexer.sync()
   return queryGlossIndex(q, trimmed, limit)
 }
 
@@ -496,8 +510,8 @@ export async function searchEnglishAsync(query: string, limit = 40): Promise<Wor
   const q = normalizeGloss(query)
   const trimmed = q.trim()
   if (trimmed.length < 2) return []
-  while (indexedWordCount < words.length) {
-    await ensureGlossIndex()
+  while (!glossIndexer.isReady()) {
+    await glossIndexer.ensure()
   }
   return queryGlossIndex(q, trimmed, limit)
 }
@@ -533,46 +547,7 @@ function indexKanjiWord(word: Word) {
   }
 }
 
-function indexKanjiSlice(budgetMs: number) {
-  const start = nowMs()
-  let processed = 0
-  while (kanjiIndexedWordCount < words.length) {
-    indexKanjiWord(words[kanjiIndexedWordCount++]!)
-    processed++
-    if (budgetMs <= 0 || ((processed & 31) === 0 && nowMs() - start >= budgetMs)) {
-      break
-    }
-  }
-}
-
-function syncKanjiIndex() {
-  while (kanjiIndexedWordCount < words.length) {
-    indexKanjiWord(words[kanjiIndexedWordCount++]!)
-  }
-}
-
-function ensureKanjiIndex(): Promise<void> {
-  if (kanjiIndexedWordCount >= words.length) return Promise.resolve()
-  if (kanjiIndexPromise) return kanjiIndexPromise
-
-  const generation = dictionaryGeneration
-  const pass = (async () => {
-    while (generation === dictionaryGeneration && kanjiIndexedWordCount < words.length) {
-      indexKanjiSlice(INDEX_SLICE_BUDGET_MS)
-      if (generation !== dictionaryGeneration || kanjiIndexedWordCount >= words.length) break
-      await yieldUrgent()
-    }
-  })()
-  kanjiIndexPromise = pass
-  // A pass can finish synchronously, so clear the shared state only after it is stored.
-  const settle = () => {
-    if (kanjiIndexPromise !== pass) return
-    kanjiIndexPromise = undefined
-  }
-  pass.then(settle, settle)
-
-  return pass
-}
+const kanjiIndexer = createWordIndexer(indexKanjiWord, 31)
 
 function queryKanjiBucket(char: string, limit: number): Word[] {
   const bucket = wordsByKanji.get(char)
@@ -603,7 +578,7 @@ function scanWordsWithKanji(char: string, limit: number): Word[] {
  */
 export function wordsWithKanjiIfReady(char: string, limit = 12): Word[] | undefined {
   if (limit <= 0 || words.length === 0) return []
-  if (!isSingleCodePoint(char) || kanjiIndexedWordCount < words.length) return undefined
+  if (!isSingleCodePoint(char) || !kanjiIndexer.isReady()) return undefined
   return queryKanjiBucket(char, limit)
 }
 
@@ -611,7 +586,7 @@ export function wordsWithKanjiIfReady(char: string, limit = 12): Word[] | undefi
 export function wordsWithKanji(char: string, limit = 12): Word[] {
   if (limit <= 0) return []
   if (isSingleCodePoint(char)) {
-    syncKanjiIndex()
+    kanjiIndexer.sync()
     return queryKanjiBucket(char, limit)
   }
   return scanWordsWithKanji(char, limit)
@@ -622,8 +597,8 @@ export async function wordsWithKanjiAsync(char: string, limit = 12): Promise<Wor
   if (limit <= 0) return []
   const generation = dictionaryGeneration
   if (isSingleCodePoint(char)) {
-    while (kanjiIndexedWordCount < words.length) {
-      await ensureKanjiIndex()
+    while (!kanjiIndexer.isReady()) {
+      await kanjiIndexer.ensure()
       if (generation !== dictionaryGeneration) return []
     }
     if (generation !== dictionaryGeneration) return []
