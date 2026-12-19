@@ -10,6 +10,7 @@ import * as dictionary from "../lib/dictionary"
 import * as languages from "../lib/languages"
 import { READER_STORAGE_KEYS } from "../lib/storage"
 import * as tokenizer from "../lib/tokenizer"
+import * as translate from "../lib/translate"
 import ReaderApp from "../reader-app"
 import { vi } from "./vi"
 
@@ -83,7 +84,9 @@ describe("ReaderApp SSR and hydration", () => {
     const win = window as unknown as { happyDOM?: { setURL: (url: string) => void } }
     win.happyDOM?.setURL("http://localhost:3000/analyzer")
     localStorage.clear()
+    sessionStorage.clear()
     languages.resetLanguageCacheForTests()
+    translate.resetTranslateCacheForTests()
     stubMatchMedia(true)
     vi.spyOn(dictionary, "loadCore").mockReturnValue(new Promise(() => {}))
     vi.spyOn(dictionary, "loadRest").mockReturnValue(new Promise(() => {}))
@@ -99,7 +102,9 @@ describe("ReaderApp SSR and hydration", () => {
     const win = window as unknown as { happyDOM?: { setURL: (url: string) => void } }
     win.happyDOM?.setURL("http://localhost:3000/analyzer")
     localStorage.clear()
+    sessionStorage.clear()
     languages.resetLanguageCacheForTests()
+    translate.resetTranslateCacheForTests()
     tokenizer.resetTokenizerForTests()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()

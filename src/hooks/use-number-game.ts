@@ -13,11 +13,17 @@ import {
 import { createRandomSeed, createSeededRandom } from "@/lib/core/random"
 import { useBaseGame } from "./use-base-game"
 import { useHydrated } from "./use-hydrated"
+import { useStoredPreference } from "./use-stored-preference"
 import type { GameSessionProps } from "@/lib/core/game-session"
 import { DEFAULT_LANG, type Language } from "@/lib/i18n/translations"
 import { useKeyboardNavigation } from "./use-keyboard-navigation"
 
 const INITIAL_NUMBER_SEED = 0x1a2b3c4d
+export const NUMBERS_SHUFFLE_STORAGE_KEY = "numbers-shuffle-keys"
+
+type StoredBoolean = "true" | "false"
+const isStoredBoolean = (value: string | null): value is StoredBoolean =>
+    value === "true" || value === "false"
 
 const NUMBER_LOCALE: Record<Language, string> = {
     es: "es-ES",
@@ -139,8 +145,16 @@ export function useNumberGame({
         !disableNext
     )
 
-    const [shufflePreference, setShufflePreference] = useState(true)
-    const shuffleNumbers = mode === "arabicToKanji" ? shufflePreference : false
+    const [storedShufflePreference, setStoredShufflePreference] = useStoredPreference<StoredBoolean>(
+        NUMBERS_SHUFFLE_STORAGE_KEY,
+        "true",
+        isStoredBoolean
+    )
+    const setShufflePreference = useCallback(
+        (checked: boolean) => setStoredShufflePreference(checked ? "true" : "false"),
+        [setStoredShufflePreference]
+    )
+    const shuffleNumbers = mode === "arabicToKanji" ? storedShufflePreference === "true" : false
 
     const correctAnswerKanji = arabicToJapanese(currentNumber)
     const formattedNumber = currentNumber.toLocaleString(NUMBER_LOCALE[lang])
