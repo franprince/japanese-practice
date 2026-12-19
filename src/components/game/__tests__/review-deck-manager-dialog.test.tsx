@@ -97,7 +97,7 @@ describe("ReviewDeckManagerDialog", () => {
     expect(screen.getByText("Review deck cleared")).toBeTruthy()
   })
 
-  it("supports switching between words and kanji decks when opened without a fixed kind", () => {
+  it("supports switching between words and kanji decks with RadioOptionGroup keyboard navigation and distinct labels", () => {
     saveReviewItem("words", word("れんしゅう", "renshuu", "practice"), "saved", 1)
     saveReviewItem("kanji", kanji("水", "みず", "water", "agua"), "missed", 2)
 
@@ -106,14 +106,52 @@ describe("ReviewDeckManagerDialog", () => {
     renderDialog({ onStartReview, onOpenChange })
 
     const dialog = screen.getByRole("dialog")
+    expect(within(dialog).getByRole("button", { name: "Close review deck" })).toBeTruthy()
+    expect(within(dialog).getByRole("group", { name: "Filter by source" })).toBeTruthy()
+    expect(within(dialog).queryByRole("tablist")).toBeNull()
+
+    const deckGroup = within(dialog).getByRole("radiogroup", { name: "Deck type" })
+    const wordsRadio = within(deckGroup).getByRole("radio", { name: "Words (1)" })
+    const kanjiRadio = within(deckGroup).getByRole("radio", { name: "Kanji (1)" })
+
+    expect(wordsRadio.getAttribute("aria-checked")).toBe("true")
+    expect(wordsRadio.getAttribute("tabindex")).toBe("0")
+    expect(kanjiRadio.getAttribute("aria-checked")).toBe("false")
+    expect(kanjiRadio.getAttribute("tabindex")).toBe("-1")
     expect(within(dialog).getByText("れんしゅう")).toBeTruthy()
 
-    fireEvent.click(within(dialog).getByRole("tab", { name: "Kanji (1)" }))
+    wordsRadio.focus()
+    fireEvent.keyDown(wordsRadio, { key: "ArrowRight" })
+    expect(document.activeElement).toBe(kanjiRadio)
+    expect(kanjiRadio.getAttribute("aria-checked")).toBe("true")
+    expect(kanjiRadio.getAttribute("tabindex")).toBe("0")
+    expect(wordsRadio.getAttribute("aria-checked")).toBe("false")
+    expect(wordsRadio.getAttribute("tabindex")).toBe("-1")
+    expect(within(dialog).getByText("水")).toBeTruthy()
+    expect(within(dialog).getByText("water")).toBeTruthy()
+
+    fireEvent.keyDown(kanjiRadio, { key: "ArrowLeft" })
+    expect(document.activeElement).toBe(wordsRadio)
+    expect(wordsRadio.getAttribute("aria-checked")).toBe("true")
+    expect(within(dialog).getByText("れんしゅう")).toBeTruthy()
+
+    fireEvent.click(kanjiRadio)
     expect(within(dialog).getByText("水")).toBeTruthy()
     expect(within(dialog).getByText("water")).toBeTruthy()
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Review now (1)" }))
     expect(onStartReview).toHaveBeenCalledWith("kanji")
     expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it("hides the deck-type radiogroup when kind is fixed while keeping filter and close labels", () => {
+    saveReviewItem("words", word("れんしゅう", "renshuu", "practice"), "saved", 1)
+
+    renderDialog({ kind: "words" })
+
+    const dialog = screen.getByRole("dialog")
+    expect(within(dialog).queryByRole("radiogroup")).toBeNull()
+    expect(within(dialog).getByRole("group", { name: "Filter by source" })).toBeTruthy()
+    expect(within(dialog).getByRole("button", { name: "Close review deck" })).toBeTruthy()
   })
 })
